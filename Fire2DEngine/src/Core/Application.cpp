@@ -1,0 +1,150 @@
+#include "Fire2D/Core/Application.h"
+#include "Fire2D/Audio/AudioEngine.h"
+#include "Fire2D/Core/Log.h"
+#include "Fire2D/Graphics/Camera2D.h"
+#include "Fire2D/Graphics/GraphicsContext.h"
+#include "Fire2D/Input/Input.h"
+#include "Fire2D/Physics/PhysicsWorld.h"
+
+#include <GLFW/glfw3.h>
+
+#ifdef __EMSCRIPTEN__
+    #include <emscripten.h>
+#endif
+
+namespace Fire2D {
+
+Application::Application(const WindowDesc& desc)
+    : m_Window(std::make_unique<Window>(desc))
+    , m_Device(RHI::CreateDevice())
+    , m_Scene(std::make_unique<Scene>()) {
+
+    if (!m_Device->Initialize(Window::GLProcLoader())) {
+        FIRE2D_ERROR("Render device initialization failed");
+    }
+
+    Graphics::SetCurrentDevice(m_Device.get());
+    Assets::SetCurrent(&m_Assets);
+
+    // Звуковой движок — старт до сцены, чтобы OnLoad мог использовать Audio.
+    if (!m_Audio.Init()) {
+        FIRE2D_WARN("AudioEngine init failed — звук будет недоступен");
+    }
+    Audio::SetCurrent(&m_Audio);
+
+    m_Scene->m_App = this;
+    Physics::SetCurrent(&m_Scene->GetPhysics());
+
+    m_Window->SetResizeCallback([this](uint32_t, uint32_t) {
+        if (!m_Rendering) RenderOnly();
+    });
+
+    FIRE2D_INFO("Fire2D Application initialized");
+    m_LastTime = glfwGetTime();
+}
+
+Application::~Application() {
+    OnShutdown();
+    if (m_Scene) m_Scene->Clear();
+    m_Assets.Clear();
+    m_Audio.Shutdown();
+    Audio::SetCurrent(nullptr);
+    Physics::SetCurrent(nullptr);
+    Assets::SetCurrent(nullptr);
+    Graphics::SetMainCamera(nullptr);
+    Graphics::SetCurrentDevice(nullptr);
+    if (m_Device) m_Device->Shutdown();
+}
+
+void Application::LoadScene(std::unique_ptr<Scene> scene) {
+    m_PendingScene = std::move(scene);
+}
+
+void Application::ApplyPendingSceneSwap() {
+    if (!m_PendingScene) return;
+
+    if (m_Scene) {
+        m_Scene->OnUnload();
+        m_Scene->Clear();
+    }
+
+    m_Scene         = std::move(m_PendingScene);
+    m_Scene->m_App  = this;
+    Physics::SetCurrent(&m_Scene->GetPhysics());
+    m_Scene->OnLoad();
+}
+
+void Application::Frame() {
+    double now = glfwGetTime();
+    float dt = float(now - m_LastTime);
+    m_LastTime = now;
+
+    Input::detail::BeginFrame();
+    Input::detail::PollGamepads();
+
+    if (!m_Window->PollEvents()) {
+        m_Running = false;
+#ifdef __EMSCRIPTEN__
+        emscripten_cancel_main_loop();
+#endif
+        return;
+    }
+
+    // Фиксированный шаг — вызывает OnFixedUpdate у объектов 0..N раз за кадр.
+    m_FixedAccum += dt;
+    while (m_FixedAccum >= m_FixedStep) {
+        m_Scene->FixedUpdate(m_FixedStep);
+        m_FixedAccum -= m_FixedStep;
+    }
+
+    // Переменный шаг — вызывает OnUpdate у объектов один раз.
+    m_Scene->Update(dt);
+
+    RenderOnly();
+
+    // Смена сцены — в конце кадра, после рендера.
+    ApplyPendingSceneSwap();
+}
+
+void Application::RenderOnly() {
+    if (m_Rendering) return;
+    m_Rendering = true;
+
+    if (auto* cam = Graphics::MainCamera()) {
+        cam->SetViewport(m_Window->Width(), m_Window->Height());
+    }
+
+    RHI::Viewport vp{ 0, 0, (int)m_Window->Width(), (int)m_Window->Height() };
+    m_Device->SetViewport(vp);
+    m_Device->SetClearColor(m_Scene->clearColor);
+    m_Device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
+
+    // Сцена: SpriteBatch для SpriteRenderer'ов + OnRender для каждого объекта.
+    m_Scene->Render();
+
+    // Инфраструктурный оверлей (ImGui, debug) — Application-уровень.
+    OnRender();
+
+    m_Window->SwapBuffers();
+
+    m_Rendering = false;
+}
+
+void Application::EmscriptenFrameThunk(void* self) {
+    static_cast<Application*>(self)->Frame();
+}
+
+void Application::Run() {
+    OnInit();
+
+    // Если OnInit вызвал LoadScene — применить сразу, до первого кадра.
+    ApplyPendingSceneSwap();
+
+#ifdef __EMSCRIPTEN__
+    emscripten_set_main_loop_arg(&Application::EmscriptenFrameThunk, this, 0, 1);
+#else
+    while (m_Running) Frame();
+#endif
+}
+
+} // namespace Fire2D

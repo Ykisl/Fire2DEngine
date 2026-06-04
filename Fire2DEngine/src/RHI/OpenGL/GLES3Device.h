@@ -1,0 +1,64 @@
+#pragma once
+
+#include "Fire2D/RHI/IRenderDevice.h"
+#include "RHI/OpenGL/GLHeaders.h"
+
+namespace Fire2D::RHI {
+
+class GLES3Pipeline;
+
+class GLES3Device final : public IRenderDevice {
+public:
+    GLES3Device()  = default;
+    ~GLES3Device() override = default;
+
+    bool Initialize(ProcLoaderFn loader) override;
+    void Shutdown() override;
+
+    GraphicsAPI  API() const override { return GraphicsAPI::OpenGLES3; }
+    ShaderFormat PreferredShaderFormat() const override { return ShaderFormat::GLSL_ES_300; }
+    bool         SupportsShaderFormat(ShaderFormat fmt) const override {
+        return fmt == ShaderFormat::GLSL_ES_300;
+    }
+
+    std::unique_ptr<IShader>   CreateShader  (const ShaderDesc&)   override;
+    std::unique_ptr<IBuffer>   CreateBuffer  (const BufferDesc&)   override;
+    std::unique_ptr<IPipeline> CreatePipeline(const PipelineDesc&) override;
+    std::unique_ptr<ITexture>  CreateTexture (const TextureDesc&)  override;
+
+    void SetViewport(const Viewport& vp) override;
+    void SetClearColor(const Color4f& c) override;
+    void Clear(uint32_t flags) override;
+
+    void BindPipeline(IPipeline* pipeline) override;
+    void BindVertexBuffer(IBuffer* buffer) override;
+    void BindIndexBuffer(IBuffer* buffer, IndexFormat format) override;
+    void BindTexture(uint32_t unit, ITexture* texture) override;
+    void Draw       (uint32_t vertexCount, uint32_t firstVertex = 0) override;
+    void DrawIndexed(uint32_t indexCount,  uint32_t firstIndex   = 0) override;
+
+    void SetUniform1f  (const char* name, float x) override;
+    void SetUniform2f  (const char* name, float x, float y) override;
+    void SetUniform4f  (const char* name, float x, float y, float z, float w) override;
+    void SetUniform1i  (const char* name, int32_t v) override;
+    void SetUniformMat4(const char* name, const float* m) override;
+
+private:
+    bool   m_Initialized  = false;
+    GLenum m_CurPrimitive = GL_TRIANGLES;
+    GLenum m_IndexType    = GL_UNSIGNED_SHORT;
+    GLuint m_CurProgram   = 0;
+    GLES3Pipeline* m_CurPipeline = nullptr;
+
+    GLint UniformLoc(const char* name);
+
+    // Применяют соответствующую стадию RenderState напрямую в GL.
+    // Вызываются из BindPipeline() по составным частям, так что добавление
+    // новой стадии (например ColorWriteMask) не трогает уже работающий код.
+    void ApplyBlendState  (const BlendState&   bs);
+    void ApplyCullState   (const CullState&    cs);
+    void ApplyDepthState  (const DepthState&   ds);
+    void ApplyStencilState(const StencilState& ss);
+};
+
+} // namespace Fire2D::RHI

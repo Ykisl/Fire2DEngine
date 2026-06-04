@@ -1,0 +1,62 @@
+#pragma once
+
+#include "Fire2D/Fire2DExport.h"
+#include "Fire2D/RHI/RHITypes.h"
+#include "Fire2D/RHI/IShader.h"
+#include "Fire2D/RHI/IBuffer.h"
+#include "Fire2D/RHI/IPipeline.h"
+#include "Fire2D/RHI/ITexture.h"
+#include <memory>
+
+namespace Fire2D::RHI {
+
+// Абстрактное устройство рендеринга. Все вызовы графического API скрыты
+// за этим интерфейсом — верхний код не знает, какой бэкенд работает
+// (GLES3/WebGL2 сейчас; в будущем SPIR-V/WebGPU/PICA и т.п.).
+class FIRE2D_EXPORT IRenderDevice {
+public:
+    virtual ~IRenderDevice() = default;
+
+    // --- Lifecycle --------------------------------------------------------
+    virtual bool Initialize(ProcLoaderFn loader) = 0;
+    virtual void Shutdown() = 0;
+
+    // --- Capabilities -----------------------------------------------------
+    virtual GraphicsAPI  API() const = 0;
+    virtual ShaderFormat PreferredShaderFormat() const = 0;
+    virtual bool         SupportsShaderFormat(ShaderFormat fmt) const = 0;
+
+    // --- Resource creation ------------------------------------------------
+    virtual std::unique_ptr<IShader>   CreateShader  (const ShaderDesc&   desc) = 0;
+    virtual std::unique_ptr<IBuffer>   CreateBuffer  (const BufferDesc&   desc) = 0;
+    virtual std::unique_ptr<IPipeline> CreatePipeline(const PipelineDesc& desc) = 0;
+    virtual std::unique_ptr<ITexture>  CreateTexture (const TextureDesc&  desc) = 0;
+
+    // --- Render state -----------------------------------------------------
+    virtual void SetViewport(const Viewport& vp) = 0;
+    virtual void SetClearColor(const Color4f& color) = 0;
+    virtual void Clear(uint32_t flags) = 0;
+
+    // --- Draw -------------------------------------------------------------
+    virtual void BindPipeline(IPipeline* pipeline) = 0;
+    virtual void BindVertexBuffer(IBuffer* buffer) = 0;
+    virtual void BindIndexBuffer(IBuffer* buffer, IndexFormat format) = 0;
+    // Привязывает текстуру к указанному текстурному юниту (0..N).
+    // В шейдере sampler2D получает значение юнита через SetUniform1i.
+    virtual void BindTexture(uint32_t unit, ITexture* texture) = 0;
+
+    virtual void Draw       (uint32_t vertexCount, uint32_t firstVertex = 0) = 0;
+    virtual void DrawIndexed(uint32_t indexCount,  uint32_t firstIndex = 0) = 0;
+
+    // --- Uniforms (минимальный интерим-API; позже заменим на UBO) ---------
+    // Действуют на текущий pipeline (должен быть привязан через BindPipeline).
+    virtual void SetUniform1f  (const char* name, float x) = 0;
+    virtual void SetUniform2f  (const char* name, float x, float y) = 0;
+    virtual void SetUniform4f  (const char* name, float x, float y, float z, float w) = 0;
+    virtual void SetUniform1i  (const char* name, int32_t v) = 0;
+    virtual void SetUniformMat4(const char* name, const float* col_major_16) = 0;
+};
+
+FIRE2D_EXPORT std::unique_ptr<IRenderDevice> CreateDevice();
+
+} // namespace Fire2D::RHI

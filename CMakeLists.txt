@@ -1,0 +1,50 @@
+cmake_minimum_required(VERSION 3.24)
+project(Fire2D LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Экспорт compile_commands.json — чтобы IDE (VS Code / clangd) видели
+# правильные флаги (в т.ч. -std=c++20) и не ругались на std::span.
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+    set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+    set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+endif()
+
+option(FIRE2D_SHARED  "Build Fire2DEngine as a shared library (native only)" OFF)
+option(FIRE2D_BUILD_SANDBOX "Build the Sandbox test application" ON)
+option(FIRE2D_BUILD_DEMOS   "Build demo applications"             ON)
+
+if(EMSCRIPTEN)
+    set(FIRE2D_PLATFORM_WEB ON)
+    set(FIRE2D_SHARED OFF CACHE BOOL "" FORCE)
+else()
+    set(FIRE2D_PLATFORM_NATIVE ON)
+endif()
+
+# MinGW: статически линкуем GCC/libstdc++/winpthread рантаймы, чтобы .exe
+# не зависел от DLL из MSYS2/Git-for-Windows и запускался на любой машине.
+if(MINGW AND NOT EMSCRIPTEN)
+    add_link_options(-static -static-libgcc -static-libstdc++)
+endif()
+
+add_subdirectory(Fire2DEngine)
+
+if(FIRE2D_BUILD_SANDBOX)
+    add_subdirectory(Sandbox)
+endif()
+
+if(FIRE2D_BUILD_DEMOS)
+    add_subdirectory(Demos/Triangle)
+    add_subdirectory(Demos/TexturedQuad)
+    add_subdirectory(Demos/Sprites)
+    add_subdirectory(Demos/DvdLogo)
+    add_subdirectory(Demos/CameraFlight)
+    add_subdirectory(Demos/SceneDemo)
+    add_subdirectory(Demos/AudioDemo)
+    add_subdirectory(Demos/TilemapDemo)
+endif()

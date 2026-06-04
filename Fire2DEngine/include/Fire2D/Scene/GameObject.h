@@ -1,0 +1,200 @@
+#pragma once
+
+#include "Component.h"
+#include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Math/Transform2D.h"
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <string>
+#include <typeindex>
+#include <unordered_map>
+#include <vector>
+
+namespace Fire2D {
+using namespace Math;
+
+class GameObject; // forward
+class Scene;      // forward
+
+// Transform — как в Unity.
+//
+//   Локальная система (прямой доступ к полям, как Unity transform.localPosition):
+//       localPosition, localRotation, localScale
+//
+//   Мировая система (вычисляется по цепочке родителей, как Unity transform.position):
+//       position(),   rotation(),   scale()          — геттеры
+//       SetPosition(v), SetRotation(r), SetScale(v)  — сеттеры (конвертируют в local)
+//
+// Если у объекта нет родителя: local == world.
+class FIRE2D_EXPORT Transform {
+public:
+    Vec2  localPosition = { 0.0f, 0.0f };
+    float localRotation = 0.0f;
+    Vec2  localScale    = { 1.0f, 1.0f };
+
+    // Мировые координаты (Unity: transform.position/rotation/lossyScale).
+    Vec2  position() const;
+    float rotation() const;
+    Vec2  scale() const;
+
+    // Установка в мировой системе (Unity: transform.position = v).
+    // Автоматически конвертирует в local через обратный transform родителя.
+    void SetPosition(Vec2 world);
+    void SetRotation(float world);
+
+private:
+    friend class GameObject;
+    friend class Scene;
+    GameObject* m_Owner = nullptr;
+};
+
+// Базовый объект сцены — аналог GameObject в Unity.
+//
+// Иерархия:
+//   child->SetParent(parent);
+//   child->transform.localPosition = { 1, 0 }; // +1 по X от parent'а
+//   child->transform.position();               // world
+//
+// Пример:
+//   auto* p = Instantiate<Pivot>();
+//   auto* c = Instantiate<Child>();
+//   c->SetParent(p);
+//   c->transform.localPosition = { 2, 0 };
+//   p->transform.localRotation = Pi/2;
+//   // c->transform.position() == { 0, 2 } (повёрнуто на 90° вокруг pivot)
+class FIRE2D_EXPORT GameObject {
+public:
+    std::string name;
+    Transform   transform; // local поля + world getters/setters
+    int         layer = 0; // порядок отрисовки
+
+    // --- Компоненты --------------------------------------------------------
+    template<typename T, typename... Args>
+    T* AddComponent(Args&&... args) {
+        static_assert(std::is_base_of_v<Component, T>,
+                      "T must derive from Fire2D::Component");
+        auto comp = std::make_unique<T>(std::forward<Args>(args)...);
+        T* ptr = comp.get();
+        comp->gameObject = this;
+        ptr->OnAttach(); // например, Collider регистрируется в PhysicsWorld
+        m_Components[std::type_index(typeid(T))] = std::move(comp);
+        return ptr;
+    }
+
+    template<typename T>
+    T* GetComponent() const {
+        auto it = m_Components.find(std::type_index(typeid(T)));
+        if (it == m_Components.end()) return nullptr;
+        return static_cast<T*>(it->second.get());
+    }
+
+    // --- Иерархия ----------------------------------------------------------
+    void SetParent(GameObject* parent) {
+        if (m_Parent == parent || parent == this) return;
+        if (m_Parent) {
+            auto& c = m_Parent->m_Children;
+            c.erase(std::remove(c.begin(), c.end(), this), c.end());
+        }
+        m_Parent = parent;
+        if (parent) parent->m_Children.push_back(this);
+    }
+
+    GameObject*                     GetParent()   const { return m_Parent; }
+    const std::vector<GameObject*>& GetChildren() const { return m_Children; }
+
+    // --- Lifecycle ---------------------------------------------------------
+    virtual void OnInit()                {}
+    virtual void OnStart()               {}
+    virtual void OnFixedUpdate(float dt) { (void)dt; }
+    virtual void OnUpdate(float dt)      { (void)dt; }
+    // OnLateUpdate — после того как ВСЕ OnUpdate завершены. Аналог Unity.
+    // Используй для camera-follow, UI-привязок и вещей, которые должны читать
+    // финальные позиции других объектов в этом кадре.
+    virtual void OnLateUpdate(float dt)  { (void)dt; }
+    // OnPreRender — рисуется ДО SpriteBatch всех SpriteRenderer'ов. Для фонов:
+    // tilemap, parallax, skybox. Иначе тайлмап рисовался бы поверх персонажей.
+    virtual void OnPreRender()           {}
+    // OnRender — рисуется ПОСЛЕ SpriteBatch. Для передних эффектов / debug-draw.
+    virtual void OnRender()              {}
+    virtual void OnDestroy()             {}
+
+    // --- Collision / Trigger events (из PhysicsWorld) ---------------------
+    // other — коллайдер другого объекта (other->gameObject даёт сам объект).
+    virtual void OnTriggerEnter(class Collider* other) { (void)other; }
+    virtual void OnTriggerStay (class Collider* other) { (void)other; }
+    virtual void OnTriggerExit (class Collider* other) { (void)other; }
+
+    // --- Управление временем жизни ---------------------------------------
+    void Destroy() {
+        if (m_PendingDestroy) return;
+        m_PendingDestroy = true;
+        for (auto* c : m_Children) c->Destroy();
+    }
+    bool   IsAlive()  const { return !m_PendingDestroy; }
+    Scene* GetScene() const { return m_Scene; }
+
+    virtual ~GameObject() = default;
+
+    GameObject() { transform.m_Owner = this; }
+
+private:
+    friend class Scene;
+    friend class Transform;
+
+    Scene* m_Scene          = nullptr;
+    bool   m_Started        = false;
+    bool   m_PendingDestroy = false;
+
+    GameObject*              m_Parent = nullptr;
+    std::vector<GameObject*> m_Children;
+
+    std::unordered_map<std::type_index, std::unique_ptr<Component>> m_Components;
+};
+
+// --- Реализация Transform ---------------------------------------------------
+// Определяем после GameObject, т.к. нужен доступ к m_Parent и transform родителя.
+
+inline Vec2 Transform::position() const {
+    if (!m_Owner || !m_Owner->m_Parent) return localPosition;
+    const Transform& p = m_Owner->m_Parent->transform;
+    const Vec2  pp = p.position();
+    const float pr = p.rotation();
+    const Vec2  ps = p.scale();
+    const Vec2  scaled{ localPosition.x * ps.x, localPosition.y * ps.y };
+    const float c = std::cos(pr), s = std::sin(pr);
+    return { pp.x + c*scaled.x - s*scaled.y,
+             pp.y + s*scaled.x + c*scaled.y };
+}
+
+inline float Transform::rotation() const {
+    if (!m_Owner || !m_Owner->m_Parent) return localRotation;
+    return m_Owner->m_Parent->transform.rotation() + localRotation;
+}
+
+inline Vec2 Transform::scale() const {
+    if (!m_Owner || !m_Owner->m_Parent) return localScale;
+    const Vec2 ps = m_Owner->m_Parent->transform.scale();
+    return { ps.x * localScale.x, ps.y * localScale.y };
+}
+
+inline void Transform::SetPosition(Vec2 world) {
+    if (!m_Owner || !m_Owner->m_Parent) { localPosition = world; return; }
+    const Transform& p = m_Owner->m_Parent->transform;
+    const Vec2  pp = p.position();
+    const float pr = p.rotation();
+    const Vec2  ps = p.scale();
+    const Vec2  d{ world.x - pp.x, world.y - pp.y };
+    // Обратное вращение на -pr и обратный scale.
+    const float c = std::cos(-pr), s = std::sin(-pr);
+    const Vec2  unrot{ c*d.x - s*d.y, s*d.x + c*d.y };
+    localPosition = { unrot.x / ps.x, unrot.y / ps.y };
+}
+
+inline void Transform::SetRotation(float world) {
+    if (!m_Owner || !m_Owner->m_Parent) { localRotation = world; return; }
+    localRotation = world - m_Owner->m_Parent->transform.rotation();
+}
+
+} // namespace Fire2D

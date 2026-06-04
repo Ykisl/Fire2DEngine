@@ -1,0 +1,76 @@
+#pragma once
+
+#include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/Vertex2D.h"
+#include "Fire2D/Math/Rect.h"
+#include "Fire2D/Math/Vec2.h"
+#include "Fire2D/Math/Vec4.h"
+#include "Fire2D/RHI/IBuffer.h"
+
+#include <memory>
+#include <vector>
+
+namespace Fire2D::Graphics {
+using namespace Math;
+
+class Material;
+
+// LineBatch — батчер линейных примитивов (lines) как thin-quads.
+// Каждая линия = 2 треугольника (4 вершины, 6 индексов). Один draw call
+// на Flush(). u_ViewProj берётся из MainCamera автоматически.
+//
+// Использование:
+//   batch.Begin();
+//   batch.AddLine({0,0}, {5,0}, {1,0,0,1}, 0.05f);
+//   batch.AddCircle({3,3}, 1.0f, {0,1,0,1}, 0.03f);
+//   batch.End();
+class FIRE2D_EXPORT LineBatch {
+public:
+    explicit LineBatch(uint32_t maxLines = 4096);
+    ~LineBatch();
+
+    LineBatch(const LineBatch&)            = delete;
+    LineBatch& operator=(const LineBatch&) = delete;
+
+    void Begin();
+    void End();       // flush + завершение кадра
+
+    // --- Примитивы --------------------------------------------------------
+    void AddLine(Vec2 a, Vec2 b, Vec4 color, float thickness = 0.03f);
+
+    // Луч из origin с заданной длиной.
+    void AddRay(Vec2 origin, Vec2 direction, float length, Vec4 color, float thickness = 0.03f);
+
+    // AABB-прямоугольник (4 линии).
+    void AddBox(Rect r, Vec4 color, float thickness = 0.03f);
+
+    // Повёрнутый OBB (центр, полуразмер, rotation в радианах).
+    void AddOBB(Vec2 center, Vec2 halfSize, float rotation, Vec4 color, float thickness = 0.03f);
+
+    // Окружность через polyline (больше segments — плавнее).
+    void AddCircle(Vec2 center, float radius, Vec4 color, float thickness = 0.03f, int segments = 24);
+
+    // Ломаная из точек. closed — соединить конец с началом.
+    void AddPolyline(const Vec2* points, size_t count, Vec4 color, float thickness = 0.03f, bool closed = false);
+
+    // Стрелка (line + треугольник на конце).
+    void AddArrow(Vec2 from, Vec2 to, Vec4 color, float thickness = 0.03f);
+
+    std::size_t LineCount() const { return m_LineCount; }
+
+private:
+    void EnsureInitialized();
+    void Flush();
+
+    uint32_t m_MaxLines;
+    uint32_t m_LineCount = 0;
+    bool     m_Initialized = false;
+    bool     m_InBatch     = false;
+
+    std::vector<Vertex2D>        m_VertCPU;   // 4 вершины на линию
+    std::shared_ptr<Material>    m_Material;
+    std::unique_ptr<RHI::IBuffer> m_VB;
+    std::unique_ptr<RHI::IBuffer> m_IB;
+};
+
+} // namespace Fire2D::Graphics

@@ -1,0 +1,106 @@
+#pragma once
+
+#include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Physics/PhysicsWorld.h"
+#include "Fire2D/RHI/RHITypes.h"
+#include "Fire2D/Scene/GameObject.h"
+#include "Fire2D/Graphics/LineBatch.h"
+#include "Fire2D/Graphics/SpriteBatch.h"
+
+#include <memory>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+namespace Fire2D {
+
+class Application; // forward declaration
+
+// Scene — полиморфная сущность. Наследуйся и переопредели OnLoad() чтобы
+// наполнить сцену объектами. Application владеет активной сценой и сменяет её
+// через Application::LoadScene(std::make_unique<MyScene>()).
+//
+// Пример:
+//   class GameScene : public Fire2D::Scene {
+//       void OnLoad() override {
+//           clearColor = { 0.05f, 0.05f, 0.1f, 1.0f };
+//           auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(20.0f);
+//           cam->MakeMain();
+//           Instantiate<Player>();
+//       }
+//   };
+//
+//   app->LoadScene(std::make_unique<GameScene>());
+class FIRE2D_EXPORT Scene {
+public:
+    explicit Scene(uint32_t batchSize = 4096);
+    virtual ~Scene() = default;
+
+    Scene(const Scene&)            = delete;
+    Scene& operator=(const Scene&) = delete;
+
+    // --- Lifecycle (переопределяй в наследниках) ----------------------------
+    // OnLoad   — когда сцена становится активной в Application. Наполни её здесь.
+    // OnUnload — перед выгрузкой (до Clear всех объектов).
+    virtual void OnLoad()   {}
+    virtual void OnUnload() {}
+
+    // --- Цвет очистки фона (вместо Application::SetClearColor) --------------
+    RHI::Color4f clearColor = { 0.1f, 0.12f, 0.16f, 1.0f };
+
+    // --- Создание объектов --------------------------------------------------
+    template<typename T = GameObject, typename... Args>
+    T* Instantiate(Args&&... args) {
+        static_assert(std::is_base_of_v<GameObject, T>,
+                      "T must derive from Fire2D::GameObject");
+        auto obj     = std::make_shared<T>(std::forward<Args>(args)...);
+        obj->m_Scene = this;
+        obj->OnInit();
+        m_Pending.push_back(obj);
+        return obj.get();
+    }
+
+    // --- Доступ к Application -----------------------------------------------
+    Application* GetApplication() const { return m_App; }
+
+    // --- Загрузка из файла (заглушка) ---------------------------------------
+    // Пока возвращает пустую базовую сцену и логирует warning.
+    // В будущем распарсит JSON/binary и построит объекты.
+    static std::unique_ptr<Scene> LoadFromFile(const std::string& path);
+
+    // --- Обновление и рендер (вызывается Application'ом) --------------------
+    void FixedUpdate(float dt);
+    void Update(float dt);
+    void Render();
+
+    // Немедленно уничтожить все объекты (OnDestroy на каждом).
+    void Clear();
+
+    // --- Физика -------------------------------------------------------------
+    PhysicsWorld&       GetPhysics()       { return m_Physics; }
+    const PhysicsWorld& GetPhysics() const { return m_Physics; }
+
+    // --- Информация ---------------------------------------------------------
+    std::size_t ObjectCount() const { return m_Objects.size(); }
+
+private:
+    friend class Application;
+
+    void FlushPending();
+    void PurgeDestroyed();
+
+    // ВАЖНО: m_Physics объявлен ПЕРЕД m_Objects. Деструкторы C++ идут в обратном
+    // порядке объявления, значит сначала уничтожатся объекты (и их колайдеры,
+    // которые в ~Collider() вызовут PhysicsWorld::Unregister) и только потом
+    // m_Physics. Иначе — use-after-free.
+    PhysicsWorld          m_Physics;
+    Graphics::SpriteBatch m_Batch;
+    Graphics::LineBatch   m_LineBatch; // debug + LineRenderer'ы (overlay)
+    Application*          m_App = nullptr;
+
+    std::vector<std::shared_ptr<GameObject>> m_Objects;
+    std::vector<std::shared_ptr<GameObject>> m_Pending;
+};
+
+} // namespace Fire2D

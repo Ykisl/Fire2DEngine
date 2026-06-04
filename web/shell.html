@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fire2D</title>
+<style>
+    html, body { margin: 0; height: 100%; background: #111; color: #ddd; font-family: system-ui, sans-serif; }
+    #canvas    { display: block; width: 100vw; height: 100vh; outline: none; }
+    #status    { position: fixed; left: 8px; bottom: 8px; font-size: 12px; opacity: 0.6; }
+</style>
+</head>
+<body>
+<canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+<div id="status">loading…</div>
+<script>
+    var statusEl = document.getElementById('status');
+    var Module = {
+        canvas: document.getElementById('canvas'),
+        print:    function (t) { console.log(t); },
+        printErr: function (t) { console.error(t); },
+        setStatus: function (t) { statusEl.textContent = t || ''; }
+    };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

@@ -1,0 +1,196 @@
+include(FetchContent)
+include(GenerateExportHeader)
+
+set(FIRE2D_SOURCES
+    src/Core/Application.cpp
+    src/Core/AssetManager.cpp
+    src/Core/Log.cpp
+    src/Graphics/GraphicsContext.cpp
+    src/Graphics/Material.cpp
+    src/Graphics/Mesh.cpp
+    src/Graphics/Primitives.cpp
+    src/Graphics/Shader.cpp
+    src/Graphics/SpriteBatch.cpp
+    src/Graphics/LineBatch.cpp
+    src/Graphics/Texture.cpp
+    src/Debug/Debug.cpp
+    src/Input/Input.cpp
+    src/Platform/Window.cpp
+    src/ThirdParty/stb_image.cpp
+    src/ThirdParty/miniaudio_impl.cpp
+    src/ThirdParty/tsf_impl.cpp
+    src/Audio/AudioEngine.cpp
+    src/Audio/AudioClip.cpp
+    src/Audio/SoundFont.cpp
+    src/Audio/MidiTrack.cpp
+    src/Tilemap/Tileset.cpp
+    src/Tilemap/Tilemap.cpp
+    src/Scene/Scene.cpp
+    src/Physics/PhysicsWorld.cpp
+    src/RHI/OpenGL/GLES3Device.cpp
+    src/RHI/OpenGL/GLES3Shader.cpp
+    src/RHI/OpenGL/GLES3Buffer.cpp
+    src/RHI/OpenGL/GLES3Pipeline.cpp
+    src/RHI/OpenGL/GLES3Texture.cpp
+)
+
+set(FIRE2D_HEADERS
+    include/Fire2D/Fire2D.h
+    include/Fire2D/Core/Application.h
+    include/Fire2D/Core/AssetManager.h
+    include/Fire2D/Core/Log.h
+    include/Fire2D/Graphics/Camera2D.h
+    include/Fire2D/Graphics/GraphicsContext.h
+    include/Fire2D/Graphics/Material.h
+    include/Fire2D/Graphics/Mesh.h
+    include/Fire2D/Graphics/Primitives.h
+    include/Fire2D/Graphics/Shader.h
+    include/Fire2D/Graphics/Sprite.h
+    include/Fire2D/Graphics/SpriteBatch.h
+    include/Fire2D/Graphics/LineBatch.h
+    include/Fire2D/Graphics/Texture.h
+    include/Fire2D/Debug/Debug.h
+    include/Fire2D/Graphics/Vertex2D.h
+    include/Fire2D/Graphics/VertexLayout.h
+    include/Fire2D/Input/Gamepad.h
+    include/Fire2D/Input/Input.h
+    include/Fire2D/Input/Keys.h
+    include/Fire2D/Math/Math.h
+    include/Fire2D/Math/Mathf.h
+    include/Fire2D/Math/Vec2.h
+    include/Fire2D/Math/Vec3.h
+    include/Fire2D/Math/Vec4.h
+    include/Fire2D/Math/Mat3.h
+    include/Fire2D/Math/Mat4.h
+    include/Fire2D/Math/Quat.h
+    include/Fire2D/Math/Transform2D.h
+    include/Fire2D/Math/Rect.h
+    include/Fire2D/Platform/Window.h
+    include/Fire2D/Scene/Component.h
+    include/Fire2D/Scene/SpriteRenderer.h
+    include/Fire2D/Scene/LineRenderer.h
+    include/Fire2D/Scene/Camera.h
+    include/Fire2D/Scene/GameObject.h
+    include/Fire2D/Scene/Scene.h
+    include/Fire2D/Scene/SceneApp.h
+    include/Fire2D/Physics/Collider.h
+    include/Fire2D/Physics/CircleCollider.h
+    include/Fire2D/Physics/BoxCollider.h
+    include/Fire2D/Physics/PhysicsWorld.h
+    include/Fire2D/Audio/AudioEngine.h
+    include/Fire2D/Audio/AudioSource.h
+    include/Fire2D/Audio/AudioClip.h
+    include/Fire2D/Audio/SoundFont.h
+    include/Fire2D/Audio/MidiTrack.h
+    include/Fire2D/Tilemap/TileBehavior.h
+    include/Fire2D/Tilemap/Tileset.h
+    include/Fire2D/Tilemap/Tilemap.h
+    include/Fire2D/RHI/RHITypes.h
+    include/Fire2D/RHI/IShader.h
+    include/Fire2D/RHI/IBuffer.h
+    include/Fire2D/RHI/IPipeline.h
+    include/Fire2D/RHI/ITexture.h
+    include/Fire2D/RHI/IRenderDevice.h
+    src/RHI/OpenGL/GLHeaders.h
+    src/RHI/OpenGL/GLES3Device.h
+    src/RHI/OpenGL/GLES3Shader.h
+    src/RHI/OpenGL/GLES3Buffer.h
+    src/RHI/OpenGL/GLES3Pipeline.h
+    src/RHI/OpenGL/GLES3Texture.h
+)
+
+if(FIRE2D_SHARED)
+    add_library(Fire2DEngine SHARED ${FIRE2D_SOURCES} ${FIRE2D_HEADERS})
+    target_compile_definitions(Fire2DEngine PRIVATE FIRE2D_BUILD_DLL)
+else()
+    add_library(Fire2DEngine STATIC ${FIRE2D_SOURCES} ${FIRE2D_HEADERS})
+    target_compile_definitions(Fire2DEngine PUBLIC FIRE2D_STATIC)
+endif()
+
+add_library(Fire2D::Engine ALIAS Fire2DEngine)
+
+generate_export_header(Fire2DEngine
+    BASE_NAME FIRE2D
+    EXPORT_FILE_NAME ${CMAKE_CURRENT_BINARY_DIR}/include/Fire2D/Fire2DExport.h
+)
+
+target_include_directories(Fire2DEngine
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+# ---- stb (stb_image.h и прочие single-header либы nothings/stb) ----
+FetchContent_Declare(
+    stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG        master
+    GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(stb)
+target_include_directories(Fire2DEngine PRIVATE ${stb_SOURCE_DIR})
+
+# ---- miniaudio (single-header audio device + mixer + decoders) ----
+FetchContent_Declare(
+    miniaudio
+    GIT_REPOSITORY https://github.com/mackron/miniaudio.git
+    GIT_TAG        0.11.21
+    GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(miniaudio)
+target_include_directories(Fire2DEngine PRIVATE ${miniaudio_SOURCE_DIR})
+
+# ---- TinySoundFont + TinyMidiLoader (SF2 синтез + MIDI парсер) ----
+FetchContent_Declare(
+    tinysoundfont
+    GIT_REPOSITORY https://github.com/schellingb/TinySoundFont.git
+    GIT_TAG        main
+    GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(tinysoundfont)
+target_include_directories(Fire2DEngine PRIVATE ${tinysoundfont_SOURCE_DIR})
+
+# ---- GLFW ----
+if(EMSCRIPTEN)
+    # Порт GLFW3 идёт внутри Emscripten; символы GL — тоже.
+    target_link_options(Fire2DEngine PUBLIC
+        "-sUSE_GLFW=3"
+        "-sMIN_WEBGL_VERSION=2"
+        "-sMAX_WEBGL_VERSION=2"
+        "-sFULL_ES3=1"
+    )
+else()
+    FetchContent_Declare(
+        glfw
+        GIT_REPOSITORY https://github.com/glfw/glfw.git
+        GIT_TAG 3.4
+        GIT_SHALLOW TRUE
+    )
+    set(GLFW_BUILD_DOCS      OFF CACHE BOOL "" FORCE)
+    set(GLFW_BUILD_TESTS     OFF CACHE BOOL "" FORCE)
+    set(GLFW_BUILD_EXAMPLES  OFF CACHE BOOL "" FORCE)
+    set(GLFW_INSTALL         OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(glfw)
+    target_link_libraries(Fire2DEngine PUBLIC glfw)
+
+    # glad (OpenGL ES 3.0 loader) — только нативно
+    FetchContent_Declare(
+        glad
+        GIT_REPOSITORY https://github.com/Dav1dde/glad.git
+        GIT_TAG v2.0.6
+        GIT_SHALLOW TRUE
+        SOURCE_SUBDIR cmake
+    )
+    FetchContent_MakeAvailable(glad)
+    glad_add_library(glad_gles2 STATIC API gles2=3.0)
+    target_link_libraries(Fire2DEngine PUBLIC glad_gles2)
+    target_compile_definitions(Fire2DEngine PUBLIC FIRE2D_USE_GLAD)
+endif()
+
+if(MSVC)
+    target_compile_options(Fire2DEngine PRIVATE /W4 /permissive-)
+else()
+    target_compile_options(Fire2DEngine PRIVATE -Wall -Wextra -Wpedantic)
+endif()

@@ -1,0 +1,64 @@
+#pragma once
+
+#include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/Material.h"
+#include "Fire2D/Graphics/Sprite.h"
+#include "Fire2D/Graphics/Vertex2D.h"
+#include "Fire2D/RHI/IRenderDevice.h"
+
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+namespace Fire2D::Graphics {
+using namespace Math;
+
+// Батчинг-рендерер спрайтов: собирает подряд идущие Draw() в один
+// большой VBO и выдаёт по одному draw call на текстуру.
+//
+// Использование:
+//   SpriteBatch batch(2000);
+//   batch.Begin();
+//   for (auto& s : sprites) batch.Draw(s);
+//   batch.End();
+//
+// При смене текстуры или переполнении батч автоматически сбрасывается
+// и начинается новый.
+class FIRE2D_EXPORT SpriteBatch {
+public:
+    explicit SpriteBatch(uint32_t maxSpritesPerBatch = 2000);
+    ~SpriteBatch();
+
+    SpriteBatch(const SpriteBatch&)            = delete;
+    SpriteBatch& operator=(const SpriteBatch&) = delete;
+
+    void Begin();
+    void End();
+
+    void Draw(const Sprite& sprite);
+    void Draw(const std::shared_ptr<Texture>& texture,
+              Vec2 position, Vec2 size,
+              Vec4 color = { 1.0f, 1.0f, 1.0f, 1.0f },
+              float rotation = 0.0f);
+
+    // Заменить стандартный sprite-шейдер своим (например, для эффектов).
+    // Шейдер должен принимать StandardVertex2DLayout и семплер u_MainTex.
+    void SetMaterial(std::shared_ptr<Material> material);
+
+private:
+    void EnsureInitialized();
+    void Flush();
+
+    uint32_t m_MaxSprites;
+    uint32_t m_Count = 0;
+    bool     m_InBatch     = false;
+    bool     m_Initialized = false;
+
+    std::shared_ptr<Material>        m_Material;
+    std::unique_ptr<RHI::IBuffer>    m_VB;
+    std::unique_ptr<RHI::IBuffer>    m_IB;
+    std::vector<Vertex2D>            m_VertCPU;
+    std::shared_ptr<Texture>         m_CurTexture;
+};
+
+} // namespace Fire2D::Graphics

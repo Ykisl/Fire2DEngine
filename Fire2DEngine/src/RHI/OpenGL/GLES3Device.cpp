@@ -1,0 +1,503 @@
+#include "RHI/OpenGL/GLES3Device.h"
+#include "RHI/OpenGL/GLES3Shader.h"
+#include "RHI/OpenGL/GLES3Buffer.h"
+#include "RHI/OpenGL/GLES3Pipeline.h"
+#include "RHI/OpenGL/GLES3Texture.h"
+#include "Fire2D/Core/Log.h"
+
+#include <string>
+
+namespace Fire2D::RHI {
+
+// ---------------------------------------------------------------------------
+// Перевод enum'ов RHI → GL
+// ---------------------------------------------------------------------------
+
+static GLenum ToGLShaderStage(ShaderStage s) {
+    switch (s) {
+        case ShaderStage::Vertex:   return GL_VERTEX_SHADER;
+        case ShaderStage::Fragment: return GL_FRAGMENT_SHADER;
+        case ShaderStage::Compute:  return 0; // GLES3.0 не имеет compute
+    }
+    return 0;
+}
+
+static GLenum ToGLBufferTarget(BufferUsage u) {
+    switch (u) {
+        case BufferUsage::Vertex:  return GL_ARRAY_BUFFER;
+        case BufferUsage::Index:   return GL_ELEMENT_ARRAY_BUFFER;
+        case BufferUsage::Uniform: return GL_UNIFORM_BUFFER;
+    }
+    return GL_ARRAY_BUFFER;
+}
+
+static GLenum ToGLBufferAccess(BufferAccess a) {
+    switch (a) {
+        case BufferAccess::Static:  return GL_STATIC_DRAW;
+        case BufferAccess::Dynamic: return GL_DYNAMIC_DRAW;
+        case BufferAccess::Stream:  return GL_STREAM_DRAW;
+    }
+    return GL_STATIC_DRAW;
+}
+
+static GLenum ToGLPrimitive(PrimitiveType p) {
+    switch (p) {
+        case PrimitiveType::Triangles:     return GL_TRIANGLES;
+        case PrimitiveType::TriangleStrip: return GL_TRIANGLE_STRIP;
+        case PrimitiveType::Lines:         return GL_LINES;
+        case PrimitiveType::LineStrip:     return GL_LINE_STRIP;
+        case PrimitiveType::Points:        return GL_POINTS;
+    }
+    return GL_TRIANGLES;
+}
+
+static GLenum ToGLBlendFactor(BlendFactor f) {
+    switch (f) {
+        case BlendFactor::Zero:             return GL_ZERO;
+        case BlendFactor::One:              return GL_ONE;
+        case BlendFactor::SrcAlpha:         return GL_SRC_ALPHA;
+        case BlendFactor::OneMinusSrcAlpha: return GL_ONE_MINUS_SRC_ALPHA;
+        case BlendFactor::DstAlpha:         return GL_DST_ALPHA;
+        case BlendFactor::OneMinusDstAlpha: return GL_ONE_MINUS_DST_ALPHA;
+        case BlendFactor::SrcColor:         return GL_SRC_COLOR;
+        case BlendFactor::OneMinusSrcColor: return GL_ONE_MINUS_SRC_COLOR;
+        case BlendFactor::DstColor:         return GL_DST_COLOR;
+        case BlendFactor::OneMinusDstColor: return GL_ONE_MINUS_DST_COLOR;
+    }
+    return GL_ONE;
+}
+
+static GLenum ToGLBlendOp(BlendOp o) {
+    switch (o) {
+        case BlendOp::Add:             return GL_FUNC_ADD;
+        case BlendOp::Subtract:        return GL_FUNC_SUBTRACT;
+        case BlendOp::ReverseSubtract: return GL_FUNC_REVERSE_SUBTRACT;
+        case BlendOp::Min:             return GL_MIN;
+        case BlendOp::Max:             return GL_MAX;
+    }
+    return GL_FUNC_ADD;
+}
+
+static GLenum ToGLCompareOp(CompareOp c) {
+    switch (c) {
+        case CompareOp::Never:        return GL_NEVER;
+        case CompareOp::Less:         return GL_LESS;
+        case CompareOp::LessEqual:    return GL_LEQUAL;
+        case CompareOp::Equal:        return GL_EQUAL;
+        case CompareOp::NotEqual:     return GL_NOTEQUAL;
+        case CompareOp::GreaterEqual: return GL_GEQUAL;
+        case CompareOp::Greater:      return GL_GREATER;
+        case CompareOp::Always:       return GL_ALWAYS;
+    }
+    return GL_LEQUAL;
+}
+
+static GLenum ToGLStencilOp(StencilOp o) {
+    switch (o) {
+        case StencilOp::Keep:           return GL_KEEP;
+        case StencilOp::Zero:           return GL_ZERO;
+        case StencilOp::Replace:        return GL_REPLACE;
+        case StencilOp::IncrementClamp: return GL_INCR;
+        case StencilOp::DecrementClamp: return GL_DECR;
+        case StencilOp::Invert:         return GL_INVERT;
+        case StencilOp::IncrementWrap:  return GL_INCR_WRAP;
+        case StencilOp::DecrementWrap:  return GL_DECR_WRAP;
+    }
+    return GL_KEEP;
+}
+
+struct VertexFormatInfo {
+    GLint   components;
+    GLenum  type;
+    GLboolean normalized;
+    GLsizei size;
+};
+
+struct GLTextureFormat {
+    GLenum internalFormat;
+    GLenum format;
+    GLenum type;
+};
+
+static GLTextureFormat ToGLTextureFormat(PixelFormat f) {
+    switch (f) {
+        case PixelFormat::R8:      return { GL_R8,       GL_RED,  GL_UNSIGNED_BYTE };
+        case PixelFormat::RG8:     return { GL_RG8,      GL_RG,   GL_UNSIGNED_BYTE };
+        case PixelFormat::RGB8:    return { GL_RGB8,     GL_RGB,  GL_UNSIGNED_BYTE };
+        case PixelFormat::RGBA8:   return { GL_RGBA8,    GL_RGBA, GL_UNSIGNED_BYTE };
+        case PixelFormat::RGBA16F: return { GL_RGBA16F,  GL_RGBA, GL_HALF_FLOAT };
+        case PixelFormat::RGBA32F: return { GL_RGBA32F,  GL_RGBA, GL_FLOAT };
+        default:                   return { GL_RGBA8,    GL_RGBA, GL_UNSIGNED_BYTE };
+    }
+}
+
+static GLint ToGLFilter(TextureFilter f, bool useMipmaps) {
+    if (useMipmaps) {
+        return (f == TextureFilter::Nearest)
+            ? GL_NEAREST_MIPMAP_LINEAR
+            : GL_LINEAR_MIPMAP_LINEAR;
+    }
+    return (f == TextureFilter::Nearest) ? GL_NEAREST : GL_LINEAR;
+}
+
+static GLint ToGLWrap(TextureWrap w) {
+    switch (w) {
+        case TextureWrap::Repeat:         return GL_REPEAT;
+        case TextureWrap::ClampToEdge:    return GL_CLAMP_TO_EDGE;
+        case TextureWrap::MirroredRepeat: return GL_MIRRORED_REPEAT;
+    }
+    return GL_CLAMP_TO_EDGE;
+}
+
+static VertexFormatInfo GetVertexFormatInfo(VertexFormat f) {
+    switch (f) {
+        case VertexFormat::Float32:     return { 1, GL_FLOAT,         GL_FALSE, 4  };
+        case VertexFormat::Float32x2:   return { 2, GL_FLOAT,         GL_FALSE, 8  };
+        case VertexFormat::Float32x3:   return { 3, GL_FLOAT,         GL_FALSE, 12 };
+        case VertexFormat::Float32x4:   return { 4, GL_FLOAT,         GL_FALSE, 16 };
+        case VertexFormat::UInt8x4Norm: return { 4, GL_UNSIGNED_BYTE, GL_TRUE,  4  };
+        case VertexFormat::Int16x2Norm: return { 2, GL_SHORT,         GL_TRUE,  4  };
+    }
+    return { 0, GL_FLOAT, GL_FALSE, 0 };
+}
+
+// ---------------------------------------------------------------------------
+// Lifecycle
+// ---------------------------------------------------------------------------
+
+bool GLES3Device::Initialize(ProcLoaderFn loader) {
+#ifdef FIRE2D_USE_GLAD
+    if (!loader) { FIRE2D_ERROR("GLES3Device::Initialize: loader is null"); return false; }
+    if (!gladLoadGLES2((GLADloadfunc)loader)) {
+        FIRE2D_ERROR("gladLoadGLES2 failed");
+        return false;
+    }
+#else
+    (void)loader;
+#endif
+    m_Initialized = true;
+    FIRE2D_INFO("GLES3Device initialized");
+    return true;
+}
+
+void GLES3Device::Shutdown() { m_Initialized = false; }
+
+// ---------------------------------------------------------------------------
+// Ресурсы
+// ---------------------------------------------------------------------------
+
+std::unique_ptr<IShader> GLES3Device::CreateShader(const ShaderDesc& desc) {
+    if (!SupportsShaderFormat(desc.format)) {
+        FIRE2D_ERROR("GLES3Device: unsupported shader format "
+                     "(expected GLSL_ES_300)");
+        return nullptr;
+    }
+    if (!desc.data || desc.size == 0) {
+        FIRE2D_ERROR("GLES3Device::CreateShader: empty shader data");
+        return nullptr;
+    }
+    GLenum type = ToGLShaderStage(desc.stage);
+    if (!type) {
+        FIRE2D_ERROR("GLES3Device::CreateShader: unsupported stage");
+        return nullptr;
+    }
+
+    GLuint handle = glCreateShader(type);
+    const GLchar* src = static_cast<const GLchar*>(desc.data);
+    GLint len = (GLint)desc.size;
+    glShaderSource(handle, 1, &src, &len);
+    glCompileShader(handle);
+
+    GLint ok = GL_FALSE;
+    glGetShaderiv(handle, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        GLint logLen = 0;
+        glGetShaderiv(handle, GL_INFO_LOG_LENGTH, &logLen);
+        std::string log(logLen, '\0');
+        glGetShaderInfoLog(handle, logLen, nullptr, log.data());
+        FIRE2D_ERROR(std::string("Shader compile failed: ") + log);
+        glDeleteShader(handle);
+        return nullptr;
+    }
+
+    return std::make_unique<GLES3Shader>(desc.stage, desc.format, handle);
+}
+
+std::unique_ptr<IBuffer> GLES3Device::CreateBuffer(const BufferDesc& desc) {
+    if (desc.size == 0) {
+        FIRE2D_ERROR("GLES3Device::CreateBuffer: zero size");
+        return nullptr;
+    }
+
+    GLuint handle = 0;
+    glGenBuffers(1, &handle);
+    GLenum target = ToGLBufferTarget(desc.usage);
+    glBindBuffer(target, handle);
+    glBufferData(target, (GLsizeiptr)desc.size, desc.initialData, ToGLBufferAccess(desc.access));
+
+    return std::make_unique<GLES3Buffer>(desc.usage, desc.size, handle, target);
+}
+
+std::unique_ptr<ITexture> GLES3Device::CreateTexture(const TextureDesc& desc) {
+    if (desc.width == 0 || desc.height == 0) {
+        FIRE2D_ERROR("GLES3Device::CreateTexture: zero dimensions");
+        return nullptr;
+    }
+
+    auto fmt = ToGLTextureFormat(desc.format);
+
+    GLuint handle = 0;
+    glGenTextures(1, &handle);
+    glBindTexture(GL_TEXTURE_2D, handle);
+
+    // Для не выровненных на 4 байта строк (R8, RGB8 с нечётной шириной).
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+    glTexImage2D(GL_TEXTURE_2D, 0,
+                 (GLint)fmt.internalFormat,
+                 (GLsizei)desc.width, (GLsizei)desc.height, 0,
+                 fmt.format, fmt.type, desc.initialData);
+
+    if (desc.generateMipmaps && desc.initialData) {
+        glGenerateMipmap(GL_TEXTURE_2D);
+    }
+
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                    ToGLFilter(desc.minFilter, desc.generateMipmaps));
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
+                    ToGLFilter(desc.magFilter, false));
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, ToGLWrap(desc.wrapU));
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, ToGLWrap(desc.wrapV));
+
+    return std::make_unique<GLES3Texture>(
+        handle, desc.width, desc.height, desc.format, fmt.format, fmt.type);
+}
+
+std::unique_ptr<IPipeline> GLES3Device::CreatePipeline(const PipelineDesc& desc) {
+    if (!desc.vertex || !desc.fragment) {
+        FIRE2D_ERROR("GLES3Device::CreatePipeline: missing vertex or fragment shader");
+        return nullptr;
+    }
+
+    auto* vs = static_cast<GLES3Shader*>(desc.vertex);
+    auto* fs = static_cast<GLES3Shader*>(desc.fragment);
+
+    GLuint program = glCreateProgram();
+    glAttachShader(program, vs->Handle());
+    glAttachShader(program, fs->Handle());
+    glLinkProgram(program);
+
+    GLint ok = GL_FALSE;
+    glGetProgramiv(program, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        GLint logLen = 0;
+        glGetProgramiv(program, GL_INFO_LOG_LENGTH, &logLen);
+        std::string log(logLen, '\0');
+        glGetProgramInfoLog(program, logLen, nullptr, log.data());
+        FIRE2D_ERROR(std::string("Program link failed: ") + log);
+        glDeleteProgram(program);
+        return nullptr;
+    }
+    glDetachShader(program, vs->Handle());
+    glDetachShader(program, fs->Handle());
+
+    // Пересчитаем layout из RHI-формата в GL-описание один раз и сохраним
+    // в pipeline. На каждый BindVertexBuffer будем применять сохранённые
+    // атрибуты напрямую — без ненадёжного readback'а VAO-состояния.
+    std::vector<GLAttribDesc> attribs;
+    attribs.reserve(desc.vertexLayout.attributes.size());
+    for (const auto& a : desc.vertexLayout.attributes) {
+        auto info = GetVertexFormatInfo(a.format);
+        attribs.push_back({
+            a.location, info.components, info.type, info.normalized, a.offset,
+        });
+    }
+
+    // VAO всё равно создаём — на него завязаны enable/disable атрибутов.
+    GLuint vao = 0;
+    glGenVertexArrays(1, &vao);
+
+    return std::make_unique<GLES3Pipeline>(
+        program, vao, desc.primitive, ToGLPrimitive(desc.primitive),
+        desc.state, desc.vertexLayout.stride, std::move(attribs));
+}
+
+// ---------------------------------------------------------------------------
+// Состояние
+// ---------------------------------------------------------------------------
+
+void GLES3Device::SetViewport(const Viewport& vp) {
+    glViewport(vp.x, vp.y, vp.width, vp.height);
+}
+
+void GLES3Device::SetClearColor(const Color4f& c) {
+    glClearColor(c.r, c.g, c.b, c.a);
+}
+
+void GLES3Device::Clear(uint32_t flags) {
+    GLbitfield mask = 0;
+    if (flags & ClearFlag_Color)   mask |= GL_COLOR_BUFFER_BIT;
+    if (flags & ClearFlag_Depth)   mask |= GL_DEPTH_BUFFER_BIT;
+    if (flags & ClearFlag_Stencil) mask |= GL_STENCIL_BUFFER_BIT;
+    if (mask) glClear(mask);
+}
+
+void GLES3Device::ApplyBlendState(const BlendState& bs) {
+    if (bs.enabled) {
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(
+            ToGLBlendFactor(bs.srcColor), ToGLBlendFactor(bs.dstColor),
+            ToGLBlendFactor(bs.srcAlpha), ToGLBlendFactor(bs.dstAlpha));
+        glBlendEquationSeparate(ToGLBlendOp(bs.opColor), ToGLBlendOp(bs.opAlpha));
+    } else {
+        glDisable(GL_BLEND);
+    }
+}
+
+void GLES3Device::ApplyCullState(const CullState& cs) {
+    if (cs.mode == CullMode::Off) {
+        glDisable(GL_CULL_FACE);
+        return;
+    }
+    glEnable(GL_CULL_FACE);
+    glCullFace(cs.mode == CullMode::Front ? GL_FRONT : GL_BACK);
+    glFrontFace(cs.frontFace == FrontFace::CCW ? GL_CCW : GL_CW);
+}
+
+void GLES3Device::ApplyDepthState(const DepthState& ds) {
+    if (ds.testEnabled) {
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(ToGLCompareOp(ds.compare));
+    } else {
+        glDisable(GL_DEPTH_TEST);
+    }
+    glDepthMask(ds.writeEnabled ? GL_TRUE : GL_FALSE);
+}
+
+void GLES3Device::ApplyStencilState(const StencilState& ss) {
+    if (!ss.enabled) {
+        glDisable(GL_STENCIL_TEST);
+        return;
+    }
+    glEnable(GL_STENCIL_TEST);
+
+    // Front-face: glStencilFuncSeparate(GL_FRONT, ...); тот же для back.
+    glStencilFuncSeparate(GL_FRONT,
+        ToGLCompareOp(ss.front.compare), ss.reference, ss.readMask);
+    glStencilOpSeparate(GL_FRONT,
+        ToGLStencilOp(ss.front.failOp),
+        ToGLStencilOp(ss.front.depthFailOp),
+        ToGLStencilOp(ss.front.passOp));
+
+    glStencilFuncSeparate(GL_BACK,
+        ToGLCompareOp(ss.back.compare), ss.reference, ss.readMask);
+    glStencilOpSeparate(GL_BACK,
+        ToGLStencilOp(ss.back.failOp),
+        ToGLStencilOp(ss.back.depthFailOp),
+        ToGLStencilOp(ss.back.passOp));
+
+    glStencilMask(ss.writeMask);
+}
+
+// ---------------------------------------------------------------------------
+// Draw
+// ---------------------------------------------------------------------------
+
+void GLES3Device::BindPipeline(IPipeline* pipeline) {
+    auto* p = static_cast<GLES3Pipeline*>(pipeline);
+    if (!p) return;
+    glUseProgram(p->Program());
+    glBindVertexArray(p->VAO());
+    m_CurPipeline  = p;
+    m_CurProgram   = p->Program();
+    m_CurPrimitive = p->GLPrimitive();
+
+    const RenderState& s = p->State();
+    ApplyBlendState  (s.blend);
+    ApplyCullState   (s.cull);
+    ApplyDepthState  (s.depth);
+    ApplyStencilState(s.stencil);
+}
+
+GLint GLES3Device::UniformLoc(const char* name) {
+    if (!m_CurProgram || !name) return -1;
+    return glGetUniformLocation(m_CurProgram, name);
+}
+
+void GLES3Device::SetUniform1f(const char* name, float x) {
+    GLint loc = UniformLoc(name);
+    if (loc >= 0) glUniform1f(loc, x);
+}
+
+void GLES3Device::SetUniform2f(const char* name, float x, float y) {
+    GLint loc = UniformLoc(name);
+    if (loc >= 0) glUniform2f(loc, x, y);
+}
+
+void GLES3Device::SetUniform4f(const char* name, float x, float y, float z, float w) {
+    GLint loc = UniformLoc(name);
+    if (loc >= 0) glUniform4f(loc, x, y, z, w);
+}
+
+void GLES3Device::SetUniform1i(const char* name, int32_t v) {
+    GLint loc = UniformLoc(name);
+    if (loc >= 0) glUniform1i(loc, v);
+}
+
+void GLES3Device::SetUniformMat4(const char* name, const float* m) {
+    GLint loc = UniformLoc(name);
+    if (loc >= 0 && m) glUniformMatrix4fv(loc, 1, GL_FALSE, m);
+}
+
+void GLES3Device::BindVertexBuffer(IBuffer* buffer) {
+    auto* b = static_cast<GLES3Buffer*>(buffer);
+    if (!b || !m_CurPipeline) return;
+
+    glBindBuffer(GL_ARRAY_BUFFER, b->Handle());
+
+    // Настраиваем атрибуты по сохранённому в pipeline описанию.
+    // glVertexAttribPointer связывает атрибут с текущим GL_ARRAY_BUFFER
+    // (который мы только что привязали к этому VBO).
+    const GLsizei stride = (GLsizei)m_CurPipeline->Stride();
+    for (const auto& a : m_CurPipeline->Attribs()) {
+        glEnableVertexAttribArray(a.location);
+        glVertexAttribPointer(
+            a.location, a.components, a.type, a.normalized,
+            stride, (const void*)(uintptr_t)a.offset);
+    }
+}
+
+void GLES3Device::BindTexture(uint32_t unit, ITexture* texture) {
+    glActiveTexture(GL_TEXTURE0 + (GLenum)unit);
+    if (texture) {
+        auto* t = static_cast<GLES3Texture*>(texture);
+        glBindTexture(GL_TEXTURE_2D, t->Handle());
+    } else {
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+}
+
+void GLES3Device::BindIndexBuffer(IBuffer* buffer, IndexFormat format) {
+    auto* b = static_cast<GLES3Buffer*>(buffer);
+    if (!b) return;
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b->Handle());
+    m_IndexType = (format == IndexFormat::UInt16) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT;
+}
+
+void GLES3Device::Draw(uint32_t vertexCount, uint32_t firstVertex) {
+    glDrawArrays(m_CurPrimitive, (GLint)firstVertex, (GLsizei)vertexCount);
+}
+
+void GLES3Device::DrawIndexed(uint32_t indexCount, uint32_t firstIndex) {
+    size_t byteOffset = firstIndex * (m_IndexType == GL_UNSIGNED_SHORT ? 2 : 4);
+    glDrawElements(m_CurPrimitive, (GLsizei)indexCount, m_IndexType,
+                   (const void*)byteOffset);
+}
+
+// ---------------------------------------------------------------------------
+
+std::unique_ptr<IRenderDevice> CreateDevice() {
+    return std::make_unique<GLES3Device>();
+}
+
+} // namespace Fire2D::RHI

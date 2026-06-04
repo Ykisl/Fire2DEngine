@@ -1,0 +1,118 @@
+// Демо «Sprite Batch» — тысячи спрайтов одним draw call.
+
+#include <Fire2D/Fire2D.h>
+#include <cstdint>
+#include <random>
+#include <vector>
+
+using namespace Fire2D;
+using namespace Fire2D::Math;
+
+namespace {
+
+std::shared_ptr<Graphics::Texture> MakeParticleTexture() {
+    constexpr int N = 64;
+    std::vector<uint32_t> pixels(N * N);
+    const float cx = (N - 1) * 0.5f;
+    const float cy = (N - 1) * 0.5f;
+    const float maxR = cx;
+    for (int y = 0; y < N; ++y) {
+        for (int x = 0; x < N; ++x) {
+            const float dx = x - cx, dy = y - cy;
+            const float r = std::sqrt(dx * dx + dy * dy) / maxR;
+            const float a = Clamp(1.0f - r, 0.0f, 1.0f);
+            const uint32_t alpha = (uint32_t)(a * a * 255.0f);
+            pixels[y * N + x] = (alpha << 24) | 0x00FFFFFFu;
+        }
+    }
+    Graphics::TextureOptions o;
+    o.flipY = false;
+    o.minFilter = RHI::TextureFilter::Linear;
+    o.magFilter = RHI::TextureFilter::Linear;
+    return Graphics::Texture::FromPixels(pixels.data(), N, N, RHI::PixelFormat::RGBA8, o);
+}
+
+struct Particle {
+    Vec2  pos;
+    Vec2  velocity;
+    float rotation;
+    float angularVel;
+    Vec4  color;
+    float size;
+};
+
+} // namespace
+
+class SpritesScene : public GameObject {
+public:
+    void OnStart() override {
+        m_Camera.SetViewSize(20.0f);
+        m_Camera.MakeMain();
+
+        m_Texture = MakeParticleTexture();
+
+        std::mt19937 rng(1337);
+        std::uniform_real_distribution<float> ud(-1.0f, 1.0f);
+        auto r01 = [&]() { return 0.5f * (ud(rng) + 1.0f); };
+
+        m_Particles.reserve(5000);
+        for (int i = 0; i < 5000; ++i) {
+            Particle p;
+            p.pos        = { ud(rng) * 15.0f, ud(rng) * 10.0f };
+            p.velocity   = { ud(rng) * 2.0f,  ud(rng) * 2.0f };
+            p.rotation   = r01() * Tau;
+            p.angularVel = ud(rng) * 2.0f;
+            p.color      = { r01(), r01(), r01(), 0.8f };
+            p.size       = 0.1f + r01() * 0.3f;
+            m_Particles.push_back(p);
+        }
+    }
+
+    void OnUpdate(float dt) override {
+        m_Time += dt;
+        m_Camera.rotation = m_Time * 0.2f;
+
+        const Rect bounds = m_Camera.VisibleWorldBounds();
+        for (auto& p : m_Particles) {
+            p.pos      += p.velocity * dt;
+            p.rotation += p.angularVel * dt;
+            if (p.pos.x > bounds.Right())  p.velocity.x = -std::abs(p.velocity.x);
+            if (p.pos.x < bounds.Left())   p.velocity.x =  std::abs(p.velocity.x);
+            if (p.pos.y > bounds.Top())    p.velocity.y = -std::abs(p.velocity.y);
+            if (p.pos.y < bounds.Bottom()) p.velocity.y =  std::abs(p.velocity.y);
+        }
+    }
+
+    void OnRender() override {
+        m_Batch.Begin();
+        for (const auto& p : m_Particles) {
+            Graphics::Sprite s;
+            s.texture  = m_Texture;
+            s.position = p.pos;
+            s.size     = { p.size, p.size };
+            s.rotation = p.rotation;
+            s.color    = p.color;
+            m_Batch.Draw(s);
+        }
+        m_Batch.End();
+    }
+
+private:
+    Graphics::Camera2D                   m_Camera;
+    Graphics::SpriteBatch                m_Batch{ 8192 };
+    std::shared_ptr<Graphics::Texture>   m_Texture;
+    std::vector<Particle>                m_Particles;
+    float                                m_Time = 0.0f;
+};
+
+class SpritesDemo : public Application {
+public:
+    SpritesDemo() : Application(WindowDesc{ "Fire2D — Sprites", 1280, 720 }) {}
+    void OnInit() override { Instantiate<SpritesScene>(); }
+};
+
+int main(int, char**) {
+    SpritesDemo demo;
+    demo.Run();
+    return 0;
+}

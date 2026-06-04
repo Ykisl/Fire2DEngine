@@ -1,0 +1,208 @@
+#include "Fire2D/Graphics/SpriteBatch.h"
+#include "Fire2D/Graphics/GraphicsContext.h"
+#include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Core/Log.h"
+#include "Fire2D/Math/Math.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace Fire2D::Graphics {
+using namespace Math;
+
+namespace {
+
+constexpr const char* kSpriteVS = R"(#version 300 es
+precision highp float;
+layout(location = 0) in vec2 a_Pos;
+layout(location = 1) in vec2 a_UV;
+layout(location = 2) in vec4 a_Color;
+uniform mat4 u_ViewProj;
+out vec2 v_UV;
+out vec4 v_Color;
+void main() {
+    v_UV    = a_UV;
+    v_Color = a_Color;
+    gl_Position = u_ViewProj * vec4(a_Pos, 0.0, 1.0);
+}
+)";
+
+constexpr const char* kSpriteFS = R"(#version 300 es
+precision mediump float;
+in  vec2 v_UV;
+in  vec4 v_Color;
+uniform sampler2D u_MainTex;
+out vec4 o_Color;
+void main() {
+    o_Color = texture(u_MainTex, v_UV) * v_Color;
+}
+)";
+
+// std::span не используем ради простоты — работаем через RHI::BufferDesc.
+
+} // namespace
+
+SpriteBatch::SpriteBatch(uint32_t maxSpritesPerBatch)
+    : m_MaxSprites(std::min<uint32_t>(maxSpritesPerBatch, 16383))
+{
+    // 16383 — предел для uint16 индексов (последний = 16383*4+3 = 65535).
+    m_VertCPU.resize(m_MaxSprites * 4);
+}
+
+SpriteBatch::~SpriteBatch() = default;
+
+void SpriteBatch::SetMaterial(std::shared_ptr<Material> material) {
+    m_Material = std::move(material);
+}
+
+void SpriteBatch::EnsureInitialized() {
+    if (m_Initialized) return;
+
+    auto* device = CurrentDevice();
+    if (!device) {
+        FIRE2D_ERROR("SpriteBatch: no active render device");
+        return;
+    }
+
+    // --- Материал по умолчанию ------------------------------------------
+    if (!m_Material) {
+        // Прозрачность по умолчанию включена — спрайтам почти всегда нужна
+        // src-alpha-смешивание.
+        RHI::RenderState state{};
+        state.blend.enabled  = true;
+        state.blend.srcColor = RHI::BlendFactor::SrcAlpha;
+        state.blend.dstColor = RHI::BlendFactor::OneMinusSrcAlpha;
+        state.blend.srcAlpha = RHI::BlendFactor::One;
+        state.blend.dstAlpha = RHI::BlendFactor::OneMinusSrcAlpha;
+
+        auto shader = Shader::FromSource(
+            kSpriteVS, kSpriteFS,
+            StandardVertex2DLayout(),
+            state, "sprite");
+
+        m_Material = std::make_shared<Material>(shader);
+    }
+
+    // --- Vertex buffer (динамический) -----------------------------------
+    {
+        RHI::BufferDesc vb{};
+        vb.usage       = RHI::BufferUsage::Vertex;
+        vb.access      = RHI::BufferAccess::Dynamic;
+        vb.size        = m_VertCPU.size() * sizeof(Vertex2D);
+        vb.initialData = nullptr;
+        vb.debugName   = "spritebatch.vbo";
+        m_VB = device->CreateBuffer(vb);
+    }
+
+    // --- Index buffer (статический, предзаполненный 6 индексами на quad)
+    {
+        std::vector<uint16_t> idx(m_MaxSprites * 6);
+        for (uint32_t i = 0; i < m_MaxSprites; ++i) {
+            const uint16_t base = (uint16_t)(i * 4);
+            idx[i * 6 + 0] = base + 0;
+            idx[i * 6 + 1] = base + 1;
+            idx[i * 6 + 2] = base + 2;
+            idx[i * 6 + 3] = base + 0;
+            idx[i * 6 + 4] = base + 2;
+            idx[i * 6 + 5] = base + 3;
+        }
+
+        RHI::BufferDesc ib{};
+        ib.usage       = RHI::BufferUsage::Index;
+        ib.access      = RHI::BufferAccess::Static;
+        ib.size        = idx.size() * sizeof(uint16_t);
+        ib.initialData = idx.data();
+        ib.debugName   = "spritebatch.ibo";
+        m_IB = device->CreateBuffer(ib);
+    }
+
+    m_Initialized = true;
+}
+
+void SpriteBatch::Begin() {
+    EnsureInitialized();
+    m_InBatch    = true;
+    m_Count      = 0;
+    m_CurTexture = nullptr;
+}
+
+void SpriteBatch::End() {
+    if (!m_InBatch) return;
+    Flush();
+    m_InBatch = false;
+}
+
+void SpriteBatch::Flush() {
+    if (m_Count == 0 || !m_Initialized) return;
+
+    auto* device = CurrentDevice();
+    if (!device) return;
+
+    // Привязать текущую текстуру к материалу и применить.
+    if (m_CurTexture) {
+        m_Material->SetTexture("u_MainTex", m_CurTexture, 0);
+    }
+    m_Material->Apply();
+
+    // Загрузить CPU-буфер в GPU и отрисовать m_Count*6 индексов.
+    const size_t bytes = (size_t)m_Count * 4 * sizeof(Vertex2D);
+    m_VB->Update(m_VertCPU.data(), bytes, 0);
+
+    device->BindVertexBuffer(m_VB.get());
+    device->BindIndexBuffer(m_IB.get(), RHI::IndexFormat::UInt16);
+    device->DrawIndexed(m_Count * 6);
+
+    m_Count = 0;
+}
+
+void SpriteBatch::Draw(const Sprite& s) {
+    if (!m_InBatch) return;
+    EnsureInitialized();
+
+    // Смена текстуры или переполнение → сброс батча.
+    if ((m_CurTexture && m_CurTexture != s.texture) || m_Count >= m_MaxSprites) {
+        Flush();
+    }
+    if (!m_CurTexture) m_CurTexture = s.texture;
+
+    // Локальные координаты углов относительно pivot (в мировых единицах).
+    const Vec2 pivot = s.size * s.origin;
+    const Vec2 bl = { -pivot.x,             -pivot.y             };
+    const Vec2 br = {  s.size.x - pivot.x,  -pivot.y             };
+    const Vec2 tr = {  s.size.x - pivot.x,   s.size.y - pivot.y  };
+    const Vec2 tl = { -pivot.x,              s.size.y - pivot.y  };
+
+    const float c = std::cos(s.rotation);
+    const float sn = std::sin(s.rotation);
+    auto xform = [&](Vec2 p) -> Vec2 {
+        return { c * p.x - sn * p.y + s.position.x,
+                 sn * p.x + c * p.y + s.position.y };
+    };
+
+    const float u0 = s.uvRect.Left();
+    const float u1 = s.uvRect.Right();
+    const float v0 = s.uvRect.Bottom();
+    const float v1 = s.uvRect.Top();
+
+    Vertex2D* v = &m_VertCPU[m_Count * 4];
+    v[0] = { xform(bl), { u0, v0 }, s.color };
+    v[1] = { xform(br), { u1, v0 }, s.color };
+    v[2] = { xform(tr), { u1, v1 }, s.color };
+    v[3] = { xform(tl), { u0, v1 }, s.color };
+    ++m_Count;
+}
+
+void SpriteBatch::Draw(const std::shared_ptr<Texture>& texture,
+                       Vec2 position, Vec2 size,
+                       Vec4 color, float rotation)
+{
+    Sprite s;
+    s.texture  = texture;
+    s.position = position;
+    s.size     = size;
+    s.color    = color;
+    s.rotation = rotation;
+    Draw(s);
+}
+
+} // namespace Fire2D::Graphics
