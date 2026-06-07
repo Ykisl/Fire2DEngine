@@ -964,6 +964,69 @@ API:
 Format `.spriteanim` → `.fan` НЕ реализован в v1. Если понадобится
 manifest preload анимаций — добавим как separate phase.
 
+### Animator — Unity-style FSM поверх SpriteAnimator
+
+`Animator` — компонент с state-machine: states (каждый — `SpriteAnimation`),
+transitions с predicate-conditions, типизированные parameters
+(Float / Bool / Int / Trigger). Драйверит sibling `SpriteAnimator`
+(вызывает `Play()` на смене state'а) — не дублирует frame-advance логику.
+
+```cpp
+auto idle = Graphics::SpriteAnimation::FromNames({"idle"},                1.0f);
+auto walk = Graphics::SpriteAnimation::FromNames({"walk_01","walk_02"},   6.0f);
+auto jump = Graphics::SpriteAnimation::FromNames({"jump"},                1.0f);
+
+go->AddComponent<SpriteAnimator>();                 // обязательно
+auto* fsm = go->AddComponent<Animator>();
+
+fsm->AddState("idle", idle);
+fsm->AddState("walk", walk);
+fsm->AddState("jump", jump);
+fsm->SetDefaultState("idle");
+
+// Условные transitions по параметрам.
+fsm->AddTransition("idle", "walk",
+    [](const Animator& a) { return a.GetFloat("speed") > 0.1f; });
+fsm->AddTransition("walk", "idle",
+    [](const Animator& a) { return a.GetFloat("speed") <= 0.1f; });
+
+// Any-state transition (from = "") — стреляет из любого state'а.
+// Хорошо для одноразовых событий типа "получил удар", "умер".
+fsm->AddTransition("", "jump",
+    [](const Animator& a) { return a.GetTrigger("jump"); });
+
+// Exit-time transition — ждёт пока state не отыграет N% длительности.
+// Удобно чтобы attack-анимация всегда доигрывалась до конца.
+fsm->AddTransitionAfter("jump", "idle", /*exitTime01=*/1.0f);
+
+// State callbacks (optional) — SFX, particles на enter/exit.
+fsm->SetOnEnter("jump", []{ Audio::PlayOneShot(jumpSfx); });
+
+// В игровом OnUpdate:
+fsm->SetFloat("speed", std::abs(velocity.x));
+if (Input::IsKeyPressed(Key::Space)) fsm->SetTrigger("jump");
+```
+
+**Parameters:** Float / Bool / Int — обычные KV-store. **Trigger** —
+auto-reset bool: `SetTrigger("jump")` ставит флаг, любой fire'нувший
+transition его съест (Unity-style). Это удобно чтобы триггерить
+discrete-события без race condition'ов "успел ли transition прочитать
+до того как пользователь сбросил".
+
+**Transition priority:** проверяются в порядке добавления; первый
+удовлетворённый fires. Any-state transitions (from="") и from-current
+mixed в одном списке — любой может выиграть, кто первый прошёл условия.
+
+**Lifecycle:**
+- `OnStart` (см. ниже Component lifecycle) — resolves sibling SpriteAnimator,
+  входит в `m_DefaultState`.
+- `OnUpdate` — advance `m_StateTime`, eval transitions.
+- На transition: `OnExit` старого state'а → `Play()` на SpriteAnimator
+  с новой анимацией → `OnEnter` нового state'а. Все triggers consumed.
+
+Файлы: `Scene/Animator.h`, `Scene/AnimatorState.h`, `Scene/AnimatorTransition.h`,
+`src/Scene/Animator.cpp`.
+
 ### Tween — DOTween-style ease/move/fade
 
 Factory functions в `Fire2D::Animation::Tween::` возвращают chainable
@@ -1845,7 +1908,7 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - RHI: Buffer, Texture, Shader, Pipeline (GLES3)
 - Graphics: Camera2D, Texture, Shader, Material, Mesh, SpriteBatch, Primitives
 - Input: клавиатура, мышь, геймпад (до 4)
-- **Компонентная система**: Component с OnAttach, SpriteRenderer, Camera
+- **Компонентная система**: Component с OnAttach/OnStart/OnFixedUpdate/OnUpdate/OnLateUpdate (per-component lifecycle, как у GameObject), SpriteRenderer, Camera
 - **Scene как сущность**: OnLoad/OnUnload, `Application::LoadScene(unique_ptr)`, `clearColor` на Scene
 - **Transform иерархия**: Unity-style local/world API (`localPosition` + `position()/SetPosition()`), каскадный Destroy
 - **Math**: Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, **Mathf**, **Vec2 Unity-API**

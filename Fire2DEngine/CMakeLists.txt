@@ -28,6 +28,7 @@ set(FIRE2D_SOURCES
     src/Tilemap/Tileset.cpp
     src/Tilemap/Tilemap.cpp
     src/Scene/Scene.cpp
+    src/Scene/Animator.cpp
     src/Shading/ShaderAsset.cpp
     src/UI/RectTransform.cpp
     src/UI/Canvas.cpp
@@ -167,6 +168,9 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/SpriteAnimation.h
     include/Fire2D/Graphics/SpriteAnimationFrame.h
     include/Fire2D/Scene/SpriteAnimator.h
+    include/Fire2D/Scene/Animator.h
+    include/Fire2D/Scene/AnimatorState.h
+    include/Fire2D/Scene/AnimatorTransition.h
     include/Fire2D/Animation/Easing.h
     include/Fire2D/Animation/Tween.h
     include/Fire2D/Animation/TweenHandle.h

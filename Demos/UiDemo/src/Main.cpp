@@ -255,9 +255,12 @@ public:
                 .SetDelay(i * 0.2f);
         }
 
-        // ---- SpriteAnimator demo (циклическая смена sprite'ов) ------------
-        // Большая фигура слева от sprite-ряда, циклически меняет
-        // circle → square → triangle с частотой 3 fps (через PingPong).
+        // ---- Animator FSM demo (idle → walk → spin → idle, auto-transitions) ----
+        // Большая фигура слева от sprite-ряда, циклически проходит 3 state'а
+        // на основе exit-time transitions. Демонстрирует:
+        //  - States с собственными SpriteAnimation'ами
+        //  - hasExitTime: ждёт пока state отыграет полностью, потом switch
+        //  - Drives sibling SpriteAnimator (Animator не дублирует frame-advance)
         {
             auto* go = Instantiate<GameObject>();
             go->SetParent(canvas);
@@ -268,11 +271,27 @@ public:
             rt->sizeDelta = { 120.0f, 120.0f };
             rt->anchoredPosition = { -240.0f, 70.0f };
             go->AddComponent<Image>();
-            auto anim = Graphics::SpriteAnimation::FromNames(
-                { "circle", "square", "triangle" },
-                /*fps=*/3.0f,
-                Graphics::AnimationLoopMode::PingPong);
-            go->AddComponent<SpriteAnimator>()->Play(anim);
+            go->AddComponent<SpriteAnimator>();  // обязательно — Animator его драйверит
+
+            auto idle = Graphics::SpriteAnimation::FromNames(
+                { "circle" }, 1.0f, Graphics::AnimationLoopMode::Loop);
+            auto walk = Graphics::SpriteAnimation::FromNames(
+                { "circle", "square" }, 4.0f, Graphics::AnimationLoopMode::Loop);
+            auto spin = Graphics::SpriteAnimation::FromNames(
+                { "circle", "square", "triangle" }, 6.0f, Graphics::AnimationLoopMode::Loop);
+
+            auto* fsm = go->AddComponent<Animator>();
+            fsm->AddState("idle", idle);
+            fsm->AddState("walk", walk);
+            fsm->AddState("spin", spin);
+            fsm->SetDefaultState("idle");
+            // Цикл: каждое state длится 2 секунды, потом переход.
+            fsm->AddTransition("idle", "walk",
+                [](const Animator& a) { return a.StateTime() > 2.0f; });
+            fsm->AddTransition("walk", "spin",
+                [](const Animator& a) { return a.StateTime() > 2.0f; });
+            fsm->AddTransition("spin", "idle",
+                [](const Animator& a) { return a.StateTime() > 2.0f; });
         }
 
         // ---- Sequence demo (Append + Interval + Insert + Loops) -----------

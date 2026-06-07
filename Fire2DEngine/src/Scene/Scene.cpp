@@ -38,7 +38,15 @@ void Scene::Update(float dt) {
         // Порядок выбран сознательно: pre-frame Component'ы (ContentSizeFitter
         // и т.п.) могут готовить состояние, которое сам GameObject (например
         // LayoutGroup) потом читает.
-        obj->ForEachComponent([dt](Component& c) { c.OnUpdate(dt); });
+        // Перед первым OnUpdate каждого компонента — его OnStart (Unity-style
+        // per-component initialization; sibling-resolve безопасен здесь).
+        obj->ForEachComponent([dt](Component& c) {
+            if (!c.m_Started) {
+                c.OnStart();
+                c.m_Started = true;
+            }
+            c.OnUpdate(dt);
+        });
         obj->OnUpdate(dt);
     }
 
@@ -56,8 +64,16 @@ void Scene::Update(float dt) {
 void Scene::FixedUpdate(float dt) {
     // Вызываем OnFixedUpdate только для объектов, которые уже прошли OnStart.
     // Новые объекты (в m_Pending) попадут в FixedUpdate со следующего кадра.
+    // Components::OnFixedUpdate — ДО GameObject::OnFixedUpdate (same convention
+    // как для OnUpdate/OnLateUpdate). Component'ы НЕ получают OnStart здесь:
+    // он триггерится в Update-phase когда компонент впервые видит OnUpdate;
+    // если объект только что Instantiate'нут, его компонент пропустит первый
+    // FixedUpdate (как и в Unity).
     for (auto& obj : m_Objects) {
         if (!obj->IsAlive() || !obj->m_Started) continue;
+        obj->ForEachComponent([dt](Component& c) {
+            if (c.m_Started) c.OnFixedUpdate(dt);
+        });
         obj->OnFixedUpdate(dt);
     }
     // Физика — после пользовательского OnFixedUpdate.

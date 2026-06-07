@@ -27,6 +27,7 @@
 #include "Fire2D/Scene/Component.h"
 #include "Fire2D/Scene/SpriteRenderer.h"
 #include "Fire2D/Scene/SpriteAnimator.h"
+#include "Fire2D/Scene/Animator.h"
 #include "Fire2D/Scene/LineRenderer.h"
 #include "Fire2D/Scene/Camera.h"
 #include "Fire2D/Scene/GameObject.h"
