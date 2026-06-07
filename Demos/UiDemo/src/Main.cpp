@@ -16,6 +16,7 @@
 // Меняй размер окна и нажимай 1-6 — видно, как каждый режим реагирует.
 
 #include <Fire2D/Fire2D.h>
+#include <Fire2D/IO/AsyncManifestLoader.h>
 
 #include <cmath>
 #include <cstdint>
@@ -565,6 +566,94 @@ public:
     }
 };
 
+// =============================================================================
+// LoadingScene — async preload c визуальным progress bar'ом.
+//
+// 1. Создаёт минимальный UI (Canvas + 2 rect'а — bar bg/fill).
+// 2. Создаёт AsyncManifestLoader, Begin'ит preload "fres://main".
+// 3. Driver-GameObject в OnUpdate тикает loader, обновляет fill ширину.
+// 4. Когда loader done → application->LoadScene(make_unique<UiScene>()).
+// =============================================================================
+
+class LoadingDriver : public GameObject {
+public:
+    LoadingDriver(RectTransform* fillRt, float fullWidth)
+        : m_FillRt(fillRt), m_FullWidth(fullWidth)
+    {
+        m_Loader = std::make_unique<IO::AsyncManifestLoader>();
+        m_Loader->Begin("fres://main", {}, {});
+    }
+
+    void OnUpdate(float /*dt*/) override {
+        if (!m_Loader) return;
+        m_Loader->Tick();
+        const float p = m_Loader->ProgressFraction();
+        if (m_FillRt) m_FillRt->sizeDelta.x = m_FullWidth * p;
+
+        if (m_Loader->IsDone()) {
+            // Pre-load завершён — переключаемся на главную сцену.
+            // LoadScene applies в конце кадра; loader будет уничтожен вместе со сценой.
+            GetScene()->GetApplication()->LoadScene(std::make_unique<UiScene>());
+            m_Loader.reset();
+        }
+    }
+
+private:
+    std::unique_ptr<IO::AsyncManifestLoader> m_Loader;
+    RectTransform* m_FillRt;
+    float          m_FullWidth;
+};
+
+class LoadingScene : public Scene {
+public:
+    void OnLoad() override {
+        clearColor = { 0.03f, 0.03f, 0.05f, 1.0f };
+
+        Instantiate<GameObject>()->AddComponent<Camera>(2.0f)->MakeMain();
+
+        auto* canvas = Instantiate<Canvas>();
+        canvas->referenceResolution = { 1920.0f, 1080.0f };
+        canvas->uiScaleMode         = UiScaleMode::ScaleWithScreenSize;
+        canvas->screenMatchMode     = ScreenMatchMode::MatchWidthOrHeight;
+        canvas->matchWidthOrHeight  = 1.0f;
+
+        constexpr float kBarW = 600.0f;
+        constexpr float kBarH = 24.0f;
+
+        // BG bar — фиксированный размер, центр canvas'а.
+        auto* bg = Instantiate<GameObject>();
+        bg->SetParent(canvas);
+        {
+            auto* rt = bg->AddComponent<RectTransform>();
+            rt->anchorMin = rt->anchorMax = { 0.5f, 0.5f };
+            rt->pivot     = { 0.5f, 0.5f };
+            rt->sizeDelta = { kBarW, kBarH };
+            rt->anchoredPosition = { 0.0f, 0.0f };
+            auto* img = bg->AddComponent<Image>();
+            img->color = { 0.18f, 0.18f, 0.22f, 1.0f };
+        }
+
+        // Fill — left-anchored, ширина обновляется драйвером.
+        auto* fill = Instantiate<GameObject>();
+        fill->SetParent(bg);
+        RectTransform* fillRt = nullptr;
+        {
+            auto* rt = fill->AddComponent<RectTransform>();
+            rt->anchorMin = { 0.0f, 0.0f };
+            rt->anchorMax = { 0.0f, 1.0f };
+            rt->pivot     = { 0.0f, 0.5f };
+            rt->sizeDelta = { 0.0f, 0.0f };       // ширина задаётся в Driver
+            rt->anchoredPosition = { 0.0f, 0.0f };
+            auto* img = fill->AddComponent<Image>();
+            img->color = { 0.30f, 0.75f, 0.45f, 1.0f };
+            fillRt = rt;
+        }
+
+        // Driver — GameObject, Tick'ает loader каждый кадр.
+        Instantiate<LoadingDriver>(fillRt, kBarW);
+    }
+};
+
 class Game : public Application {
 public:
     Game() : Application({ "Fire2D — UI Canvas demo (resize + keys 1..6)", 1280, 720 }) {}
@@ -587,12 +676,10 @@ public:
         // UiDemo.fres рядом с .exe.
         Assets::MountFres("UiDemo.fres");
 
-        // Preload через manifest — все font/texture/audio из assets/main.manifest
-        // окажутся в AssetManager-кэше до того как UiScene попросит их. Это
-        // имитирует loading-screen flow (без progress bar пока — async Phase D).
-        Assets::PreloadManifest("fres://main");
-
-        LoadScene(std::make_unique<UiScene>());
+        // Стартуем с loading-сцены: показывает progress bar пока
+        // AsyncManifestLoader грузит ассеты worker'ами + GL upload'ом на main.
+        // Когда preload done — LoadingScene сама переключится на UiScene.
+        LoadScene(std::make_unique<LoadingScene>());
     }
 };
 

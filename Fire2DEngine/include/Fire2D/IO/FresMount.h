@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -56,6 +57,11 @@ private:
     // раз при Open. Heterogeneous lookup через string_view доступен через
     // .find(std::string{key}) — для упрощения держим как string keys.
     std::unordered_map<std::string, std::pair<uint16_t, uint32_t>> m_AssetIndex;
+
+    // Mutex защищает EnsureFpckOpen — он мутирует FpckSlot::reader на первое
+    // обращение (cold-load). Без mutex'а worker thread'ы AsyncManifestLoader'а
+    // могут гонять две инициализации одного fpck'а.
+    mutable std::mutex m_FpckMutex;
 };
 
 } // namespace Fire2D::IO

@@ -107,6 +107,16 @@ public:
     static bool ReadAssetBytes(const std::string& uriOrPath,
                                 std::vector<uint8_t>& out);
 
+    // Cache-install: положить уже-готовый shared_ptr в кэш под ключом
+    // (обходя disk read и decode). Используется AsyncManifestLoader'ом —
+    // worker thread читает bytes + decode'ит → main thread upload через
+    // CreateFromDecoded → install в кэш. Дальше Assets::LoadX по тому же
+    // ключу возвращает из кэша мгновенно.
+    void CacheTexture  (const std::string& key, std::shared_ptr<Graphics::Texture>);
+    void CacheFont     (const std::string& key, std::shared_ptr<Graphics::Font>);
+    void CacheAudioClip(const std::string& key, std::shared_ptr<AudioClip>);
+    void CacheShader   (const std::string& key, std::shared_ptr<Graphics::Shader>);
+
 private:
     std::unordered_map<std::string, std::weak_ptr<Graphics::Texture>> m_Textures;
     std::unordered_map<std::string, std::weak_ptr<Graphics::Shader>>  m_Shaders;

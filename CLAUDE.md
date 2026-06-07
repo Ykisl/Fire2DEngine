@@ -709,6 +709,49 @@ LoadScene(std::make_unique<MyScene>());
 `PreloadManifest` сортирует entries по priority desc, вызывает соответствующий
 `Assets::LoadX` для каждого type. Возвращает кол-во успешно загруженных.
 
+#### Async preload + progress bar
+
+Для loading-сцен с прогресс-баром (фоновое декодирование текстур
+worker'ами + GL upload на main thread) — `IO::AsyncManifestLoader`:
+
+```cpp
+class LoadingDriver : public GameObject {
+public:
+    LoadingDriver(RectTransform* fillRt, float fullW)
+        : m_FillRt(fillRt), m_FullW(fullW)
+    {
+        m_Loader = std::make_unique<IO::AsyncManifestLoader>();
+        m_Loader->Begin("fres://main", /*group=*/{}, /*callback=*/{});
+    }
+    void OnUpdate(float) override {
+        m_Loader->Tick();                                  // main: drain queue
+        m_FillRt->sizeDelta.x = m_FullW * m_Loader->ProgressFraction();
+        if (m_Loader->IsDone()) {
+            GetScene()->GetApplication()->LoadScene(std::make_unique<MainScene>());
+            m_Loader.reset();
+        }
+    }
+private:
+    std::unique_ptr<IO::AsyncManifestLoader> m_Loader;
+    RectTransform* m_FillRt; float m_FullW;
+};
+```
+
+Архитектура:
+- ThreadPool из N workers (hw_concurrency - 1 по умолчанию).
+- Worker для каждой entry: `VFS.ReadAsset` (включая LZ4 decompress) + для
+  Texture entries дополнительно `Texture::DecodeFromMemory` (stb_image или
+  F2DT parse). Результат → main-thread queue под mutex.
+- `Tick()` на main thread: drain queue, `Texture::CreateFromDecoded`
+  (glTexImage2D per-mip) или `Font/Audio/Shader::FromMemory`, install в
+  AssetManager-кэш через `Cache*` методы.
+- `Texture::DecodeFromMemory` thread-safe (отдельный stb flip-Y манерой,
+  без global state). FpckReader::ReadEntry — const. `FresMount::EnsureFpckOpen`
+  защищён mutex'ом для cold-load конкуренции.
+
+`AsyncManifestLoader` API: `Begin(uri, group, cb)`, `Tick(maxItems=4)`,
+`IsDone()`, `ProgressFraction()`, `Loaded()/Failed()/Total()`, `Cancel()`.
+
 Layout `.fam` (F2DM blob): ManifestHeader (28 B) + ManifestEntry[N] (24 B
 каждая, с type/priority/path/group/fontPixelSize fields) + StringPool (UTF-8,
 deduped группы). Спека — `Fire2D/IO/Manifest/`.

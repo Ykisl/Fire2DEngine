@@ -45,6 +45,36 @@ public:
                                                RHI::PixelFormat format,
                                                const TextureOptions& opts = TextureOptions{});
 
+    // ---- Async (worker thread decode → main thread upload) -----------------
+    //
+    // DecodedTexture хранит CPU-side pixel data — результат decode'а на
+    // worker thread'е. Никакого RHI-handle'а, никаких GL-вызовов внутри:
+    // worker может строить его параллельно. Main thread потом передаёт его
+    // в CreateFromDecoded() для GL upload'а.
+
+    struct DecodedTexture {
+        uint32_t            width    = 0;
+        uint32_t            height   = 0;
+        RHI::PixelFormat    format   = RHI::PixelFormat::RGBA8;
+        // Mip levels. Для не-mipchain текстуры — один элемент (mip 0).
+        // Каждый mip размером (max(width/2^i,1) * max(height/2^i,1) * bpp).
+        std::vector<std::vector<uint8_t>> mips;
+        bool                ok       = false; // false если decode failed
+    };
+
+    // Worker-safe: parse F2DT blob ИЛИ stb_image-decode PNG/JPG/TGA в CPU
+    // буфер. flipY применяется тут (не через stb global flag — он не
+    // thread-safe). НЕ трогает GL/RHI.
+    static DecodedTexture DecodeFromMemory(const void* data, size_t size,
+                                            const TextureOptions& opts = TextureOptions{});
+
+    // Main-thread only: создаёт RHI::ITexture, заливает mipchain через
+    // glTexImage2D per-level. opts.filter/wrap читаются отсюда (decode их
+    // не использует). opts.mipmaps игнорируется если decoded.mips.size() > 1
+    // (mipchain уже pre-baked).
+    static std::shared_ptr<Texture> CreateFromDecoded(const DecodedTexture& decoded,
+                                                       const TextureOptions& opts = TextureOptions{});
+
     // Встроенные 1×1 заглушки. Используются как property defaults в .shader
     // ("white"/"black"/"gray"/"normal") и как fallback в Material.
     static std::shared_ptr<Texture> White();

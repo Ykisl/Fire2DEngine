@@ -80,6 +80,11 @@ void AssetManager::Unload(const std::string& key) {
     m_Textures.erase(key);
 }
 
+void AssetManager::CacheTexture  (const std::string& key, std::shared_ptr<Graphics::Texture> t) { if (t) m_Textures  [key] = t; }
+void AssetManager::CacheFont     (const std::string& key, std::shared_ptr<Graphics::Font>    f) { if (f) m_Fonts     [key] = f; }
+void AssetManager::CacheAudioClip(const std::string& key, std::shared_ptr<AudioClip>         a) { if (a) m_AudioClips[key] = a; }
+void AssetManager::CacheShader   (const std::string& key, std::shared_ptr<Graphics::Shader>  s) { if (s) m_Shaders   [key] = s; }
+
 void AssetManager::UnloadUnused() {
     for (auto it = m_Textures.begin(); it != m_Textures.end(); ) {
         if (it->second.expired()) it = m_Textures.erase(it);
