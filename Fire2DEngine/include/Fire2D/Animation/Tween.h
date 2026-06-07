@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Animation/SequenceHandle.h"
 #include "Fire2D/Animation/TweenHandle.h"
 #include "Fire2D/Math/Vec2.h"
 #include "Fire2D/Math/Vec4.h"
@@ -8,6 +9,7 @@
 namespace Fire2D {
 class GameObject;
 class Image;
+class RectTransform;
 class SpriteRenderer;
 }
 
@@ -34,7 +36,32 @@ FIRE2D_EXPORT TweenHandle Fade    (Image& img,     float      targetA,   float d
 FIRE2D_EXPORT TweenHandle ColorSR (SpriteRenderer& sr, Math::Vec4 targetRGBA, float duration);
 FIRE2D_EXPORT TweenHandle FadeSR  (SpriteRenderer& sr, float      targetA,    float duration);
 
+// UI (RectTransform — для Canvas-элементов; Move/Scale на обычном Transform
+// игнорируются Canvas'ом).
+FIRE2D_EXPORT TweenHandle RectMove (RectTransform& rt, Math::Vec2 anchoredTarget, float duration);
+FIRE2D_EXPORT TweenHandle RectScale(RectTransform& rt, Math::Vec2 targetXY,       float duration);
+FIRE2D_EXPORT TweenHandle RectSize (RectTransform& rt, Math::Vec2 sizeDeltaTarget,float duration);
+
 // Generic float-to (без owner; вызывающий гарантирует lifetime).
 FIRE2D_EXPORT TweenHandle ValueTo (float& value, float target, float duration);
 
 } // namespace Fire2D::Animation::Tween
+
+namespace Fire2D::Animation {
+
+// Создаёт новую пустую Sequence — затем .Append()/.Insert()/etc для
+// конструирования timeline'а. Сабмитится в TweenManager сразу;
+// тикается автоматически. Children из других Tween:: factory'ев
+// принудительно детачатся из manager'а через Append/Insert.
+//
+// Пример:
+//   Sequence()
+//       .Append(Tween::Move(go, p1, 0.5f).SetEase(Easing::OutQuad))
+//       .AppendInterval(0.2f)
+//       .Append(Tween::Color(img, red, 0.3f))
+//       .Insert(0.0f, Tween::Fade(other, 0.0f, 1.0f))   // parallel
+//       .SetLoops(-1, TweenLoopType::Restart)
+//       .OnComplete([]{ FIRE2D_INFO("done"); });
+FIRE2D_EXPORT SequenceHandle Sequence();
+
+} // namespace Fire2D::Animation

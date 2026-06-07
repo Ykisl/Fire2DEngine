@@ -1,5 +1,7 @@
 #include "Fire2D/Animation/TweenHandle.h"
 
+#include "Fire2D/Animation/TweenManager.h"
+
 namespace Fire2D::Animation {
 
 TweenHandle& TweenHandle::SetEase(Easing e) {
@@ -51,6 +53,14 @@ void TweenHandle::Kill() {
 bool TweenHandle::IsActive() const {
     return m_Impl && (m_Impl->state == TweenState::Playing ||
                       m_Impl->state == TweenState::Paused);
+}
+
+std::shared_ptr<TweenImpl> TweenHandle::Detach() {
+    if (!m_Impl) return nullptr;
+    TweenManager::Instance().Detach(m_Impl);
+    auto impl = m_Impl;
+    m_Impl.reset();
+    return impl;
 }
 
 } // namespace Fire2D::Animation

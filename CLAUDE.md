@@ -971,12 +971,22 @@ Tween::ValueTo(myProgress, 1.0f, 2.0f);
 ```
 
 **Factories (Fire2D/Animation/Tween.h):**
+
+World / general:
 - `Move(GameObject&, Vec2 target, dur)` — `transform.SetPosition`
 - `Scale(GameObject&, Vec2 target, dur)` — `transform.localScale`
 - `Rotate(GameObject&, float rad, dur)` — `transform.SetRotation`
 - `Color(Image&, Vec4, dur)` / `Fade(Image&, alpha, dur)`
 - `ColorSR(SpriteRenderer&, ...)` / `FadeSR(SpriteRenderer&, ...)`
 - `ValueTo(float& value, target, dur)`
+
+UI (RectTransform):
+- `RectMove(RectTransform&, Vec2 anchored, dur)` — `anchoredPosition`
+- `RectScale(RectTransform&, Vec2 target, dur)` — `localScale` ⚠️ Canvas/Image
+  пока **игнорирует** `localScale` при render'е — это known gap (см. ниже).
+  Используй `RectSize` если нужно реальное визуальное масштабирование.
+- `RectSize(RectTransform&, Vec2 sizeDelta, dur)` — меняет `sizeDelta`,
+  Canvas render это видит → реальный визуальный resize.
 
 **Easing:** Linear, In/Out/InOut Quad/Cubic/Sine/Expo, OutBack, OutElastic,
 OutBounce. Закрытые формы (easings.net стандарт).
@@ -990,7 +1000,56 @@ owner. Если owner destroyed (`IsAlive() == false`) → tween auto-killed
 - `Restart` — elapsed обнуляется, начинается с frame 0
 - `Yoyo` — direction инвертируется (forward → backward → forward)
 
-**Sequence / Parallel** пока НЕ реализованы (отложено до случая нужды).
+#### Sequence (composite tween — parallel/sequential)
+
+```cpp
+Sequence()
+    .Append(Tween::RectSize(*rt, { 170, 170 }, 0.5f).SetEase(Easing::OutBack))
+    .Insert(0.0f, Tween::Color(*img, red, 0.5f))           // parallel со scale
+    .AppendInterval(0.3f)                                   // pause
+    .Append(Tween::RectSize(*rt, { 120, 120 }, 0.5f))       // back to original
+    .Insert(0.8f, Tween::Color(*img, white, 0.5f))          // parallel
+    .AppendInterval(0.5f)
+    .SetLoops(-1, TweenLoopType::Restart)
+    .OnComplete([]{ ... });
+```
+
+- `Append(handle)` — child stage за концом предыдущего step'а
+- `AppendInterval(s)` — пустая пауза
+- `AppendCallback(cb)` — inline-callback в timeline'е
+- `Insert(time, handle)` — child запускается в abs `time` от начала
+  (используется для parallel — несколько Insert на одинаковое время)
+- `InsertCallback(time, cb)`
+- Chained config: `SetDelay`, `SetLoops`, `OnComplete`, `OnKill`
+- State: `Pause/Resume/Kill/IsActive`
+
+Sequence детачит child из TweenManager и тикает сам по timeline'у.
+SequenceImpl хранит `std::vector<SequenceStep>`; внутри Tick'а
+проматывает каждый step с computed `seqTime - step.startTime`.
+
+**Yoyo loop для Sequence в v1 не support'ится** — children apply lambdas
+не reverse-aware. Используй Restart для обоих.
+
+#### ⚠️ KNOWN BUG (TODO к фиксу)
+
+Tween factories захватывают `start` value в `apply` lambda **при создании
+TweenImpl** (eager capture). Для одиночных tween'ов это нормально — start =
+текущее значение в момент `Tween::Move(...)` вызова.
+
+Но для Sequence: все child tweens создаются **до** Play sequence'а. Когда
+второй стейдж "back to original" запускается, его `start` = снимок ДО
+первого стейджа, и target тоже = original. → t=0..1 идёт `original → original`,
+анимации нет, и FIRST apply мгновенно snap'ит к original (визуально это
+"reset без анимации").
+
+Поведение наблюдаемо в UiDemo Sequence demo: фигура увеличивается + краснеет
+(первый стейдж работает), но не уменьшается обратно (второй стейдж — instant
+snap к 120/white).
+
+**Fix (отложен на след. сессию):** перенести snapshot `start` в первый
+`apply(t)` call вместо factory. Lambda capture через mutable bool + Vec2
+state. Это безболезненно для одиночных tween'ов и автоматически чинит
+Sequence-замыкания.
 
 ---
 

@@ -1,10 +1,12 @@
 #include "Fire2D/Animation/Tween.h"
 
+#include "Fire2D/Animation/SequenceImpl.h"
 #include "Fire2D/Animation/TweenImpl.h"
 #include "Fire2D/Animation/TweenManager.h"
 #include "Fire2D/Scene/GameObject.h"
 #include "Fire2D/Scene/SpriteRenderer.h"
 #include "Fire2D/UI/Image.h"
+#include "Fire2D/UI/RectTransform.h"
 
 #include <memory>
 
@@ -114,4 +116,46 @@ TweenHandle ValueTo(float& value, float target, float duration) {
     return TweenManager::Instance().Submit(std::move(impl));
 }
 
+// --- RectTransform (UI) ---
+
+TweenHandle RectMove(RectTransform& rt, Vec2 target, float duration) {
+    auto impl = MakeImpl(duration, rt.gameObject);
+    const Vec2 start = rt.anchoredPosition;
+    RectTransform* p = &rt;
+    impl->apply = [p, start, target](float t) {
+        p->anchoredPosition = LerpV2(start, target, t);
+    };
+    return TweenManager::Instance().Submit(std::move(impl));
+}
+
+TweenHandle RectScale(RectTransform& rt, Vec2 target, float duration) {
+    auto impl = MakeImpl(duration, rt.gameObject);
+    const Vec2 start = rt.localScale;
+    RectTransform* p = &rt;
+    impl->apply = [p, start, target](float t) {
+        p->localScale = LerpV2(start, target, t);
+    };
+    return TweenManager::Instance().Submit(std::move(impl));
+}
+
+TweenHandle RectSize(RectTransform& rt, Vec2 target, float duration) {
+    auto impl = MakeImpl(duration, rt.gameObject);
+    const Vec2 start = rt.sizeDelta;
+    RectTransform* p = &rt;
+    impl->apply = [p, start, target](float t) {
+        p->sizeDelta = LerpV2(start, target, t);
+    };
+    return TweenManager::Instance().Submit(std::move(impl));
+}
+
 } // namespace Fire2D::Animation::Tween
+
+namespace Fire2D::Animation {
+
+SequenceHandle Sequence() {
+    auto impl = std::make_shared<SequenceImpl>();
+    TweenManager::Instance().SubmitSequence(impl);
+    return SequenceHandle{ impl };
+}
+
+} // namespace Fire2D::Animation

@@ -245,10 +245,11 @@ public:
             }
             img->color = { 1.0f, 1.0f, 1.0f, 1.0f };
 
-            // DOTween-style chained: каждый фигура пульсирует 1.0 ↔ 1.25
-            // с разной фазой через SetDelay.
+            // Tween: каждая фигура пульсирует 80→100 px с phase-shift'ом.
+            // Используем RectSize (sizeDelta) — Canvas reading. RectScale
+            // меняет localScale которое Canvas рендеринг пока игнорирует.
             using namespace Fire2D::Animation;
-            Tween::Scale(*go, { 1.25f, 1.25f }, 0.6f)
+            Tween::RectSize(*rt, { 100.0f, 100.0f }, 0.6f)
                 .SetEase(Easing::InOutSine)
                 .SetLoops(-1, TweenLoopType::Yoyo)
                 .SetDelay(i * 0.2f);
@@ -272,6 +273,40 @@ public:
                 /*fps=*/3.0f,
                 Graphics::AnimationLoopMode::PingPong);
             go->AddComponent<SpriteAnimator>()->Play(anim);
+        }
+
+        // ---- Sequence demo (Append + Interval + Insert + Loops) -----------
+        // Симметрично справа от SpriteAnimator: 120×120 image со сложным
+        // tween-сценарием через Sequence.
+        {
+            auto* go = Instantiate<GameObject>();
+            go->SetParent(canvas);
+            auto* rt = go->AddComponent<RectTransform>();
+            rt->anchorMin = { 0.5f, 0.0f };
+            rt->anchorMax = { 0.5f, 0.0f };
+            rt->pivot     = { 0.5f, 0.0f };
+            rt->sizeDelta = { 120.0f, 120.0f };
+            rt->anchoredPosition = { 240.0f, 70.0f };
+
+            auto* img = go->AddComponent<Image>();
+            if (auto* s = Assets::GetSprite("circle")) img->SetSprite(*s);
+            img->color = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+            using namespace Fire2D::Animation;
+            // Timeline через RectSize (sizeDelta — Canvas reading):
+            //   0.0 — size-up 120→170 (OutBack) ║ color → red (parallel, Insert)
+            //   0.5 — hold 0.3s
+            //   0.8 — size-down 170→120 (InQuad) ║ color → white (parallel)
+            //   1.3 — hold 0.5s
+            //   loop infinite
+            Sequence()
+                .Append        (Tween::RectSize(*rt, { 170.0f, 170.0f }, 0.5f).SetEase(Easing::OutBack))
+                .Insert  (0.0f, Tween::Color   (*img, { 1.0f, 0.4f, 0.4f, 1.0f }, 0.5f))
+                .AppendInterval(0.3f)
+                .Append        (Tween::RectSize(*rt, { 120.0f, 120.0f }, 0.5f).SetEase(Easing::InQuad))
+                .Insert  (0.8f, Tween::Color   (*img, { 1.0f, 1.0f, 1.0f, 1.0f }, 0.5f))
+                .AppendInterval(0.5f)
+                .SetLoops(-1, TweenLoopType::Restart);
         }
 
         // ---- Центральный logo ----------------------------------------------

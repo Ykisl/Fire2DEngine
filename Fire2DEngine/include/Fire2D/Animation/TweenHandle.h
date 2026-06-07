@@ -54,6 +54,12 @@ public:
     // True если tween существует в любом state (включая Killed/Completed).
     bool IsValid()  const { return static_cast<bool>(m_Impl); }
 
+    // Изъять impl из TweenManager-управления (БЕЗ выстрела onKill).
+    // Возвращает shared_ptr<TweenImpl>. Используется Sequence: он забирает
+    // children из manager'а и тикает их сам. Состояние impl остаётся
+    // Playing; нужно понизить через caller если нужно.
+    std::shared_ptr<TweenImpl> Detach();
+
 private:
     std::shared_ptr<TweenImpl> m_Impl;
 };
