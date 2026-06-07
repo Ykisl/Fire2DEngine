@@ -47,6 +47,8 @@ endif()
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DShaders.cmake)
 # fire2d_add_font() — для билда .ttf → .fnt атлас (offline pre-bake).
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DFonts.cmake)
+# fire2d_add_pack() — для билда assets/ → .fres bundle.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DPack.cmake)
 
 add_subdirectory(Fire2DEngine)
 

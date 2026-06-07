@@ -100,6 +100,13 @@ public:
              + m_Shaders.size()  + m_Fonts.size();
     }
 
+    // Низкоуровневая чтение байт ассета. Пробует FileSystem (VFS — .fres
+    // mounts), при промахе fallback на std::ifstream(path) — так dev
+    // workflow без .fres продолжает работать. Возвращает false если ассет
+    // не найден ни через VFS, ни на диске.
+    static bool ReadAssetBytes(const std::string& uriOrPath,
+                                std::vector<uint8_t>& out);
+
 private:
     std::unordered_map<std::string, std::weak_ptr<Graphics::Texture>> m_Textures;
     std::unordered_map<std::string, std::weak_ptr<Graphics::Shader>>  m_Shaders;
@@ -156,6 +163,13 @@ FIRE2D_EXPORT std::shared_ptr<SoundFont> LoadSoundFont(const std::string& path);
 
 FIRE2D_EXPORT std::shared_ptr<Graphics::Font> LoadFont(const std::string& path,
                                                        float pixelSize = 64.0f);
+
+// --- VFS / .fres bundles ----------------------------------------------------
+// Подмонтировать .fres (типично делается в Application::OnInit, до первого
+// Assets::LoadX). Возвращает false если файл не существует или формат битый.
+// Mount'ы ищутся в порядке добавления.
+FIRE2D_EXPORT bool MountFres(const std::string& fresPath);
+FIRE2D_EXPORT void UnmountAllFres();
 
 } // namespace Assets
 

@@ -29,7 +29,7 @@
 
 function(fire2d_add_font)
     set(options)
-    set(oneValueArgs TARGET ASSET)
+    set(oneValueArgs TARGET ASSET OUTPUT_DIR)
     set(multiValueArgs)
     cmake_parse_arguments(F2DF "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -48,7 +48,14 @@ function(fire2d_add_font)
     endif()
 
     get_filename_component(_basename "${_asset}" NAME_WE)
-    set(_out "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${_basename}.fnt")
+    # OUTPUT_DIR: по умолчанию рядом с .exe (backward-compat для тех, кто
+    # грузит .fnt с диска). Если ассет идёт через fire2d_add_pack, передавай
+    # OUTPUT_DIR <cooked-dir> чтобы Pack видел .fnt как входной файл.
+    if(F2DF_OUTPUT_DIR)
+        set(_out "${F2DF_OUTPUT_DIR}/${_basename}.fnt")
+    else()
+        set(_out "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${_basename}.fnt")
+    endif()
 
     add_custom_command(
         OUTPUT  "${_out}"

@@ -148,10 +148,10 @@ public:
         // взять её viewport как размер окна.
         Instantiate<GameObject>()->AddComponent<Camera>(2.0f)->MakeMain();
 
-        // Шрифт. CMake-цель fire2d_add_font пекёт SegoeUI.fnt при билде и
-        // кладёт рядом с .exe. В runtime просто грузим готовый атлас —
-        // никакого stb_truetype в самой игре.
-        auto font = Assets::LoadFont("SegoeUI.fnt");
+        // Шрифт. CMake-цели fire2d_add_font + fire2d_add_pack пекут
+        // SegoeUI.fnt и упаковывают в UiDemo.fres рядом с .exe. В runtime
+        // просто грузим готовый атлас по fres://.
+        auto font = Assets::LoadFont("fres://SegoeUI.fnt");
 
         auto* canvas = Instantiate<Canvas>();
         canvas->referenceResolution = { 1920.0f, 1080.0f };
@@ -565,7 +565,12 @@ public:
 class Game : public Application {
 public:
     Game() : Application({ "Fire2D — UI Canvas demo (resize + keys 1..6)", 1280, 720 }) {}
-    void OnInit() override { LoadScene(std::make_unique<UiScene>()); }
+    void OnInit() override {
+        // Подключаем bundle с ассетами демо. Pack-target в CMake сгенерил
+        // UiDemo.fres рядом с .exe.
+        Assets::MountFres("UiDemo.fres");
+        LoadScene(std::make_unique<UiScene>());
+    }
 };
 
 int main(int, char**) { Game{}.Run(); return 0; }

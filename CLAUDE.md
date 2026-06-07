@@ -470,7 +470,11 @@ phys.BroadphaseCellCount();        // сколько cells занято — дл
 Кэш ассетов с `weak_ptr` — автоматическая выгрузка когда никто не держит.
 
 ```cpp
-// Из файла (ключ = path)
+// Через VFS-bundle (типично, shipping):
+auto tex  = Assets::LoadTexture("fres://Sprites/player.png");
+auto font = Assets::LoadFont   ("fres://SegoeUI.fnt");
+
+// С диска (dev iteration без .fres, fallback):
 auto tex = Assets::LoadTexture("assets/player.png");
 
 // Процедурный (ключ задаёшь сам)
@@ -484,6 +488,105 @@ Assets::Current()->Clear();                           // всё
 ```
 
 `Application` владеет `AssetManager m_Assets`, регистрирует как `Assets::SetCurrent(&m_Assets)` автоматически.
+
+Все `Load*` методы идут через `AssetManager::ReadAssetBytes(uri)` → сначала
+VFS (mounted .fres), при промахе fallback на `std::ifstream(path)`. Это значит:
+
+- если URI начинается с `fres://` — только VFS (нет disk-fallback)
+- если URI без префикса — пробуется и VFS (как logical path), и disk
+
+---
+
+## Asset bundles — .fres / .fpck + Fire2DPackc
+
+Игровые ассеты упаковываются offline в **`.fres`** (Fire2D Resource — точка
+входа) + один или несколько **`.fpck`** (Fire2D Package — bundle с контентом).
+`.fpck` может лежать inline внутри `.fres` (default) или external отдельным
+файлом (для DLC/patches).
+
+### Pipeline
+
+```
+Demos/<MyDemo>/assets/                  ← source (PNG, OGG, .font, ...)
+                ↓ fire2d_add_font + fire2d_add_pack
+build/.../cooked-assets/                ← intermediate (.fnt, .texture в будущем)
+                ↓ Fire2DPackc.exe
+bin/<MyDemo>.fres                       ← shipped bundle
+```
+
+### CMake helper
+
+```cmake
+add_executable(DemoMyDemo src/Main.cpp)
+target_link_libraries(DemoMyDemo PRIVATE Fire2D::Engine)
+
+set(_cooked "${CMAKE_CURRENT_BINARY_DIR}/cooked-assets")
+
+# .ttf → .fnt в cooked-dir (не в bin/, чтобы Pack его подхватил)
+fire2d_add_font(TARGET DemoMyDemo
+                ASSET assets/SegoeUI.font
+                OUTPUT_DIR "${_cooked}")
+
+# assets/ + cooked → MyDemo.fres рядом с .exe
+fire2d_add_pack(TARGET     DemoMyDemo
+                SOURCES    assets "${_cooked}"
+                EXCLUDE_EXT .font)    # .font = source, не нужна в runtime
+# Опции: [OUTPUT path] [NAME logical] [EXTERNAL]
+```
+
+`SOURCES` принимает несколько папок — мерж по relative path. Дубликаты
+overlay'ятся (последний выигрывает) — позволяет cooked'у перекрывать source.
+
+### Runtime
+
+```cpp
+class Game : public Application {
+public:
+    void OnInit() override {
+        // Bundle грузится сразу — header + global asset index
+        // (sub-ms). .fpck blob'ы открываются лениво при первом запросе.
+        Assets::MountFres("MyDemo.fres");
+        LoadScene(std::make_unique<MyScene>());
+    }
+};
+
+// Внутри сцены:
+auto tex  = Assets::LoadTexture("fres://Sprites/player.png");
+auto font = Assets::LoadFont   ("fres://SegoeUI.fnt");
+auto clip = Assets::LoadAudioClip("fres://Audio/laser.ogg");
+```
+
+### Формат
+
+`.fpck` — `Fire2D/IO/Fpck/`:
+- `FpckHeader` (32 B) + `FpckEntry[N]` (32 B каждая) + StringPool + DataBlob
+- Per-entry: `nameOffset/nameLen`, `codec` (Raw | Lz4), `crc32` (RAW data),
+  `rawSize`, `compressedSize`, `dataOffset`
+- LZ4 (HC level 12) с auto-fallback на Raw если выигрыш < 5%
+
+`.fres` — `Fire2D/IO/Fres/`:
+- `FresHeader` (32 B) + `FresFpckEntry[F]` (40 B) + `FresAssetEntry[N]` (16 B)
+  + StringPool [+ inline FPCK blobs]
+- `FresFpckEntry`: flags Inline/External, `crc32` всего .fpck, `fileOffset/Size`
+- `FresAssetEntry`: глобальный path → (fpckIndex, entryIndex)
+- Mount парсит header+tables → `unordered_map<path, (fpck, entry)>`
+
+CRC32 (IEEE 802.3) проверяется на двух уровнях: per-entry RAW data + всего
+`.fpck` blob'а при первом открытии.
+
+### Vendored deps
+
+`Fire2DEngine/src/ThirdParty/lz4/` (v1.10.0) — единственный кодек в v1.
+Build без интернета. zstd может добавиться позже как extra FpckCodec value
+(старые .fres продолжат читаться).
+
+### Fire2DPackc CLI (для отладки)
+
+```
+Fire2DPackc --input <dir> [--input <dir> ...] --output <file.fres>
+            [--external] [--name <logical>] [--codec lz4|raw]
+            [--exclude-ext <.ext>] [--verbose]
+```
 
 ---
 

@@ -1,12 +1,14 @@
 #include "Fire2D/Core/AssetManager.h"
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Core/Log.h"
+#include "Fire2D/IO/FileSystem.h"
 #include "Fire2D/Shading/ShaderAsset.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 
 #if defined(_WIN32)
     #include <windows.h>
@@ -16,6 +18,28 @@ namespace fs = std::filesystem;
 
 namespace Fire2D {
 
+bool AssetManager::ReadAssetBytes(const std::string& uriOrPath,
+                                   std::vector<uint8_t>& out) {
+    // 1. VFS (mounted .fres'ы).
+    if (IO::FileSystem::Instance().ReadAsset(uriOrPath, out)) return true;
+
+    // 2. Disk fallback. URL-префикс "fres://" с диска не читается — там
+    // путь не file-system'ный.
+    constexpr std::string_view kFresPrefix = "fres://";
+    if (uriOrPath.size() >= kFresPrefix.size() &&
+        std::string_view(uriOrPath).substr(0, kFresPrefix.size()) == kFresPrefix) {
+        return false;
+    }
+    std::ifstream f(uriOrPath, std::ios::binary | std::ios::ate);
+    if (!f) return false;
+    const auto size = f.tellg();
+    if (size < 0) return false;
+    f.seekg(0);
+    out.resize(static_cast<std::size_t>(size));
+    if (size > 0) f.read(reinterpret_cast<char*>(out.data()), size);
+    return f.good() || f.eof();
+}
+
 std::shared_ptr<Graphics::Texture> AssetManager::LoadTexture(
     const std::string& path, const Graphics::TextureOptions& opts)
 {
@@ -24,9 +48,14 @@ std::shared_ptr<Graphics::Texture> AssetManager::LoadTexture(
         if (auto existing = it->second.lock()) return existing;
         // протухла — перезагрузим
     }
-    auto tex = Graphics::Texture::FromFile(path, opts);
+    std::vector<uint8_t> bytes;
+    if (!ReadAssetBytes(path, bytes)) {
+        FIRE2D_WARN(("AssetManager::LoadTexture: cannot read " + path).c_str());
+        return nullptr;
+    }
+    auto tex = Graphics::Texture::FromMemory(bytes.data(), bytes.size(), opts);
     if (!tex) {
-        FIRE2D_WARN(("AssetManager::LoadTexture failed: " + path).c_str());
+        FIRE2D_WARN(("AssetManager::LoadTexture decode failed: " + path).c_str());
         return nullptr;
     }
     m_Textures[path] = tex;
@@ -72,8 +101,14 @@ std::shared_ptr<Graphics::Shader> AssetManager::LoadShader(
         if (auto existing = it->second.lock()) return existing;
     }
     // Hot-reload требует доступ к asset metadata (sourcePath/deps), поэтому
-    // здесь делаем парсинг сами вместо Shader::FromFile.
-    auto asset = Shading::LoadShaderBinaryFile(path);
+    // здесь делаем парсинг сами вместо Shader::FromFile. Bytes идут через
+    // ReadAssetBytes — поддержка VFS .fres mount'ов.
+    std::vector<uint8_t> bytes;
+    if (!ReadAssetBytes(path, bytes)) {
+        FIRE2D_WARN(("AssetManager::LoadShader: cannot read " + path).c_str());
+        return nullptr;
+    }
+    auto asset = Shading::ParseShaderBinary(bytes.data(), bytes.size());
     if (!asset) {
         FIRE2D_WARN(("AssetManager::LoadShader: cannot parse " + path).c_str());
         return nullptr;
@@ -247,10 +282,15 @@ std::shared_ptr<AudioClip> AssetManager::LoadAudioClip(const std::string& path) 
     if (it != m_AudioClips.end()) {
         if (auto existing = it->second.lock()) return existing;
     }
-    uint32_t sr = Audio::Current() ? Audio::Current()->SampleRate() : 0;
-    auto clip = AudioClip::FromFile(path, sr);
+    std::vector<uint8_t> bytes;
+    if (!ReadAssetBytes(path, bytes)) {
+        FIRE2D_WARN(("AssetManager::LoadAudioClip: cannot read " + path).c_str());
+        return nullptr;
+    }
+    const uint32_t sr = Audio::Current() ? Audio::Current()->SampleRate() : 0;
+    auto clip = AudioClip::FromMemory(bytes.data(), bytes.size(), sr);
     if (!clip) {
-        FIRE2D_WARN(("AssetManager::LoadAudioClip failed: " + path).c_str());
+        FIRE2D_WARN(("AssetManager::LoadAudioClip decode failed: " + path).c_str());
         return nullptr;
     }
     m_AudioClips[path] = clip;
@@ -266,7 +306,13 @@ std::shared_ptr<SoundFont> AssetManager::LoadSoundFont(const std::string& path) 
         FIRE2D_ERROR("AssetManager::LoadSoundFont: AudioEngine не инициализирован");
         return nullptr;
     }
-    auto sf = SoundFont::FromFile(path, Audio::Current()->SampleRate());
+    std::vector<uint8_t> bytes;
+    if (!ReadAssetBytes(path, bytes)) {
+        FIRE2D_WARN(("AssetManager::LoadSoundFont: cannot read " + path).c_str());
+        return nullptr;
+    }
+    auto sf = SoundFont::FromMemory(bytes.data(), bytes.size(),
+                                     Audio::Current()->SampleRate());
     if (!sf) return nullptr;
     m_SoundFonts[path] = sf;
     return sf;
@@ -279,7 +325,12 @@ std::shared_ptr<Graphics::Font> AssetManager::LoadFont(const std::string& path,
     if (it != m_Fonts.end()) {
         if (auto existing = it->second.lock()) return existing;
     }
-    auto font = Graphics::Font::FromFile(path, pixelSize);
+    std::vector<uint8_t> bytes;
+    if (!ReadAssetBytes(path, bytes)) {
+        FIRE2D_WARN(("AssetManager::LoadFont: cannot read " + path).c_str());
+        return nullptr;
+    }
+    auto font = Graphics::Font::FromMemory(bytes.data(), bytes.size(), pixelSize);
     if (!font) return nullptr;
     m_Fonts[key] = font;
     return font;
@@ -337,6 +388,14 @@ std::shared_ptr<SoundFont> LoadSoundFont(const std::string& path) {
 std::shared_ptr<Graphics::Font> LoadFont(const std::string& path, float pixelSize) {
     if (!s_Current) { FIRE2D_ERROR("Assets::LoadFont: no current AssetManager"); return nullptr; }
     return s_Current->LoadFont(path, pixelSize);
+}
+
+bool MountFres(const std::string& fresPath) {
+    return IO::FileSystem::Instance().MountFres(fresPath);
+}
+
+void UnmountAllFres() {
+    IO::FileSystem::Instance().UnmountAll();
 }
 
 } // namespace Assets

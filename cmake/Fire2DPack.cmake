@@ -1,0 +1,106 @@
+# fire2d_add_pack — паковка assets/ → <Target>.fres рядом с .exe.
+#
+# Usage:
+#   fire2d_add_pack(TARGET <exe-target>
+#                   SOURCES <dir> [<dir> ...]
+#                   [OUTPUT <path>]              # default: <exeName>.fres
+#                   [NAME <logical>]             # default "assets"
+#                   [EXTERNAL]                   # положить .fpck рядом отдельно
+#                   [EXCLUDE_EXT <.ext> ...])    # исключить расширения
+#
+# Что происходит:
+#   1. Регистрируется custom command: Fire2DPackc.exe собирает .fres из
+#      SOURCES в OUTPUT.
+#   2. .fres переsobirается если изменился любой файл в SOURCES (на CMake
+#      configure-step сканится дерево; на build-step Fire2DPackc вызывается
+#      когда хотя бы один tracked файл изменил mtime).
+#   3. .fres declared как dependency exe-target'а — собирается перед ним.
+#
+# Дев-loop: меняешь PNG/JSON/whatever в assets/, нажимаешь build — .fres
+# обновляется автоматически. Runtime тогда сделает Assets::MountFres(...)
+# в Application::OnInit.
+
+function(fire2d_add_pack)
+    set(_opts EXTERNAL)
+    set(_one  TARGET OUTPUT NAME)
+    set(_multi SOURCES EXCLUDE_EXT)
+    cmake_parse_arguments(FP "${_opts}" "${_one}" "${_multi}" ${ARGN})
+
+    if(NOT FP_TARGET OR NOT FP_SOURCES)
+        message(FATAL_ERROR "fire2d_add_pack: TARGET and SOURCES required")
+    endif()
+    if(NOT TARGET Fire2DPackc)
+        message(FATAL_ERROR
+            "fire2d_add_pack: Fire2DPackc target not found "
+            "(включи FIRE2D_BUILD_TOOLS=ON)")
+    endif()
+
+    # OUTPUT по умолчанию = <runtime out dir>/<target output name>.fres.
+    # Используем свойства таргета напрямую (не gen-expr) — add_custom_command
+    # OUTPUT не поддерживает $<TARGET_FILE_DIR:...> корректно.
+    if(NOT FP_OUTPUT)
+        if(NOT TARGET ${FP_TARGET})
+            message(FATAL_ERROR
+                "fire2d_add_pack: TARGET ${FP_TARGET} не объявлен. "
+                "Вызывай fire2d_add_pack ПОСЛЕ add_executable.")
+        endif()
+        get_target_property(_out_name ${FP_TARGET} OUTPUT_NAME)
+        if(NOT _out_name)
+            set(_out_name "${FP_TARGET}")
+        endif()
+        set(FP_OUTPUT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${_out_name}.fres")
+    endif()
+
+    if(NOT FP_NAME)
+        set(FP_NAME "assets")
+    endif()
+
+    # --- CLI флаги ---
+    set(_cli "--output" "${FP_OUTPUT}" "--name" "${FP_NAME}")
+    foreach(_src IN LISTS FP_SOURCES)
+        # Нормализуем к абсолютному пути относительно CMAKE_CURRENT_SOURCE_DIR.
+        if(NOT IS_ABSOLUTE "${_src}")
+            get_filename_component(_src "${_src}" ABSOLUTE
+                BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+        endif()
+        list(APPEND _cli "--input" "${_src}")
+    endforeach()
+    if(FP_EXTERNAL)
+        list(APPEND _cli "--external")
+    endif()
+    foreach(_ex IN LISTS FP_EXCLUDE_EXT)
+        list(APPEND _cli "--exclude-ext" "${_ex}")
+    endforeach()
+
+    # --- Файловые зависимости ---
+    # Собираем список файлов в SOURCES на configure-step. CMake пересоберёт
+    # .fres когда какой-то файл изменится. Изменение СПИСКА файлов (новый
+    # файл добавлен) требует cmake reconfigure — это норма для большинства
+    # gen-pipelines.
+    set(_deps)
+    foreach(_src IN LISTS FP_SOURCES)
+        if(NOT IS_ABSOLUTE "${_src}")
+            get_filename_component(_src "${_src}" ABSOLUTE
+                BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+        endif()
+        if(EXISTS "${_src}")
+            file(GLOB_RECURSE _files
+                LIST_DIRECTORIES FALSE
+                "${_src}/*")
+            list(APPEND _deps ${_files})
+        endif()
+    endforeach()
+
+    add_custom_command(
+        OUTPUT  "${FP_OUTPUT}"
+        COMMAND $<TARGET_FILE:Fire2DPackc> ${_cli}
+        DEPENDS Fire2DPackc ${_deps}
+        COMMENT "Fire2DPackc → ${FP_OUTPUT}"
+        VERBATIM
+    )
+
+    # Custom target — чтобы fres-генерация попала в dependency-граф exe.
+    set(_pack_target "${FP_TARGET}_Pack")
+    add_custom_target(${_pack_target} ALL DEPENDS "${FP_OUTPUT}")
+    add_dependencies(${FP_TARGET} ${_pack_target})
+endfunction()

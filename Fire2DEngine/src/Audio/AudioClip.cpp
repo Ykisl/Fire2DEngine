@@ -8,24 +8,19 @@
 
 namespace Fire2D {
 
-std::shared_ptr<AudioClip> AudioClip::FromFile(const std::string& path, uint32_t targetSampleRate) {
-    ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 2,
-                                                   targetSampleRate); // 0 — родной SR
-    ma_decoder dec;
-    if (ma_decoder_init_file(path.c_str(), &cfg, &dec) != MA_SUCCESS) {
-        FIRE2D_ERROR(("AudioClip::FromFile failed: " + path).c_str());
-        return nullptr;
-    }
+namespace {
 
+// Общая логика — драйнит уже инициализированный ma_decoder в свежий
+// AudioClip. uninit'ит decoder при выходе.
+std::shared_ptr<AudioClip> DrainDecoder(ma_decoder& dec) {
     auto clip = std::shared_ptr<AudioClip>(new AudioClip());
     clip->sampleRate = dec.outputSampleRate;
 
-    // Узнаём длину и читаем всё сразу.
     ma_uint64 totalFrames = 0;
     ma_decoder_get_length_in_pcm_frames(&dec, &totalFrames);
 
     if (totalFrames == 0) {
-        // Fallback — декодим в цикле пока есть данные.
+        // Streaming decoder (например MP3) не знает длины — читаем по chunk'ам.
         constexpr size_t kChunkFrames = 4096;
         std::vector<float> accum;
         while (true) {
@@ -49,6 +44,29 @@ std::shared_ptr<AudioClip> AudioClip::FromFile(const std::string& path, uint32_t
 
     ma_decoder_uninit(&dec);
     return clip;
+}
+
+} // namespace
+
+std::shared_ptr<AudioClip> AudioClip::FromFile(const std::string& path, uint32_t targetSampleRate) {
+    ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 2, targetSampleRate);
+    ma_decoder dec;
+    if (ma_decoder_init_file(path.c_str(), &cfg, &dec) != MA_SUCCESS) {
+        FIRE2D_ERROR(("AudioClip::FromFile failed: " + path).c_str());
+        return nullptr;
+    }
+    return DrainDecoder(dec);
+}
+
+std::shared_ptr<AudioClip> AudioClip::FromMemory(const void* data, std::size_t size,
+                                                  uint32_t targetSampleRate) {
+    ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 2, targetSampleRate);
+    ma_decoder dec;
+    if (ma_decoder_init_memory(data, size, &cfg, &dec) != MA_SUCCESS) {
+        FIRE2D_ERROR("AudioClip::FromMemory: ma_decoder_init_memory failed");
+        return nullptr;
+    }
+    return DrainDecoder(dec);
 }
 
 std::shared_ptr<AudioClip> AudioClip::FromPCM(std::vector<float> pcm,

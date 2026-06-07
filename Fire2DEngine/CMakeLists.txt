@@ -47,6 +47,9 @@ set(FIRE2D_SOURCES
     src/UI/Text/RichText.cpp
     src/Physics/PhysicsWorld.cpp
     src/Physics/UniformGrid.cpp
+    src/IO/FileSystem.cpp
+    src/IO/FresMount.cpp
+    src/IO/FpckReader.cpp
     src/RHI/OpenGL/GLES3Device.cpp
     src/RHI/OpenGL/GLES3Shader.cpp
     src/RHI/OpenGL/GLES3Buffer.cpp
@@ -131,6 +134,10 @@ set(FIRE2D_HEADERS
     include/Fire2D/Physics/PhysicsWorld.h
     include/Fire2D/Physics/UniformGrid.h
     include/Fire2D/IO/Crc32.h
+    include/Fire2D/IO/FileSystem.h
+    include/Fire2D/IO/FpckReader.h
+    include/Fire2D/IO/FresMount.h
+    include/Fire2D/IO/IMount.h
     include/Fire2D/IO/Fpck/Fpck.h
     include/Fire2D/IO/Fpck/FpckCodec.h
     include/Fire2D/IO/Fpck/FpckEntry.h

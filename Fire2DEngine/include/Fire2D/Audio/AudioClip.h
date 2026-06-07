@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <cstddef>
 #include <cstdint>
 
 namespace Fire2D {
@@ -25,6 +26,12 @@ public:
     // Загрузить и декодировать в память. targetSampleRate = 0 — родной SR файла.
     static std::shared_ptr<AudioClip> FromFile(const std::string& path,
                                                uint32_t targetSampleRate = 0);
+
+    // Декодировать из in-memory blob'а (содержимое WAV/OGG/MP3/FLAC файла).
+    // Идентичный результат с FromFile, но без обращения к диску — используется
+    // VFS-loader'ом когда ассет лежит в .fres bundle.
+    static std::shared_ptr<AudioClip> FromMemory(const void* data, std::size_t size,
+                                                 uint32_t targetSampleRate = 0);
 
     // Сгенерировать клип из буфера float. Длина = samples.size() / channels.
     static std::shared_ptr<AudioClip> FromPCM(std::vector<float> pcm,
