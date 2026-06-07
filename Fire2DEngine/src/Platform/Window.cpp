@@ -14,7 +14,9 @@ static void GlfwErrorCallback(int code, const char* desc) {
 }
 
 Window::Window(const WindowDesc& desc)
-    : m_Width(desc.width), m_Height(desc.height) {
+    : m_Width(desc.width), m_Height(desc.height),
+      m_Fullscreen(desc.fullscreen), m_VSync(desc.vsync),
+      m_WindowedW(desc.width), m_WindowedH(desc.height) {
 
     if (s_GlfwInitRefCount == 0) {
         glfwSetErrorCallback(&GlfwErrorCallback);
@@ -28,11 +30,28 @@ Window::Window(const WindowDesc& desc)
     glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_ES_API);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
-    glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+    glfwWindowHint(GLFW_RESIZABLE, desc.resizable ? GLFW_TRUE : GLFW_FALSE);
 
-    m_Handle = glfwCreateWindow(
-        (int)desc.width, (int)desc.height,
-        desc.title.c_str(), nullptr, nullptr);
+    GLFWmonitor* monitor = nullptr;
+    int          createW = (int)desc.width;
+    int          createH = (int)desc.height;
+    if (desc.fullscreen) {
+        // Borderless fullscreen: берём video mode primary monitor'а, окно
+        // создаётся в его разрешении без декораций.
+        monitor = glfwGetPrimaryMonitor();
+        if (monitor) {
+            if (const GLFWvidmode* mode = glfwGetVideoMode(monitor)) {
+                createW = mode->width;
+                createH = mode->height;
+                glfwWindowHint(GLFW_RED_BITS,     mode->redBits);
+                glfwWindowHint(GLFW_GREEN_BITS,   mode->greenBits);
+                glfwWindowHint(GLFW_BLUE_BITS,    mode->blueBits);
+                glfwWindowHint(GLFW_REFRESH_RATE, mode->refreshRate);
+            }
+        }
+    }
+
+    m_Handle = glfwCreateWindow(createW, createH, desc.title.c_str(), monitor, nullptr);
 
     if (!m_Handle) {
         FIRE2D_ERROR("glfwCreateWindow failed");
@@ -64,7 +83,13 @@ Window::Window(const WindowDesc& desc)
         });
 
     glfwMakeContextCurrent(m_Handle);
-    glfwSwapInterval(1);
+    glfwSwapInterval(desc.vsync ? 1 : 0);
+
+    // Запоминаем geometry windowed-positionа — нужно при возврате из
+    // fullscreen в SetFullscreen(false).
+    if (!desc.fullscreen) {
+        glfwGetWindowPos(m_Handle, &m_WindowedX, &m_WindowedY);
+    }
 
     int fbw = 0, fbh = 0;
     glfwGetFramebufferSize(m_Handle, &fbw, &fbh);
@@ -96,6 +121,53 @@ bool Window::PollEvents() {
 
 RHI::ProcLoaderFn Window::GLProcLoader() {
     return reinterpret_cast<RHI::ProcLoaderFn>(&glfwGetProcAddress);
+}
+
+void Window::SetSize(uint32_t width, uint32_t height) {
+    if (!m_Handle || width == 0 || height == 0) return;
+    if (!m_Fullscreen) {
+        m_WindowedW = width;
+        m_WindowedH = height;
+    }
+    glfwSetWindowSize(m_Handle, (int)width, (int)height);
+    // m_Width/m_Height обновятся в FramebufferSizeCallback.
+}
+
+void Window::SetFullscreen(bool fullscreen) {
+    if (!m_Handle || fullscreen == m_Fullscreen) return;
+
+    if (fullscreen) {
+        // Запомнить geometry windowed-режима для возврата.
+        glfwGetWindowPos (m_Handle, &m_WindowedX, &m_WindowedY);
+        int w = 0, h = 0;
+        glfwGetWindowSize(m_Handle, &w, &h);
+        m_WindowedW = (uint32_t)w;
+        m_WindowedH = (uint32_t)h;
+
+        GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+        if (!monitor) return;
+        const GLFWvidmode* mode = glfwGetVideoMode(monitor);
+        if (!mode) return;
+        glfwSetWindowMonitor(m_Handle, monitor,
+                             0, 0, mode->width, mode->height, mode->refreshRate);
+        m_Fullscreen = true;
+    } else {
+        glfwSetWindowMonitor(m_Handle, nullptr,
+                             m_WindowedX, m_WindowedY,
+                             (int)m_WindowedW, (int)m_WindowedH, 0);
+        m_Fullscreen = false;
+    }
+    // VSync теряется при смене monitor — переустанавливаем.
+    glfwSwapInterval(m_VSync ? 1 : 0);
+}
+
+void Window::SetVSync(bool vsync) {
+    m_VSync = vsync;
+    if (m_Handle) glfwSwapInterval(vsync ? 1 : 0);
+}
+
+void Window::SetTitle(const std::string& title) {
+    if (m_Handle) glfwSetWindowTitle(m_Handle, title.c_str());
 }
 
 void Window::FramebufferSizeCallback(GLFWwindow* w, int width, int height) {

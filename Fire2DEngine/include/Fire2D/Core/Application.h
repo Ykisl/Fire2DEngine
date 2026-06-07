@@ -40,6 +40,14 @@ public:
     void Run();
 
     // --- Lifecycle hooks ----------------------------------------------------
+    // OnPreInit вызывается ДО создания Window/RHI/Audio. Получает mutable
+    // WindowDesc — здесь читай user settings (settings.ini, JSON, ...) и
+    // подменяй width/height/fullscreen/vsync/title. После выхода из hook'а
+    // Application создаёт окно с финальным desc и зовёт OnInit.
+    virtual void OnPreInit(WindowDesc& /*desc*/) {}
+
+    // OnInit вызывается ПОСЛЕ создания Window/RHI/AssetManager/Audio — здесь
+    // обычно LoadScene и любые SetXxx над Window/Audio (in-game menu).
     virtual void OnInit()     {}
     virtual void OnRender()   {} // инфраструктурный оверлей (ImGui); обычно не нужен
     virtual void OnShutdown() {}
@@ -72,6 +80,13 @@ private:
     void RenderOnly();
     void ApplyPendingSceneSwap(); // выгрузить старую, загрузить новую
     static void EmscriptenFrameThunk(void* self);
+
+    // Инициализация инфраструктуры (Window/RHI/Audio/Scene). Вызывается
+    // из Run() после OnPreInit'а — это позволяет hook'у поменять WindowDesc.
+    void InitInfrastructure();
+
+    WindowDesc                          m_PendingDesc;  // переданный в constructor + OnPreInit
+    bool                                m_InfraReady = false;
 
     std::unique_ptr<Window>             m_Window;
     std::unique_ptr<RHI::IRenderDevice> m_Device;

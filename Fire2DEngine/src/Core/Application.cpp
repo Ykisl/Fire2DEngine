@@ -15,9 +15,18 @@
 namespace Fire2D {
 
 Application::Application(const WindowDesc& desc)
-    : m_Window(std::make_unique<Window>(desc))
-    , m_Device(RHI::CreateDevice())
-    , m_Scene(std::make_unique<Scene>()) {
+    : m_PendingDesc(desc) {
+    // Никакая infrastructure не создаётся в constructor'е. Дано пользователю
+    // override'ить OnPreInit(WindowDesc&) и поменять settings — Window/RHI
+    // создаются позже в Run() → InitInfrastructure().
+}
+
+void Application::InitInfrastructure() {
+    if (m_InfraReady) return;
+
+    m_Window = std::make_unique<Window>(m_PendingDesc);
+    m_Device = RHI::CreateDevice();
+    m_Scene  = std::make_unique<Scene>();
 
     if (!m_Device->Initialize(Window::GLProcLoader())) {
         FIRE2D_ERROR("Render device initialization failed");
@@ -41,13 +50,14 @@ Application::Application(const WindowDesc& desc)
 
     FIRE2D_INFO("Fire2D Application initialized");
     m_LastTime = glfwGetTime();
+    m_InfraReady = true;
 }
 
 Application::~Application() {
-    OnShutdown();
+    if (m_InfraReady) OnShutdown();
     if (m_Scene) m_Scene->Clear();
     m_Assets.Clear();
-    m_Audio.Shutdown();
+    if (m_InfraReady) m_Audio.Shutdown();
     Audio::SetCurrent(nullptr);
     Physics::SetCurrent(nullptr);
     Assets::SetCurrent(nullptr);
@@ -142,6 +152,14 @@ void Application::EmscriptenFrameThunk(void* self) {
 }
 
 void Application::Run() {
+    // 1. Пользовательский pre-init hook видит дефолтный WindowDesc и может
+    //    его переписать (settings.ini / fullscreen toggle / etc).
+    OnPreInit(m_PendingDesc);
+
+    // 2. Создаём Window + RHI + Audio с финальным desc.
+    InitInfrastructure();
+
+    // 3. Сценовый init.
     OnInit();
 
     // Если OnInit вызвал LoadScene — применить сразу, до первого кадра.

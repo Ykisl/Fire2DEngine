@@ -568,6 +568,20 @@ public:
 class Game : public Application {
 public:
     Game() : Application({ "Fire2D — UI Canvas demo (resize + keys 1..6)", 1280, 720 }) {}
+
+    // OnPreInit — до Window/RHI create. Тут типично читают user settings
+    // (ini/json) и применяют к desc. Пример с захардкоженным "settings"
+    // объектом — реальная игра читала бы его с диска.
+    void OnPreInit(WindowDesc& desc) override {
+        // Симулируем "settings.ini":
+        struct { uint32_t w = 1280, h = 720; bool fullscreen = false, vsync = true; } settings;
+        desc.width      = settings.w;
+        desc.height     = settings.h;
+        desc.fullscreen = settings.fullscreen;
+        desc.vsync      = settings.vsync;
+        // desc.title уже = "Fire2D — UI Canvas demo (resize + keys 1..6)" из ctor
+    }
+
     void OnInit() override {
         // Подключаем bundle с ассетами демо. Pack-target в CMake сгенерил
         // UiDemo.fres рядом с .exe.

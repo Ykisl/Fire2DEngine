@@ -11,9 +11,13 @@ struct GLFWwindow;
 namespace Fire2D {
 
 struct WindowDesc {
-    std::string title = "Fire2D";
-    uint32_t width  = 1280;
-    uint32_t height = 720;
+    std::string title       = "Fire2D";
+    uint32_t    width       = 1280;
+    uint32_t    height      = 720;
+    bool        fullscreen  = false;   // borderless-fullscreen на primary monitor
+    bool        vsync       = true;    // glfwSwapInterval(1) при true
+    bool        resizable   = true;
+    int         monitor     = 0;       // -1 = текущий primary monitor
 };
 
 class FIRE2D_EXPORT Window {
@@ -32,7 +36,20 @@ public:
     float    Aspect() const {
         return (m_Height > 0) ? (float)m_Width / (float)m_Height : 1.0f;
     }
-    GLFWwindow* Native() const { return m_Handle; }
+    bool        IsFullscreen() const { return m_Fullscreen; }
+    bool        IsVSync()      const { return m_VSync; }
+    GLFWwindow* Native()       const { return m_Handle; }
+
+    // Runtime mutation. Используется для in-game settings menu: пользователь
+    // меняет resolution / fullscreen / vsync / title на лету.
+    //
+    // SetFullscreen — borderless-fullscreen на primary monitor (true) или
+    // обратно в windowed (false). При переходе обратно восстанавливается
+    // last-windowed size.
+    void SetSize       (uint32_t width, uint32_t height);
+    void SetFullscreen (bool fullscreen);
+    void SetVSync      (bool vsync);
+    void SetTitle      (const std::string& title);
 
     // Срабатывает синхронно из обработчика ресайза GLFW. На Windows Win32
     // входит в модальный цикл сообщений при ручном таскании границы —
@@ -47,9 +64,15 @@ public:
     static RHI::ProcLoaderFn GLProcLoader();
 
 private:
-    GLFWwindow*    m_Handle = nullptr;
-    uint32_t       m_Width  = 0;
-    uint32_t       m_Height = 0;
+    GLFWwindow*    m_Handle      = nullptr;
+    uint32_t       m_Width       = 0;
+    uint32_t       m_Height      = 0;
+    bool           m_Fullscreen  = false;
+    bool           m_VSync       = true;
+    // Сохраняем geometry windowed-режима — чтобы восстановить при
+    // SetFullscreen(false) после SetFullscreen(true).
+    int            m_WindowedX = 0, m_WindowedY = 0;
+    uint32_t       m_WindowedW = 0, m_WindowedH = 0;
     ResizeCallback m_OnResize;
 
     static void FramebufferSizeCallback(GLFWwindow* w, int width, int height);

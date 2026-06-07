@@ -117,8 +117,18 @@ class Game : public Fire2D::Application {
 public:
     Game() : Application({"Title", 1280, 720}) {}
 
+    // OnPreInit — до создания Window/RHI/Audio. Здесь читай settings (.ini /
+    // .json) и подменяй desc. desc уже содержит значения, переданные в ctor.
+    void OnPreInit(WindowDesc& desc) override {
+        auto s = ReadMySettings();          // твоя функция I/O
+        desc.width      = s.width;
+        desc.height     = s.height;
+        desc.fullscreen = s.fullscreen;
+        desc.vsync      = s.vsync;
+    }
+
     void OnInit() override {
-        // Переключиться на стартовую сцену (унаследована от Scene).
+        // Здесь Window/RHI/Audio уже доступны. Переключаемся на сцену.
         LoadScene(std::make_unique<GameScene>());
     }
 
@@ -129,12 +139,40 @@ public:
 int main() { Game{}.Run(); }
 ```
 
+### WindowDesc
+
+```cpp
+struct WindowDesc {
+    std::string title       = "Fire2D";
+    uint32_t    width       = 1280;
+    uint32_t    height      = 720;
+    bool        fullscreen  = false;   // borderless на primary monitor
+    bool        vsync       = true;
+    bool        resizable   = true;
+    int         monitor     = 0;       // -1 = primary
+};
+```
+
+### Runtime mutation окна (для settings menu в игре)
+
+```cpp
+auto& w = GetWindow();
+w.SetSize(1920, 1080);     // меняет windowed-size (если не fullscreen)
+w.SetFullscreen(true);     // toggle на лету; запоминает прежний windowed
+w.SetVSync(false);         // glfwSwapInterval
+w.SetTitle("New title");
+```
+
+`Window::IsFullscreen()` / `IsVSync()` — текущее состояние.
+
 ### Жизненный цикл Application
 
 ```
 Run()
- ├─ OnInit()                             ← обычно: LoadScene(make_unique<StartScene>())
- ├─ ApplyPendingSceneSwap()              ← если LoadScene вызван в OnInit — применить сразу
+ ├─ OnPreInit(desc)                       ← user settings → WindowDesc
+ ├─ InitInfrastructure(desc)              ← Window + RHI + Audio + Scene
+ ├─ OnInit()                              ← обычно: LoadScene(make_unique<StartScene>())
+ ├─ ApplyPendingSceneSwap()               ← если LoadScene вызван в OnInit — применить сразу
  └─ loop Frame():
      ├─ [0..N] Scene::FixedUpdate(step):
      │    ├─ OnFixedUpdate у объектов
