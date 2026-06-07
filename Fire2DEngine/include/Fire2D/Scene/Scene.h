@@ -84,6 +84,32 @@ public:
     // --- Информация ---------------------------------------------------------
     std::size_t ObjectCount() const { return m_Objects.size(); }
 
+    // Unity-style FindObjectsOfType: возвращает все объекты, dynamic_cast'имые
+    // к T. Не включает m_Pending (только что Instantiate'd объекты появятся
+    // на следующем FlushPending). Включает PendingDestroy объектов до их
+    // PurgeDestroyed — фильтруй по IsAlive() при необходимости.
+    template<typename T>
+    std::vector<T*> FindObjectsOfType() const {
+        std::vector<T*> out;
+        out.reserve(m_Objects.size());
+        for (const auto& o : m_Objects) {
+            if (auto* p = dynamic_cast<T*>(o.get())) out.push_back(p);
+        }
+        return out;
+    }
+
+    // Unity-style GetRootGameObjects: только верхнеуровневые объекты
+    // (GetParent() == nullptr). Удобно для сериализации, иерархических обходов
+    // и иногда быстрее FindObjectsOfType (нет dynamic_cast'а).
+    std::vector<GameObject*> GetRootGameObjects() const {
+        std::vector<GameObject*> roots;
+        roots.reserve(m_Objects.size());
+        for (const auto& o : m_Objects) {
+            if (!o->GetParent()) roots.push_back(o.get());
+        }
+        return roots;
+    }
+
 private:
     friend class Application;
 

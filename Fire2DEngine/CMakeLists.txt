@@ -34,6 +34,8 @@ set(FIRE2D_SOURCES
     src/UI/Canvas.cpp
     src/UI/Image.cpp
     src/UI/SDFTextBatch.cpp
+    src/UI/EventSystem.cpp
+    src/UI/Selectable.cpp
     src/UI/Text/Text.cpp
     src/UI/Text/RichText.cpp
     src/Physics/PhysicsWorld.cpp
@@ -85,11 +87,15 @@ set(FIRE2D_HEADERS
     include/Fire2D/Math/Rect.h
     include/Fire2D/Math/ITransform.h
     include/Fire2D/Platform/Window.h
-    include/Fire2D/UI/Graphic.h
-    include/Fire2D/UI/RectTransform.h
+    include/Fire2D/UI/Button.h
     include/Fire2D/UI/Canvas.h
+    include/Fire2D/UI/EventSystem.h
+    include/Fire2D/UI/Graphic.h
     include/Fire2D/UI/Image.h
+    include/Fire2D/UI/PointerHandler.h
+    include/Fire2D/UI/RectTransform.h
     include/Fire2D/UI/SDFTextBatch.h
+    include/Fire2D/UI/Selectable.h
     include/Fire2D/UI/Text.h
     include/Fire2D/UI/Text/RichText.h
     include/Fire2D/UI/Text/Utf8.h

@@ -75,6 +75,20 @@ public:
     // До первого OnRender (когда m_CanvasSize пуст) возвращает referenceResolution.
     Math::Rect ReferenceRect() const;
 
+    // Конвертирует пиксели окна (Input::MousePosition, Y-down) в canvas-pixel
+    // координаты (Y-up). Использует кешированный m_CanvasSize и viewport
+    // последнего рендер-кадра. Возвращает {0,0} если канвас ещё не рендерился.
+    Math::Vec2 ScreenToCanvas(Math::Vec2 screen) const;
+
+    // Найти ВЕРХНИЙ (последний в порядке рендера) GameObject среди детей,
+    // чей RectTransform содержит canvasPoint И у которого есть Component,
+    // реализующий IPointerHandler. nullptr если ничего не попали.
+    GameObject* HitTest(Math::Vec2 canvasPoint) const;
+
+    // Используется EventSystem'ом — экранный размер последнего кадра.
+    uint32_t ScreenWidth()  const { return m_LastScreenW; }
+    uint32_t ScreenHeight() const { return m_LastScreenH; }
+
     void OnInit()  override;
     void OnRender() override;
 
@@ -83,6 +97,8 @@ private:
     std::unique_ptr<Graphics::SpriteBatch> m_Batch;     // Images (Sprite shader)
     std::unique_ptr<SDFTextBatch>          m_TextBatch; // SDF Text (с per-vertex weight)
     Math::Vec2                             m_CanvasSize = { 0.0f, 0.0f };
+    uint32_t                               m_LastScreenW = 0;
+    uint32_t                               m_LastScreenH = 0;
 
     void RenderNode(GameObject* node, struct GraphicContext& ctx);
 };

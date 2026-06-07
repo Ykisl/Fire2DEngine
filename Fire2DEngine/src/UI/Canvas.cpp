@@ -5,6 +5,7 @@
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Shading/ShaderAsset.h"
 #include "Fire2D/UI/Graphic.h"
+#include "Fire2D/UI/PointerHandler.h"
 #include "Fire2D/UI/RectTransform.h"
 #include "Fire2D/UI/SDFTextBatch.h"
 #include "Fire2D/UI/VertexSDFText.h"
@@ -90,7 +91,9 @@ void Canvas::OnRender() {
 
     const float canvasW = (float)screenW / scale;
     const float canvasH = (float)screenH / scale;
-    m_CanvasSize = { canvasW, canvasH };
+    m_CanvasSize  = { canvasW, canvasH };
+    m_LastScreenW = screenW;
+    m_LastScreenH = screenH;
 
     m_UiCamera->SetViewport(screenW, screenH);
     m_UiCamera->SetViewSize(canvasH);
@@ -124,6 +127,46 @@ void Canvas::RenderNode(GameObject* node, GraphicContext& ctx) {
         }
     }
     for (auto* child : node->GetChildren()) RenderNode(child, ctx);
+}
+
+Vec2 Canvas::ScreenToCanvas(Vec2 screen) const {
+    if (m_CanvasSize.x <= 0.0f || m_CanvasSize.y <= 0.0f) return { 0.0f, 0.0f };
+    if (m_LastScreenW == 0 || m_LastScreenH == 0) return { 0.0f, 0.0f };
+    const float sx = m_CanvasSize.x / (float)m_LastScreenW;
+    const float sy = m_CanvasSize.y / (float)m_LastScreenH;
+    // Input::MousePosition: Y-down (top=0). Canvas: Y-up.
+    return { screen.x * sx,
+             ((float)m_LastScreenH - screen.y) * sy };
+}
+
+namespace {
+
+// Hit-test обхода: рекурсивно ищет самого "верхнего" по порядку рендера
+// потомка (т.е. последнего в дереве), у которого rect содержит pt и есть
+// IPointerHandler. Возвращает nullptr если ничего не попало.
+GameObject* HitTestNode(GameObject* node, Math::Vec2 pt) {
+    if (!node || !node->IsAlive()) return nullptr;
+
+    // Сначала проверяем детей в обратном порядке (поздние рисуются поверх).
+    const auto& kids = node->GetChildren();
+    for (auto it = kids.rbegin(); it != kids.rend(); ++it) {
+        if (auto* hit = HitTestNode(*it, pt)) return hit;
+    }
+
+    auto* rt = node->GetComponent<RectTransform>();
+    if (!rt) return nullptr;
+    if (!rt->GetRect().Contains(pt)) return nullptr;
+    if (!node->FindComponent<IPointerHandler>()) return nullptr;
+    return node;
+}
+
+} // namespace
+
+GameObject* Canvas::HitTest(Math::Vec2 canvasPoint) const {
+    for (auto it = GetChildren().rbegin(); it != GetChildren().rend(); ++it) {
+        if (auto* hit = HitTestNode(*it, canvasPoint)) return hit;
+    }
+    return nullptr;
 }
 
 Canvas* FindCanvasInAncestors(const GameObject* obj) {

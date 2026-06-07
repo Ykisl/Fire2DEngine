@@ -161,6 +161,9 @@ public:
 
         Instantiate<ScalerSwitcher>(canvas); // клавиши 1..6 меняют режим
 
+        // EventSystem обязателен для UI-кликов/hover (как в Unity).
+        Instantiate<EventSystem>();
+
         // ---- HP-бар (растянут по нижней кромке, анкоры 0..1 по X) ---------
         // anchorMin.x=0, anchorMax.x=1 → ширина следует за canvas width:
         //   final.width = canvasW * (1-0) + sizeDelta.x = canvasW - 120
@@ -243,6 +246,55 @@ public:
                 t->text     = "Fire2D";
                 t->color    = { 1.0f, 1.0f, 1.0f, 1.0f };
                 t->fontSize = 90.0f;
+                t->alignH   = TextAlign::Center;
+                t->alignV   = VertAlign::Middle;
+            }
+        }
+
+        // ---- Кликабельная кнопка под logo ---------------------------------
+        // Hover меняет цвет, click пишет в лог. Демонстрирует Button + Selectable
+        // + EventSystem.
+        auto* btnGo = Instantiate<GameObject>();
+        btnGo->name = "ResetButton";
+        btnGo->SetParent(canvas);
+        {
+            auto* rt = btnGo->AddComponent<RectTransform>();
+            rt->anchorMin = { 0.5f, 0.5f };
+            rt->anchorMax = { 0.5f, 0.5f };
+            rt->pivot     = { 0.5f, 0.5f };
+            rt->sizeDelta = { 280.0f, 70.0f };
+            rt->anchoredPosition = { 0.0f, -100.0f };
+
+            auto* img = btnGo->AddComponent<Image>();
+            img->color = { 0.20f, 0.55f, 0.30f, 1.0f }; // green
+
+            auto* btn = btnGo->AddComponent<Button>();
+            btn->targetGraphic = img;
+            btn->normalColor   = { 0.20f, 0.55f, 0.30f, 1.0f };
+            btn->hoverColor    = { 0.30f, 0.75f, 0.45f, 1.0f };
+            btn->pressedColor  = { 0.15f, 0.40f, 0.22f, 1.0f };
+            btn->onClick = [canvas]{
+                FIRE2D_INFO("Button clicked!  (resetting scaler to MatchHeight)");
+                canvas->uiScaleMode        = UiScaleMode::ScaleWithScreenSize;
+                canvas->screenMatchMode    = ScreenMatchMode::MatchWidthOrHeight;
+                canvas->matchWidthOrHeight = 1.0f;
+            };
+
+            if (font) {
+                auto* label = Instantiate<GameObject>();
+                label->SetParent(btnGo);
+                auto* lrt = label->AddComponent<RectTransform>();
+                lrt->anchorMin = { 0.0f, 0.0f };
+                lrt->anchorMax = { 1.0f, 1.0f };
+                lrt->pivot     = { 0.5f, 0.5f };
+                lrt->sizeDelta = { 0.0f, 0.0f };
+                lrt->anchoredPosition = { 0.0f, 0.0f };
+
+                auto* t = label->AddComponent<Text>();
+                t->font     = font;
+                t->text     = "Reset scaler";
+                t->color    = { 1.0f, 1.0f, 1.0f, 1.0f };
+                t->fontSize = 32.0f;
                 t->alignH   = TextAlign::Center;
                 t->alignV   = VertAlign::Middle;
             }

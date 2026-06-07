@@ -28,8 +28,9 @@ Fire2D/
 │   │   │                   # GameObject (Transform+иерархия), Scene
 │   │   ├── Tilemap/        # TileBehavior, Tileset, Tilemap
 │   │   │                   # (chunked, per-tile properties/logic, MoveAABB)
-│   │   ├── UI/             # Canvas, RectTransform, Image, Text,
-│   │   │                   # Graphic (base), SDFTextBatch, VertexSDFText
+│   │   ├── UI/             # Canvas, RectTransform, Graphic (base),
+│   │   │                   # Image, Text, SDFTextBatch, VertexSDFText,
+│   │   │                   # EventSystem, PointerHandler, Selectable, Button
 │   │   │   └── Text/       # RichText (parser StyledChar/Line), Utf8
 │   │   └── RHI/            # IRenderDevice, IShader, IBuffer, IPipeline,
 │   │                       # ITexture, RHITypes
@@ -1027,15 +1028,58 @@ Image/Text реализуют `Render()`, всё логика построени
 Это аналог Unity uGUI `Graphic` base class — Canvas просто оркеструет, а
 каждый UI-элемент сам отвечает за свою отрисовку.
 
-### Ограничения MVP
+### EventSystem + Button (Unity-style pointer events)
+
+`Fire2D::EventSystem` — GameObject, который каждый кадр опрашивает мышь и
+диспатчит указательные события. Создаётся `Instantiate<EventSystem>()` в
+сцене. Без него UI рендерится, но ни на что не реагирует.
+
+Любой Component может имплементировать `IPointerHandler`:
+```cpp
+class IPointerHandler {
+    virtual void OnPointerEnter() {}
+    virtual void OnPointerExit()  {}
+    virtual void OnPointerDown()  {}
+    virtual void OnPointerUp()    {}
+    virtual void OnPointerClick() {} // down + up в одном rect'е
+};
+```
+
+**Hit-test pipeline:**
+1. `EventSystem::OnUpdate` берёт `Input::MousePosition` (screen px, Y-down)
+2. Через `Scene::FindObjectsOfType<Canvas>()` собирает все Canvas'ы, сортирует
+   по `sortOrder` (выше = приоритетнее)
+3. Для каждого Canvas: `ScreenToCanvas()` инвертирует CanvasScaler →
+   canvas-pixel point; `HitTest()` рекурсивно обходит детей В ОБРАТНОМ порядке
+   (поздние сверху), возвращает первый GameObject с `RectTransform.GetRect()
+   .Contains(pt)` И имеющий `IPointerHandler` Component
+4. По смене hovered: dispatch Exit на старый + Enter на новый
+5. На press: down → hovered, запоминаем pressTarget
+6. На release: up → pressTarget; click → только если up на том же rect'е
+
+**Selectable** (UI/Selectable.h) — базовый интерактивный Component с
+state-machine (Normal/Hover/Pressed/Disabled) и автоматическим color-tint'ом
+на `targetGraphic` (опционально). Аналог Unity Selectable.
+
+**Button** (UI/Button.h) — `Selectable + std::function<void()> onClick`. В
+UiDemo есть кнопка "Reset scaler" — пример полного цикла.
+
+### Scene helpers
+
+- `scene.FindObjectsOfType<T>()` — Unity-style, dynamic_cast по всем m_Objects
+- `scene.GetRootGameObjects()` — все объекты без parent'а
+
+### Ограничения
 
 - Нет Layout Groups (Horizontal/Vertical/Grid)
-- Нет Button/EventSystem (нужен hit-testing + Input events)
+- Нет Slider/Toggle/Scrollbar/Dropdown
 - Нет World-Space Canvas (только Screen-Space Overlay)
-- `sortOrder` поле есть, но между Canvas'ами не сортируется (порядок Instantiate)
+- `sortOrder` сейчас сортирует только в EventSystem hit-test'е, а не в рендере
+  (рендер всех Canvas'ов в порядке Instantiate)
 - Нет sprite атласа для UI
 - Нет CanvasScaler в режиме `Constant Physical Size` (DPI-based, для mobile)
 - Text: нет word-wrap, нет underline/strikethrough, нет inline `<sprite>`
+- EventSystem обрабатывает только мышь (touch + gamepad — TBD)
 
 ---
 
@@ -1161,13 +1205,14 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) — `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы
 - **UI**: `Canvas` (GameObject + CanvasScaler: ConstantPixelSize, ScaleWithScreenSize × {MatchWidthOrHeight log-blend, Expand, Shrink}), `RectTransform` (Unity-style anchors/pivot/sizeDelta/anchoredPosition), `Math::ITransform` интерфейс. `Graphic` базовый Component + `GraphicContext` (Canvas не знает про конкретные UI-элементы). `Image` (texture + color + uvRect). `Text` (UTF-8, multi-line, rich-text парсер). Resize-aware каждый кадр. Демо `Demos/UiDemo/`
 - **SDF Text (TMP-style)**: offline `.font` declarative asset → `Tools/Fire2DFontc` → `.fnt` (header + glyphs + R8 atlas, формат v2). `Graphics::Font` runtime читает blob, заливает atlas. `SDF_Text.shader` (EMBED) — `smoothstep` по distance + per-vertex `weight` для **настоящего** bold через сдвиг SDF порога (без bold-fontа). `<b>/<i>/<color>/<size>/<br>` rich-text теги. `SDFTextBatch` с `VertexSDFText` (pos+uv+color+weight) — отдельный batch для текста. CMake `fire2d_add_font()`. ASCII + Latin-1 supp + Cyrillic + явные chars по умолчанию
+- **UI EventSystem + Button (Unity-style)**: `IPointerHandler` интерфейс (Enter/Exit/Down/Up/Click), `EventSystem` GameObject опрашивает мышь и диспатчит через `Canvas::HitTest` + `Canvas::ScreenToCanvas` (инверсия CanvasScaler). `Selectable` базовый Component с state-machine (Normal/Hover/Pressed/Disabled) и автоматическим color-tint на targetGraphic. `Button : Selectable` + `std::function<void()> onClick`. `Scene::FindObjectsOfType<T>()` и `GetRootGameObjects()` хелперы
 
 ### Не реализовано
 
 - **Rigidbody + collision response** (пока только триггеры, нет физ-отклика)
 - Layer masks / collision matrix
 - Broadphase upgrade (uniform grid) — пока O(N²)
-- UI Phase 3: Layout Groups (Horizontal/Vertical/Grid), Button + EventSystem (hover/click), Slider/Toggle, World-Space Canvas, sprite атлас для UI, `Canvas::sortOrder` между несколькими canvas'ами, word-wrap, `<u>`/`<s>`/`<sprite>` теги
+- UI Phase 4: Layout Groups (Horizontal/Vertical/Grid), Slider/Toggle/Scrollbar/Dropdown, World-Space Canvas, sprite атлас для UI, `Canvas::sortOrder` в рендере, word-wrap, `<u>`/`<s>`/`<sprite>` теги, touch/gamepad input в EventSystem
 - Tween / Animation
 - Input axes (Unity GetAxis)
 - Частицы как компонент (ParticleSystem)
