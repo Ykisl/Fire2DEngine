@@ -9,17 +9,6 @@
 # бинарём (MODE EXTERNAL), точно как делает Fire2DShaderc для шейдеров.
 
 cmake_minimum_required(VERSION 3.24)
-include(FetchContent)
-
-# stb (stb_truetype.h) — для рантайма движка уже фетчим, но Tool строится
-# отдельным проектом, поэтому делаем независимую копию.
-FetchContent_Declare(
-    stb_fontc
-    GIT_REPOSITORY https://github.com/nothings/stb.git
-    GIT_TAG        master
-    GIT_SHALLOW    TRUE
-)
-FetchContent_MakeAvailable(stb_fontc)
 
 add_executable(Fire2DFontc
     src/main.cpp
@@ -27,8 +16,8 @@ add_executable(Fire2DFontc
 
 target_include_directories(Fire2DFontc PRIVATE
     src
-    ${stb_fontc_SOURCE_DIR}
-    ${CMAKE_SOURCE_DIR}/Fire2DEngine/include  # для Fire2D/Graphics/FontBinary.h
+    ${CMAKE_SOURCE_DIR}/Fire2DEngine/src/ThirdParty/stb  # vendored stb_truetype/rect_pack
+    ${CMAKE_SOURCE_DIR}/Fire2DEngine/include             # для Fire2D/Graphics/FontBinary.h
 )
 target_compile_features(Fire2DFontc PRIVATE cxx_std_20)
 

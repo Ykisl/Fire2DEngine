@@ -6,34 +6,28 @@
 #   SPIR-V  → (SPIRV-Cross)  → GLSL ES 3.00 / MSL / HLSL / ...
 #   blobs   → (packager)     → .shader.bin
 #
-# Зависимости подтягиваются через FetchContent (~5 мин на первую сборку,
-# дальше в кеше). После компиляции shaderc — самодостаточный .exe.
+# Зависимости vendor'ятся локально в external/ (см. external/glslang/LICENSE.txt
+# и external/SPIRV-Cross/LICENSE) — никаких сетевых скачиваний при первом
+# configure. Build полностью offline.
 
 cmake_minimum_required(VERSION 3.24)
 
-include(FetchContent)
-
 # -----------------------------------------------------------------------------
-# glslang — HLSL/GLSL → SPIR-V
+# glslang — HLSL/GLSL → SPIR-V (vendored 15.0.0 в external/glslang/)
 # -----------------------------------------------------------------------------
-set(SKIP_GLSLANG_INSTALL  ON  CACHE BOOL "" FORCE)
+set(SKIP_GLSLANG_INSTALL    ON  CACHE BOOL "" FORCE)
 set(ENABLE_GLSLANG_BINARIES OFF CACHE BOOL "" FORCE)
-set(ENABLE_HLSL           ON  CACHE BOOL "" FORCE) # нужен HLSL frontend
-set(ENABLE_OPT            OFF CACHE BOOL "" FORCE) # SPIRV-Tools optimizer
-set(GLSLANG_TESTS         OFF CACHE BOOL "" FORCE)
-set(BUILD_EXTERNAL        OFF CACHE BOOL "" FORCE)
-set(BUILD_TESTING         OFF CACHE BOOL "" FORCE)
+set(ENABLE_HLSL             ON  CACHE BOOL "" FORCE) # нужен HLSL frontend
+set(ENABLE_OPT              OFF CACHE BOOL "" FORCE) # SPIRV-Tools optimizer
+set(GLSLANG_TESTS           OFF CACHE BOOL "" FORCE)
+set(BUILD_EXTERNAL          OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTING           OFF CACHE BOOL "" FORCE)
 
-FetchContent_Declare(
-    glslang
-    GIT_REPOSITORY https://github.com/KhronosGroup/glslang.git
-    GIT_TAG        15.0.0
-    GIT_SHALLOW    TRUE
-)
-FetchContent_MakeAvailable(glslang)
+add_subdirectory(external/glslang EXCLUDE_FROM_ALL)
 
 # -----------------------------------------------------------------------------
 # SPIRV-Cross — SPIR-V → GLSL/MSL/HLSL
+# (vendored vulkan-sdk-1.3.290.0 в external/SPIRV-Cross/)
 # -----------------------------------------------------------------------------
 set(SPIRV_CROSS_CLI            OFF CACHE BOOL "" FORCE)
 set(SPIRV_CROSS_ENABLE_TESTS   OFF CACHE BOOL "" FORCE)
@@ -48,13 +42,7 @@ set(SPIRV_CROSS_ENABLE_C_API   OFF CACHE BOOL "" FORCE)
 set(SPIRV_CROSS_ENABLE_UTIL    OFF CACHE BOOL "" FORCE)
 set(SPIRV_CROSS_SKIP_INSTALL   ON  CACHE BOOL "" FORCE)
 
-FetchContent_Declare(
-    spirv_cross
-    GIT_REPOSITORY https://github.com/KhronosGroup/SPIRV-Cross.git
-    GIT_TAG        vulkan-sdk-1.3.290.0
-    GIT_SHALLOW    TRUE
-)
-FetchContent_MakeAvailable(spirv_cross)
+add_subdirectory(external/SPIRV-Cross EXCLUDE_FROM_ALL)
 
 # -----------------------------------------------------------------------------
 # Fire2DShaderc executable

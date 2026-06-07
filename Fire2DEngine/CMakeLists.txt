@@ -1,4 +1,3 @@
-include(FetchContent)
 include(GenerateExportHeader)
 
 set(FIRE2D_SOURCES
@@ -77,6 +76,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Core/AssetManager.h
     include/Fire2D/Core/Log.h
     include/Fire2D/Graphics/Camera2D.h
+    include/Fire2D/Graphics/Color.h
     include/Fire2D/Graphics/Text/Font.h
     include/Fire2D/Graphics/Text/FontGlyph.h
     include/Fire2D/Graphics/Text/FontBinary.h
@@ -238,35 +238,17 @@ target_include_directories(Fire2DEngine
         ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-# ---- stb (stb_image.h и прочие single-header либы nothings/stb) ----
-FetchContent_Declare(
-    stb
-    GIT_REPOSITORY https://github.com/nothings/stb.git
-    GIT_TAG        master
-    GIT_SHALLOW    TRUE
+# ---- Vendored single-header libs ----
+# stb (image / rect_pack / truetype), miniaudio, TinySoundFont (tsf + tml) —
+# headers лежат в src/ThirdParty/<lib>/. Implementations — отдельные .cpp
+# wrapper'ы (stb_image.cpp, miniaudio_impl.cpp, tsf_impl.cpp) уже в
+# FIRE2D_SOURCES выше.
+set(_FIRE2D_TP "${CMAKE_CURRENT_SOURCE_DIR}/src/ThirdParty")
+target_include_directories(Fire2DEngine PRIVATE
+    "${_FIRE2D_TP}/stb"
+    "${_FIRE2D_TP}/miniaudio"
+    "${_FIRE2D_TP}/tsf"
 )
-FetchContent_MakeAvailable(stb)
-target_include_directories(Fire2DEngine PRIVATE ${stb_SOURCE_DIR})
-
-# ---- miniaudio (single-header audio device + mixer + decoders) ----
-FetchContent_Declare(
-    miniaudio
-    GIT_REPOSITORY https://github.com/mackron/miniaudio.git
-    GIT_TAG        0.11.21
-    GIT_SHALLOW    TRUE
-)
-FetchContent_MakeAvailable(miniaudio)
-target_include_directories(Fire2DEngine PRIVATE ${miniaudio_SOURCE_DIR})
-
-# ---- TinySoundFont + TinyMidiLoader (SF2 синтез + MIDI парсер) ----
-FetchContent_Declare(
-    tinysoundfont
-    GIT_REPOSITORY https://github.com/schellingb/TinySoundFont.git
-    GIT_TAG        main
-    GIT_SHALLOW    TRUE
-)
-FetchContent_MakeAvailable(tinysoundfont)
-target_include_directories(Fire2DEngine PRIVATE ${tinysoundfont_SOURCE_DIR})
 
 # ---- GLFW ----
 if(EMSCRIPTEN)
@@ -278,29 +260,22 @@ if(EMSCRIPTEN)
         "-sFULL_ES3=1"
     )
 else()
-    FetchContent_Declare(
-        glfw
-        GIT_REPOSITORY https://github.com/glfw/glfw.git
-        GIT_TAG 3.4
-        GIT_SHALLOW TRUE
-    )
+    # Vendored 3.4 — external/glfw/ (без docs/tests/examples).
     set(GLFW_BUILD_DOCS      OFF CACHE BOOL "" FORCE)
     set(GLFW_BUILD_TESTS     OFF CACHE BOOL "" FORCE)
     set(GLFW_BUILD_EXAMPLES  OFF CACHE BOOL "" FORCE)
     set(GLFW_INSTALL         OFF CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(glfw)
+    add_subdirectory(external/glfw EXCLUDE_FROM_ALL)
     target_link_libraries(Fire2DEngine PUBLIC glfw)
 
-    # glad (OpenGL ES 3.0 loader) — только нативно
-    FetchContent_Declare(
-        glad
-        GIT_REPOSITORY https://github.com/Dav1dde/glad.git
-        GIT_TAG v2.0.6
-        GIT_SHALLOW TRUE
-        SOURCE_SUBDIR cmake
-    )
-    FetchContent_MakeAvailable(glad)
-    glad_add_library(glad_gles2 STATIC API gles2=3.0)
+    # ---- glad (OpenGL ES 3.0 loader) — pre-generated, без Python/XML ----
+    # gles2.c/gles2.h сгенерированы glad 2.0.6 один раз offline для
+    # api=gles2=3.0. Если понадобится другой API/extensions — перегенерить
+    # на glad.sh и заменить src/include в src/ThirdParty/glad/.
+    add_library(glad_gles2 STATIC "${_FIRE2D_TP}/glad/src/gles2.c")
+    target_include_directories(glad_gles2 PUBLIC
+        $<BUILD_INTERFACE:${_FIRE2D_TP}/glad/include>)
+    set_target_properties(glad_gles2 PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_link_libraries(Fire2DEngine PUBLIC glad_gles2)
     target_compile_definitions(Fire2DEngine PUBLIC FIRE2D_USE_GLAD)
 endif()
