@@ -66,3 +66,7 @@
 #include "Fire2D/RHI/IPipeline.h"
 #include "Fire2D/RHI/ITexture.h"
 #include "Fire2D/RHI/IRenderDevice.h"
+#include "Fire2D/Animation/Tween.h"
+#include "Fire2D/Animation/TweenHandle.h"
+#include "Fire2D/Animation/TweenManager.h"
+#include "Fire2D/Animation/Easing.h"

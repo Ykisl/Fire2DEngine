@@ -887,6 +887,60 @@ API:
 Format `.spriteanim` → `.fan` НЕ реализован в v1. Если понадобится
 manifest preload анимаций — добавим как separate phase.
 
+### Tween — DOTween-style ease/move/fade
+
+Factory functions в `Fire2D::Animation::Tween::` возвращают chainable
+`TweenHandle`. `TweenManager` (singleton) тикается из `Application::Frame`
+до `Scene::Update` — tweened-значения актуальны в пользовательском
+OnUpdate.
+
+```cpp
+using namespace Fire2D::Animation;
+
+// Простой move:
+Tween::Move(*gameObject, { 5.0f, 0.0f }, 1.0f).SetEase(Easing::OutQuad);
+
+// Chained options:
+Tween::Color(*image, { 1, 0, 0, 1 }, 0.3f)
+    .SetEase(Easing::InOutCubic)
+    .SetDelay(0.1f)
+    .SetLoops(-1, TweenLoopType::Yoyo)   // -1 = infinite; Yoyo инвертирует direction
+    .OnComplete([]{ /* fires на Once или каждый цикл если onCompleteEveryLoop */ })
+    .OnUpdate([](float t) { /* t = eased value 0..1 */ });
+
+// Сохранить handle для Pause/Resume/Kill:
+auto h = Tween::Fade(*image, 0.0f, 0.5f);
+h.Pause();
+h.Resume();
+h.Kill();    // прерывает + onKill callback. onComplete НЕ fires.
+
+// Generic float tween (caller отвечает за lifetime ссылочной переменной):
+float myProgress = 0.0f;
+Tween::ValueTo(myProgress, 1.0f, 2.0f);
+```
+
+**Factories (Fire2D/Animation/Tween.h):**
+- `Move(GameObject&, Vec2 target, dur)` — `transform.SetPosition`
+- `Scale(GameObject&, Vec2 target, dur)` — `transform.localScale`
+- `Rotate(GameObject&, float rad, dur)` — `transform.SetRotation`
+- `Color(Image&, Vec4, dur)` / `Fade(Image&, alpha, dur)`
+- `ColorSR(SpriteRenderer&, ...)` / `FadeSR(SpriteRenderer&, ...)`
+- `ValueTo(float& value, target, dur)`
+
+**Easing:** Linear, In/Out/InOut Quad/Cubic/Sine/Expo, OutBack, OutElastic,
+OutBounce. Закрытые формы (easings.net стандарт).
+
+**Lifetime:** factories с GameObject/Component автоматически устанавливают
+owner. Если owner destroyed (`IsAlive() == false`) → tween auto-killed
+с onKill callback'ом. При смене сцены `TweenManager::KillAll()` вызывается
+автоматически Application'ом.
+
+**LoopType:**
+- `Restart` — elapsed обнуляется, начинается с frame 0
+- `Yoyo` — direction инвертируется (forward → backward → forward)
+
+**Sequence / Parallel** пока НЕ реализованы (отложено до случая нужды).
+
 ---
 
 ## Math

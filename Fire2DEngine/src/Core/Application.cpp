@@ -1,4 +1,5 @@
 #include "Fire2D/Core/Application.h"
+#include "Fire2D/Animation/TweenManager.h"
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Graphics/Camera2D.h"
@@ -55,6 +56,7 @@ void Application::InitInfrastructure() {
 
 Application::~Application() {
     if (m_InfraReady) OnShutdown();
+    Animation::TweenManager::Instance().KillAll();
     if (m_Scene) m_Scene->Clear();
     m_Assets.Clear();
     if (m_InfraReady) m_Audio.Shutdown();
@@ -72,6 +74,10 @@ void Application::LoadScene(std::unique_ptr<Scene> scene) {
 
 void Application::ApplyPendingSceneSwap() {
     if (!m_PendingScene) return;
+
+    // Tween'ы могут держать GameObject* из старой сцены — kill all
+    // (включая onKill callback'и) до уничтожения сцены.
+    Animation::TweenManager::Instance().KillAll();
 
     if (m_Scene) {
         m_Scene->OnUnload();
@@ -106,6 +112,10 @@ void Application::Frame() {
 #endif
         return;
     }
+
+    // Tween advance — раньше Scene::Update, чтобы tweened-значения
+    // (position/color/etc) были актуальны на момент пользовательских OnUpdate.
+    Animation::TweenManager::Instance().Tick(dt);
 
     // Фиксированный шаг — вызывает OnFixedUpdate у объектов 0..N раз за кадр.
     m_FixedAccum += dt;

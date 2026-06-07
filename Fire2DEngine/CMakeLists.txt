@@ -56,6 +56,10 @@ set(FIRE2D_SOURCES
     src/Graphics/SpriteAtlas.cpp
     src/Graphics/SpriteAnimation.cpp
     src/Scene/SpriteAnimator.cpp
+    src/Animation/Easing.cpp
+    src/Animation/TweenHandle.cpp
+    src/Animation/TweenManager.cpp
+    src/Animation/Tween.cpp
     src/RHI/OpenGL/GLES3Device.cpp
     src/RHI/OpenGL/GLES3Shader.cpp
     src/RHI/OpenGL/GLES3Buffer.cpp
@@ -156,6 +160,12 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/SpriteAnimation.h
     include/Fire2D/Graphics/SpriteAnimationFrame.h
     include/Fire2D/Scene/SpriteAnimator.h
+    include/Fire2D/Animation/Easing.h
+    include/Fire2D/Animation/Tween.h
+    include/Fire2D/Animation/TweenHandle.h
+    include/Fire2D/Animation/TweenImpl.h
+    include/Fire2D/Animation/TweenLoopType.h
+    include/Fire2D/Animation/TweenManager.h
     include/Fire2D/IO/Fpck/Fpck.h
     include/Fire2D/IO/Fpck/FpckCodec.h
     include/Fire2D/IO/Fpck/FpckEntry.h

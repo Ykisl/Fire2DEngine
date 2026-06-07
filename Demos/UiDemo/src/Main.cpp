@@ -225,6 +225,8 @@ public:
         // зарегистрированы в global registry. Никаких LoadSpriteAtlas/
         // texture/uvRect руками — `Assets::GetSprite("name")` + SetSprite.
         // Расположение: нижний центр, над HP-баром.
+        // Tween: каждая фигура получает infinite Yoyo Scale-пульсацию с
+        // лёгким phase-shift'ом через SetDelay — выглядит как волна.
         const char* names[3] = { "circle", "square", "triangle" };
         for (int i = 0; i < 3; ++i) {
             auto* go = Instantiate<GameObject>();
@@ -242,6 +244,14 @@ public:
                 img->SetSprite(*spr);
             }
             img->color = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+            // DOTween-style chained: каждый фигура пульсирует 1.0 ↔ 1.25
+            // с разной фазой через SetDelay.
+            using namespace Fire2D::Animation;
+            Tween::Scale(*go, { 1.25f, 1.25f }, 0.6f)
+                .SetEase(Easing::InOutSine)
+                .SetLoops(-1, TweenLoopType::Yoyo)
+                .SetDelay(i * 0.2f);
         }
 
         // ---- SpriteAnimator demo (циклическая смена sprite'ов) ------------
