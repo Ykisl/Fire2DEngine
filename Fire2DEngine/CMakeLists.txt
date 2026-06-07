@@ -130,6 +130,16 @@ set(FIRE2D_HEADERS
     include/Fire2D/Physics/BoxCollider.h
     include/Fire2D/Physics/PhysicsWorld.h
     include/Fire2D/Physics/UniformGrid.h
+    include/Fire2D/IO/Crc32.h
+    include/Fire2D/IO/Fpck/Fpck.h
+    include/Fire2D/IO/Fpck/FpckCodec.h
+    include/Fire2D/IO/Fpck/FpckEntry.h
+    include/Fire2D/IO/Fpck/FpckHeader.h
+    include/Fire2D/IO/Fres/Fres.h
+    include/Fire2D/IO/Fres/FresAssetEntry.h
+    include/Fire2D/IO/Fres/FresFpckEntry.h
+    include/Fire2D/IO/Fres/FresFpckFlags.h
+    include/Fire2D/IO/Fres/FresHeader.h
     include/Fire2D/Audio/AudioEngine.h
     include/Fire2D/Audio/AudioSource.h
     include/Fire2D/Audio/AudioClip.h
@@ -250,6 +260,10 @@ if(MSVC)
 else()
     target_compile_options(Fire2DEngine PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+# Vendored lz4 (см. cmake/Fire2DLz4.cmake) — линкуется и в Engine, и в
+# Fire2DPackc/Manifestc tools.
+target_link_libraries(Fire2DEngine PUBLIC Fire2DLz4)
 
 # -----------------------------------------------------------------------------
 # Built-in shaders. Компилируются Fire2DShaderc при билде и встраиваются как

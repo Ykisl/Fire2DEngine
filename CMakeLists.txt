@@ -34,9 +34,13 @@ endif()
 
 option(FIRE2D_BUILD_TOOLS "Build host tools (Fire2DShaderc, ...)" ON)
 
+# Vendored static deps used by Engine и host-tools (lz4 для .fpck compression).
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DLz4.cmake)
+
 if(FIRE2D_BUILD_TOOLS AND NOT EMSCRIPTEN)
     add_subdirectory(Tools/Fire2DShaderc)
     add_subdirectory(Tools/Fire2DFontc)
+    add_subdirectory(Tools/Fire2DPackc)
 endif()
 
 # fire2d_add_shader() — для билда .shader → встроенный C++ массив байт.
