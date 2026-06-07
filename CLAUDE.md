@@ -762,6 +762,84 @@ deduped группы). Спека — `Fire2D/IO/Manifest/`.
 Fire2DManifestc --input <file.manifest> --output <out.fam> [--verbose]
 ```
 
+### `.spriteatlas` / `.fsa` — bin-packed sprite atlas
+
+Несколько source PNG'ов запекаются Fire2DAtlasc'ом в один атлас (через
+stb_rect_pack). Получается пара:
+- `<name>.fsa` (F2DA blob) — sprite info: UV rect, pixelSize, pivot для каждого
+- `<name>_atlas.texture` (F2DT blob) — RGBA8 атласная картинка
+
+Все спрайты внутри одного атласа = одна texture = **один draw call** на
+SpriteBatch. Это и есть смысл атласа.
+
+Source `.spriteatlas` (text):
+```
+spriteatlas "shapes" {
+    padding   2        // px между sprites
+    max_size  2048     // max side атласа
+
+    // Вариант 1 — auto-scan: берёт все .png/.jpg из source dir
+    source "AtlasSrc/"
+
+    // Вариант 2 — explicit list
+    sprite "Button"  "Sprites/button.png"
+    sprite "Icon_HP" "Sprites/hp.png"
+}
+```
+
+CMake:
+```cmake
+fire2d_add_spriteatlases(TARGET     DemoX
+                          SOURCE_DIR assets
+                          OUTPUT_DIR "${_cooked}"
+                          EXCLUDE    "AtlasSrc/")  # не паковать source отдельно
+# Default STRIP_EXT в fire2d_add_pack включает .fsa и .texture →
+# entries в .fres: "shapes" (.fsa) и "shapes_atlas" (.texture stem).
+# .fsa внутри ссылается на "shapes_atlas" как texture path.
+```
+
+Runtime (Unity-style — атлас implicit, sprite по имени):
+```cpp
+// 1. Атлас preload'ится через manifest либо LoadSpriteAtlas один раз —
+//    его sprite'ы auto-регистрируются в глобальном sprite registry.
+// 2. Использование без знания об атласе:
+const AtlasSprite* spr = Assets::GetSprite("circle");   // O(1) lookup
+image->SetSprite(*spr);          // shortcut: texture + uvRect
+sr->SetSprite(*spr);             // SpriteRenderer: + origin = sprite.pivot
+```
+
+Sprite имена **flat** (Unity-equivalent — `mySprite.name`). Дубликат имени
+из двух разных атласов: warning + last-win override (отвечает разработчик).
+
+Если хочется явный доступ к атласу:
+```cpp
+auto atlas = Assets::LoadSpriteAtlas("fres://shapes");
+const AtlasSprite* spr = atlas->GetSprite("circle");     // O(1) внутри одного атласа
+auto tex = atlas->AtlasTexture();
+```
+
+`AtlasSprite` = info-only struct: `shared_ptr<Texture> + Rect uvRect +
+Vec2 pixelSize + Vec2 pivot`. Не путать с `Graphics::Sprite` (render-instance
+с position/rotation/color).
+
+UV получает **half-texel inset** автоматически (защита от texel-bleeding
+при scrolling/zoom). Padding между sprites — separate config.
+
+В manifest для preload:
+```
+spriteatlas "shapes" group=ui priority=15
+```
+
+### Fire2DAtlasc CLI
+
+```
+Fire2DAtlasc --input <file.spriteatlas>
+             --output-fsa     <out.fsa>
+             --output-texture <out_atlas.texture>
+             [--texture-uri <stem>]   default = stem of --output-texture
+             [--verbose]
+```
+
 ---
 
 ## Math

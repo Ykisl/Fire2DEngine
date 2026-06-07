@@ -7,5 +7,6 @@
 //   Assets::PreloadManifest("fres://main");
 //   // Дальше все эти ассеты в кэше — LoadX возвращает мгновенно.
 
-texture "Sprites/TestCircle"             group=ui priority=10
-font    "SegoeUI"           pixel_size=64 group=ui priority=20
+texture     "Sprites/TestCircle"             group=ui priority=10
+font        "SegoeUI"           pixel_size=64 group=ui priority=20
+spriteatlas "shapes"                          group=ui priority=15

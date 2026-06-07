@@ -80,10 +80,11 @@ void AssetManager::Unload(const std::string& key) {
     m_Textures.erase(key);
 }
 
-void AssetManager::CacheTexture  (const std::string& key, std::shared_ptr<Graphics::Texture> t) { if (t) m_Textures  [key] = t; }
-void AssetManager::CacheFont     (const std::string& key, std::shared_ptr<Graphics::Font>    f) { if (f) m_Fonts     [key] = f; }
-void AssetManager::CacheAudioClip(const std::string& key, std::shared_ptr<AudioClip>         a) { if (a) m_AudioClips[key] = a; }
-void AssetManager::CacheShader   (const std::string& key, std::shared_ptr<Graphics::Shader>  s) { if (s) m_Shaders   [key] = s; }
+void AssetManager::CacheTexture    (const std::string& key, std::shared_ptr<Graphics::Texture>    t) { if (t) m_Textures     [key] = t; }
+void AssetManager::CacheFont       (const std::string& key, std::shared_ptr<Graphics::Font>       f) { if (f) m_Fonts        [key] = f; }
+void AssetManager::CacheAudioClip  (const std::string& key, std::shared_ptr<AudioClip>            a) { if (a) m_AudioClips   [key] = a; }
+void AssetManager::CacheShader     (const std::string& key, std::shared_ptr<Graphics::Shader>     s) { if (s) m_Shaders      [key] = s; }
+void AssetManager::CacheSpriteAtlas(const std::string& key, std::shared_ptr<Graphics::SpriteAtlas> a) { if (a) m_SpriteAtlases[key] = a; }
 
 void AssetManager::UnloadUnused() {
     for (auto it = m_Textures.begin(); it != m_Textures.end(); ) {
@@ -97,6 +98,9 @@ void AssetManager::Clear() {
     m_Shaders.clear();
     m_AudioClips.clear();
     m_SoundFonts.clear();
+    m_Fonts.clear();
+    m_SpriteAtlases.clear();
+    m_Sprites.clear();
 }
 
 std::shared_ptr<Graphics::Shader> AssetManager::LoadShader(
@@ -324,6 +328,42 @@ std::shared_ptr<SoundFont> AssetManager::LoadSoundFont(const std::string& path) 
     return sf;
 }
 
+std::shared_ptr<Graphics::SpriteAtlas> AssetManager::LoadSpriteAtlas(const std::string& path) {
+    auto it = m_SpriteAtlases.find(path);
+    if (it != m_SpriteAtlases.end()) {
+        if (auto existing = it->second.lock()) return existing;
+    }
+    std::vector<uint8_t> bytes;
+    if (!ReadAssetBytes(path, bytes)) {
+        FIRE2D_WARN(("AssetManager::LoadSpriteAtlas: cannot read " + path).c_str());
+        return nullptr;
+    }
+    auto atlas = Graphics::SpriteAtlas::FromMemory(bytes.data(), bytes.size());
+    if (!atlas) return nullptr;
+    m_SpriteAtlases[path] = atlas;
+
+    // Auto-register все sprite'ы атласа в global registry — Unity-style.
+    // Имена flat, дубликат → warn + last-win.
+    for (const auto& [name, sprite] : atlas->Sprites()) {
+        RegisterSprite(name, sprite);
+    }
+    return atlas;
+}
+
+void AssetManager::RegisterSprite(const std::string& name, const Graphics::AtlasSprite& sprite) {
+    auto it = m_Sprites.find(name);
+    if (it != m_Sprites.end()) {
+        FIRE2D_WARN(("AssetManager: duplicate sprite name '" + name +
+                     "' — last-win override").c_str());
+    }
+    m_Sprites[name] = sprite;
+}
+
+const Graphics::AtlasSprite* AssetManager::GetSprite(std::string_view name) const {
+    auto it = m_Sprites.find(std::string(name));
+    return it != m_Sprites.end() ? &it->second : nullptr;
+}
+
 std::shared_ptr<Graphics::Font> AssetManager::LoadFont(const std::string& path,
                                                        float pixelSize) {
     const std::string key = path + "@" + std::to_string((int)pixelSize);
@@ -394,6 +434,16 @@ std::shared_ptr<SoundFont> LoadSoundFont(const std::string& path) {
 std::shared_ptr<Graphics::Font> LoadFont(const std::string& path, float pixelSize) {
     if (!s_Current) { FIRE2D_ERROR("Assets::LoadFont: no current AssetManager"); return nullptr; }
     return s_Current->LoadFont(path, pixelSize);
+}
+
+std::shared_ptr<Graphics::SpriteAtlas> LoadSpriteAtlas(const std::string& path) {
+    if (!s_Current) { FIRE2D_ERROR("Assets::LoadSpriteAtlas: no current AssetManager"); return nullptr; }
+    return s_Current->LoadSpriteAtlas(path);
+}
+
+const Graphics::AtlasSprite* GetSprite(std::string_view name) {
+    if (!s_Current) return nullptr;
+    return s_Current->GetSprite(name);
 }
 
 bool MountFres(const std::string& fresPath) {

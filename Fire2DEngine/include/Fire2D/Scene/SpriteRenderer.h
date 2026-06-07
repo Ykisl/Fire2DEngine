@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Component.h"
+#include "Fire2D/Graphics/AtlasSprite.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Vec2.h"
 #include "Fire2D/Math/Vec4.h"
@@ -32,6 +33,15 @@ public:
     Rect uvRect  = { 0.0f, 0.0f, 1.0f, 1.0f }; // sub-region в текстуре
 
     bool enabled = true; // выключить не удаляя компонент
+
+    // Удобный shortcut для sprite из atlas'а — копирует texture + uvRect
+    // и подгоняет origin под pivot спрайта. size остаётся за пользователем
+    // (атлас знает pixel size; world size зависит от sr.size в meters).
+    void SetSprite(const Graphics::AtlasSprite& s) {
+        texture = s.texture;
+        uvRect  = s.uvRect;
+        origin  = s.pivot;
+    }
 };
 
 } // namespace Fire2D

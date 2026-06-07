@@ -1,0 +1,482 @@
+// Fire2DAtlasc — пёкет text .spriteatlas в .fsa + .texture (атласная
+// картинка) пару. Использует stb_image для decode source PNG и
+// stb_rect_pack для bin-packing'а.
+//
+// Source synatax (TOML-ish, аналог .font / .manifest):
+//
+//   spriteatlas "ui" {
+//       padding  2          // px между sprites
+//       max_size 2048       // max side атласа
+//
+//       // Вариант 1 — explicit sprite list:
+//       sprite "Button"  "Sprites/button.png"
+//       sprite "Icon_HP" "Sprites/hp.png"
+//
+//       // Вариант 2 — auto-scan source dir (берёт все .png/.jpg/.tga):
+//       source "Sprites/ui/"   // путь относительно .spriteatlas файла
+//   }
+//
+// Output:
+//   <out_dir>/<name>.fsa             — F2DA blob (sprite info + texture ref)
+//   <out_dir>/<name>_atlas.texture   — F2DT blob (атласная картинка RGBA8)
+//
+// CLI:
+//   Fire2DAtlasc --input <file.spriteatlas>
+//                --output-fsa     <name.fsa>
+//                --output-texture <name_atlas.texture>
+//                --texture-uri    <stem-в-.fres-после-strip-ext, default basename>
+//                [--verbose]
+
+#include "Fire2D/IO/SpriteAtlas/Fsa.h"
+#include "Fire2D/IO/SpriteAtlas/FsaHeader.h"
+#include "Fire2D/IO/SpriteAtlas/FsaSpriteEntry.h"
+#include "Fire2D/IO/Texture/Texture.h"
+#include "Fire2D/IO/Texture/TextureFlags.h"
+#include "Fire2D/IO/Texture/TextureFormat.h"
+#include "Fire2D/IO/Texture/TextureHeader.h"
+
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
+#define STB_RECT_PACK_IMPLEMENTATION
+#include "stb_rect_pack.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace fs = std::filesystem;
+using namespace Fire2D::IO;
+
+namespace {
+
+struct CliArgs {
+    fs::path    input;
+    fs::path    outFsa;
+    fs::path    outTexture;
+    std::string textureUri;          // что записать в .fsa как texture path
+    bool        verbose = false;
+};
+
+void PrintUsage() {
+    std::cerr <<
+        "Fire2DAtlasc — compile .spriteatlas into .fsa + .texture\n\n"
+        "Usage:\n"
+        "  Fire2DAtlasc --input <file.spriteatlas>\n"
+        "               --output-fsa     <out.fsa>\n"
+        "               --output-texture <out.texture>\n"
+        "               [--texture-uri <stem>]   default = stem of --output-texture\n"
+        "               [--verbose]\n";
+}
+
+bool ParseCli(int argc, char** argv, CliArgs& out) {
+    for (int i = 1; i < argc; ++i) {
+        std::string_view a = argv[i];
+        auto next = [&](const char* what) -> const char* {
+            if (i + 1 >= argc) { std::cerr << "Missing " << what << "\n"; return nullptr; }
+            return argv[++i];
+        };
+        if      (a == "--input")           { auto v = next(a.data()); if (!v) return false; out.input      = v; }
+        else if (a == "--output-fsa")      { auto v = next(a.data()); if (!v) return false; out.outFsa     = v; }
+        else if (a == "--output-texture")  { auto v = next(a.data()); if (!v) return false; out.outTexture = v; }
+        else if (a == "--texture-uri")     { auto v = next(a.data()); if (!v) return false; out.textureUri = v; }
+        else if (a == "--verbose" || a == "-v") { out.verbose = true; }
+        else if (a == "--help"    || a == "-h") { PrintUsage(); return false; }
+        else { std::cerr << "Unknown arg: " << a << "\n"; PrintUsage(); return false; }
+    }
+    if (out.input.empty() || out.outFsa.empty() || out.outTexture.empty()) {
+        PrintUsage(); return false;
+    }
+    if (out.textureUri.empty()) {
+        // По умолчанию = stem .texture файла (например "ui_atlas").
+        out.textureUri = out.outTexture.stem().generic_string();
+    }
+    return true;
+}
+
+// --- Простой токенизатор (line-based) ----------------------------------------
+// Поддержка: identifiers, "quoted strings", { }, comments //.
+
+struct ParsedDecl {
+    struct Pair { std::string key; std::string value; };
+    struct Sprite { std::string name; std::string path; };
+
+    int                  padding   = 2;
+    int                  maxSize   = 2048;
+    std::vector<Sprite>  sprites;        // explicit
+    std::string          sourceDir;      // optional auto-scan
+};
+
+std::vector<std::string> TokenizeLine(std::string_view line) {
+    std::vector<std::string> out;
+    std::size_t i = 0;
+    while (i < line.size()) {
+        const char c = line[i];
+        if (c == ' ' || c == '\t' || c == '\r') { ++i; continue; }
+        if (c == '/' && i + 1 < line.size() && line[i+1] == '/') break;
+        if (c == '{' || c == '}') { out.push_back(std::string(1, c)); ++i; continue; }
+        if (c == '"') {
+            std::string s; ++i;
+            while (i < line.size() && line[i] != '"') { s.push_back(line[i]); ++i; }
+            if (i < line.size()) ++i;
+            out.push_back("\"" + s + "\"");
+        } else {
+            std::string s;
+            while (i < line.size()) {
+                const char ch = line[i];
+                if (ch == ' ' || ch == '\t' || ch == '\r') break;
+                if (ch == '/' && i + 1 < line.size() && line[i+1] == '/') break;
+                if (ch == '{' || ch == '}' || ch == '"') break;
+                s.push_back(ch); ++i;
+            }
+            if (!s.empty()) out.push_back(std::move(s));
+        }
+    }
+    return out;
+}
+
+std::string StripQuotes(const std::string& tok) {
+    if (tok.size() >= 2 && tok.front() == '"' && tok.back() == '"')
+        return tok.substr(1, tok.size() - 2);
+    return tok;
+}
+
+bool ParseDecl(const std::string& src, ParsedDecl& out, std::string& err) {
+    std::istringstream stream(src);
+    std::string line;
+    std::vector<std::string> tokens;
+    while (std::getline(stream, line)) {
+        auto t = TokenizeLine(line);
+        for (auto& tok : t) tokens.push_back(std::move(tok));
+    }
+
+    // Простой state-machine. Ожидаем: spriteatlas "name" { ... }
+    std::size_t i = 0;
+    if (i >= tokens.size() || tokens[i] != "spriteatlas") { err = "expected 'spriteatlas'"; return false; }
+    ++i;
+    if (i < tokens.size() && tokens[i].front() == '"') ++i; // skip "name" (info)
+    if (i >= tokens.size() || tokens[i] != "{") { err = "expected '{'"; return false; }
+    ++i;
+
+    while (i < tokens.size() && tokens[i] != "}") {
+        const std::string& key = tokens[i];
+
+        if (key == "padding") {
+            if (i + 1 >= tokens.size()) { err = "padding needs value"; return false; }
+            out.padding = std::stoi(tokens[i + 1]);
+            i += 2;
+        } else if (key == "max_size") {
+            if (i + 1 >= tokens.size()) { err = "max_size needs value"; return false; }
+            out.maxSize = std::stoi(tokens[i + 1]);
+            i += 2;
+        } else if (key == "source") {
+            if (i + 1 >= tokens.size()) { err = "source needs value"; return false; }
+            out.sourceDir = StripQuotes(tokens[i + 1]);
+            i += 2;
+        } else if (key == "sprite") {
+            if (i + 2 >= tokens.size()) { err = "sprite needs name and path"; return false; }
+            ParsedDecl::Sprite s;
+            s.name = StripQuotes(tokens[i + 1]);
+            s.path = StripQuotes(tokens[i + 2]);
+            out.sprites.push_back(std::move(s));
+            i += 3;
+        } else {
+            err = "unknown key: " + key;
+            return false;
+        }
+    }
+    return true;
+}
+
+// --- Source PNG load ---------------------------------------------------------
+
+struct SourceImage {
+    std::string name;
+    int         w = 0;
+    int         h = 0;
+    std::vector<uint8_t> pixels; // RGBA8
+};
+
+bool LoadSourceImage(const fs::path& path, const std::string& name,
+                      SourceImage& out, std::string& err) {
+    int w = 0, h = 0, ch = 0;
+    stbi_set_flip_vertically_on_load(0); // не flip — atlas хочет top-left
+    stbi_uc* px = stbi_load(path.string().c_str(), &w, &h, &ch, 4);
+    if (!px) { err = std::string("stb_image: ") +
+                        (stbi_failure_reason() ? stbi_failure_reason() : "fail") +
+                        " (" + path.string() + ")"; return false; }
+    out.name = name;
+    out.w    = w;
+    out.h    = h;
+    out.pixels.assign(px, px + size_t(w) * h * 4);
+    stbi_image_free(px);
+    return true;
+}
+
+std::string StemOf(const fs::path& path) { return path.stem().generic_string(); }
+
+// --- Packing -----------------------------------------------------------------
+
+struct PackedAtlas {
+    int                   width  = 0;
+    int                   height = 0;
+    std::vector<uint8_t>  pixels;            // RGBA8, w*h*4
+    struct Placement { int x, y, w, h; std::string name; };
+    std::vector<Placement> placements;
+};
+
+bool PackImages(std::vector<SourceImage>&& images, int padding, int maxSize,
+                 PackedAtlas& out, std::string& err) {
+    // Подберём минимальный POT размер. Грубо: total area + 20%.
+    uint64_t totalArea = 0;
+    int maxW = 0, maxH = 0;
+    for (const auto& s : images) {
+        totalArea += uint64_t(s.w + padding) * (s.h + padding);
+        if (s.w > maxW) maxW = s.w;
+        if (s.h > maxH) maxH = s.h;
+    }
+    int side = 64;
+    while (uint64_t(side) * side < totalArea * 6 / 5 || side < maxW || side < maxH) {
+        side *= 2;
+        if (side > maxSize) {
+            err = "atlas exceeds max_size " + std::to_string(maxSize);
+            return false;
+        }
+    }
+
+    // stbrp pack.
+    std::vector<stbrp_rect> rects;
+    rects.reserve(images.size());
+    for (std::size_t i = 0; i < images.size(); ++i) {
+        stbrp_rect r{};
+        r.id = (int)i;
+        r.w  = images[i].w + padding;
+        r.h  = images[i].h + padding;
+        rects.push_back(r);
+    }
+
+    // Itera: пробуем pack, увеличиваем side если не влез.
+    while (true) {
+        stbrp_context ctx;
+        std::vector<stbrp_node> nodes(side);
+        stbrp_init_target(&ctx, side, side, nodes.data(), (int)nodes.size());
+        const int ok = stbrp_pack_rects(&ctx, rects.data(), (int)rects.size());
+        if (ok) break;
+        side *= 2;
+        if (side > maxSize) {
+            err = "atlas exceeds max_size " + std::to_string(maxSize);
+            return false;
+        }
+        for (auto& r : rects) r.was_packed = 0;
+    }
+
+    out.width  = side;
+    out.height = side;
+    out.pixels.assign(size_t(side) * side * 4, 0);   // alpha 0 background
+
+    // Композ source pixels в atlas + placements.
+    out.placements.reserve(images.size());
+    for (const auto& r : rects) {
+        const SourceImage& s = images[r.id];
+        const int dstX = r.x;
+        const int dstY = r.y;
+        for (int y = 0; y < s.h; ++y) {
+            std::memcpy(out.pixels.data() + ((dstY + y) * size_t(side) + dstX) * 4,
+                        s.pixels.data() + (size_t(y) * s.w) * 4,
+                        size_t(s.w) * 4);
+        }
+        out.placements.push_back({ dstX, dstY, s.w, s.h, s.name });
+    }
+    return true;
+}
+
+// --- Сериализация .texture (F2DT) — minimal Raw RGBA8 без mipchain ----------
+
+std::vector<uint8_t> SerializeTextureBlob(int w, int h, const std::vector<uint8_t>& pixels) {
+    TextureHeader header{};
+    std::memcpy(header.magic, kTextureBinaryMagic, 4);
+    header.version  = kTextureBinaryVersion;
+    header.flags    = 0;
+    header.width    = (uint32_t)w;
+    header.height   = (uint32_t)h;
+    header.format   = TextureFormat::RGBA8;
+    header.mipCount = 1;
+    header.dataSize = (uint32_t)pixels.size();
+
+    std::vector<uint8_t> blob(sizeof(header) + pixels.size());
+    std::memcpy(blob.data(), &header, sizeof(header));
+    std::memcpy(blob.data() + sizeof(header), pixels.data(), pixels.size());
+    return blob;
+}
+
+// --- Сериализация .fsa (F2DA) -----------------------------------------------
+
+std::vector<uint8_t> SerializeFsaBlob(int atlasW, int atlasH,
+                                       const std::vector<PackedAtlas::Placement>& placements,
+                                       const std::string& textureUri,
+                                       int padding) {
+    // Half-texel inset чтобы избежать texel-bleeding между sprites.
+    const float invW = 1.0f / float(atlasW);
+    const float invH = 1.0f / float(atlasH);
+    const float insetU = 0.5f * invW;
+    const float insetV = 0.5f * invH;
+
+    // String pool: texturePath + все sprite names.
+    std::vector<char> pool;
+    auto intern = [&](const std::string& s) -> uint32_t {
+        const uint32_t off = (uint32_t)pool.size();
+        pool.insert(pool.end(), s.begin(), s.end());
+        return off;
+    };
+    const uint32_t textureOff = intern(textureUri);
+    const uint16_t textureLen = (uint16_t)textureUri.size();
+
+    std::vector<FsaSpriteEntry> entries;
+    entries.reserve(placements.size());
+    for (const auto& p : placements) {
+        FsaSpriteEntry e{};
+        e.nameOffset = intern(p.name);
+        e.nameLen    = (uint16_t)p.name.size();
+        // UV в normalized + half-texel inset (защита от bleed):
+        e.uvX = float(p.x) * invW + insetU;
+        e.uvY = float(p.y) * invH + insetV;
+        e.uvW = float(p.w) * invW - 2.0f * insetU;
+        e.uvH = float(p.h) * invH - 2.0f * insetV;
+        e.pixelW = (uint32_t)p.w;
+        e.pixelH = (uint32_t)p.h;
+        e.pivotX = 0.5f;
+        e.pivotY = 0.5f;
+        entries.push_back(e);
+    }
+    (void)padding;
+
+    const uint64_t entriesOff = sizeof(FsaHeader);
+    const uint64_t entriesSize = entries.size() * sizeof(FsaSpriteEntry);
+    const uint64_t poolOff    = entriesOff + entriesSize;
+    const uint32_t poolSize   = (uint32_t)pool.size();
+    const uint64_t total      = poolOff + poolSize;
+
+    std::vector<uint8_t> blob(total, 0);
+
+    FsaHeader header{};
+    std::memcpy(header.magic, kFsaBinaryMagic, 4);
+    header.version           = kFsaBinaryVersion;
+    header.flags             = 0;
+    header.spriteCount       = (uint32_t)entries.size();
+    header.texturePathOffset = textureOff;
+    header.texturePathLen    = textureLen;
+    header.stringPoolOffset  = poolOff;
+    header.stringPoolSize    = poolSize;
+    std::memcpy(blob.data(), &header, sizeof(header));
+
+    if (!entries.empty())
+        std::memcpy(blob.data() + entriesOff, entries.data(), entriesSize);
+    if (poolSize > 0)
+        std::memcpy(blob.data() + poolOff, pool.data(), poolSize);
+    return blob;
+}
+
+bool WriteFile(const fs::path& path, const void* data, std::size_t size) {
+    const fs::path parent = path.parent_path();
+    if (!parent.empty()) fs::create_directories(parent);
+    std::ofstream f(path, std::ios::binary | std::ios::trunc);
+    if (!f) return false;
+    f.write((const char*)data, (std::streamsize)size);
+    return f.good();
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    CliArgs args;
+    if (!ParseCli(argc, argv, args)) return 1;
+
+    // Read source text.
+    std::ifstream f(args.input, std::ios::binary);
+    if (!f) { std::cerr << "Cannot read " << args.input << "\n"; return 1; }
+    std::stringstream ss; ss << f.rdbuf();
+    const std::string src = ss.str();
+
+    ParsedDecl decl;
+    std::string err;
+    if (!ParseDecl(src, decl, err)) {
+        std::cerr << "Parse error: " << err << "\n";
+        return 1;
+    }
+
+    // Resolve sprite list: либо явный, либо из source_dir.
+    std::vector<SourceImage> images;
+    const fs::path baseDir = args.input.parent_path();
+
+    if (!decl.sprites.empty()) {
+        for (const auto& s : decl.sprites) {
+            const fs::path p = baseDir / s.path;
+            SourceImage img;
+            if (!LoadSourceImage(p, s.name, img, err)) {
+                std::cerr << "Fire2DAtlasc: " << err << "\n"; return 1;
+            }
+            images.push_back(std::move(img));
+        }
+    }
+    if (!decl.sourceDir.empty()) {
+        const fs::path dir = baseDir / decl.sourceDir;
+        if (!fs::exists(dir) || !fs::is_directory(dir)) {
+            std::cerr << "source dir doesn't exist: " << dir << "\n"; return 1;
+        }
+        for (const auto& entry : fs::recursive_directory_iterator(dir)) {
+            if (!entry.is_regular_file()) continue;
+            const auto ext = entry.path().extension().string();
+            if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" &&
+                ext != ".tga" && ext != ".bmp") continue;
+            SourceImage img;
+            if (!LoadSourceImage(entry.path(), StemOf(entry.path()), img, err)) {
+                std::cerr << "Fire2DAtlasc: " << err << "\n"; return 1;
+            }
+            images.push_back(std::move(img));
+        }
+    }
+    if (images.empty()) {
+        std::cerr << "Fire2DAtlasc: no source sprites in " << args.input << "\n";
+        return 1;
+    }
+
+    // Stable sort — diff-friendly between builds.
+    std::sort(images.begin(), images.end(),
+              [](const SourceImage& a, const SourceImage& b) { return a.name < b.name; });
+
+    PackedAtlas atlas;
+    if (!PackImages(std::move(images), decl.padding, decl.maxSize, atlas, err)) {
+        std::cerr << "Fire2DAtlasc: pack failed: " << err << "\n"; return 1;
+    }
+
+    const auto texBlob = SerializeTextureBlob(atlas.width, atlas.height, atlas.pixels);
+    const auto fsaBlob = SerializeFsaBlob(atlas.width, atlas.height,
+                                            atlas.placements, args.textureUri,
+                                            decl.padding);
+
+    if (!WriteFile(args.outTexture, texBlob.data(), texBlob.size())) {
+        std::cerr << "Cannot write " << args.outTexture << "\n"; return 1;
+    }
+    if (!WriteFile(args.outFsa, fsaBlob.data(), fsaBlob.size())) {
+        std::cerr << "Cannot write " << args.outFsa << "\n"; return 1;
+    }
+
+    std::cout << "Fire2DAtlasc: " << atlas.placements.size() << " sprites"
+              << " → atlas " << atlas.width << "x" << atlas.height
+              << ", " << args.outTexture.filename()
+              << " (" << texBlob.size() << " B) + "
+              << args.outFsa.filename() << " (" << fsaBlob.size() << " B)\n";
+    if (args.verbose) {
+        for (const auto& p : atlas.placements) {
+            std::cout << "  " << p.name << " " << p.w << "x" << p.h
+                      << " @ (" << p.x << "," << p.y << ")\n";
+        }
+    }
+    return 0;
+}

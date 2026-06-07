@@ -120,22 +120,24 @@ std::string StripQuotes(const std::string& tok) {
 }
 
 ManifestAssetType ParseType(std::string_view s) {
-    if (s == "texture") return ManifestAssetType::Texture;
-    if (s == "font")    return ManifestAssetType::Font;
-    if (s == "audio")   return ManifestAssetType::Audio;
-    if (s == "shader")  return ManifestAssetType::Shader;
-    if (s == "raw")     return ManifestAssetType::Raw;
+    if (s == "texture")     return ManifestAssetType::Texture;
+    if (s == "font")        return ManifestAssetType::Font;
+    if (s == "audio")       return ManifestAssetType::Audio;
+    if (s == "shader")      return ManifestAssetType::Shader;
+    if (s == "raw")         return ManifestAssetType::Raw;
+    if (s == "spriteatlas") return ManifestAssetType::SpriteAtlas;
     return ManifestAssetType::Unknown;
 }
 
 const char* TypeName(ManifestAssetType t) {
     switch (t) {
-        case ManifestAssetType::Texture: return "texture";
-        case ManifestAssetType::Font:    return "font";
-        case ManifestAssetType::Audio:   return "audio";
-        case ManifestAssetType::Shader:  return "shader";
-        case ManifestAssetType::Raw:     return "raw";
-        default:                          return "unknown";
+        case ManifestAssetType::Texture:     return "texture";
+        case ManifestAssetType::Font:        return "font";
+        case ManifestAssetType::Audio:       return "audio";
+        case ManifestAssetType::Shader:      return "shader";
+        case ManifestAssetType::Raw:         return "raw";
+        case ManifestAssetType::SpriteAtlas: return "spriteatlas";
+        default:                              return "unknown";
     }
 }
 

@@ -3,8 +3,10 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Audio/AudioClip.h"
 #include "Fire2D/Audio/SoundFont.h"
+#include "Fire2D/Graphics/AtlasSprite.h"
 #include "Fire2D/Graphics/Text/Font.h"
 #include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Graphics/SpriteAtlas.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/RHI/VertexTypes.h"
 
@@ -95,9 +97,27 @@ public:
     std::shared_ptr<Graphics::Font> LoadFont(const std::string& path,
                                               float pixelSize = 64.0f);
 
+    // --- Sprite atlases ------------------------------------------------------
+    // Грузит .fsa blob через VFS; внутри atlas сам подтянет свою attached
+    // texture (Assets::LoadTexture с stem из .fsa). После — GetSprite(name)
+    // даёт AtlasSprite в O(1).
+    //
+    // ВАЖНО: после успешной загрузки все sprite'ы атласа авто-регистрируются
+    // в global sprite registry. Дальше `GetSprite("name")` даёт sprite без
+    // знания, в каком атласе он лежит (Unity-style). Имена унифицированы
+    // globally — дубликаты выдают warning и перезаписываются last-win.
+    std::shared_ptr<Graphics::SpriteAtlas> LoadSpriteAtlas(const std::string& path);
+
+    // Lookup в global sprite registry — заполняется автоматически при
+    // LoadSpriteAtlas. nullptr если не найден.
+    const Graphics::AtlasSprite* GetSprite(std::string_view name) const;
+
+    // Ручная регистрация sprite (редко нужно — атлас делает это сам).
+    void RegisterSprite(const std::string& name, const Graphics::AtlasSprite& sprite);
+
     std::size_t CachedCount() const {
         return m_Textures.size() + m_AudioClips.size() + m_SoundFonts.size()
-             + m_Shaders.size()  + m_Fonts.size();
+             + m_Shaders.size()  + m_Fonts.size()      + m_SpriteAtlases.size();
     }
 
     // Низкоуровневая чтение байт ассета. Пробует FileSystem (VFS — .fres
@@ -112,17 +132,24 @@ public:
     // worker thread читает bytes + decode'ит → main thread upload через
     // CreateFromDecoded → install в кэш. Дальше Assets::LoadX по тому же
     // ключу возвращает из кэша мгновенно.
-    void CacheTexture  (const std::string& key, std::shared_ptr<Graphics::Texture>);
-    void CacheFont     (const std::string& key, std::shared_ptr<Graphics::Font>);
-    void CacheAudioClip(const std::string& key, std::shared_ptr<AudioClip>);
-    void CacheShader   (const std::string& key, std::shared_ptr<Graphics::Shader>);
+    void CacheTexture    (const std::string& key, std::shared_ptr<Graphics::Texture>);
+    void CacheFont       (const std::string& key, std::shared_ptr<Graphics::Font>);
+    void CacheAudioClip  (const std::string& key, std::shared_ptr<AudioClip>);
+    void CacheShader     (const std::string& key, std::shared_ptr<Graphics::Shader>);
+    void CacheSpriteAtlas(const std::string& key, std::shared_ptr<Graphics::SpriteAtlas>);
 
 private:
-    std::unordered_map<std::string, std::weak_ptr<Graphics::Texture>> m_Textures;
-    std::unordered_map<std::string, std::weak_ptr<Graphics::Shader>>  m_Shaders;
-    std::unordered_map<std::string, std::weak_ptr<AudioClip>>         m_AudioClips;
-    std::unordered_map<std::string, std::weak_ptr<SoundFont>>         m_SoundFonts;
-    std::unordered_map<std::string, std::weak_ptr<Graphics::Font>>    m_Fonts;
+    std::unordered_map<std::string, std::weak_ptr<Graphics::Texture>>     m_Textures;
+    std::unordered_map<std::string, std::weak_ptr<Graphics::Shader>>      m_Shaders;
+    std::unordered_map<std::string, std::weak_ptr<AudioClip>>             m_AudioClips;
+    std::unordered_map<std::string, std::weak_ptr<SoundFont>>             m_SoundFonts;
+    std::unordered_map<std::string, std::weak_ptr<Graphics::Font>>        m_Fonts;
+    std::unordered_map<std::string, std::weak_ptr<Graphics::SpriteAtlas>> m_SpriteAtlases;
+
+    // Global sprite registry. Заполняется auto-register'ом при LoadSpriteAtlas.
+    // Sprite держит shared_ptr<Texture> → texture не выгружается пока хотя бы
+    // один sprite в registry на неё ссылается.
+    std::unordered_map<std::string, Graphics::AtlasSprite>                m_Sprites;
 
     // ---- Hot-reload state ----
     struct WatchedShader {
@@ -173,6 +200,14 @@ FIRE2D_EXPORT std::shared_ptr<SoundFont> LoadSoundFont(const std::string& path);
 
 FIRE2D_EXPORT std::shared_ptr<Graphics::Font> LoadFont(const std::string& path,
                                                        float pixelSize = 64.0f);
+
+FIRE2D_EXPORT std::shared_ptr<Graphics::SpriteAtlas> LoadSpriteAtlas(
+    const std::string& path);
+
+// Global sprite lookup. Sprite автоматически попадает в registry при загрузке
+// его атласа через LoadSpriteAtlas (или PreloadManifest со spriteatlas entry).
+// nullptr если не найден.
+FIRE2D_EXPORT const Graphics::AtlasSprite* GetSprite(std::string_view name);
 
 // --- VFS / .fres bundles ----------------------------------------------------
 // Подмонтировать .fres (типично делается в Application::OnInit, до первого

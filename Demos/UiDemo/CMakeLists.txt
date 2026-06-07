@@ -16,10 +16,17 @@ if(WIN32)
 endif()
 
 # Bulk-bake assets/Sprites/*.png → <cooked>/Sprites/*.texture с mipmaps.
+# AtlasSrc/ исключаем — этот PNG'ы идут только в .spriteatlas.
 fire2d_add_textures(TARGET     DemoUiDemo
                     SOURCE_DIR assets
                     OUTPUT_DIR "${_cooked}"
-                    MIPMAPS)
+                    MIPMAPS
+                    EXCLUDE    "AtlasSrc/")
+
+# Bake .spriteatlas → .fsa + _atlas.texture в cooked/.
+fire2d_add_spriteatlases(TARGET     DemoUiDemo
+                          SOURCE_DIR assets
+                          OUTPUT_DIR "${_cooked}")
 
 # Text manifest → binary .fam.
 fire2d_add_manifest(TARGET     DemoUiDemo
@@ -27,11 +34,12 @@ fire2d_add_manifest(TARGET     DemoUiDemo
                     OUTPUT_DIR "${_cooked}")
 
 # Pack source assets/ (non-source) + cooked → UiDemo.fres рядом с .exe.
-# Исключаем source-форматы (raw PNG, .font, .manifest source text) — в .fres
-# идут только cooked artefacts (.fnt / .texture / .fam).
+# Исключаем source-форматы (raw PNG, .font, .manifest, .spriteatlas) —
+# в .fres идут только cooked artefacts (.fnt / .texture / .fam / .fsa).
 fire2d_add_pack(TARGET      DemoUiDemo
                 SOURCES     assets "${_cooked}"
-                EXCLUDE_EXT .font .manifest .png .jpg .jpeg .tga .bmp)
+                EXCLUDE_EXT .font .manifest .spriteatlas
+                            .png .jpg .jpeg .tga .bmp)
 
 if(EMSCRIPTEN)
     set_target_properties(DemoUiDemo PROPERTIES SUFFIX ".html")

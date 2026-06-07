@@ -6,6 +6,7 @@
 #include "Fire2D/Core/AssetManager.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Graphics/SpriteAtlas.h"
 #include "Fire2D/Graphics/Text/Font.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/IO/ManifestLoader.h"
@@ -185,6 +186,14 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
             // value preload'а для Raw entries.
             ok = true;
             break;
+        case ManifestAssetType::SpriteAtlas: {
+            // .fsa parse — fast (CPU only). Internal LoadTexture попадёт в
+            // кэш если atlas-texture entry уже preload'нут отдельно.
+            auto atlas = Graphics::SpriteAtlas::FromMemory(
+                item.rawBytes.data(), item.rawBytes.size());
+            if (atlas) { mgr->CacheSpriteAtlas(item.path, atlas); ok = true; }
+            break;
+        }
         default:
             FIRE2D_WARN(std::string("AsyncManifestLoader: unknown type for ") + item.path);
             break;

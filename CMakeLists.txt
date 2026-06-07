@@ -43,6 +43,7 @@ if(FIRE2D_BUILD_TOOLS AND NOT EMSCRIPTEN)
     add_subdirectory(Tools/Fire2DPackc)
     add_subdirectory(Tools/Fire2DTexc)
     add_subdirectory(Tools/Fire2DManifestc)
+    add_subdirectory(Tools/Fire2DAtlasc)
 endif()
 
 # fire2d_add_shader() — для билда .shader → встроенный C++ массив байт.
@@ -55,6 +56,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DPack.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTextures.cmake)
 # fire2d_add_manifest() — text .manifest → binary .fam (Fire Asset Manifest).
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DManifest.cmake)
+# fire2d_add_spriteatlases() — bake .spriteatlas → .fsa + _atlas.texture.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSpriteAtlases.cmake)
 
 add_subdirectory(Fire2DEngine)
 

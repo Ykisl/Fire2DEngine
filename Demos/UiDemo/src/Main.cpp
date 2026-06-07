@@ -219,6 +219,28 @@ public:
             img->color   = { 1.0f, 1.0f, 1.0f, 1.0f };
         }
 
+        // ---- Sprite atlas demo (3 фигуры из одного атласа) ----------------
+        // Атлас "shapes" уже preload'нут через manifest → его sprite'ы auto-
+        // зарегистрированы в global registry. Никаких LoadSpriteAtlas/
+        // texture/uvRect руками — `Assets::GetSprite("name")` + SetSprite.
+        const char* names[3] = { "circle", "square", "triangle" };
+        for (int i = 0; i < 3; ++i) {
+            auto* go = Instantiate<GameObject>();
+            go->SetParent(canvas);
+            auto* rt = go->AddComponent<RectTransform>();
+            rt->anchorMin = { 0.5f, 1.0f };
+            rt->anchorMax = { 0.5f, 1.0f };
+            rt->pivot     = { 0.5f, 1.0f };
+            rt->sizeDelta = { 80.0f, 80.0f };
+            rt->anchoredPosition = { (i - 1) * 100.0f, -40.0f };
+
+            auto* img = go->AddComponent<Image>();
+            if (const auto* spr = Assets::GetSprite(names[i])) {
+                img->SetSprite(*spr);
+            }
+            img->color = { 1.0f, 1.0f, 1.0f, 1.0f };
+        }
+
         // ---- Центральный logo ----------------------------------------------
         auto* logo = Instantiate<CenterLogo>();
         logo->SetParent(canvas);

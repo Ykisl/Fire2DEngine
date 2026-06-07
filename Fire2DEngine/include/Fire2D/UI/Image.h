@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/AtlasSprite.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec4.h"
@@ -20,6 +21,13 @@ public:
     // Подобласть текстуры (UV в нормализованных координатах). По умолчанию —
     // вся текстура. Y-вверх.
     Math::Rect uvRect = { 0.0f, 0.0f, 1.0f, 1.0f };
+
+    // Удобный shortcut для sprite из atlas'а — копирует texture + uvRect
+    // одним вызовом. Чаще всего пара с Assets::GetSprite("name").
+    void SetSprite(const Graphics::AtlasSprite& s) {
+        texture = s.texture;
+        uvRect  = s.uvRect;
+    }
 
     void Render(RectTransform& rt, GraphicContext& ctx) override;
 };
