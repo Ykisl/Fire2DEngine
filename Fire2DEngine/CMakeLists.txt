@@ -50,6 +50,7 @@ set(FIRE2D_SOURCES
     src/IO/FileSystem.cpp
     src/IO/FresMount.cpp
     src/IO/FpckReader.cpp
+    src/IO/ManifestLoader.cpp
     src/RHI/OpenGL/GLES3Device.cpp
     src/RHI/OpenGL/GLES3Shader.cpp
     src/RHI/OpenGL/GLES3Buffer.cpp
@@ -138,6 +139,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/IO/FpckReader.h
     include/Fire2D/IO/FresMount.h
     include/Fire2D/IO/IMount.h
+    include/Fire2D/IO/ManifestLoader.h
     include/Fire2D/IO/Fpck/Fpck.h
     include/Fire2D/IO/Fpck/FpckCodec.h
     include/Fire2D/IO/Fpck/FpckEntry.h
@@ -151,6 +153,10 @@ set(FIRE2D_HEADERS
     include/Fire2D/IO/Texture/TextureFlags.h
     include/Fire2D/IO/Texture/TextureFormat.h
     include/Fire2D/IO/Texture/TextureHeader.h
+    include/Fire2D/IO/Manifest/Manifest.h
+    include/Fire2D/IO/Manifest/ManifestAssetType.h
+    include/Fire2D/IO/Manifest/ManifestEntry.h
+    include/Fire2D/IO/Manifest/ManifestHeader.h
     include/Fire2D/Audio/AudioEngine.h
     include/Fire2D/Audio/AudioSource.h
     include/Fire2D/Audio/AudioClip.h

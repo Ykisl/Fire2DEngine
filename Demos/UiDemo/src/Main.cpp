@@ -572,6 +572,12 @@ public:
         // Подключаем bundle с ассетами демо. Pack-target в CMake сгенерил
         // UiDemo.fres рядом с .exe.
         Assets::MountFres("UiDemo.fres");
+
+        // Preload через manifest — все font/texture/audio из assets/main.manifest
+        // окажутся в AssetManager-кэше до того как UiScene попросит их. Это
+        // имитирует loading-screen flow (без progress bar пока — async Phase D).
+        Assets::PreloadManifest("fres://main");
+
         LoadScene(std::make_unique<UiScene>());
     }
 };

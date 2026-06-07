@@ -627,7 +627,58 @@ Fire2DTexc --input <png> --output <name.texture>
 ```
 Fire2DPackc --input <dir> [--input <dir> ...] --output <file.fres>
             [--external] [--name <logical>] [--codec lz4|raw]
-            [--exclude-ext <.ext>] [--verbose]
+            [--exclude-ext <.ext>] [--strip-ext <.ext>] [--verbose]
+```
+
+### `.manifest` / `.fam` — prebake'нутый список ассетов для preload'а
+
+Манифест — это список (asset path + type + group + priority + опции),
+который запекается отдельным `Fire2DManifestc` tool'ом и грузится в .fres
+наравне с обычными ассетами. На старте сцены / экрана один вызов
+`Assets::PreloadManifest("fres://main")` грузит все entries в кэш —
+дальнейшие `Assets::LoadX` мгновенные (cache-hit), никаких stutter'ов
+mid-gameplay.
+
+Source `.manifest` (text):
+```
+// Тип "<path>" [key=value ...]
+texture "Sprites/Player"   group=gameplay priority=10
+texture "Sprites/Enemy"    group=gameplay
+font    "SegoeUI"          pixel_size=64 group=ui priority=20
+audio   "Audio/laser"      group=sfx
+shader  "Sprite"
+// Types: texture | font | audio | shader | raw
+// Options: priority=<int>, group=<ident>, pixel_size=<float>
+```
+
+CMake (через `fire2d_add_manifest` + дефолтный STRIP_EXT `.fam`):
+```cmake
+fire2d_add_manifest(TARGET     DemoX
+                    ASSET      assets/main.manifest
+                    OUTPUT_DIR "${_cooked}")
+# В fire2d_add_pack EXCLUDE_EXT добавь .manifest (source) — в .fres
+# попадает только cooked .fam.
+```
+
+Runtime:
+```cpp
+Assets::MountFres("DemoX.fres");
+Assets::PreloadManifest("fres://main");           // все entries
+Assets::PreloadManifest("fres://main", "gameplay"); // только эта группа
+LoadScene(std::make_unique<MyScene>());
+```
+
+`PreloadManifest` сортирует entries по priority desc, вызывает соответствующий
+`Assets::LoadX` для каждого type. Возвращает кол-во успешно загруженных.
+
+Layout `.fam` (F2DM blob): ManifestHeader (28 B) + ManifestEntry[N] (24 B
+каждая, с type/priority/path/group/fontPixelSize fields) + StringPool (UTF-8,
+deduped группы). Спека — `Fire2D/IO/Manifest/`.
+
+### Fire2DManifestc CLI
+
+```
+Fire2DManifestc --input <file.manifest> --output <out.fam> [--verbose]
 ```
 
 ---

@@ -33,7 +33,7 @@ function(fire2d_add_pack)
 
     # Default strip-ext: cooked artefacts хранятся в .fres без расширения.
     # Пользователь может расширить через STRIP_EXT.
-    list(APPEND FP_STRIP_EXT .fnt .texture)
+    list(APPEND FP_STRIP_EXT .fnt .texture .fam)
     list(REMOVE_DUPLICATES FP_STRIP_EXT)
 
     if(NOT FP_TARGET OR NOT FP_SOURCES)

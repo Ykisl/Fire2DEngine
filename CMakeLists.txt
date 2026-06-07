@@ -42,6 +42,7 @@ if(FIRE2D_BUILD_TOOLS AND NOT EMSCRIPTEN)
     add_subdirectory(Tools/Fire2DFontc)
     add_subdirectory(Tools/Fire2DPackc)
     add_subdirectory(Tools/Fire2DTexc)
+    add_subdirectory(Tools/Fire2DManifestc)
 endif()
 
 # fire2d_add_shader() — для билда .shader → встроенный C++ массив байт.
@@ -52,6 +53,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DFonts.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DPack.cmake)
 # fire2d_add_textures() — bulk PNG/JPG → .texture pre-bake.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTextures.cmake)
+# fire2d_add_manifest() — text .manifest → binary .fam (Fire Asset Manifest).
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DManifest.cmake)
 
 add_subdirectory(Fire2DEngine)
 

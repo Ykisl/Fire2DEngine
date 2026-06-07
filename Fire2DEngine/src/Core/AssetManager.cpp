@@ -2,6 +2,7 @@
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/IO/FileSystem.h"
+#include "Fire2D/IO/ManifestLoader.h"
 #include "Fire2D/Shading/ShaderAsset.h"
 
 #include <algorithm>
@@ -396,6 +397,15 @@ bool MountFres(const std::string& fresPath) {
 
 void UnmountAllFres() {
     IO::FileSystem::Instance().UnmountAll();
+}
+
+uint32_t PreloadManifest(const std::string& uri, std::string_view groupFilter) {
+    IO::ManifestLoader m;
+    if (!m.Load(uri)) return 0;
+    const auto r = m.Preload(groupFilter);
+    FIRE2D_INFO((std::string("PreloadManifest: ") + std::to_string(r.loaded) +
+                 " / " + std::to_string(r.total) + " loaded from " + uri).c_str());
+    return r.loaded;
 }
 
 } // namespace Assets

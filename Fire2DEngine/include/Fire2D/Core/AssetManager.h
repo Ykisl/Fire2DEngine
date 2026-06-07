@@ -171,6 +171,16 @@ FIRE2D_EXPORT std::shared_ptr<Graphics::Font> LoadFont(const std::string& path,
 FIRE2D_EXPORT bool MountFres(const std::string& fresPath);
 FIRE2D_EXPORT void UnmountAllFres();
 
+// --- Manifest preload -------------------------------------------------------
+// Загружает все ассеты из .manifest blob'а в AssetManager-кэш. Удобный
+// shortcut вокруг IO::ManifestLoader для типичного case "preload everything".
+// uri — путь к manifest blob'у (например "fres://main_scene").
+// groupFilter — пустой = все entries; иначе только указанная группа.
+// Возвращает кол-во успешно загруженных ассетов; 0 = либо манифест не
+// загрузился, либо все entries упали (детали в логе).
+FIRE2D_EXPORT uint32_t PreloadManifest(const std::string& uri,
+                                        std::string_view groupFilter = {});
+
 } // namespace Assets
 
 } // namespace Fire2D

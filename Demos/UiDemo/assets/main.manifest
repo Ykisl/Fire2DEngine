@@ -1,0 +1,11 @@
+// UiDemo manifest — список ассетов для preload до загрузки сцены.
+//
+// Запекается Fire2DManifestc'ом в bin/UiDemo.fres под именем "main"
+// (STRIP_EXT .fam убирает расширение). Runtime:
+//
+//   Assets::MountFres("UiDemo.fres");
+//   Assets::PreloadManifest("fres://main");
+//   // Дальше все эти ассеты в кэше — LoadX возвращает мгновенно.
+
+texture "Sprites/TestCircle"             group=ui priority=10
+font    "SegoeUI"           pixel_size=64 group=ui priority=20

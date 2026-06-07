@@ -21,11 +21,17 @@ fire2d_add_textures(TARGET     DemoUiDemo
                     OUTPUT_DIR "${_cooked}"
                     MIPMAPS)
 
-# Pack source assets/ (non-PNG, без .font) + cooked → UiDemo.fres рядом
-# с .exe. Исключаем .font (declaration) и .png (source, заменён .texture'ом).
+# Text manifest → binary .fam.
+fire2d_add_manifest(TARGET     DemoUiDemo
+                    ASSET      assets/main.manifest
+                    OUTPUT_DIR "${_cooked}")
+
+# Pack source assets/ (non-source) + cooked → UiDemo.fres рядом с .exe.
+# Исключаем source-форматы (raw PNG, .font, .manifest source text) — в .fres
+# идут только cooked artefacts (.fnt / .texture / .fam).
 fire2d_add_pack(TARGET      DemoUiDemo
                 SOURCES     assets "${_cooked}"
-                EXCLUDE_EXT .font .png .jpg .jpeg .tga .bmp)
+                EXCLUDE_EXT .font .manifest .png .jpg .jpeg .tga .bmp)
 
 if(EMSCRIPTEN)
     set_target_properties(DemoUiDemo PROPERTIES SUFFIX ".html")
