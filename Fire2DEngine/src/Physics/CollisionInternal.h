@@ -30,16 +30,23 @@ bool OBBOBB     (const OBB& a, const OBB& b);
 bool CircleOBB  (Vec2 cc, float cr, const OBB& b);
 bool OBBRect    (const OBB& b, Rect queryBox);
 
+// PolygonView — non-owning view на convex polygon vertices в world-space.
+// Используется narrowphase для polygon-polygon и circle-polygon. OBB
+// конвертируется в PolygonView (4 vertices) чтобы переиспользовать
+// poly-poly SAT.
+struct PolygonView {
+    const Vec2* verts;
+    int          count;
+};
+
 // --- Contact manifold (для collision resolve) ----
 // Convention: normal a→b (push direction).
 //
-// Manifold возвращает 0..2 точек. Для CircleCircle/CircleOBB всегда ≤1.
-// Для OBB-OBB face-face — может быть 2 (на краях зоны касания); face-vertex
-// или vertex-vertex — 1. Multiple points критичны для angular dynamics:
-// без них face-on-face контакт даёт friction в одной точке посередине,
-// которая совпадает с осью вращения для лежащего бокса — friction не видит
-// касательное скольжение corner'ов, не создаёт counter-torque, и бокс
-// крутится вечно.
+// Manifold возвращает 0..2 точек. Для CircleCircle/CirclePoly всегда ≤1.
+// Для OBB-OBB и Poly-Poly face-face — может быть 2 (на краях зоны касания);
+// face-vertex или vertex-vertex — 1. Multiple points критичны для angular
+// dynamics: без них face-on-face контакт даёт friction в одной точке
+// посередине → бокс/полигон не перестаёт вращаться в покое.
 constexpr int kMaxContactsPerPair = 2;
 
 int CircleCircleContact(Vec2 ca, float ra, Vec2 cb, float rb,
@@ -49,6 +56,13 @@ int OBBOBBContact      (const OBB& a, const OBB& b,
 // circleIsA = true если в pair (a, b) circle — это a; нужно для правильного
 // направления normal.
 int CircleOBBContact   (Vec2 cc, float cr, const OBB& b,
+                         Contact out[kMaxContactsPerPair], bool circleIsA);
+
+// Convex polygon vs convex polygon — SAT + Sutherland-Hodgman face clip.
+int PolyPolyContact    (const PolygonView& a, const PolygonView& b,
+                         Contact out[kMaxContactsPerPair]);
+// circle vs convex polygon. circleIsA — circle это `a` в pair.
+int CirclePolyContact  (Vec2 cc, float cr, const PolygonView& p,
                          Contact out[kMaxContactsPerPair], bool circleIsA);
 
 // Dispatch: возвращает количество contact points (0..2) для пары

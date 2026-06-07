@@ -35,6 +35,7 @@
 #include "Fire2D/Physics/Collider.h"
 #include "Fire2D/Physics/CircleCollider.h"
 #include "Fire2D/Physics/BoxCollider.h"
+#include "Fire2D/Physics/PolygonCollider.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
 #include "Fire2D/Physics/Rigidbody2D.h"
 #include "Fire2D/Physics/Contact.h"

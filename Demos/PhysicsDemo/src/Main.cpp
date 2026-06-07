@@ -122,6 +122,46 @@ private:
     std::shared_ptr<Graphics::Texture> m_Tex;
 };
 
+// Convex polygon body — пентагон / гексагон, демонстрирует PolygonCollider.
+// Visualized через Debug::DrawLine (outline), без sprite.
+class Polygon : public GameObject {
+public:
+    Polygon(Vec2 pos, int sides, float radius, Color color)
+        : m_Pos(pos), m_Sides(sides), m_Radius(radius), m_Color(color) {}
+
+    void OnInit() override {
+        transform.SetPosition(m_Pos);
+
+        auto* col = AddComponent<PolygonCollider>(
+            PolygonCollider::Regular(m_Sides, m_Radius));
+        col->isTrigger = false;
+        col->friction  = 0.5f;
+
+        auto* rb = AddComponent<Rigidbody2D>();
+        // Area ≈ π·r² для regular polygon (close approx); плотность ~постоянная.
+        rb->mass        = m_Radius * m_Radius * Pi * 1.5f;
+        rb->restitution = 0.25f;
+        rb->linearDrag  = 0.03f;
+        rb->angularDrag = 0.08f;
+        rb->gravity     = { 0.0f, -25.0f };
+    }
+
+    void OnRender() override {
+        auto* col = GetComponent<PolygonCollider>();
+        if (!col) return;
+        const auto wv = col->WorldVertices();
+        for (std::size_t i = 0; i < wv.size(); ++i) {
+            Debug::DrawLine(wv[i], wv[(i + 1) % wv.size()], m_Color, 0.06f);
+        }
+    }
+
+private:
+    Vec2  m_Pos;
+    int   m_Sides;
+    float m_Radius;
+    Color m_Color;
+};
+
 // Box body — динамический box, заметно вращается от off-center hits.
 class Box : public GameObject {
 public:
@@ -181,6 +221,14 @@ public:
             const Color col{ rCol(m_Rng), rCol(m_Rng), rCol(m_Rng), 1.0f };
             GetScene()->Instantiate<Box>(mouseWorld, sz, col, rAng(m_Rng));
         }
+        // MMB — спавн polygon'а (пентагон / гексагон / heptagon).
+        if (Input::IsMousePressed(Input::MouseButton::Middle)) {
+            std::uniform_int_distribution<int>   rSides(5, 7);
+            std::uniform_real_distribution<float> rR(0.4f, 0.7f);
+            std::uniform_real_distribution<float> rCol(0.4f, 1.0f);
+            const Color col{ rCol(m_Rng), rCol(m_Rng), rCol(m_Rng), 1.0f };
+            GetScene()->Instantiate<Polygon>(mouseWorld, rSides(m_Rng), rR(m_Rng), col);
+        }
         if (Input::IsKeyPressed(Input::Key::R)) {
             GetScene()->GetApplication()->LoadScene(MakePhysicsScene());
         }
@@ -222,6 +270,16 @@ public:
                 rRad(rng),
                 Color{ rCol(rng), rCol(rng), rCol(rng), 1.0f });
         }
+        // Начальные polygons — пентагоны / гексагоны.
+        std::uniform_int_distribution<int> rSides(5, 7);
+        std::uniform_real_distribution<float> rPolyR(0.4f, 0.65f);
+        for (int i = 0; i < 4; ++i) {
+            Instantiate<Polygon>(
+                Vec2{ rx(rng), ry(rng) },
+                rSides(rng),
+                rPolyR(rng),
+                Color{ rCol(rng), rCol(rng), rCol(rng), 1.0f });
+        }
         // Начальные boxes — большие, вращаются от ударов.
         std::uniform_real_distribution<float> rSize(0.7f, 1.3f);
         std::uniform_real_distribution<float> rAng(-Pi * 0.25f, Pi * 0.25f);
@@ -245,7 +303,7 @@ std::unique_ptr<Scene> Spawner::MakePhysicsScene() {
 
 class Game : public Application {
 public:
-    Game() : Application({ "Fire2D — Rigidbody2D + angular/friction (LMB=ball, RMB=box, R=reset)", 1280, 720 }) {}
+    Game() : Application({ "Fire2D — Rigidbody2D + Polygon (LMB=ball, RMB=box, MMB=polygon, R=reset)", 1280, 720 }) {}
     void OnInit() override { LoadScene(Spawner::MakePhysicsScene()); }
 };
 

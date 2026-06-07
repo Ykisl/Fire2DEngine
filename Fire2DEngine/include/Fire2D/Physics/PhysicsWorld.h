@@ -10,6 +10,7 @@
 
 #include <functional>
 #include <limits>
+#include <map>
 #include <set>
 #include <type_traits>
 #include <vector>
@@ -123,6 +124,17 @@ private:
 
     std::vector<Collider*> m_Colliders;
     std::set<PairKey>      m_LastContacts;
+
+    // Warm-start cache: previous-frame accumulated jn/jt per pair (summed
+    // across manifold points). Используется solver'ом как initial estimate
+    // для контактов — стэки сразу стартуют с правильным contact-impulse'ом
+    // и не "проседают" каждый frame от нуля. Контакты не найденные на
+    // текущем frame'е стираются. Размер ≈ кол-во активных контактов.
+    struct ContactCache {
+        float jnAcc = 0.0f;
+        float jtAcc = 0.0f;
+    };
+    std::map<PairKey, ContactCache> m_ContactCache;
 
     // Grid и bounds-кэш. mutable потому что Overlap'ы (const) пересобирают
     // grid под актуальные позиции — объекты могли двигаться с последнего Step.

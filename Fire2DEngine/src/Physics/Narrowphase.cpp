@@ -7,11 +7,13 @@
 #include "Fire2D/Physics/BoxCollider.h"
 #include "Fire2D/Physics/CircleCollider.h"
 #include "Fire2D/Physics/Collider.h"
+#include "Fire2D/Physics/PolygonCollider.h"
 #include "Physics/CollisionInternal.h"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <vector>
 
 namespace Fire2D::detail {
 using namespace Math;
@@ -311,19 +313,342 @@ int CircleOBBContact(Vec2 cc, float cr, const OBB& b,
     return 1;
 }
 
+// =============================================================================
+// Convex polygon vs convex polygon (SAT + Sutherland-Hodgman face clip)
+// =============================================================================
+//
+// Vertices в `verts[]` predполагаются в CCW порядке. Outward normal каждого
+// edge (i → i+1) = perp_CW(edge) = (edge.y, -edge.x), normalized.
+
+namespace {
+
+inline Vec2 EdgeNormalCCW(Vec2 v0, Vec2 v1) {
+    const Vec2 e{ v1.x - v0.x, v1.y - v0.y };
+    const float len = std::sqrt(e.x * e.x + e.y * e.y);
+    if (len < 1e-8f) return { 0, 1 };
+    // CCW polygon → outward = perpendicular clockwise = (e.y, -e.x).
+    return { e.y / len, -e.x / len };
+}
+
+// Проецирует polygon на ось, возвращает [min, max].
+void ProjectPoly(const PolygonView& p, Vec2 axis, float& outMin, float& outMax) {
+    outMin = outMax = p.verts[0].x * axis.x + p.verts[0].y * axis.y;
+    for (int i = 1; i < p.count; ++i) {
+        const float d = p.verts[i].x * axis.x + p.verts[i].y * axis.y;
+        if (d < outMin) outMin = d;
+        else if (d > outMax) outMax = d;
+    }
+}
+
+// Centroid (для определения направления normal a→b).
+Vec2 PolyCentroid(const PolygonView& p) {
+    Vec2 c{ 0, 0 };
+    for (int i = 0; i < p.count; ++i) { c.x += p.verts[i].x; c.y += p.verts[i].y; }
+    const float inv = 1.0f / static_cast<float>(p.count);
+    return { c.x * inv, c.y * inv };
+}
+
+// Reference edge — edge с outward normal ближе всего к target n.
+// Возвращает индексы v0, v1 и нормаль.
+void FindReferenceEdgePoly(const PolygonView& p, Vec2 n,
+                            Vec2& outV0, Vec2& outV1, Vec2& outNormal)
+{
+    int best = 0;
+    Vec2 bestN = EdgeNormalCCW(p.verts[0], p.verts[1 % p.count]);
+    float bestDot = bestN.x * n.x + bestN.y * n.y;
+    for (int i = 1; i < p.count; ++i) {
+        const Vec2 cn = EdgeNormalCCW(p.verts[i], p.verts[(i + 1) % p.count]);
+        const float d = cn.x * n.x + cn.y * n.y;
+        if (d > bestDot) { bestDot = d; best = i; bestN = cn; }
+    }
+    outV0 = p.verts[best];
+    outV1 = p.verts[(best + 1) % p.count];
+    outNormal = bestN;
+}
+
+// Incident edge — edge с outward normal максимально opposite target n.
+void FindIncidentEdgePoly(const PolygonView& p, Vec2 n, Vec2& outV0, Vec2& outV1) {
+    int best = 0;
+    Vec2 bestN = EdgeNormalCCW(p.verts[0], p.verts[1 % p.count]);
+    float bestDot = bestN.x * n.x + bestN.y * n.y;
+    for (int i = 1; i < p.count; ++i) {
+        const Vec2 cn = EdgeNormalCCW(p.verts[i], p.verts[(i + 1) % p.count]);
+        const float d = cn.x * n.x + cn.y * n.y;
+        if (d < bestDot) { bestDot = d; best = i; bestN = cn; }
+    }
+    outV0 = p.verts[best];
+    outV1 = p.verts[(best + 1) % p.count];
+}
+
+} // namespace
+
+int PolyPolyContact(const PolygonView& a, const PolygonView& b,
+                     Contact out[kMaxContactsPerPair])
+{
+    if (a.count < 3 || b.count < 3) return 0;
+
+    // SAT: проверяем все edge-normals A и B.
+    float minOverlap = std::numeric_limits<float>::infinity();
+    Vec2  minAxis    { 1, 0 };
+    bool  axisFromA  = true;
+
+    auto TestAxes = [&](const PolygonView& p, bool isA) -> bool {
+        for (int i = 0; i < p.count; ++i) {
+            const Vec2 n = EdgeNormalCCW(p.verts[i], p.verts[(i + 1) % p.count]);
+            float aMin, aMax, bMin, bMax;
+            ProjectPoly(a, n, aMin, aMax);
+            ProjectPoly(b, n, bMin, bMax);
+            const float overlap = std::min(aMax, bMax) - std::max(aMin, bMin);
+            if (overlap <= 0.0f) return false;
+            if (overlap < minOverlap) {
+                minOverlap = overlap;
+                minAxis    = n;
+                axisFromA  = isA;
+            }
+        }
+        return true;
+    };
+    if (!TestAxes(a, true))  return 0;
+    if (!TestAxes(b, false)) return 0;
+
+    // Normal a→b: направление от centroid(a) к centroid(b).
+    const Vec2 ca = PolyCentroid(a);
+    const Vec2 cb = PolyCentroid(b);
+    Vec2 n = minAxis;
+    if ((cb.x - ca.x) * n.x + (cb.y - ca.y) * n.y < 0.0f) {
+        n.x = -n.x; n.y = -n.y;
+    }
+
+    const PolygonView& refPoly = axisFromA ? a : b;
+    const PolygonView& incPoly = axisFromA ? b : a;
+    const Vec2 refN = axisFromA ? n : Vec2{ -n.x, -n.y };
+
+    Vec2 refV0, refV1, refNormal;
+    FindReferenceEdgePoly(refPoly, refN, refV0, refV1, refNormal);
+    Vec2 incV0, incV1;
+    FindIncidentEdgePoly(incPoly, refN, incV0, incV1);
+
+    Vec2 refTan{ refV1.x - refV0.x, refV1.y - refV0.y };
+    const float refLen = std::sqrt(refTan.x * refTan.x + refTan.y * refTan.y);
+    if (refLen < 1e-8f) {
+        // Degenerate — single-point fallback.
+        out[0].normal      = n;
+        out[0].penetration = minOverlap;
+        out[0].point       = { (ca.x + cb.x) * 0.5f, (ca.y + cb.y) * 0.5f };
+        return 1;
+    }
+    refTan.x /= refLen; refTan.y /= refLen;
+    const float side0 = refV0.x * refTan.x + refV0.y * refTan.y;
+    const float side1 = refV1.x * refTan.x + refV1.y * refTan.y;
+
+    Vec2 clipped[2];
+    int cnt = ClipSegmentToHalfspace(incV0, incV1, refTan, side0, clipped);
+    if (cnt < 1) return 0;
+    Vec2 a0 = clipped[0], a1 = (cnt > 1) ? clipped[1] : clipped[0];
+    Vec2 clipped2[2];
+    cnt = ClipSegmentToHalfspace(a0, a1, { -refTan.x, -refTan.y }, -side1, clipped2);
+    if (cnt < 1) return 0;
+
+    int nOut = 0;
+    for (int i = 0; i < cnt && nOut < kMaxContactsPerPair; ++i) {
+        const Vec2 p = clipped2[i];
+        const float sep = (p.x - refV0.x) * refNormal.x
+                        + (p.y - refV0.y) * refNormal.y;
+        if (sep > 0.0f) continue;
+        out[nOut].normal      = n;
+        out[nOut].penetration = -sep;
+        out[nOut].point       = p;
+        ++nOut;
+    }
+    if (nOut == 0) {
+        out[0].normal      = n;
+        out[0].penetration = minOverlap;
+        out[0].point       = { (ca.x + cb.x) * 0.5f, (ca.y + cb.y) * 0.5f };
+        return 1;
+    }
+    return nOut;
+}
+
+// =============================================================================
+// Circle vs convex polygon
+// =============================================================================
+//
+// Алгоритм: для каждой edge polygon'а находим closest point на edge к circle
+// center, проверяем dist² <= r². Если внутри polygon'а — нужна особая
+// обработка (нормаль = ближайшее edge-normal). Используем SAT-flavored
+// подход: тест проекций на edge normals + axis circle-to-nearest-vertex.
+
+int CirclePolyContact(Vec2 cc, float cr, const PolygonView& p,
+                       Contact out[kMaxContactsPerPair], bool circleIsA)
+{
+    if (p.count < 3) return 0;
+
+    // 1) Edge-normal axes: проверяем что circle не отделён от polygon вдоль
+    //    любой outward-normal стороны polygon'а.
+    float bestSep    = -std::numeric_limits<float>::infinity();
+    Vec2  bestNormal { 0, 1 };
+    int   bestEdge   = 0;
+    for (int i = 0; i < p.count; ++i) {
+        const Vec2 v0 = p.verts[i];
+        const Vec2 v1 = p.verts[(i + 1) % p.count];
+        const Vec2 n  = EdgeNormalCCW(v0, v1);
+        // Project circle: max along +n = (cc · n) + cr; min = (cc · n) - cr.
+        // Project polygon: min/max через все vertices.
+        float pMin, pMax;
+        ProjectPoly(p, n, pMin, pMax);
+        const float cProj = cc.x * n.x + cc.y * n.y;
+        // separation: насколько circle "сзади" polygon'а вдоль -n.
+        // sep = (cProj - cr) - pMax. > 0 = separated.
+        const float sep = (cProj - cr) - pMax;
+        if (sep > 0.0f) return 0;
+        if (sep > bestSep) {
+            bestSep    = sep;
+            bestNormal = n;
+            bestEdge   = i;
+        }
+    }
+    // bestSep <= 0 → пересекаются. Penetration вдоль best edge normal.
+
+    // 2) Закрытая часть: определить closest feature (vertex или edge).
+    //    Берём reference edge bestEdge, проецируем circle center на его линию.
+    //    Если projection попадает в [v0..v1] — closest feature = edge.
+    //    Иначе closest feature = ближайший vertex.
+    const Vec2 v0 = p.verts[bestEdge];
+    const Vec2 v1 = p.verts[(bestEdge + 1) % p.count];
+    const Vec2 edge{ v1.x - v0.x, v1.y - v0.y };
+    const float eLen2 = edge.x * edge.x + edge.y * edge.y;
+    const float dot   = (cc.x - v0.x) * edge.x + (cc.y - v0.y) * edge.y;
+    const float t     = eLen2 > 1e-12f ? dot / eLen2 : 0.0f;
+
+    Vec2 closest;
+    Vec2 normal;
+    float penetration;
+
+    if (t <= 0.0f) {
+        // Region: vertex v0
+        closest = v0;
+        const Vec2 d{ cc.x - v0.x, cc.y - v0.y };
+        const float dist2 = d.x * d.x + d.y * d.y;
+        if (dist2 > cr * cr) return 0;
+        const float dist = std::sqrt(dist2);
+        if (dist > 1e-6f) normal = { d.x / dist, d.y / dist };
+        else              normal = bestNormal;
+        penetration = cr - dist;
+    } else if (t >= 1.0f) {
+        // Region: vertex v1
+        closest = v1;
+        const Vec2 d{ cc.x - v1.x, cc.y - v1.y };
+        const float dist2 = d.x * d.x + d.y * d.y;
+        if (dist2 > cr * cr) return 0;
+        const float dist = std::sqrt(dist2);
+        if (dist > 1e-6f) normal = { d.x / dist, d.y / dist };
+        else              normal = bestNormal;
+        penetration = cr - dist;
+    } else {
+        // Region: edge surface
+        closest = { v0.x + edge.x * t, v0.y + edge.y * t };
+        // Если circle center INSIDE polygon, bestSep было < -cr и normal
+        // должен указывать наружу = bestNormal; penetration = cr + |bestSep|.
+        // Если SNAPS на edge surface снаружи — penetration = cr - dist.
+        const Vec2 d{ cc.x - closest.x, cc.y - closest.y };
+        const float dist2 = d.x * d.x + d.y * d.y;
+        if (dist2 > cr * cr) return 0;
+        const float dist = std::sqrt(dist2);
+        // bestNormal указывает наружу edge'а. Если cc внутри polygon'а —
+        // d смотрит против bestNormal; иначе d ≈ bestNormal direction.
+        const float dotN = (cc.x - closest.x) * bestNormal.x
+                         + (cc.y - closest.y) * bestNormal.y;
+        if (dotN >= 0.0f) {
+            // Circle снаружи (или на границе) — normal вдоль d.
+            if (dist > 1e-6f) normal = { d.x / dist, d.y / dist };
+            else              normal = bestNormal;
+            penetration = cr - dist;
+        } else {
+            // Circle center внутри polygon → выталкиваем вдоль bestNormal.
+            normal = bestNormal;
+            penetration = cr + dist;  // |bestSep| ≈ dist в this region
+        }
+    }
+
+    // Convention: normal a→b. Сейчас normal указывает от polygon к circle.
+    // Если circle == a → нужно от a (circle) к b (polygon) → invert.
+    if (circleIsA) { normal.x = -normal.x; normal.y = -normal.y; }
+
+    out[0].normal      = normal;
+    out[0].penetration = penetration;
+    // Contact point — на surface circle в направлении нормали к polygon.
+    // (для circleIsA: -normal направлен от circle наружу к polygon)
+    if (circleIsA) {
+        out[0].point = { cc.x + normal.x * cr, cc.y + normal.y * cr };
+    } else {
+        out[0].point = { cc.x - normal.x * cr, cc.y - normal.y * cr };
+    }
+    return 1;
+}
+
+// =============================================================================
+// Helpers для конвертации BoxCollider/PolygonCollider в PolygonView
+// =============================================================================
+//
+// OBB-as-polygon: vertices в CCW порядке (bl, br, tr, tl). Используется для
+// Box-Polygon (через poly-poly). Box-Box оставляем на специализированном
+// OBBOBBContact (быстрее).
+
+namespace {
+
+void OBBToVertices(const OBB& b, Vec2 v[4]) {
+    const Vec2 hx{ b.axisX.x * b.halfSize.x, b.axisX.y * b.halfSize.x };
+    const Vec2 hy{ b.axisY.x * b.halfSize.y, b.axisY.y * b.halfSize.y };
+    v[0] = { b.center.x - hx.x - hy.x, b.center.y - hx.y - hy.y };
+    v[1] = { b.center.x + hx.x - hy.x, b.center.y + hx.y - hy.y };
+    v[2] = { b.center.x + hx.x + hy.x, b.center.y + hx.y + hy.y };
+    v[3] = { b.center.x - hx.x + hy.x, b.center.y - hx.y + hy.y };
+}
+
+} // namespace
+
 int TestContact(Collider* a, Collider* b, Contact out[kMaxContactsPerPair]) {
     auto* ca = dynamic_cast<CircleCollider*>(a);
     auto* cb = dynamic_cast<CircleCollider*>(b);
     auto* ba = dynamic_cast<BoxCollider*>(a);
     auto* bb = dynamic_cast<BoxCollider*>(b);
+    auto* pa = dynamic_cast<PolygonCollider*>(a);
+    auto* pb = dynamic_cast<PolygonCollider*>(b);
     int n = 0;
+
+    // Lazy world-vertices buffers (poly или OBB-as-poly).
+    std::vector<Vec2> wvA, wvB;
+    Vec2 obbA[4], obbB[4];
+    PolygonView viewA{}, viewB{};
+    auto FillA = [&]() {
+        if (pa) { wvA = pa->WorldVertices(); viewA = { wvA.data(), (int)wvA.size() }; }
+        else if (ba) { OBBToVertices(MakeOBB(ba), obbA); viewA = { obbA, 4 }; }
+    };
+    auto FillB = [&]() {
+        if (pb) { wvB = pb->WorldVertices(); viewB = { wvB.data(), (int)wvB.size() }; }
+        else if (bb) { OBBToVertices(MakeOBB(bb), obbB); viewB = { obbB, 4 }; }
+    };
+
     if      (ca && cb) n = CircleCircleContact(ca->WorldCenter(), ca->EffectiveRadius(),
                                                 cb->WorldCenter(), cb->EffectiveRadius(), out);
+    // Box-Box — спец fast-path SAT для OBB (быстрее polygon).
     else if (ba && bb) n = OBBOBBContact(MakeOBB(ba), MakeOBB(bb), out);
+    // Circle vs Box.
     else if (ca && bb) n = CircleOBBContact(ca->WorldCenter(), ca->EffectiveRadius(),
                                              MakeOBB(bb), out, /*circleIsA=*/true);
     else if (ba && cb) n = CircleOBBContact(cb->WorldCenter(), cb->EffectiveRadius(),
                                              MakeOBB(ba), out, /*circleIsA=*/false);
+    // Circle vs Polygon.
+    else if (ca && pb) { FillB(); n = CirclePolyContact(ca->WorldCenter(), ca->EffectiveRadius(),
+                                                          viewB, out, /*circleIsA=*/true); }
+    else if (pa && cb) { FillA(); n = CirclePolyContact(cb->WorldCenter(), cb->EffectiveRadius(),
+                                                          viewA, out, /*circleIsA=*/false); }
+    // Polygon vs Polygon (включая Polygon-Box через OBB-as-polygon).
+    else if ((pa || ba) && (pb || bb)) {
+        FillA(); FillB();
+        n = PolyPolyContact(viewA, viewB, out);
+    }
+
     for (int i = 0; i < n; ++i) { out[i].a = a; out[i].b = b; }
     return n;
 }
@@ -397,6 +722,41 @@ bool TestRay(Collider* c, Vec2 origin, Vec2 dir, float maxT, RaycastHit& out) {
             localN = { 0.0f, localP.y > 0 ? 1.0f : -1.0f };
         normal = { localN.x * obb.axisX.x + localN.y * obb.axisY.x,
                    localN.x * obb.axisX.y + localN.y * obb.axisY.y };
+    } else if (auto* pc = dynamic_cast<PolygonCollider*>(c)) {
+        // Ray-vs-convex-polygon: проверяем segment intersection с каждой
+        // edge, берём min positive t. Normal = outward edge normal.
+        const auto wv = pc->WorldVertices();
+        if (wv.size() < 3) return false;
+        const int N = static_cast<int>(wv.size());
+        float bestT = std::numeric_limits<float>::infinity();
+        Vec2  bestN { 0, 1 };
+        bool  hit   = false;
+        for (int i = 0; i < N; ++i) {
+            const Vec2 v0 = wv[i];
+            const Vec2 v1 = wv[(i + 1) % N];
+            // Ray P(t) = origin + t*dir. Edge Q(s) = v0 + s*(v1 - v0), s∈[0,1].
+            // Solve: origin + t*dir = v0 + s*(v1 - v0)
+            //   [dir.x  -(v1.x-v0.x)] [t]   [v0.x - origin.x]
+            //   [dir.y  -(v1.y-v0.y)] [s] = [v0.y - origin.y]
+            const Vec2 e{ v1.x - v0.x, v1.y - v0.y };
+            const float det = dir.x * (-e.y) - dir.y * (-e.x);
+            if (std::fabs(det) < 1e-8f) continue;  // parallel
+            const float invDet = 1.0f / det;
+            const float rx = v0.x - origin.x;
+            const float ry = v0.y - origin.y;
+            const float t = (rx * (-e.y) - ry * (-e.x)) * invDet;
+            const float s = (dir.x * ry  - dir.y * rx) * invDet;
+            if (t < 0.0f || t > maxT) continue;
+            if (s < 0.0f || s > 1.0f) continue;
+            if (t < bestT) {
+                bestT = t;
+                bestN = EdgeNormalCCW(v0, v1);
+                hit   = true;
+            }
+        }
+        if (!hit) return false;
+        t = bestT;
+        normal = bestN;
     } else {
         return false;
     }

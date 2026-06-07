@@ -58,6 +58,11 @@ void PhysicsWorld::Unregister(Collider* c) {
         if (it->a == c || it->b == c) it = m_LastContacts.erase(it);
         else                           ++it;
     }
+    // Warm-start cache тоже чистим — dangling pointer в PairKey запутает next Step.
+    for (auto it = m_ContactCache.begin(); it != m_ContactCache.end(); ) {
+        if (it->first.a == c || it->first.b == c) it = m_ContactCache.erase(it);
+        else                                       ++it;
+    }
 }
 
 // ===========================================================================
@@ -225,30 +230,36 @@ void PhysicsWorld::Step(float dt) {
     //      ОДИН раз: position correction двигает только translation, а r это
     //      contact-offset-from-center, который invariant под translation.
     struct ResolveData {
+        PairKey      key;     // для warm-start lookup в m_ContactCache
         GameObject*  goA;
         GameObject*  goB;
         Rigidbody2D* rbA;
         Rigidbody2D* rbB;
-        Vec2  rA;    // contact - posA (invariant под translation)
+        Vec2  rA;
         Vec2  rB;
-        Vec2  n;     // normal a→b
-        Vec2  t;     // tangent
+        Vec2  n;
+        Vec2  t;
         float invMA, invMB, invIA, invIB;
-        float kn;    // effective mass along normal
-        float kt;    // effective mass along tangent
-        float mu;    // combined friction coef
+        float kn;
+        float kt;
+        float mu;
         float restitutionBias;
-        float jnAcc;
+        float jnAcc;          // initialized из warm-start, обновляется в iter'ах
         float jtAcc;
-        // Для live position correction: depth_now = pen0 - (ΔB - ΔA)·n,
-        // где Δx = posX_now - posX_capture. Convention-agnostic, не зависит
-        // от того где narrowphase разместил c.point.
         Vec2  posA0;
         Vec2  posB0;
         float pen0;
     };
     std::vector<ResolveData> resolves;
     resolves.reserve(pairs.size());
+
+    // Count points per pair — для split warm-start impulse'а между точками
+    // manifold'а (если у pair'а 2 contact'а, прошлогодний accumulator делим
+    // пополам, иначе оба точки применят полный impulse и over-shoot).
+    std::map<PairKey, int> pointsPerPair;
+    for (const auto& p : pairs) {
+        if (p.hasResolve) pointsPerPair[p.key]++;
+    }
 
     for (auto& p : pairs) {
         if (!p.hasResolve) continue;
@@ -284,6 +295,16 @@ void PhysicsWorld::Step(float dt) {
         if (tLen > 1e-6f) { t.x /= tLen; t.y /= tLen; }
         else              { t = { -c.normal.y, c.normal.x }; }
 
+        // Static vs kinetic friction со SMOOTH blend (не binary threshold,
+        // иначе тело около границы дёргается при численном шуме vrel).
+        // tLen = 0 → muScale = 1.5 (static); tLen >= threshold → 1.0 (kinetic).
+        // Линейный rampdown даёт continuous поведение, без жёсткого скачка
+        // силы friction'а при пересечении границы.
+        constexpr float kStaticVtThreshold = 1.0f;  // m/s
+        const float blend = (tLen >= kStaticVtThreshold) ? 0.0f
+                          : (1.0f - tLen / kStaticVtThreshold);
+        const float muScale = 1.0f + 0.5f * blend;  // 1.0 → 1.5
+
         const float rAn = Cross_vv(rA, c.normal);
         const float rBn = Cross_vv(rB, c.normal);
         const float kn  = (invMA + invMB) + invIA * rAn * rAn + invIB * rBn * rBn;
@@ -302,15 +323,54 @@ void PhysicsWorld::Step(float dt) {
         const float muA = c.a ? c.a->friction : 0.0f;
         const float muB = c.b ? c.b->friction : 0.0f;
 
+        // Warm-start: distribute previous-frame accumulated impulse evenly
+        // across this frame's manifold points (typically 1 или 2). При новом
+        // контакте cache отсутствует → старт с нуля.
+        //
+        // Friction warm-start умножается на kWarmFrictionScale < 1 чтобы
+        // дампить potential drift: без contact-point matching между frames
+        // прошлогодний jtAcc может applyться "не в ту точку" нового manifold'а
+        // → spurious torque → segment стэка ползёт сам по себе. 0.5×
+        // даёт hint solver'у без накопления drift'а.
+        constexpr float kWarmFrictionScale = 0.5f;
+        float warmJn = 0.0f;
+        float warmJt = 0.0f;
+        auto cacheIt = m_ContactCache.find(p.key);
+        if (cacheIt != m_ContactCache.end()) {
+            const int n = pointsPerPair[p.key];
+            const float inv = n > 0 ? 1.0f / static_cast<float>(n) : 1.0f;
+            warmJn = cacheIt->second.jnAcc * inv;
+            warmJt = cacheIt->second.jtAcc * inv * kWarmFrictionScale;
+        }
+
         resolves.push_back({
-            goA, goB, rbA, rbB, rA, rB, c.normal, t,
+            p.key, goA, goB, rbA, rbB, rA, rB, c.normal, t,
             invMA, invMB, invIA, invIB,
             kn, kt,
-            std::sqrt(muA * muB),
+            std::sqrt(muA * muB) * muScale,
             bias,
-            0.0f, 0.0f,
+            warmJn, warmJt,
             posA, posB, c.penetration
         });
+    }
+
+    // 4a.5) Apply warm-start impulses ДО первой velocity iteration. Это даёт
+    // solver'у "память" о прошлом frame'е — стэки сразу под нагрузкой,
+    // а не "проседают" каждый frame обратно к нулю.
+    for (auto& r : resolves) {
+        if (r.jnAcc == 0.0f && r.jtAcc == 0.0f) continue;
+        const Vec2 J{ r.n.x * r.jnAcc + r.t.x * r.jtAcc,
+                      r.n.y * r.jnAcc + r.t.y * r.jtAcc };
+        if (r.rbA) {
+            r.rbA->velocity.x      -= J.x * r.invMA;
+            r.rbA->velocity.y      -= J.y * r.invMA;
+            r.rbA->angularVelocity -= Cross_vv(r.rA, J) * r.invIA;
+        }
+        if (r.rbB) {
+            r.rbB->velocity.x      += J.x * r.invMB;
+            r.rbB->velocity.y      += J.y * r.invMB;
+            r.rbB->angularVelocity += Cross_vv(r.rB, J) * r.invIB;
+        }
     }
 
     // 4b) Position iterations — live penetration = pen0 - (ΔB - ΔA)·n.
@@ -402,6 +462,17 @@ void PhysicsWorld::Step(float dt) {
             }
         }
     }
+
+    // 4d) Save warm-start cache: для каждого pair'а суммируем jnAcc/jtAcc
+    //      всех его manifold точек. Старый cache (с парами не в контакте на
+    //      этом frame'е) автоматически отбрасывается через replace.
+    std::map<PairKey, ContactCache> newCache;
+    for (const auto& r : resolves) {
+        auto& slot = newCache[r.key];
+        slot.jnAcc += r.jnAcc;
+        slot.jtAcc += r.jtAcc;
+    }
+    m_ContactCache = std::move(newCache);
 
     // --- Phase 5: Dispatch events -------------------------------------------
     // Dedupe по PairKey — manifold породил 2 PairContact с одинаковым key,
