@@ -2,7 +2,7 @@
 
 Документация по shader-системе Fire2D: формат `.shader`, инструмент `Fire2DShaderc`, runtime API.
 
-Шейдеры пишутся **один раз на HLSL**, offline-компилятор Fire2DShaderc развёртывает их в 4 target'а (GLSL ES 3.00, MSL, HLSL, SPIR-V) и упаковывает в `.shader.bin`. Runtime берёт нужный blob под активный RHI-бэкенд.
+Шейдеры пишутся **один раз на HLSL**, offline-компилятор Fire2DShaderc развёртывает их в 4 target'а (GLSL ES 3.00, MSL, HLSL, SPIR-V) и упаковывает в `.fgs`. Runtime берёт нужный blob под активный RHI-бэкенд.
 
 ---
 
@@ -73,7 +73,7 @@ fire2d_add_shader(TARGET MyGame SHADER Shaders/MyShader.shader MODE EXTERNAL)
 
 C++:
 ```cpp
-auto shader   = Assets::LoadShader("MyShader.shader.bin");
+auto shader   = Assets::LoadShader("MyShader.fgs");
 auto material = std::make_shared<Material>(shader);
 material->SetTexture("_MainTex", myTexture);
 material->SetColor ("_Tint", { 1, 0.5f, 0, 1 });
@@ -424,7 +424,7 @@ void MyApp::OnInit() override {
 - AssetManager `polls mtime` файлов (source `.shader` + `.hlsli` deps) каждые ~0.5 сек
 - При изменении любого зависимого файла — subprocess `Fire2DShaderc.exe --emit-bin <source> -o <bin>`
 - Re-parse + `Shader::ReloadPipelines(newAsset)` (mutating) — Material'ы продолжают работать
-- В логе: `[INFO] Hot-reload: MyShader.shader.bin reloaded`
+- В логе: `[INFO] Hot-reload: MyShader.fgs reloaded`
 
 ### Поиск Fire2DShaderc.exe
 
@@ -464,7 +464,7 @@ fire2d_add_shader(TARGET MyEngine
                   SHADER Engine/Shaders/Sprite.shader
                   MODE   EMBED)        # default
 
-# Сгенерировать .shader.bin рядом с .exe:
+# Сгенерировать .fgs рядом с .exe:
 fire2d_add_shader(TARGET MyGame
                   SHADER Game/Shaders/PostFx.shader
                   MODE   EXTERNAL)
@@ -488,14 +488,14 @@ auto shader = Shader::FromBinary(*asset);
 
 ### `MODE EXTERNAL`
 
-- `.shader` → `--emit-bin` → `.shader.bin` рядом с `.exe`
+- `.shader` → `--emit-bin` → `.fgs` рядом с `.exe`
 - Файл становится игровым ассетом — грузится в runtime через `Assets::LoadShader`
 - Удобно для пользовательских шейдеров (можно swap'ать без рекомпиляции)
 - Hot-reload работает только с EXTERNAL шейдерами
 
 В коде:
 ```cpp
-auto shader = Assets::LoadShader("PostFx.shader.bin");
+auto shader = Assets::LoadShader("PostFx.fgs");
 ```
 
 ---
@@ -535,9 +535,9 @@ uint32_t passCount = material->PassCount();
 ```cpp
 // Создание (выбирай нужный конструктор):
 auto s1 = Shader::FromBinary(*asset);                      // bin → pipeline
-auto s2 = Shader::FromFile  ("MyShader.shader.bin");       // file → bin → pipeline
+auto s2 = Shader::FromFile  ("MyShader.fgs");       // file → bin → pipeline
 auto s3 = Shader::FromSource(vs, fs, layout, state);       // legacy inline GLSL
-auto s4 = Assets::LoadShader("MyShader.shader.bin");       // через кэш AssetManager
+auto s4 = Assets::LoadShader("MyShader.fgs");       // через кэш AssetManager
 
 // Inspector
 shader->PassCount();                                       // multi-pass
@@ -559,7 +559,7 @@ shader->ReloadPipelines(newAsset);
 
 ```cpp
 Assets::Current()->EnableShaderHotReload(true);
-auto shader = Assets::LoadShader("Path.shader.bin");        // кэширован через weak_ptr
+auto shader = Assets::LoadShader("Path.fgs");        // кэширован через weak_ptr
 ```
 
 ---
@@ -590,7 +590,7 @@ auto shader = Assets::LoadShader("Path.shader.bin");        // кэширова�
                                          BinaryPackager
                                                 │
                                                 ▼
-                                          .shader.bin
+                                          .fgs
                                                 │
                                                 ▼
                                        ShaderBinaryReader
@@ -656,11 +656,11 @@ C++ `Mat4` хранится **column-major** (как требует `glUniformMa
 ```
 Fire2DShaderc --dump-ast       <input.shader> [-o <out.json>]
 Fire2DShaderc --target=gles3|msl|hlsl|spirv  <input.shader> [-o <out>]
-Fire2DShaderc --emit-bin       <input.shader>  -o <out.shader.bin>
+Fire2DShaderc --emit-bin       <input.shader>  -o <out.fgs>
 Fire2DShaderc --emit-cpp       <input.shader>  -o <out.cpp>
 ```
 
 `--dump-ast` — JSON-дамп AST для дебага парсера.
 `--target=X` — текстовый вывод одного target'а для inspect'а.
-`--emit-bin` — упаковка в `.shader.bin` (для `MODE EXTERNAL`).
+`--emit-bin` — упаковка в `.fgs` (для `MODE EXTERNAL`).
 `--emit-cpp` — генерация `.cpp` с byte-array (для `MODE EMBED`).

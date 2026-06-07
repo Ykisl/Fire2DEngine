@@ -29,7 +29,7 @@ using Math::Vec2;
 //   };
 //
 // Любое изменение layout'а ломает совместимость с уже скомпилированными
-// .shader.bin — поднимай Shading::kShaderBinaryVersion в этом случае.
+// .fgs — поднимай Shading::kShaderBinaryVersion в этом случае.
 struct EngineConstantsLayout {
     Mat4 u_ViewProj      {};   // offset 0   (64 bytes)
     Mat4 u_View          {};   // offset 64  (64 bytes)

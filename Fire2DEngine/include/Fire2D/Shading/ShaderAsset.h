@@ -1,7 +1,7 @@
 #pragma once
 
 // =========================================================================
-// Runtime-представление распарсенного .shader.bin. Это плоские POD-структуры,
+// Runtime-представление распарсенного .fgs. Это плоские POD-структуры,
 // поверх которых строятся Graphics::Shader и Material.
 //
 // Сериализация — в Tools/Fire2DShaderc/src/BinaryPackager.cpp.
@@ -109,7 +109,7 @@ struct ShaderAsset {
     std::vector<std::string>     hotReloadDeps;
 };
 
-// Парсит .shader.bin байты в ShaderAsset. Возвращает nullopt при ошибке;
+// Парсит .fgs байты в ShaderAsset. Возвращает nullopt при ошибке;
 // детали — в лог через FIRE2D_ERROR.
 FIRE2D_EXPORT std::optional<ShaderAsset>
 ParseShaderBinary(const uint8_t* data, size_t size);

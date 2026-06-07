@@ -1,4 +1,4 @@
-// Десериализация .shader.bin → ShaderAsset.
+// Десериализация .fgs → ShaderAsset.
 //
 // Зеркало BinWriter из Tools/Fire2DShaderc/src/BinaryPackager.cpp:
 // читаем последовательно, валидируя длины. На любую ошибку возвращаем

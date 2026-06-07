@@ -1,4 +1,4 @@
-// .shader → .shader.bin сериализация.
+// .shader → .fgs сериализация.
 //
 // Что делаем для каждого pass:
 //   1. Сгенерить полный HLSL: BuildHlslPrefix(asset) + program.source

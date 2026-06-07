@@ -238,7 +238,7 @@ bool AssetManager::TryHotReload(WatchedShader& w) {
                      ") for " + w.sourcePath).c_str());
         return false;
     }
-    // 3. Распарсить новый .shader.bin и вызвать Shader::ReloadPipelines.
+    // 3. Распарсить новый .fgs и вызвать Shader::ReloadPipelines.
     auto newAsset = Shading::LoadShaderBinaryFile(w.binPath);
     if (!newAsset) {
         FIRE2D_WARN(("Hot-reload: failed to parse new " + w.binPath).c_str());

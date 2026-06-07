@@ -24,9 +24,9 @@ function(fire2d_add_spriteatlases)
     set(_multi)
     cmake_parse_arguments(FA "${_opts}" "${_one}" "${_multi}" ${ARGN})
 
-    if(NOT FA_TARGET OR NOT FA_SOURCE_DIR OR NOT FA_OUTPUT_DIR)
+    if(NOT FA_TARGET OR NOT FA_SOURCE_DIR)
         message(FATAL_ERROR
-            "fire2d_add_spriteatlases: TARGET, SOURCE_DIR, OUTPUT_DIR обязательны")
+            "fire2d_add_spriteatlases: TARGET и SOURCE_DIR обязательны")
     endif()
     if(NOT TARGET Fire2DAtlasc)
         message(FATAL_ERROR
@@ -37,7 +37,10 @@ function(fire2d_add_spriteatlases)
         get_filename_component(FA_SOURCE_DIR "${FA_SOURCE_DIR}" ABSOLUTE
             BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
     endif()
-    if(NOT IS_ABSOLUTE "${FA_OUTPUT_DIR}")
+    # OUTPUT_DIR default = Library/ (см. fire2d_add_font для convention).
+    if(NOT FA_OUTPUT_DIR)
+        set(FA_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/Library")
+    elseif(NOT IS_ABSOLUTE "${FA_OUTPUT_DIR}")
         set(FA_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/${FA_OUTPUT_DIR}")
     endif()
 
@@ -85,5 +88,7 @@ function(fire2d_add_spriteatlases)
         set(_helper "${FA_TARGET}_SpriteAtlases")
         add_custom_target(${_helper} DEPENDS ${_all_outputs})
         add_dependencies(${FA_TARGET} ${_helper})
+        set_property(TARGET ${FA_TARGET} APPEND
+                     PROPERTY FIRE2D_PACK_DEPS ${_all_outputs})
     endif()
 endfunction()

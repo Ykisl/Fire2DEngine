@@ -48,14 +48,17 @@ function(fire2d_add_font)
     endif()
 
     get_filename_component(_basename "${_asset}" NAME_WE)
-    # OUTPUT_DIR: по умолчанию рядом с .exe (backward-compat для тех, кто
-    # грузит .fnt с диска). Если ассет идёт через fire2d_add_pack, передавай
-    # OUTPUT_DIR <cooked-dir> чтобы Pack видел .fnt как входной файл.
+    # OUTPUT_DIR: по умолчанию per-target `Library/` — стандартная
+    # convention для cooked-assets. fire2d_add_pack автоматически читает
+    # оттуда и FIRE2D_PACK_DEPS picks up все .fnt без явных SOURCES.
+    # Передавай OUTPUT_DIR <abs-path> только если хочешь другое место
+    # (например, прямо рядом с .exe для loose-file deployment).
     if(F2DF_OUTPUT_DIR)
-        set(_out "${F2DF_OUTPUT_DIR}/${_basename}.fnt")
+        set(_out_dir "${F2DF_OUTPUT_DIR}")
     else()
-        set(_out "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${_basename}.fnt")
+        set(_out_dir "${CMAKE_CURRENT_BINARY_DIR}/Library")
     endif()
+    set(_out "${_out_dir}/${_basename}.fnt")
 
     add_custom_command(
         OUTPUT  "${_out}"
@@ -69,4 +72,6 @@ function(fire2d_add_font)
     set(_helper "${F2DF_TARGET}_${_basename}_fnt")
     add_custom_target(${_helper} DEPENDS "${_out}")
     add_dependencies(${F2DF_TARGET} ${_helper})
+    set_property(TARGET ${F2DF_TARGET} APPEND
+                 PROPERTY FIRE2D_PACK_DEPS "${_out}")
 endfunction()

@@ -20,9 +20,9 @@ function(fire2d_add_manifest)
     set(multiValueArgs)
     cmake_parse_arguments(F2DM "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
-    if(NOT F2DM_TARGET OR NOT F2DM_ASSET OR NOT F2DM_OUTPUT_DIR)
+    if(NOT F2DM_TARGET OR NOT F2DM_ASSET)
         message(FATAL_ERROR
-            "fire2d_add_manifest: TARGET, ASSET, OUTPUT_DIR обязательны")
+            "fire2d_add_manifest: TARGET и ASSET обязательны")
     endif()
     if(NOT TARGET Fire2DManifestc)
         message(FATAL_ERROR
@@ -35,7 +35,10 @@ function(fire2d_add_manifest)
         set(_asset "${CMAKE_CURRENT_SOURCE_DIR}/${F2DM_ASSET}")
     endif()
 
-    if(NOT IS_ABSOLUTE "${F2DM_OUTPUT_DIR}")
+    # OUTPUT_DIR default = Library/ (см. fire2d_add_font для convention).
+    if(NOT F2DM_OUTPUT_DIR)
+        set(F2DM_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/Library")
+    elseif(NOT IS_ABSOLUTE "${F2DM_OUTPUT_DIR}")
         set(F2DM_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/${F2DM_OUTPUT_DIR}")
     endif()
 
@@ -54,4 +57,6 @@ function(fire2d_add_manifest)
     set(_helper "${F2DM_TARGET}_${_basename}_fam")
     add_custom_target(${_helper} DEPENDS "${_out}")
     add_dependencies(${F2DM_TARGET} ${_helper})
+    set_property(TARGET ${F2DM_TARGET} APPEND
+                 PROPERTY FIRE2D_PACK_DEPS "${_out}")
 endfunction()

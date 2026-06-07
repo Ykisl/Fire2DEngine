@@ -24,9 +24,9 @@ function(fire2d_add_textures)
     set(_multi EXTENSIONS)
     cmake_parse_arguments(FT "${_opts}" "${_one}" "${_multi}" ${ARGN})
 
-    if(NOT FT_TARGET OR NOT FT_SOURCE_DIR OR NOT FT_OUTPUT_DIR)
+    if(NOT FT_TARGET OR NOT FT_SOURCE_DIR)
         message(FATAL_ERROR
-            "fire2d_add_textures: TARGET, SOURCE_DIR, OUTPUT_DIR обязательны")
+            "fire2d_add_textures: TARGET и SOURCE_DIR обязательны")
     endif()
     if(NOT TARGET Fire2DTexc)
         message(FATAL_ERROR
@@ -41,7 +41,10 @@ function(fire2d_add_textures)
         get_filename_component(FT_SOURCE_DIR "${FT_SOURCE_DIR}" ABSOLUTE
             BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
     endif()
-    if(NOT IS_ABSOLUTE "${FT_OUTPUT_DIR}")
+    # OUTPUT_DIR default = Library/ (см. fire2d_add_font для convention).
+    if(NOT FT_OUTPUT_DIR)
+        set(FT_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/Library")
+    elseif(NOT IS_ABSOLUTE "${FT_OUTPUT_DIR}")
         set(FT_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/${FT_OUTPUT_DIR}")
     endif()
 
@@ -98,5 +101,7 @@ function(fire2d_add_textures)
         set(_helper "${FT_TARGET}_Textures")
         add_custom_target(${_helper} DEPENDS ${_all_texture_outputs})
         add_dependencies(${FT_TARGET} ${_helper})
+        set_property(TARGET ${FT_TARGET} APPEND
+                     PROPERTY FIRE2D_PACK_DEPS ${_all_texture_outputs})
     endif()
 endfunction()

@@ -8,7 +8,7 @@
 
 // .fnt — формат, который генерит Tools/Fire2DFontc и грузит Font::FromFile.
 //
-// Аналог Fire2DShaderc + .shader.bin для шейдеров: TTF/OTF никогда не
+// Аналог Fire2DShaderc + .fgs для шейдеров: TTF/OTF никогда не
 // загружается в рантайме, шрифт пеким offline один раз — на диске лежит
 // плотный массив (header + glyph table + raw R8 atlas pixels).
 //

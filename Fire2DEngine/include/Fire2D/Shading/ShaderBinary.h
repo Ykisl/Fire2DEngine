@@ -1,7 +1,7 @@
 #pragma once
 
 // =========================================================================
-// Бинарный формат .shader.bin
+// Бинарный формат .fgs
 // =========================================================================
 //
 // Файл — поток байт little-endian, без выравнивания. Сериализация/
@@ -67,7 +67,7 @@ inline constexpr char     kShaderBinaryMagic[8] = { 'F','2','D','S','H','A','D',
 //     variants. Variants теперь — все 2^N комбинаций (cartesian product групп).
 // v3: полная сериализация StencilState (ref/mask/ops), не только present-bit.
 // v4: EngineConstants UBO расширен полем u_Time (vec4 в Unity-стиле).
-//     Все .shader.bin v3 валидируют шейдеры с другим cbuffer layout — не
+//     Все .fgs v3 валидируют шейдеры с другим cbuffer layout — не
 //     совместимы с runtime'ом, нужно переcompile'ить.
 // v5: + u_DeltaTime, u_Resolution, u_SinTime, u_CosTime — расширенный набор
 //     built-in переменных. Layout EngineConstants теперь 288 байт.

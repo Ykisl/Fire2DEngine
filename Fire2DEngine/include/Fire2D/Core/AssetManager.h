@@ -61,7 +61,7 @@ public:
     // --- Hot-reload шейдеров ---------------------------------------------
     // Включить отслеживание изменений .shader и .hlsli файлов. Когда любой
     // tracked файл изменился, AssetManager вызывает Fire2DShaderc.exe для
-    // пересборки .shader.bin и применяет новый Shader::ReloadPipelines.
+    // пересборки .fgs и применяет новый Shader::ReloadPipelines.
     //
     // Дефолтный путь к shaderc:
     //   1. env FIRE2D_SHADERC
@@ -76,7 +76,7 @@ public:
     void TickHotReload();
 
     // --- Шейдеры -------------------------------------------------------------
-    // Загружает .shader.bin, парсит и собирает RHI-pipeline. Ключ кэша — path.
+    // Загружает .fgs, парсит и собирает RHI-pipeline. Ключ кэша — path.
     // Vertex layout по умолчанию берётся из reflection (записан packager'ом).
     // Передавай override только если нужно non-default packing.
     std::shared_ptr<Graphics::Shader> LoadShader(

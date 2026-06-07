@@ -2,42 +2,36 @@ add_executable(DemoUiDemo src/Main.cpp)
 target_link_libraries(DemoUiDemo PRIVATE Fire2D::Engine)
 set_target_properties(DemoUiDemo PROPERTIES OUTPUT_NAME "UiDemo")
 
-# Cooked-assets dir для intermediate artefacts (.fnt, в будущем .texture).
-# Fire2DPackc мерж'ит его с assets/ source-папкой в один .fres bundle.
-set(_cooked "${CMAKE_CURRENT_BINARY_DIR}/cooked-assets")
+# Все cooked-артефакты пишутся в Library/ по дефолту (см. cmake/Fire2D*.cmake).
+# fire2d_add_pack автоматом подбирает их через target property FIRE2D_PACK_DEPS.
 
-# Декларативный font asset (assets/SegoeUI.font) пёкется Fire2DFontc'ом
-# при билде в <cooked>/SegoeUI.fnt. На non-Windows нужно подменить `source`
-# в самом asset'е, путь к Segoe-UI там абсолютный.
+# Декларативный font asset (assets/SegoeUI.font) → Library/SegoeUI.fnt.
+# Source ссылка на segoeui.ttf — Windows-абсолютный путь, поэтому только под Win.
 if(WIN32)
-    fire2d_add_font(TARGET     DemoUiDemo
-                    ASSET      assets/SegoeUI.font
-                    OUTPUT_DIR "${_cooked}")
+    fire2d_add_font(TARGET DemoUiDemo
+                    ASSET  assets/SegoeUI.font)
 endif()
 
-# Bulk-bake assets/Sprites/*.png → <cooked>/Sprites/*.texture с mipmaps.
+# Bulk-bake assets/Sprites/*.png → Library/Sprites/*.texture с mipmaps.
 # AtlasSrc/ исключаем — этот PNG'ы идут только в .spriteatlas.
 fire2d_add_textures(TARGET     DemoUiDemo
                     SOURCE_DIR assets
-                    OUTPUT_DIR "${_cooked}"
                     MIPMAPS
                     EXCLUDE    "AtlasSrc/")
 
-# Bake .spriteatlas → .fsa + _atlas.texture в cooked/.
+# Bake .spriteatlas → .fsa + _atlas.texture.
 fire2d_add_spriteatlases(TARGET     DemoUiDemo
-                          SOURCE_DIR assets
-                          OUTPUT_DIR "${_cooked}")
+                          SOURCE_DIR assets)
 
 # Text manifest → binary .fam.
-fire2d_add_manifest(TARGET     DemoUiDemo
-                    ASSET      assets/main.manifest
-                    OUTPUT_DIR "${_cooked}")
+fire2d_add_manifest(TARGET DemoUiDemo
+                    ASSET  assets/main.manifest)
 
-# Pack source assets/ (non-source) + cooked → UiDemo.fres рядом с .exe.
-# Исключаем source-форматы (raw PNG, .font, .manifest, .spriteatlas) —
-# в .fres идут только cooked artefacts (.fnt / .texture / .fam / .fsa).
-fire2d_add_pack(TARGET      DemoUiDemo
-                SOURCES     assets "${_cooked}"
+# Pack: SOURCES = Library/ (cooked) + assets (для не-cooked файлов типа .ogg).
+# EXCLUDE_EXT отсекает source-форматы из assets/ — в .fres попадают только
+# cooked artefacts (.fnt/.texture/.fam/.fsa) + raw assets (audio и т.п.).
+fire2d_add_pack(TARGET  DemoUiDemo
+                SOURCES "${CMAKE_CURRENT_BINARY_DIR}/Library" assets
                 EXCLUDE_EXT .font .manifest .spriteatlas
                             .png .jpg .jpeg .tga .bmp)
 

@@ -1,7 +1,7 @@
-// Демо «.shader.bin loader + multi-pass».
+// Демо «.fgs loader + multi-pass».
 //
 // Грузит две вещи:
-//   • Sprite.shader.bin — внешний файл (single-pass), через Assets::LoadShader
+//   • Sprite.fgs — внешний файл (single-pass), через Assets::LoadShader
 //   • Outline.shader   — встроенный в .exe через fire2d_add_shader (2 pass'а:
 //                        контур + основной спрайт)
 //
@@ -56,9 +56,9 @@ public:
 
         auto texture = MakeCheckerboard();
 
-        // ---- Sprite (single-pass) — из внешнего .shader.bin ----
+        // ---- Sprite (single-pass) — из внешнего .fgs ----
         if (auto shader = Assets::LoadShader(
-                "Sprite.shader.bin", Graphics::StandardVertex2DLayout()))
+                "Sprite.fgs", Graphics::StandardVertex2DLayout()))
         {
             m_SpriteMaterial = std::make_shared<Graphics::Material>(shader);
             m_SpriteMaterial->SetTexture("_MainTex", texture);

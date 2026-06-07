@@ -1,10 +1,10 @@
-# Fire2DShaderc — offline компилятор .shader файлов в .shader.bin
+# Fire2DShaderc — offline компилятор .shader файлов в .fgs
 #
 # Pipeline:
 #   .shader → (parser)       → AST
 #   HLSL    → (glslang)      → SPIR-V
 #   SPIR-V  → (SPIRV-Cross)  → GLSL ES 3.00 / MSL / HLSL / ...
-#   blobs   → (packager)     → .shader.bin
+#   blobs   → (packager)     → .fgs
 #
 # Зависимости vendor'ятся локально в external/ (см. external/glslang/LICENSE.txt
 # и external/SPIRV-Cross/LICENSE) — никаких сетевых скачиваний при первом

@@ -2,13 +2,14 @@
 #
 # Использование:
 #
-#   fire2d_add_shader(TARGET   <name>
-#                     SHADER   path/to/file.shader
-#                     [MODE    EMBED | EXTERNAL]     # default: EMBED
-#                     [SYMBOL  <C identifier>])      # only with EMBED
+#   fire2d_add_shader(TARGET     <name>
+#                     SHADER     path/to/file.shader
+#                     [MODE      EMBED | EXTERNAL]    # default: EMBED
+#                     [SYMBOL    <C identifier>]      # only with EMBED
+#                     [OUTPUT_DIR <dir>])             # only with EXTERNAL
 #
 # MODE EMBED (default):
-#   • Шейдер компилируется в .shader.bin → .cpp с byte-массивом через --emit-cpp
+#   • Шейдер компилируется в .fgs → .cpp с byte-массивом через --emit-cpp
 #   • .cpp добавляется в sources TARGET'а → встраивается в .lib/.exe
 #   • Игре не нужно таскать файлы. Удобно для движковых built-in шейдеров
 #     и для шейдеров, которые точно не будут переключаться/редактироваться.
@@ -21,15 +22,18 @@
 #     auto asset = ParseShaderBinary(kShader_<SYMBOL>, kShader_<SYMBOL>_Size);
 #
 # MODE EXTERNAL:
-#   • Шейдер компилируется в .shader.bin рядом с .exe через --emit-bin
-#   • Файл становится игровым ассетом — грузится в runtime через
-#     Assets::LoadShader("<basename>.shader.bin", layout).
-#   • Удобно для пользовательских шейдеров (часто меняются, можно swap'ать
-#     без рекомпиляции игры) и для будущего hot-reload'а.
+#   • Шейдер компилируется в .fgs через --emit-bin
+#   • Default OUTPUT_DIR = per-target ${CMAKE_CURRENT_BINARY_DIR}/Library/
+#     (та же convention что у fire2d_add_font/textures/manifest). fire2d_add_pack
+#     по дефолту читает оттуда и FIRE2D_PACK_DEPS обеспечивает build-order.
+#     Передавай OUTPUT_DIR <runtime-dir> только если хочешь loose-file
+#     deployment (без .fres bundle).
+#   • Грузится в runtime через Assets::LoadShader("fres://<name>") если
+#     запакован в bundle, либо ("<name>.fgs") если loose-file рядом с .exe.
 
 function(fire2d_add_shader)
     set(options)
-    set(oneValueArgs TARGET SHADER SYMBOL MODE)
+    set(oneValueArgs TARGET SHADER SYMBOL MODE OUTPUT_DIR)
     set(multiValueArgs)
     cmake_parse_arguments(F2DS "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -73,21 +77,33 @@ function(fire2d_add_shader)
         target_sources(${F2DS_TARGET} PRIVATE "${_gen_cpp}")
 
     elseif(F2DS_MODE STREQUAL "EXTERNAL")
-        # ---- .shader → .shader.bin рядом с executable ----
-        set(_out_bin "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${_basename}.shader.bin")
+        # ---- .shader → .fgs в OUTPUT_DIR (default: per-target Library/) ----
+        if(F2DS_OUTPUT_DIR)
+            set(_out_dir "${F2DS_OUTPUT_DIR}")
+        else()
+            set(_out_dir "${CMAKE_CURRENT_BINARY_DIR}/Library")
+        endif()
+        file(MAKE_DIRECTORY "${_out_dir}")
+        set(_out_bin "${_out_dir}/${_basename}.fgs")
 
         add_custom_command(
             OUTPUT  "${_out_bin}"
             COMMAND $<TARGET_FILE:Fire2DShaderc> --emit-bin "${_input}" -o "${_out_bin}"
             DEPENDS "${_input}" Fire2DShaderc
-            COMMENT "Fire2DShaderc[external]: ${F2DS_SHADER} → ${_basename}.shader.bin"
+            COMMENT "Fire2DShaderc[external]: ${F2DS_SHADER} → ${_basename}.fgs"
             VERBATIM
         )
         # Заводим dummy-target, цепляем зависимость к executable'у — чтобы
         # build тянул bin при сборке target'а.
-        set(_helper "${F2DS_TARGET}_${_basename}_shader_bin")
+        set(_helper "${F2DS_TARGET}_${_basename}_fgs")
         add_custom_target(${_helper} DEPENDS "${_out_bin}")
         add_dependencies(${F2DS_TARGET} ${_helper})
+
+        # Публикуем .fgs как extra dep для fire2d_add_pack — если pack
+        # вызван на этом же таргете, он добавит .fgs в свои DEPENDS и
+        # ninja гарантирует правильный build order (shader → pack).
+        set_property(TARGET ${F2DS_TARGET} APPEND
+                     PROPERTY FIRE2D_PACK_DEPS "${_out_bin}")
 
     else()
         message(FATAL_ERROR

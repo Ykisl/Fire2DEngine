@@ -4,7 +4,7 @@
 //   --dump-ast   — распарсить .shader и выдать AST как JSON
 //   --target=X   — скомпилировать в указанный target (gles3 пока)
 //                  выводит [VS] / [FS] секции с GLSL ES 3.00 кодом
-//   (без флага)  — упаковать в .shader.bin (Phase 1.3, ещё не реализовано)
+//   (без флага)  — упаковать в .fgs (Phase 1.3, ещё не реализовано)
 //
 // Примеры:
 //   Fire2DShaderc --dump-ast       input.shader [-o out.json]
@@ -32,7 +32,7 @@ void PrintUsage() {
         "Usage:\n"
         "  Fire2DShaderc --dump-ast               <input.shader> [-o <out.json>]\n"
         "  Fire2DShaderc --target=gles3|msl|hlsl|spirv  <input.shader> [-o <out>]\n"
-        "  Fire2DShaderc --emit-bin      <input.shader>  -o <out.shader.bin>\n"
+        "  Fire2DShaderc --emit-bin      <input.shader>  -o <out.fgs>\n"
         "  Fire2DShaderc --emit-cpp      <input.shader>  -o <out.cpp>\n";
 }
 

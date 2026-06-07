@@ -292,7 +292,7 @@ target_link_libraries(Fire2DEngine PUBLIC Fire2DLz4)
 
 # -----------------------------------------------------------------------------
 # Built-in shaders. Компилируются Fire2DShaderc при билде и встраиваются как
-# C++ массивы байт в Fire2DEngine.lib — игре не нужно таскать .shader.bin.
+# C++ массивы байт в Fire2DEngine.lib — игре не нужно таскать .fgs.
 # -----------------------------------------------------------------------------
 if(TARGET Fire2DShaderc)
     fire2d_add_shader(TARGET Fire2DEngine

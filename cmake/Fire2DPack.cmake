@@ -1,29 +1,31 @@
-# fire2d_add_pack — паковка assets/ → <Target>.fres рядом с .exe.
+# fire2d_add_pack — паковка assets → <Target>.fres рядом с .exe.
 #
 # Usage:
 #   fire2d_add_pack(TARGET <exe-target>
-#                   SOURCES <dir> [<dir> ...]
+#                   [SOURCES <dir> [<dir> ...]]  # default: Library/
 #                   [OUTPUT <path>]              # default: <exeName>.fres
 #                   [NAME <logical>]             # default "assets"
 #                   [EXTERNAL]                   # положить .fpck рядом отдельно
 #                   [EXCLUDE_EXT <.ext> ...]     # исключить расширения
 #                   [STRIP_EXT   <.ext> ...])    # хранить без расширения
 #
-# По умолчанию STRIP_EXT включает `.fnt` и `.texture` — cooked artefacts
-# попадают в .fres как extension-less имена (Unity-style). В runtime код
-# пишет `fres://SegoeUI`, не `fres://SegoeUI.fnt`.
+# Convention: если SOURCES не указан — пакуется per-target `Library/` папка
+# (по умолчанию туда пишут fire2d_add_<font/textures/shader/manifest/...>).
+# Все эти helpers ещё и публикуют свои output-файлы через target property
+# FIRE2D_PACK_DEPS — fire2d_add_pack читает её и добавляет в DEPENDS,
+# гарантируя что cooked-артефакты будут готовы ДО Pack'а (ninja-ordering).
+#
+# По умолчанию STRIP_EXT включает все Fire2D cooked-форматы (`.fnt`,
+# `.texture`, `.fam`, `.fsa`, `.fgs`) — они попадают в .fres как
+# extension-less имена (Unity-style). В runtime код пишет `fres://SegoeUI`,
+# не `fres://SegoeUI.fnt`. Пользователь может расширить через STRIP_EXT.
 #
 # Что происходит:
 #   1. Регистрируется custom command: Fire2DPackc.exe собирает .fres из
 #      SOURCES в OUTPUT.
-#   2. .fres переsobirается если изменился любой файл в SOURCES (на CMake
-#      configure-step сканится дерево; на build-step Fire2DPackc вызывается
-#      когда хотя бы один tracked файл изменил mtime).
+#   2. .fres пересобирается если изменился любой файл в SOURCES (GLOB на
+#      configure-step) ИЛИ любой файл из FIRE2D_PACK_DEPS (явные пути).
 #   3. .fres declared как dependency exe-target'а — собирается перед ним.
-#
-# Дев-loop: меняешь PNG/JSON/whatever в assets/, нажимаешь build — .fres
-# обновляется автоматически. Runtime тогда сделает Assets::MountFres(...)
-# в Application::OnInit.
 
 function(fire2d_add_pack)
     set(_opts EXTERNAL)
@@ -33,11 +35,16 @@ function(fire2d_add_pack)
 
     # Default strip-ext: cooked artefacts хранятся в .fres без расширения.
     # Пользователь может расширить через STRIP_EXT.
-    list(APPEND FP_STRIP_EXT .fnt .texture .fam .fsa)
+    list(APPEND FP_STRIP_EXT .fnt .texture .fam .fsa .fgs)
     list(REMOVE_DUPLICATES FP_STRIP_EXT)
 
-    if(NOT FP_TARGET OR NOT FP_SOURCES)
-        message(FATAL_ERROR "fire2d_add_pack: TARGET and SOURCES required")
+    if(NOT FP_TARGET)
+        message(FATAL_ERROR "fire2d_add_pack: TARGET required")
+    endif()
+    # Default SOURCES = per-target Library/. fire2d_add_<X> по умолчанию
+    # пишут туда, и FIRE2D_PACK_DEPS добавит правильный build-ordering.
+    if(NOT FP_SOURCES)
+        set(FP_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/Library")
     endif()
     if(NOT TARGET Fire2DPackc)
         message(FATAL_ERROR
@@ -86,10 +93,13 @@ function(fire2d_add_pack)
     endforeach()
 
     # --- Файловые зависимости ---
-    # Собираем список файлов в SOURCES на configure-step. CMake пересоберёт
-    # .fres когда какой-то файл изменится. Изменение СПИСКА файлов (новый
-    # файл добавлен) требует cmake reconfigure — это норма для большинства
-    # gen-pipelines.
+    # 1. GLOB по SOURCES (configure-step) — для static-source файлов
+    #    (raw assets/, etc). CMake пересоберёт .fres при их изменении.
+    #    Добавление новых файлов требует cmake reconfigure.
+    # 2. FIRE2D_PACK_DEPS target property — явные пути cooked-артефактов
+    #    от fire2d_add_<font/textures/shader/manifest/...>. Это gen-файлы,
+    #    их нет на configure-step, поэтому GLOB их не видит. Property
+    #    гарантирует и build-ordering, и rebuild при изменении.
     set(_deps)
     foreach(_src IN LISTS FP_SOURCES)
         if(NOT IS_ABSOLUTE "${_src}")
@@ -103,6 +113,11 @@ function(fire2d_add_pack)
             list(APPEND _deps ${_files})
         endif()
     endforeach()
+
+    get_target_property(_pack_extra_deps ${FP_TARGET} FIRE2D_PACK_DEPS)
+    if(_pack_extra_deps)
+        list(APPEND _deps ${_pack_extra_deps})
+    endif()
 
     add_custom_command(
         OUTPUT  "${FP_OUTPUT}"

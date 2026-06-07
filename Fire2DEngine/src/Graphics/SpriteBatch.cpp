@@ -9,7 +9,7 @@
 #include <cmath>
 
 namespace Fire2D::Shading {
-    // Встроенный спрайтовый шейдер. Содержимое — массив байт .shader.bin,
+    // Встроенный спрайтовый шейдер. Содержимое — массив байт .fgs,
     // генерируется Fire2DShaderc'ом при билде (см. fire2d_add_shader в
     // Fire2DEngine/CMakeLists.txt).
     extern const std::uint8_t  kShader_Sprite[];

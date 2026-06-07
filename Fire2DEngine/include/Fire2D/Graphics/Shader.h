@@ -19,7 +19,7 @@ using namespace Math;
 // Два способа создания:
 //   • FromSource — inline GLSL ES 3.00 строки, legacy-путь через
 //     glUniformXxx. Используется внутри движка (SpriteBatch, LineBatch).
-//   • FromBinary — распарсенный .shader.bin, UBO-путь. Создаёт engine UBO
+//   • FromBinary — распарсенный .fgs, UBO-путь. Создаёт engine UBO
 //     биндинг автоматически, Material умеет писать в MaterialConstants UBO.
 class FIRE2D_EXPORT Shader {
 public:
@@ -32,9 +32,9 @@ public:
         const RHI::RenderState& state = {},
         std::string_view debugName = {});
 
-    // Создать из распарсенного .shader.bin. Биндит engine built-ins через UBO.
+    // Создать из распарсенного .fgs. Биндит engine built-ins через UBO.
     //
-    // Vertex layout по умолчанию берётся из reflection (записан в .shader.bin
+    // Vertex layout по умолчанию берётся из reflection (записан в .fgs
     // packager'ом из SPIR-V VS-stage_inputs). Если нужно custom packing
     // (padding, interleaved data) — передай свой; пустой attributes означает
     // «использовать reflected».
@@ -45,7 +45,7 @@ public:
         const Shading::ShaderAsset& asset,
         const RHI::VertexLayout&    overrideLayout = {});
 
-    // Удобный shortcut: прочитать .shader.bin с диска + создать pipeline.
+    // Удобный shortcut: прочитать .fgs с диска + создать pipeline.
     // По умолчанию vertex layout берётся из reflection. Передавай свой только
     // если нужно non-default packing.
     static std::shared_ptr<Shader> FromFile(

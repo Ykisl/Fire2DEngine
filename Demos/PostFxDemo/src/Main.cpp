@@ -19,7 +19,7 @@ using namespace Fire2D;
 using namespace Fire2D::Math;
 
 // Sprite shader встроен в Fire2DEngine.lib (MODE EMBED). Берём напрямую,
-// чтобы не зависеть от внешних .shader.bin файлов рядом с .exe.
+// чтобы не зависеть от .fres-bundle для built-in шейдеров.
 namespace Fire2D::Shading {
     extern const std::uint8_t kShader_Sprite[];
     extern const std::size_t  kShader_Sprite_Size;
@@ -55,6 +55,9 @@ public:
         m_SceneCam.SetViewSize(2.0f);
         m_SceneCam.MakeMain();
 
+        // Asset bundle с .fgs шейдером, печётся CMake'ом (PostFxDemo.fres).
+        Assets::MountFres("PostFxDemo.fres");
+
         // Hot-reload: при изменении .shader или .hlsli файлов рядом с этим
         // демо AssetManager автоматически рекомпилирует и перезаливает в GPU.
         // На shipping-машине без shaderc.exe — silently no-op.
@@ -89,9 +92,10 @@ public:
             Rect{ -0.8f, -0.8f, 1.6f, 1.6f }, { 1, 1, 1, 1 });
         m_SceneMesh->SetMaterial(m_SceneMaterial);
 
-        // 3. Post-process material — PostFx shader как внешний .shader.bin
-        // (CMake кладёт его рядом с PostFxDemo.exe через MODE EXTERNAL).
-        if (auto shader = Assets::LoadShader("PostFx.shader.bin"))
+        // 3. Post-process material — PostFx shader из PostFxDemo.fres.
+        // CMake кладёт .fgs в cooked/, fire2d_add_pack пакует в .fres
+        // как entry "PostFx" (STRIP_EXT убирает .fgs).
+        if (auto shader = Assets::LoadShader("fres://PostFx"))
         {
             m_PostMaterial = std::make_shared<Graphics::Material>(shader);
             m_PostMaterial->SetTexture("_MainTex", m_SceneRT->AsTexture());
@@ -112,7 +116,7 @@ public:
         if (Input::IsKeyPressed(Input::Key::G)) ToggleKeyword("GRAYSCALE");
         if (Input::IsKeyPressed(Input::Key::V)) ToggleKeyword("VIGNETTE");
         // Время больше не передаём руками — u_Time доступен в любом
-        // .shader.bin шейдере как built-in (заполняется Shader::Bind).
+        // .fgs шейдере как built-in (заполняется Shader::Bind).
 
         auto* dev = &Application::GetDevice();
 

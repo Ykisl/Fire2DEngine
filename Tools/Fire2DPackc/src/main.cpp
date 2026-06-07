@@ -170,15 +170,18 @@ bool IsExcluded(const std::string& relPath,
     return false;
 }
 
-// Применяет --strip-ext: если расширение в списке, возвращает stem.
+// Применяет --strip-ext: если файл ENDS WITH одного из суффиксов, обрезает
+// его и возвращает stem. Суффикс должен включать ведущую точку и может быть
+// составным (.fgs как один логический suffix).
 std::string MaybeStripExt(const std::string& relPath,
                            const std::vector<std::string>& stripExts) {
     if (stripExts.empty()) return relPath;
-    const auto dot = relPath.rfind('.');
-    if (dot == std::string::npos) return relPath;
-    const std::string ext = ToLower(relPath.substr(dot));
+    const std::string lower = ToLower(relPath);
     for (const auto& e : stripExts) {
-        if (ext == e) return relPath.substr(0, dot);
+        if (e.size() >= lower.size()) continue;
+        if (lower.compare(lower.size() - e.size(), e.size(), e) == 0) {
+            return relPath.substr(0, relPath.size() - e.size());
+        }
     }
     return relPath;
 }
