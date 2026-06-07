@@ -139,6 +139,11 @@ void SpriteBatch::Flush() {
     }
 
     m_Count = 0;
+    // Сбросить texture state, чтобы следующий Draw мог корректно подхватить
+    // новую текстуру через `if (!m_CurTexture)` (раньше после Flush текстура
+    // оставалась старой, и весь батч после первой смены рендерился под чужим
+    // _MainTex).
+    m_CurTexture = nullptr;
 }
 
 void SpriteBatch::Draw(const Sprite& s) {

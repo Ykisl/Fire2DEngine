@@ -29,11 +29,6 @@ shader "Sprite" {
                 #pragma fragment frag
                 #pragma multi_compile _ ALPHA_TEST
 
-                // Доступны автоматически (инжектятся Fire2DShaderc):
-                //   • built-ins:  u_ViewProj, u_View, u_Projection, u_CameraPos
-                //   • properties: _MainTex, _Tint, _Cutoff
-                //     (для Texture2D _MainTex — sampler _MainTex_sampler)
-
                 struct VsIn {
                     float2 pos   : POSITION;
                     float2 uv    : TEXCOORD0;

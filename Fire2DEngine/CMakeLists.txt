@@ -6,6 +6,7 @@ set(FIRE2D_SOURCES
     src/Core/AssetManager.cpp
     src/Core/Log.cpp
     src/Graphics/EngineConstants.cpp
+    src/Graphics/Text/Font.cpp
     src/Graphics/GraphicsContext.cpp
     src/Graphics/Material.cpp
     src/Graphics/Mesh.cpp
@@ -31,6 +32,10 @@ set(FIRE2D_SOURCES
     src/Shading/ShaderAsset.cpp
     src/UI/RectTransform.cpp
     src/UI/Canvas.cpp
+    src/UI/Image.cpp
+    src/UI/SDFTextBatch.cpp
+    src/UI/Text/Text.cpp
+    src/UI/Text/RichText.cpp
     src/Physics/PhysicsWorld.cpp
     src/RHI/OpenGL/GLES3Device.cpp
     src/RHI/OpenGL/GLES3Shader.cpp
@@ -46,6 +51,12 @@ set(FIRE2D_HEADERS
     include/Fire2D/Core/AssetManager.h
     include/Fire2D/Core/Log.h
     include/Fire2D/Graphics/Camera2D.h
+    include/Fire2D/Graphics/Text/Font.h
+    include/Fire2D/Graphics/Text/FontGlyph.h
+    include/Fire2D/Graphics/Text/FontBinary.h
+    include/Fire2D/Graphics/Text/FontBinaryHeader.h
+    include/Fire2D/Graphics/Text/FontBinaryGlyph.h
+    include/Fire2D/Graphics/Text/FontBinaryFlags.h
     include/Fire2D/Graphics/GraphicsContext.h
     include/Fire2D/Graphics/Material.h
     include/Fire2D/Graphics/Mesh.h
@@ -74,9 +85,15 @@ set(FIRE2D_HEADERS
     include/Fire2D/Math/Rect.h
     include/Fire2D/Math/ITransform.h
     include/Fire2D/Platform/Window.h
+    include/Fire2D/UI/Graphic.h
     include/Fire2D/UI/RectTransform.h
     include/Fire2D/UI/Canvas.h
     include/Fire2D/UI/Image.h
+    include/Fire2D/UI/SDFTextBatch.h
+    include/Fire2D/UI/Text.h
+    include/Fire2D/UI/Text/RichText.h
+    include/Fire2D/UI/Text/Utf8.h
+    include/Fire2D/UI/VertexSDFText.h
     include/Fire2D/Scene/Component.h
     include/Fire2D/Scene/SpriteRenderer.h
     include/Fire2D/Scene/LineRenderer.h
@@ -218,4 +235,6 @@ if(TARGET Fire2DShaderc)
                       SHADER Fire2DEngine/Shaders/Sprite.shader)
     fire2d_add_shader(TARGET Fire2DEngine
                       SHADER Fire2DEngine/Shaders/Line.shader)
+    fire2d_add_shader(TARGET Fire2DEngine
+                      SHADER Fire2DEngine/Shaders/SDF_Text.shader)
 endif()

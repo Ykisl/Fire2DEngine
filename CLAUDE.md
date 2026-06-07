@@ -17,6 +17,7 @@ Fire2D/
 │   │   ├── Graphics/       # Camera2D, Texture, Shader, Material, Mesh,
 │   │   │                   # Primitives, Sprite, SpriteBatch, Vertex2D,
 │   │   │                   # VertexLayout, GraphicsContext
+│   │   │   └── Text/       # Font (SDF/раст. атлас), FontBinary (формат .fnt)
 │   │   ├── Input/          # Input, Keys, Gamepad
 │   │   ├── Math/           # Vec2/3/4, Mat3/4, Quat, Transform2D, Rect,
 │   │   │                   # Math.h (Clamp/Lerp/..), Mathf.h (Unity-style)
@@ -27,8 +28,9 @@ Fire2D/
 │   │   │                   # GameObject (Transform+иерархия), Scene
 │   │   ├── Tilemap/        # TileBehavior, Tileset, Tilemap
 │   │   │                   # (chunked, per-tile properties/logic, MoveAABB)
-│   │   ├── UI/             # Canvas, RectTransform, Image
-│   │   │                   # (Unity-style UI + CanvasScaler)
+│   │   ├── UI/             # Canvas, RectTransform, Image, Text,
+│   │   │                   # Graphic (base), SDFTextBatch, VertexSDFText
+│   │   │   └── Text/       # RichText (parser StyledChar/Line), Utf8
 │   │   └── RHI/            # IRenderDevice, IShader, IBuffer, IPipeline,
 │   │                       # ITexture, RHITypes
 │   └── src/                # реализации
@@ -847,7 +849,7 @@ texel-bleeding при движении камеры. Никаких артефа
 
 ---
 
-## UI — Canvas / RectTransform / Image (Unity-style)
+## UI — Canvas / Graphic / Image / Text + SDF (Unity-style, TMP-inspired)
 
 `Fire2D::Canvas` + `RectTransform` + `Image` — UI-система в духе Unity uGUI.
 Все UI-элементы живут в **reference pixel** пространстве (логические 1920×1080
@@ -952,15 +954,88 @@ Canvas — `GameObject`, рендерится в фазе `OnRender` после 
 | 5 | ScaleWithScreenSize + Expand |
 | 6 | ScaleWithScreenSize + Shrink |
 
+### Text (SDF, TMP-style)
+
+`Graphics::Font` грузит `.fnt` — формат, который генерит `Tools/Fire2DFontc`
+из обычного TTF/OTF offline. Аналог Fire2DShaderc для шрифтов: stb_truetype
+живёт только в инструменте, runtime читает плотный blob.
+
+**Asset pipeline:**
+```
+.font (декларация) → Fire2DFontc → .fnt (header + glyphs + R8 atlas) → Font::FromFile
+```
+
+Декларация `.font` в проекте (синтаксис см. `Demos/UiDemo/assets/SegoeUI.font`):
+```
+font "SegoeUI" {
+    source     "C:/Windows/Fonts/segoeui.ttf"   // абс. или отн. от .font
+    pixel_size 64
+    atlas      2048
+    padding    6                                // SDF spread
+    glyphs {
+        range 32 126
+        range 0x0400 0x04FF
+        chars "→←↑↓★"
+    }
+}
+```
+
+CMake: `fire2d_add_font(TARGET DemoUiDemo ASSET assets/SegoeUI.font)` — пёкёт
+`<basename>.fnt` рядом с .exe. В runtime: `Assets::LoadFont("SegoeUI.fnt")`.
+
+**SDF в шейдере** (`SDF_Text.shader`, EMBED в движок): атлас хранит signed
+distance, `0.5` = кромка. Фрагмент: `alpha = smoothstep(edge - w, edge + w, d)`
+где `w = fwidth(d) + _Smooth`. Чёткий край при любом масштабе fontSize.
+
+**`<b>` через per-vertex SDF-weight (TMP-style):** `VertexSDFText` имеет
+дополнительный `weight` атрибут, который сдвигает порог: `edge = 0.5 - weight`.
+`weight > 0` → больше пикселей считаются "внутри" → глиф толще. Без отдельного
+bold-fontа, корректная толщина пропорциональна разрешению.
+
+**`<i>` через CPU-shear top vertices:** `SDFTextBatch::Draw` сдвигает верхние
+вершины quad'а на `italicSkew` (≈ tan(15°) × height). Цена — никакой.
+
+### Rich-text теги (включается флагом `Text::richText`)
+
+| Тег | Эффект |
+|---|---|
+| `<color=#RGB>` / `</color>` | 3/6/8 hex, LIFO-стек |
+| `<size=N>` / `<size=+N>` / `</size>` | абсолютный / относительный pixel size |
+| `<b>` / `</b>` | per-vertex SDF-weight (только SDF фонт) |
+| `<i>` / `</i>` | shear top vertices |
+| `<br>` | перевод строки |
+
+Парсер: `Fire2D::UI::ParseStyledText` (см. `UI/Text/RichText.h`). Невалидные
+теги попадают в текст дословно.
+
+### Архитектура
+
+`Canvas` минимален — только camera/scaler/tree walk. Не знает про конкретные
+Image/Text. Видит общий базовый класс `Graphic`:
+
+```cpp
+class Graphic : public Component {
+public:
+    virtual void Render(RectTransform& rt, GraphicContext& ctx) = 0;
+};
+```
+
+`GraphicContext` содержит два батча: `spriteBatch` (для Image и др.) и
+`sdfTextBatch` (с VertexSDFText). Каждый `Graphic` сам кладёт в нужный.
+Image/Text реализуют `Render()`, всё логика построения меша внутри них.
+
+Это аналог Unity uGUI `Graphic` base class — Canvas просто оркеструет, а
+каждый UI-элемент сам отвечает за свою отрисовку.
+
 ### Ограничения MVP
 
-- Нет Text (требует stb_truetype + glyph atlas — P2)
 - Нет Layout Groups (Horizontal/Vertical/Grid)
 - Нет Button/EventSystem (нужен hit-testing + Input events)
 - Нет World-Space Canvas (только Screen-Space Overlay)
 - `sortOrder` поле есть, но между Canvas'ами не сортируется (порядок Instantiate)
 - Нет sprite атласа для UI
 - Нет CanvasScaler в режиме `Constant Physical Size` (DPI-based, для mobile)
+- Text: нет word-wrap, нет underline/strikethrough, нет inline `<sprite>`
 
 ---
 
@@ -1084,14 +1159,15 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий
 - **Input latch**: `IsKeyPressed/Released` через event-latch (не state-diff) — не теряет fast-tap на низком FPS
 - **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) — `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы
-- **UI MVP**: `Canvas` (GameObject + CanvasScaler: ConstantPixelSize, ScaleWithScreenSize × {MatchWidthOrHeight log-blend, Expand, Shrink}), `RectTransform` (Unity-style anchors/pivot/sizeDelta/anchoredPosition с full stretched и pinpoint режимами), `Image` (texture + color + uvRect), `Math::ITransform` интерфейс — общий контракт для `Transform` и `RectTransform`. Resize-aware (UI пересобирается каждый кадр). Демо `Demos/UiDemo/` — клавиши 1..6 переключают scaler-режимы
+- **UI**: `Canvas` (GameObject + CanvasScaler: ConstantPixelSize, ScaleWithScreenSize × {MatchWidthOrHeight log-blend, Expand, Shrink}), `RectTransform` (Unity-style anchors/pivot/sizeDelta/anchoredPosition), `Math::ITransform` интерфейс. `Graphic` базовый Component + `GraphicContext` (Canvas не знает про конкретные UI-элементы). `Image` (texture + color + uvRect). `Text` (UTF-8, multi-line, rich-text парсер). Resize-aware каждый кадр. Демо `Demos/UiDemo/`
+- **SDF Text (TMP-style)**: offline `.font` declarative asset → `Tools/Fire2DFontc` → `.fnt` (header + glyphs + R8 atlas, формат v2). `Graphics::Font` runtime читает blob, заливает atlas. `SDF_Text.shader` (EMBED) — `smoothstep` по distance + per-vertex `weight` для **настоящего** bold через сдвиг SDF порога (без bold-fontа). `<b>/<i>/<color>/<size>/<br>` rich-text теги. `SDFTextBatch` с `VertexSDFText` (pos+uv+color+weight) — отдельный batch для текста. CMake `fire2d_add_font()`. ASCII + Latin-1 supp + Cyrillic + явные chars по умолчанию
 
 ### Не реализовано
 
 - **Rigidbody + collision response** (пока только триггеры, нет физ-отклика)
 - Layer masks / collision matrix
 - Broadphase upgrade (uniform grid) — пока O(N²)
-- UI Phase 2: Text (stb_truetype), Layout Groups (Horizontal/Vertical/Grid), Button + EventSystem (hover/click), Slider/Toggle, World-Space Canvas, sprite атлас для UI, `Canvas::sortOrder` сортировка между несколькими canvas'ами
+- UI Phase 3: Layout Groups (Horizontal/Vertical/Grid), Button + EventSystem (hover/click), Slider/Toggle, World-Space Canvas, sprite атлас для UI, `Canvas::sortOrder` между несколькими canvas'ами, word-wrap, `<u>`/`<s>`/`<sprite>` теги
 - Tween / Animation
 - Input axes (Unity GetAxis)
 - Частицы как компонент (ParticleSystem)

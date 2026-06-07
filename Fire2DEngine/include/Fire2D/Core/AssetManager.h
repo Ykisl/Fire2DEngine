@@ -3,6 +3,7 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Audio/AudioClip.h"
 #include "Fire2D/Audio/SoundFont.h"
+#include "Fire2D/Graphics/Text/Font.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/RHI/VertexTypes.h"
@@ -87,9 +88,16 @@ public:
     // Audio::Current(), поэтому Init движка должен быть до загрузки.
     std::shared_ptr<SoundFont> LoadSoundFont(const std::string& path);
 
+    // --- Fonts ---------------------------------------------------------------
+    // .ttf / .ttc через stb_truetype. Кэш-ключ = path + "@" + pixelSize, так
+    // что один и тот же шрифт можно держать в нескольких атласах разного
+    // baseSize одновременно.
+    std::shared_ptr<Graphics::Font> LoadFont(const std::string& path,
+                                              float pixelSize = 64.0f);
+
     std::size_t CachedCount() const {
         return m_Textures.size() + m_AudioClips.size() + m_SoundFonts.size()
-             + m_Shaders.size();
+             + m_Shaders.size()  + m_Fonts.size();
     }
 
 private:
@@ -97,6 +105,7 @@ private:
     std::unordered_map<std::string, std::weak_ptr<Graphics::Shader>>  m_Shaders;
     std::unordered_map<std::string, std::weak_ptr<AudioClip>>         m_AudioClips;
     std::unordered_map<std::string, std::weak_ptr<SoundFont>>         m_SoundFonts;
+    std::unordered_map<std::string, std::weak_ptr<Graphics::Font>>    m_Fonts;
 
     // ---- Hot-reload state ----
     struct WatchedShader {
@@ -144,6 +153,9 @@ FIRE2D_EXPORT std::shared_ptr<Graphics::Shader> LoadShader(
 
 FIRE2D_EXPORT std::shared_ptr<AudioClip> LoadAudioClip(const std::string& path);
 FIRE2D_EXPORT std::shared_ptr<SoundFont> LoadSoundFont(const std::string& path);
+
+FIRE2D_EXPORT std::shared_ptr<Graphics::Font> LoadFont(const std::string& path,
+                                                       float pixelSize = 64.0f);
 
 } // namespace Assets
 

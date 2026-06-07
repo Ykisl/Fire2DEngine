@@ -6,6 +6,7 @@
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
 #include "Fire2D/Scene/GameObject.h"
+#include "Fire2D/UI/SDFTextBatch.h"
 
 #include <memory>
 
@@ -78,11 +79,12 @@ public:
     void OnRender() override;
 
 private:
-    std::unique_ptr<Graphics::Camera2D>   m_UiCamera;
-    std::unique_ptr<Graphics::SpriteBatch> m_Batch;
+    std::unique_ptr<Graphics::Camera2D>    m_UiCamera;
+    std::unique_ptr<Graphics::SpriteBatch> m_Batch;     // Images (Sprite shader)
+    std::unique_ptr<SDFTextBatch>          m_TextBatch; // SDF Text (с per-vertex weight)
     Math::Vec2                             m_CanvasSize = { 0.0f, 0.0f };
 
-    void RenderNode(GameObject* node);
+    void RenderNode(GameObject* node, struct GraphicContext& ctx);
 };
 
 // Найти Canvas среди предков gameObject (вверх по иерархии). Возвращает

@@ -148,6 +148,11 @@ public:
         // взять её viewport как размер окна.
         Instantiate<GameObject>()->AddComponent<Camera>(2.0f)->MakeMain();
 
+        // Шрифт. CMake-цель fire2d_add_font пекёт SegoeUI.fnt при билде и
+        // кладёт рядом с .exe. В runtime просто грузим готовый атлас —
+        // никакого stb_truetype в самой игре.
+        auto font = Assets::LoadFont("SegoeUI.fnt");
+
         auto* canvas = Instantiate<Canvas>();
         canvas->referenceResolution = { 1920.0f, 1080.0f };
         canvas->uiScaleMode         = UiScaleMode::ScaleWithScreenSize;
@@ -220,6 +225,58 @@ public:
 
             auto* img = logo->AddComponent<Image>();
             img->color = { 0.32f, 0.58f, 1.0f, 0.9f };
+
+            // Текст поверх логотипа — RectTransform с тем же rect'ом
+            // (anchorMin=anchorMax=(0,0), full stretch внутри parent'а).
+            if (font) {
+                auto* label = Instantiate<GameObject>();
+                label->SetParent(logo);
+                auto* lrt = label->AddComponent<RectTransform>();
+                lrt->anchorMin = { 0.0f, 0.0f };
+                lrt->anchorMax = { 1.0f, 1.0f };
+                lrt->pivot     = { 0.5f, 0.5f };
+                lrt->sizeDelta = { 0.0f, 0.0f };
+                lrt->anchoredPosition = { 0.0f, 0.0f };
+
+                auto* t = label->AddComponent<Text>();
+                t->font     = font;
+                t->text     = "Fire2D";
+                t->color    = { 1.0f, 1.0f, 1.0f, 1.0f };
+                t->fontSize = 90.0f;
+                t->alignH   = TextAlign::Center;
+                t->alignV   = VertAlign::Middle;
+            }
+        }
+
+        // ---- Подсказки по управлению — над логотипом, top-center ----------
+        if (font) {
+            auto* hint = Instantiate<GameObject>();
+            hint->SetParent(canvas);
+            auto* rt = hint->AddComponent<RectTransform>();
+            rt->anchorMin = { 0.5f, 1.0f };
+            rt->anchorMax = { 0.5f, 1.0f };
+            rt->pivot     = { 0.5f, 1.0f };
+            rt->sizeDelta = { 900.0f, 120.0f };
+            rt->anchoredPosition = { 0.0f, -30.0f };
+
+            auto* t = hint->AddComponent<Text>();
+            t->font      = font;
+            t->richText  = true;
+            t->text      =
+                "<b><color=#FFFFFF>Resize window</color></b> + "
+                "<i><color=#FFD050>press 1..6</color></i> to switch CanvasScaler\n"
+                "<size=22>"
+                "<color=#80FF80><b>1</b></color>=PixelSize  "
+                "<color=#80FF80><b>2</b></color>=MatchW  "
+                "<color=#80FF80><b>3</b></color>=MatchH  "
+                "<color=#80FF80><b>4</b></color>=Blend  "
+                "<color=#80FF80><b>5</b></color>=Expand  "
+                "<color=#80FF80><b>6</b></color>=Shrink"
+                "</size>";
+            t->color     = { 0.75f, 0.85f, 1.0f, 1.0f };
+            t->fontSize  = 28.0f;
+            t->alignH    = TextAlign::Center;
+            t->alignV    = VertAlign::Top;
         }
     }
 };

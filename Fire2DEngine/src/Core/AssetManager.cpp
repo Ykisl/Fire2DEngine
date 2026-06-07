@@ -272,6 +272,19 @@ std::shared_ptr<SoundFont> AssetManager::LoadSoundFont(const std::string& path) 
     return sf;
 }
 
+std::shared_ptr<Graphics::Font> AssetManager::LoadFont(const std::string& path,
+                                                       float pixelSize) {
+    const std::string key = path + "@" + std::to_string((int)pixelSize);
+    auto it = m_Fonts.find(key);
+    if (it != m_Fonts.end()) {
+        if (auto existing = it->second.lock()) return existing;
+    }
+    auto font = Graphics::Font::FromFile(path, pixelSize);
+    if (!font) return nullptr;
+    m_Fonts[key] = font;
+    return font;
+}
+
 // --- Глобальный доступ ------------------------------------------------------
 namespace {
     AssetManager* s_Current = nullptr;
@@ -319,6 +332,11 @@ std::shared_ptr<AudioClip> LoadAudioClip(const std::string& path) {
 std::shared_ptr<SoundFont> LoadSoundFont(const std::string& path) {
     if (!s_Current) { FIRE2D_ERROR("Assets::LoadSoundFont: no current AssetManager"); return nullptr; }
     return s_Current->LoadSoundFont(path);
+}
+
+std::shared_ptr<Graphics::Font> LoadFont(const std::string& path, float pixelSize) {
+    if (!s_Current) { FIRE2D_ERROR("Assets::LoadFont: no current AssetManager"); return nullptr; }
+    return s_Current->LoadFont(path, pixelSize);
 }
 
 } // namespace Assets

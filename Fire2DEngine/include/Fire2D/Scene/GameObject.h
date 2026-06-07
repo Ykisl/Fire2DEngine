@@ -93,6 +93,17 @@ public:
         return static_cast<T*>(it->second.get());
     }
 
+    // FindComponent ищет ЛЮБОЙ компонент, который dynamic_cast'ится к TBase.
+    // Отличается от GetComponent (точный typeid match): нужен для абстрактных
+    // баз вроде Graphic, под которые наследуются Image/Text.
+    template<typename TBase>
+    TBase* FindComponent() const {
+        for (const auto& [tid, c] : m_Components) {
+            if (auto* p = dynamic_cast<TBase*>(c.get())) return p;
+        }
+        return nullptr;
+    }
+
     // --- Иерархия ----------------------------------------------------------
     void SetParent(GameObject* parent) {
         if (m_Parent == parent || parent == this) return;
