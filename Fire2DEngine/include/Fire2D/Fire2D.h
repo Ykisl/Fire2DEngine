@@ -35,6 +35,8 @@
 #include "Fire2D/Physics/CircleCollider.h"
 #include "Fire2D/Physics/BoxCollider.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
+#include "Fire2D/Physics/Rigidbody2D.h"
+#include "Fire2D/Physics/Contact.h"
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Audio/AudioSource.h"
 #include "Fire2D/Audio/AudioClip.h"

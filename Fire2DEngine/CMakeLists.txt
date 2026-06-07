@@ -46,6 +46,8 @@ set(FIRE2D_SOURCES
     src/UI/Text/Text.cpp
     src/UI/Text/RichText.cpp
     src/Physics/PhysicsWorld.cpp
+    src/Physics/Narrowphase.cpp
+    src/Physics/Queries.cpp
     src/Physics/UniformGrid.cpp
     src/IO/FileSystem.cpp
     src/IO/FresMount.cpp
@@ -143,6 +145,8 @@ set(FIRE2D_HEADERS
     include/Fire2D/Physics/BoxCollider.h
     include/Fire2D/Physics/PhysicsWorld.h
     include/Fire2D/Physics/UniformGrid.h
+    include/Fire2D/Physics/Contact.h
+    include/Fire2D/Physics/Rigidbody2D.h
     include/Fire2D/IO/Crc32.h
     include/Fire2D/IO/FileSystem.h
     include/Fire2D/IO/FpckReader.h

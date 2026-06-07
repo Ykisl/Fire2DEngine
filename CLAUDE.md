@@ -501,6 +501,57 @@ phys.BroadphaseCellCount();        // сколько cells занято — дл
 `Raycast` пока **не** использует grid — ray traversal по cells (DDA) в TODO.
 Для сцен в сотни-тысячи колайдеров это уже узкое место.
 
+### Rigidbody2D + collision response
+
+`Rigidbody2D` — физический тело-компонент. Без него collider считается
+**static** (участвует в triggers и блокирует dynamic-тела, но сам не двигается).
+
+```cpp
+auto* col = AddComponent<CircleCollider>(0.5f);
+col->isTrigger = false;            // false = solid collision (default true!)
+auto* rb = AddComponent<Rigidbody2D>();
+rb->mass        = 1.0f;
+rb->restitution = 0.85f;           // 0 = inelastic, 1 = perfectly elastic
+rb->linearDrag  = 0.05f;           // velocity *= (1 - drag*dt) каждый шаг
+rb->gravity     = { 0, -9.81f };
+rb->useGravity  = true;
+rb->isKinematic = false;           // true = двигается только пользователем
+
+rb->ApplyForce  ({ 10, 0 });       // аккумулируется до конца FixedStep
+rb->ApplyImpulse({ 0, 5 });        // мгновенный velocity += impulse / mass
+```
+
+**PhysicsWorld::Step(dt) flow:**
+1. Integrate forces для каждого Rigidbody2D (semi-implicit Euler:
+   v += a*dt, pos += v*dt; drag в конце)
+2. Broadphase rebuild + narrowphase → Contact (normal/penetration/point)
+3. Resolve solid contacts: position correction (Baumgarte 80%, slop 0.01) +
+   velocity impulse по нормали (`j = -(1+e) * v_n / (invMa + invMb)`)
+4. Dispatch events: OnTrigger* для trigger-пар, OnCollision* для resolve-пар
+
+**Event semantics (Unity-like):**
+
+| isTrigger A | isTrigger B | RB on A | RB on B | Поведение |
+|---|---|---|---|---|
+| true | * | * | * | OnTrigger* events, без resolve |
+| * | true | * | * | OnTrigger* events, без resolve |
+| false | false | yes | * | OnCollision* + physics resolve |
+| false | false | * | yes | OnCollision* + physics resolve |
+| false | false | no | no | silent (только raycast'ы видят) |
+
+**Restitution rule:** если у обоих есть RB — `min(eA, eB)`; если только у
+одного (ball-vs-static-wall) — берётся его e (НЕ min с нулём от static!).
+
+`OnCollisionEnter(other, Contact)` получает контакт с normal/penetration/point.
+`OnCollisionStay/Exit` — только collider counterpart.
+
+**В v1 НЕ реализовано:** angular dynamics (rotation от impulse'ов), tangent
+friction impulse, joints/constraints, CCD. Без них работают: платформеры
+с kinematic-player'ом, bouncy balls, разлёт обломков, отскок снарядов.
+
+`Demos/PhysicsDemo` — 12 шариков падают и сталкиваются (LMB = spawn new,
+R = reset). 4 wall-collider'а без RB, шарики с restitution 0.85.
+
 ---
 
 ## AssetManager

@@ -144,9 +144,22 @@ public:
 
     // --- Collision / Trigger events (из PhysicsWorld) ---------------------
     // other — коллайдер другого объекта (other->gameObject даёт сам объект).
+    //
+    // Trigger events — для isTrigger=true коллайдеров. НЕТ физического
+    // отклика, объекты проходят сквозь друг друга, только события.
     virtual void OnTriggerEnter(class Collider* other) { (void)other; }
     virtual void OnTriggerStay (class Collider* other) { (void)other; }
     virtual void OnTriggerExit (class Collider* other) { (void)other; }
+
+    // Collision events — для isTrigger=false коллайдеров с хотя бы одним
+    // Rigidbody2D. Физический отклик (push apart + impulse) применяется
+    // автоматически. Contact передаётся в Enter; для Stay/Exit — только
+    // collider counterpart.
+    virtual void OnCollisionEnter(class Collider* other, const struct Contact& contact) {
+        (void)other; (void)contact;
+    }
+    virtual void OnCollisionStay (class Collider* other) { (void)other; }
+    virtual void OnCollisionExit (class Collider* other) { (void)other; }
 
     // --- Управление временем жизни ---------------------------------------
     void Destroy() {

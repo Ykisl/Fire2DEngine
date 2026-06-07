@@ -61,8 +61,8 @@ void Scene::FixedUpdate(float dt) {
         obj->OnFixedUpdate(dt);
     }
     // Физика — после пользовательского OnFixedUpdate.
-    // Генерит OnTriggerEnter/Stay/Exit события.
-    m_Physics.Step();
+    // Integrate forces → narrowphase → resolve → OnTrigger*/OnCollision*.
+    m_Physics.Step(dt);
 }
 
 void Scene::Render() {

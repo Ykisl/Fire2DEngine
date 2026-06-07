@@ -59,7 +59,9 @@ public:
 
     // Обнаружение пересечений + диспетчеризация OnTriggerEnter/Stay/Exit.
     // Вызывается Scene::FixedUpdate после OnFixedUpdate у объектов.
-    void Step();
+    // dt — fixed step (обычно 1/50). Используется для integrate forces для
+    // Rigidbody2D объектов перед narrowphase.
+    void Step(float dt);
 
     // --- Queries -----------------------------------------------------------
     // Ближайший hit.
