@@ -9,6 +9,9 @@
 //                                          если файл уже сжат)
 //               [--exclude-ext <.ext>]    исключить файлы с этим расширением
 //                                          (можно несколько раз). default — нет.
+//               [--strip-ext <.ext>]      для файлов с этим расширением — хранить
+//                                          в .fres имя без extension (cooked
+//                                          artifacts типа .fnt/.texture)
 //               [--verbose]               детальный лог
 //
 // Multi-input: ассеты сливаются в один логический namespace. Если одинаковое
@@ -48,6 +51,7 @@ struct CliArgs {
     bool                     forceRaw  = false;
     bool                     verbose   = false;
     std::vector<std::string> excludeExts; // ".font", ".tmp" — lowercased
+    std::vector<std::string> stripExts;   // ".fnt", ".texture" — lowercased
 };
 
 void PrintUsage() {
@@ -97,6 +101,11 @@ bool ParseCli(int argc, char** argv, CliArgs& out) {
             std::string ext = v;
             if (!ext.empty() && ext.front() != '.') ext = "." + ext;
             out.excludeExts.push_back(ToLower(std::move(ext)));
+        } else if (arg == "--strip-ext") {
+            auto v = next("--strip-ext"); if (!v) return false;
+            std::string ext = v;
+            if (!ext.empty() && ext.front() != '.') ext = "." + ext;
+            out.stripExts.push_back(ToLower(std::move(ext)));
         } else if (arg == "--verbose" || arg == "-v") {
             out.verbose = true;
         } else if (arg == "--help" || arg == "-h") {
@@ -161,11 +170,27 @@ bool IsExcluded(const std::string& relPath,
     return false;
 }
 
+// Применяет --strip-ext: если расширение в списке, возвращает stem.
+std::string MaybeStripExt(const std::string& relPath,
+                           const std::vector<std::string>& stripExts) {
+    if (stripExts.empty()) return relPath;
+    const auto dot = relPath.rfind('.');
+    if (dot == std::string::npos) return relPath;
+    const std::string ext = ToLower(relPath.substr(dot));
+    for (const auto& e : stripExts) {
+        if (ext == e) return relPath.substr(0, dot);
+    }
+    return relPath;
+}
+
 // Сканит все input dirs в общий map<relPath, AssetFile>. При дубликате
 // последний input побеждает (overlay-семантика для cooked поверх source).
+// stripExts применяется к final имени ПОСЛЕ дедуп ключа (дедуп на полном
+// имени с extension, чтобы Player.png и Player.texture не collide'или
+// если оба попали).
 std::vector<AssetFile> ScanFolders(const std::vector<fs::path>& roots,
-                                     const std::vector<std::string>& excludeExts) {
-    // unordered_map для дедупа, потом дампим в отсортированный vector.
+                                     const std::vector<std::string>& excludeExts,
+                                     const std::vector<std::string>& stripExts) {
     std::unordered_map<std::string, AssetFile> map;
     for (const auto& root : roots) {
         if (!fs::exists(root) || !fs::is_directory(root)) {
@@ -185,7 +210,10 @@ std::vector<AssetFile> ScanFolders(const std::vector<fs::path>& roots,
 
     std::vector<AssetFile> out;
     out.reserve(map.size());
-    for (auto& [_, a] : map) out.push_back(std::move(a));
+    for (auto& [_, a] : map) {
+        a.relPath = MaybeStripExt(a.relPath, stripExts);
+        out.push_back(std::move(a));
+    }
     std::sort(out.begin(), out.end(),
               [](const AssetFile& a, const AssetFile& b) { return a.relPath < b.relPath; });
     return out;
@@ -391,7 +419,7 @@ int main(int argc, char** argv) {
     for (const auto& d : args.inputDirs) std::cout << "  - " << d << "\n";
     std::vector<AssetFile> assets;
     try {
-        assets = ScanFolders(args.inputDirs, args.excludeExts);
+        assets = ScanFolders(args.inputDirs, args.excludeExts, args.stripExts);
     } catch (const std::exception& e) {
         std::cerr << "scan failed: " << e.what() << "\n";
         return 1;

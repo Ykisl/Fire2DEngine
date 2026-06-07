@@ -508,9 +508,9 @@ VFS (mounted .fres), при промахе fallback на `std::ifstream(path)`. 
 
 ```
 Demos/<MyDemo>/assets/                  ← source (PNG, OGG, .font, ...)
-                ↓ fire2d_add_font + fire2d_add_pack
-build/.../cooked-assets/                ← intermediate (.fnt, .texture в будущем)
-                ↓ Fire2DPackc.exe
+                ↓ fire2d_add_font / fire2d_add_textures / ...
+build/.../cooked-assets/                ← intermediate (.fnt, .texture)
+                ↓ fire2d_add_pack → Fire2DPackc.exe
 bin/<MyDemo>.fres                       ← shipped bundle
 ```
 
@@ -522,20 +522,32 @@ target_link_libraries(DemoMyDemo PRIVATE Fire2D::Engine)
 
 set(_cooked "${CMAKE_CURRENT_BINARY_DIR}/cooked-assets")
 
-# .ttf → .fnt в cooked-dir (не в bin/, чтобы Pack его подхватил)
+# .font → cooked/<name>.fnt (OUTPUT_DIR обязателен для pack pipeline)
 fire2d_add_font(TARGET DemoMyDemo
                 ASSET assets/SegoeUI.font
                 OUTPUT_DIR "${_cooked}")
 
-# assets/ + cooked → MyDemo.fres рядом с .exe
-fire2d_add_pack(TARGET     DemoMyDemo
-                SOURCES    assets "${_cooked}"
-                EXCLUDE_EXT .font)    # .font = source, не нужна в runtime
-# Опции: [OUTPUT path] [NAME logical] [EXTERNAL]
+# Bulk PNG/JPG/TGA → cooked/<...>/<name>.texture (опционально mipchain)
+fire2d_add_textures(TARGET     DemoMyDemo
+                    SOURCE_DIR assets
+                    OUTPUT_DIR "${_cooked}"
+                    MIPMAPS)
+
+# assets/ (non-image) + cooked → MyDemo.fres рядом с .exe.
+# Исключаем source-форматы (раз cooked заменяет их) + .font (declaration).
+fire2d_add_pack(TARGET      DemoMyDemo
+                SOURCES     assets "${_cooked}"
+                EXCLUDE_EXT .font .png .jpg .jpeg .tga .bmp)
+# Опции: [OUTPUT path] [NAME logical] [EXTERNAL] [STRIP_EXT ...]
 ```
 
 `SOURCES` принимает несколько папок — мерж по relative path. Дубликаты
 overlay'ятся (последний выигрывает) — позволяет cooked'у перекрывать source.
+
+**STRIP_EXT** в `fire2d_add_pack` по умолчанию = `.fnt .texture` — cooked
+artefacts хранятся в `.fres` БЕЗ расширения (Unity-style). Это значит:
+`assets/Sprites/Player.png` → `cooked/Sprites/Player.texture` → entry в
+`.fres` = `Sprites/Player`, runtime пишет `Assets::LoadTexture("fres://Sprites/Player")`.
 
 ### Runtime
 
@@ -550,10 +562,10 @@ public:
     }
 };
 
-// Внутри сцены:
-auto tex  = Assets::LoadTexture("fres://Sprites/player.png");
-auto font = Assets::LoadFont   ("fres://SegoeUI.fnt");
-auto clip = Assets::LoadAudioClip("fres://Audio/laser.ogg");
+// Внутри сцены — URI без расширений (cooked stripped):
+auto tex  = Assets::LoadTexture("fres://Sprites/Player");   // .texture
+auto font = Assets::LoadFont   ("fres://SegoeUI");          // .fnt
+auto clip = Assets::LoadAudioClip("fres://Audio/laser.ogg"); // .ogg (raw)
 ```
 
 ### Формат
@@ -579,6 +591,36 @@ CRC32 (IEEE 802.3) проверяется на двух уровнях: per-entr
 `Fire2DEngine/src/ThirdParty/lz4/` (v1.10.0) — единственный кодек в v1.
 Build без интернета. zstd может добавиться позже как extra FpckCodec value
 (старые .fres продолжат читаться).
+
+### `.texture` — pre-baked texture формат
+
+PNG/JPG/TGA декодируются один раз `Fire2DTexc`'ом, на диск ложится плотный
+pixel blob + опциональный mipchain. Runtime берёт байты прямой memcpy в
+RHI — никакого stb_image-decode на старте игры.
+
+```
+TextureHeader (28 B):
+  magic 'F2DT', version
+  flags (SRgb | PremulAlpha | FlipYBaked)
+  width, height
+  format (RGBA8 | R8)
+  mipCount (1 = только mip 0; ≥2 = full chain)
+  dataSize
+Mipchain bytes (dataSize):
+  mip0 (w·h·bpp), mip1 ((w/2)·(h/2)·bpp), ...
+```
+
+`Texture::FromMemory` распознаёт F2DT magic и грузит fast-path; иначе
+fall-through на stb_image (для raw PNG из dev-overlay). `RHI::TextureDesc`
+поддерживает `mipData[]` + `mipDataCount` — pre-baked mip levels заливаются
+явно через `glTexImage2D` per-level (без `glGenerateMipmap`).
+
+Fire2DTexc CLI:
+```
+Fire2DTexc --input <png> --output <name.texture>
+           [--mipmaps] [--srgb] [--premul]
+           [--single-channel] [--flip-y]
+```
 
 ### Fire2DPackc CLI (для отладки)
 

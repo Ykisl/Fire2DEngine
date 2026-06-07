@@ -147,6 +147,10 @@ set(FIRE2D_HEADERS
     include/Fire2D/IO/Fres/FresFpckEntry.h
     include/Fire2D/IO/Fres/FresFpckFlags.h
     include/Fire2D/IO/Fres/FresHeader.h
+    include/Fire2D/IO/Texture/Texture.h
+    include/Fire2D/IO/Texture/TextureFlags.h
+    include/Fire2D/IO/Texture/TextureFormat.h
+    include/Fire2D/IO/Texture/TextureHeader.h
     include/Fire2D/Audio/AudioEngine.h
     include/Fire2D/Audio/AudioSource.h
     include/Fire2D/Audio/AudioClip.h

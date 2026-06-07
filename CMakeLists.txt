@@ -41,6 +41,7 @@ if(FIRE2D_BUILD_TOOLS AND NOT EMSCRIPTEN)
     add_subdirectory(Tools/Fire2DShaderc)
     add_subdirectory(Tools/Fire2DFontc)
     add_subdirectory(Tools/Fire2DPackc)
+    add_subdirectory(Tools/Fire2DTexc)
 endif()
 
 # fire2d_add_shader() — для билда .shader → встроенный C++ массив байт.
@@ -49,6 +50,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DShaders.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DFonts.cmake)
 # fire2d_add_pack() — для билда assets/ → .fres bundle.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DPack.cmake)
+# fire2d_add_textures() — bulk PNG/JPG → .texture pre-bake.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTextures.cmake)
 
 add_subdirectory(Fire2DEngine)
 

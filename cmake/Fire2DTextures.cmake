@@ -1,0 +1,102 @@
+# Fire2DTextures.cmake — bulk-bake PNG/JPG/TGA/BMP в .texture.
+#
+# Usage:
+#   fire2d_add_textures(TARGET     <exe-target>
+#                       SOURCE_DIR <dir>
+#                       OUTPUT_DIR <cooked-dir>
+#                       [MIPMAPS]                 # генерить mipchain
+#                       [SRGB]                    # пометить как sRGB
+#                       [PREMUL]                  # premultiplied alpha
+#                       [EXTENSIONS .png .jpg]    # default: png/jpg/jpeg/tga/bmp
+#                       [EXCLUDE <regex>])        # фильтр относ. пути
+#
+# Сканит SOURCE_DIR на configure-step, для каждого matching файла
+# регистрирует custom_command: Fire2DTexc.exe <src> → <cooked>/<relpath>.texture.
+# Custom target <TARGET>_Textures зависит от всех .texture'ов и attached
+# к <TARGET> через add_dependencies.
+#
+# Затем fire2d_add_pack(SOURCES SOURCE_DIR cooked-dir) подхватит .texture
+# из cooked-dir и упакует в .fres (с автоматическим STRIP_EXT .texture).
+
+function(fire2d_add_textures)
+    set(_opts MIPMAPS SRGB PREMUL)
+    set(_one TARGET SOURCE_DIR OUTPUT_DIR EXCLUDE)
+    set(_multi EXTENSIONS)
+    cmake_parse_arguments(FT "${_opts}" "${_one}" "${_multi}" ${ARGN})
+
+    if(NOT FT_TARGET OR NOT FT_SOURCE_DIR OR NOT FT_OUTPUT_DIR)
+        message(FATAL_ERROR
+            "fire2d_add_textures: TARGET, SOURCE_DIR, OUTPUT_DIR обязательны")
+    endif()
+    if(NOT TARGET Fire2DTexc)
+        message(FATAL_ERROR
+            "fire2d_add_textures: Fire2DTexc недоступен (FIRE2D_BUILD_TOOLS=OFF?).")
+    endif()
+
+    if(NOT FT_EXTENSIONS)
+        set(FT_EXTENSIONS .png .jpg .jpeg .tga .bmp)
+    endif()
+
+    if(NOT IS_ABSOLUTE "${FT_SOURCE_DIR}")
+        get_filename_component(FT_SOURCE_DIR "${FT_SOURCE_DIR}" ABSOLUTE
+            BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    endif()
+    if(NOT IS_ABSOLUTE "${FT_OUTPUT_DIR}")
+        set(FT_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/${FT_OUTPUT_DIR}")
+    endif()
+
+    # Build extension glob: *.png;*.jpg;...
+    set(_globs)
+    foreach(_e IN LISTS FT_EXTENSIONS)
+        list(APPEND _globs "${FT_SOURCE_DIR}/*${_e}")
+    endforeach()
+    file(GLOB_RECURSE _src_files LIST_DIRECTORIES FALSE ${_globs})
+
+    set(_extra_args)
+    if(FT_MIPMAPS)
+        list(APPEND _extra_args "--mipmaps")
+    endif()
+    if(FT_SRGB)
+        list(APPEND _extra_args "--srgb")
+    endif()
+    if(FT_PREMUL)
+        list(APPEND _extra_args "--premul")
+    endif()
+
+    set(_all_texture_outputs)
+    foreach(_src IN LISTS _src_files)
+        if(FT_EXCLUDE)
+            file(RELATIVE_PATH _rel_for_test "${FT_SOURCE_DIR}" "${_src}")
+            if(_rel_for_test MATCHES "${FT_EXCLUDE}")
+                continue()
+            endif()
+        endif()
+
+        file(RELATIVE_PATH _rel "${FT_SOURCE_DIR}" "${_src}")
+        get_filename_component(_relDir "${_rel}" DIRECTORY)
+        get_filename_component(_stem   "${_rel}" NAME_WE)
+        if(_relDir)
+            set(_out "${FT_OUTPUT_DIR}/${_relDir}/${_stem}.texture")
+        else()
+            set(_out "${FT_OUTPUT_DIR}/${_stem}.texture")
+        endif()
+
+        add_custom_command(
+            OUTPUT  "${_out}"
+            COMMAND $<TARGET_FILE:Fire2DTexc>
+                    --input "${_src}"
+                    --output "${_out}"
+                    ${_extra_args}
+            DEPENDS "${_src}" Fire2DTexc
+            COMMENT "Fire2DTexc: ${_rel} → ${_stem}.texture"
+            VERBATIM
+        )
+        list(APPEND _all_texture_outputs "${_out}")
+    endforeach()
+
+    if(_all_texture_outputs)
+        set(_helper "${FT_TARGET}_Textures")
+        add_custom_target(${_helper} DEPENDS ${_all_texture_outputs})
+        add_dependencies(${FT_TARGET} ${_helper})
+    endif()
+endfunction()

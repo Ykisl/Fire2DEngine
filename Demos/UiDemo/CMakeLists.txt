@@ -15,11 +15,17 @@ if(WIN32)
                     OUTPUT_DIR "${_cooked}")
 endif()
 
-# Pack source assets/ + cooked .fnt'ы → UiDemo.fres рядом с .exe.
-# Исключаем .font (declaration, не нужно в runtime).
+# Bulk-bake assets/Sprites/*.png → <cooked>/Sprites/*.texture с mipmaps.
+fire2d_add_textures(TARGET     DemoUiDemo
+                    SOURCE_DIR assets
+                    OUTPUT_DIR "${_cooked}"
+                    MIPMAPS)
+
+# Pack source assets/ (non-PNG, без .font) + cooked → UiDemo.fres рядом
+# с .exe. Исключаем .font (declaration) и .png (source, заменён .texture'ом).
 fire2d_add_pack(TARGET      DemoUiDemo
                 SOURCES     assets "${_cooked}"
-                EXCLUDE_EXT .font)
+                EXCLUDE_EXT .font .png .jpg .jpeg .tga .bmp)
 
 if(EMSCRIPTEN)
     set_target_properties(DemoUiDemo PROPERTIES SUFFIX ".html")

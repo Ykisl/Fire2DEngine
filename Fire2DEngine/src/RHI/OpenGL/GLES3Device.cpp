@@ -261,17 +261,34 @@ std::unique_ptr<ITexture> GLES3Device::CreateTexture(const TextureDesc& desc) {
     // Для не выровненных на 4 байта строк (R8, RGB8 с нечётной шириной).
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 
-    glTexImage2D(GL_TEXTURE_2D, 0,
-                 (GLint)fmt.internalFormat,
-                 (GLsizei)desc.width, (GLsizei)desc.height, 0,
-                 fmt.format, fmt.type, desc.initialData);
+    bool hasMipChain = false;
+    if (desc.mipDataCount > 1 && desc.mipData) {
+        // Pre-baked mipchain — заливаем каждый уровень явно.
+        uint32_t w = desc.width;
+        uint32_t h = desc.height;
+        for (uint32_t i = 0; i < desc.mipDataCount; ++i) {
+            glTexImage2D(GL_TEXTURE_2D, (GLint)i,
+                         (GLint)fmt.internalFormat,
+                         (GLsizei)w, (GLsizei)h, 0,
+                         fmt.format, fmt.type, desc.mipData[i]);
+            w = w > 1 ? w / 2 : 1;
+            h = h > 1 ? h / 2 : 1;
+        }
+        hasMipChain = true;
+    } else {
+        glTexImage2D(GL_TEXTURE_2D, 0,
+                     (GLint)fmt.internalFormat,
+                     (GLsizei)desc.width, (GLsizei)desc.height, 0,
+                     fmt.format, fmt.type, desc.initialData);
 
-    if (desc.generateMipmaps && desc.initialData) {
-        glGenerateMipmap(GL_TEXTURE_2D);
+        if (desc.generateMipmaps && desc.initialData) {
+            glGenerateMipmap(GL_TEXTURE_2D);
+            hasMipChain = true;
+        }
     }
 
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                    ToGLFilter(desc.minFilter, desc.generateMipmaps));
+                    ToGLFilter(desc.minFilter, hasMipChain));
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
                     ToGLFilter(desc.magFilter, false));
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, ToGLWrap(desc.wrapU));

@@ -6,7 +6,12 @@
 #                   [OUTPUT <path>]              # default: <exeName>.fres
 #                   [NAME <logical>]             # default "assets"
 #                   [EXTERNAL]                   # положить .fpck рядом отдельно
-#                   [EXCLUDE_EXT <.ext> ...])    # исключить расширения
+#                   [EXCLUDE_EXT <.ext> ...]     # исключить расширения
+#                   [STRIP_EXT   <.ext> ...])    # хранить без расширения
+#
+# По умолчанию STRIP_EXT включает `.fnt` и `.texture` — cooked artefacts
+# попадают в .fres как extension-less имена (Unity-style). В runtime код
+# пишет `fres://SegoeUI`, не `fres://SegoeUI.fnt`.
 #
 # Что происходит:
 #   1. Регистрируется custom command: Fire2DPackc.exe собирает .fres из
@@ -23,8 +28,13 @@
 function(fire2d_add_pack)
     set(_opts EXTERNAL)
     set(_one  TARGET OUTPUT NAME)
-    set(_multi SOURCES EXCLUDE_EXT)
+    set(_multi SOURCES EXCLUDE_EXT STRIP_EXT)
     cmake_parse_arguments(FP "${_opts}" "${_one}" "${_multi}" ${ARGN})
+
+    # Default strip-ext: cooked artefacts хранятся в .fres без расширения.
+    # Пользователь может расширить через STRIP_EXT.
+    list(APPEND FP_STRIP_EXT .fnt .texture)
+    list(REMOVE_DUPLICATES FP_STRIP_EXT)
 
     if(NOT FP_TARGET OR NOT FP_SOURCES)
         message(FATAL_ERROR "fire2d_add_pack: TARGET and SOURCES required")
@@ -70,6 +80,9 @@ function(fire2d_add_pack)
     endif()
     foreach(_ex IN LISTS FP_EXCLUDE_EXT)
         list(APPEND _cli "--exclude-ext" "${_ex}")
+    endforeach()
+    foreach(_st IN LISTS FP_STRIP_EXT)
+        list(APPEND _cli "--strip-ext" "${_st}")
     endforeach()
 
     # --- Файловые зависимости ---

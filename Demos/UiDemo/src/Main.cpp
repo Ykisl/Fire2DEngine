@@ -149,9 +149,10 @@ public:
         Instantiate<GameObject>()->AddComponent<Camera>(2.0f)->MakeMain();
 
         // Шрифт. CMake-цели fire2d_add_font + fire2d_add_pack пекут
-        // SegoeUI.fnt и упаковывают в UiDemo.fres рядом с .exe. В runtime
-        // просто грузим готовый атлас по fres://.
-        auto font = Assets::LoadFont("fres://SegoeUI.fnt");
+        // SegoeUI.fnt и упаковывают в UiDemo.fres рядом с .exe.
+        // STRIP_EXT в fire2d_add_pack убирает .fnt в имени entry, поэтому
+        // в runtime обращаемся как "fres://SegoeUI" (Unity-style).
+        auto font = Assets::LoadFont("fres://SegoeUI");
 
         auto* canvas = Instantiate<Canvas>();
         canvas->referenceResolution = { 1920.0f, 1080.0f };
@@ -211,8 +212,10 @@ public:
             rt->anchoredPosition = { -24.0f, -24.0f };
 
             auto* img = score->AddComponent<Image>();
-            img->texture = MakeCircleTex();
-            img->color   = { 1.0f, 0.85f, 0.25f, 1.0f };
+            // Pre-baked .texture из .fres — F2DT magic, mipchain, без
+            // stb_image-decode на runtime.
+            img->texture = Assets::LoadTexture("fres://Sprites/TestCircle");
+            img->color   = { 1.0f, 1.0f, 1.0f, 1.0f };
         }
 
         // ---- Центральный logo ----------------------------------------------
