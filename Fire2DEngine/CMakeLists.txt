@@ -36,6 +36,11 @@ set(FIRE2D_SOURCES
     src/UI/SDFTextBatch.cpp
     src/UI/EventSystem.cpp
     src/UI/Selectable.cpp
+    src/UI/Layout/LayoutGroup.cpp
+    src/UI/Layout/ContentSizeFitter.cpp
+    src/UI/Layout/HorizontalLayoutGroup.cpp
+    src/UI/Layout/VerticalLayoutGroup.cpp
+    src/UI/Layout/GridLayoutGroup.cpp
     src/UI/Text/Text.cpp
     src/UI/Text/RichText.cpp
     src/Physics/PhysicsWorld.cpp
@@ -100,6 +105,13 @@ set(FIRE2D_HEADERS
     include/Fire2D/UI/Text/RichText.h
     include/Fire2D/UI/Text/Utf8.h
     include/Fire2D/UI/VertexSDFText.h
+    include/Fire2D/UI/Layout/LayoutPadding.h
+    include/Fire2D/UI/Layout/LayoutGroup.h
+    include/Fire2D/UI/Layout/HorizontalLayoutGroup.h
+    include/Fire2D/UI/Layout/VerticalLayoutGroup.h
+    include/Fire2D/UI/Layout/GridLayoutGroup.h
+    include/Fire2D/UI/Layout/ContentSizeFitter.h
+    include/Fire2D/UI/Layout/ILayoutElement.h
     include/Fire2D/Scene/Component.h
     include/Fire2D/Scene/SpriteRenderer.h
     include/Fire2D/Scene/LineRenderer.h

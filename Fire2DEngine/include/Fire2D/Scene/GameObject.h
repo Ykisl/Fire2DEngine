@@ -104,6 +104,14 @@ public:
         return nullptr;
     }
 
+    // Итерация по всем компонентам объекта. Порядок — implementation-defined
+    // (unordered_map). Используется Scene::Update для рассылки OnUpdate/
+    // OnLateUpdate каждому Component'у.
+    template<typename F>
+    void ForEachComponent(F&& fn) {
+        for (auto& [tid, c] : m_Components) fn(*c);
+    }
+
     // --- Иерархия ----------------------------------------------------------
     void SetParent(GameObject* parent) {
         if (m_Parent == parent || parent == this) return;

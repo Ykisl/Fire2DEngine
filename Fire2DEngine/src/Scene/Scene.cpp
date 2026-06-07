@@ -34,6 +34,11 @@ void Scene::Update(float dt) {
             obj->m_Started = true;
         }
 
+        // Component::OnUpdate ВСЕХ компонентов ДО GameObject::OnUpdate.
+        // Порядок выбран сознательно: pre-frame Component'ы (ContentSizeFitter
+        // и т.п.) могут готовить состояние, которое сам GameObject (например
+        // LayoutGroup) потом читает.
+        obj->ForEachComponent([dt](Component& c) { c.OnUpdate(dt); });
         obj->OnUpdate(dt);
     }
 
@@ -41,6 +46,7 @@ void Scene::Update(float dt) {
     // и другие "следователи" видят финальные позиции объектов этого кадра.
     for (auto& obj : m_Objects) {
         if (!obj->IsAlive() || !obj->m_Started) continue;
+        obj->ForEachComponent([dt](Component& c) { c.OnLateUpdate(dt); });
         obj->OnLateUpdate(dt);
     }
 

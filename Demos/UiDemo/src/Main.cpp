@@ -330,6 +330,116 @@ public:
             t->alignH    = TextAlign::Center;
             t->alignV    = VertAlign::Top;
         }
+
+        // ---- HorizontalLayoutGroup: ряд цветных "чипов" слева ------------
+        auto* row = Instantiate<UI::HorizontalLayoutGroup>();
+        row->name = "ChipRow";
+        row->SetParent(canvas);
+        row->spacing = 12.0f;
+        row->padding = UI::LayoutPadding(8.0f);
+        row->hAlign  = UI::HorizontalLayoutGroup::HAlign::Left;
+        row->vAlign  = UI::HorizontalLayoutGroup::VAlign::Middle;
+        {
+            auto* rt = row->AddComponent<RectTransform>();
+            rt->anchorMin = { 0.0f, 1.0f };
+            rt->anchorMax = { 0.0f, 1.0f };
+            rt->pivot     = { 0.0f, 1.0f };
+            rt->sizeDelta = { 560.0f, 70.0f };
+            rt->anchoredPosition = { 30.0f, -180.0f };
+
+            // Контейнер виден слабым background'ом — для наглядности.
+            auto* bg = row->AddComponent<Image>();
+            bg->color = { 1.0f, 1.0f, 1.0f, 0.08f };
+        }
+        {
+            const Vec4 cols[5] = {
+                { 0.95f, 0.30f, 0.30f, 1.0f },
+                { 0.95f, 0.60f, 0.20f, 1.0f },
+                { 0.95f, 0.85f, 0.20f, 1.0f },
+                { 0.30f, 0.80f, 0.40f, 1.0f },
+                { 0.30f, 0.60f, 0.95f, 1.0f },
+            };
+            for (int i = 0; i < 5; ++i) {
+                auto* chip = Instantiate<GameObject>();
+                chip->SetParent(row);
+                auto* crt = chip->AddComponent<RectTransform>();
+                crt->sizeDelta = { 100.0f, 50.0f };
+                auto* img = chip->AddComponent<Image>();
+                img->color = cols[i];
+            }
+        }
+
+        // ---- GridLayoutGroup: сетка 4×3 квадратов справа -----------------
+        auto* grid = Instantiate<UI::GridLayoutGroup>();
+        grid->name = "GridDemo";
+        grid->SetParent(canvas);
+        grid->padding   = UI::LayoutPadding(10.0f);
+        grid->spacingXY = { 8.0f, 8.0f };
+        grid->cellSize  = { 70.0f, 70.0f };
+        grid->constraint = UI::GridLayoutGroup::Constraint::FixedColumns;
+        grid->constraintCount = 4;
+        {
+            auto* rt = grid->AddComponent<RectTransform>();
+            rt->anchorMin = { 1.0f, 1.0f };
+            rt->anchorMax = { 1.0f, 1.0f };
+            rt->pivot     = { 1.0f, 1.0f };
+            rt->sizeDelta = { 4 * 70.0f + 3 * 8.0f + 20.0f,
+                              3 * 70.0f + 2 * 8.0f + 20.0f };
+            rt->anchoredPosition = { -30.0f, -180.0f };
+
+            auto* bg = grid->AddComponent<Image>();
+            bg->color = { 1.0f, 1.0f, 1.0f, 0.08f };
+        }
+        for (int i = 0; i < 12; ++i) {
+            auto* cell = Instantiate<GameObject>();
+            cell->SetParent(grid);
+            cell->AddComponent<RectTransform>(); // sizeDelta override'нется в Layout
+            auto* img = cell->AddComponent<Image>();
+            const float t = (float)i / 11.0f;
+            img->color = { 0.3f + 0.5f * t, 0.4f, 0.9f - 0.5f * t, 1.0f };
+        }
+
+        // ---- VerticalLayoutGroup + ContentSizeFitter ----------------------
+        // Размер контейнера НЕ задаётся вручную — ContentSizeFitter подгоняет
+        // sizeDelta под сумму sizeDelta'ов детей + padding/spacing. Прижато к
+        // bottom-right; растёт ВВЕРХ-ЛЕВО по мере добавления пунктов.
+        auto* col = Instantiate<UI::VerticalLayoutGroup>();
+        col->name = "AutoColumn";
+        col->SetParent(canvas);
+        col->padding = UI::LayoutPadding(10.0f);
+        col->spacing = 6.0f;
+        col->hAlign  = UI::VerticalLayoutGroup::HAlign::Center;
+        col->vAlign  = UI::VerticalLayoutGroup::VAlign::Top;
+        {
+            auto* rt = col->AddComponent<RectTransform>();
+            // Pinpoint в правый нижний угол; pivot тоже (1,0) — чтобы при
+            // изменении sizeDelta колонка росла вверх-влево от уголка.
+            rt->anchorMin = { 1.0f, 0.0f };
+            rt->anchorMax = { 1.0f, 0.0f };
+            rt->pivot     = { 1.0f, 0.0f };
+            rt->anchoredPosition = { -30.0f, 80.0f };
+            // sizeDelta НЕ задаём — fitter переопределит.
+
+            auto* bg = col->AddComponent<Image>();
+            bg->color = { 1.0f, 1.0f, 1.0f, 0.10f };
+
+            col->AddComponent<UI::ContentSizeFitter>()
+                ->SetFit(UI::ContentSizeFitter::Fit::PreferredSize);
+        }
+        const Vec4 colColors[4] = {
+            { 0.4f, 0.7f, 1.0f, 1.0f },
+            { 0.5f, 0.9f, 0.4f, 1.0f },
+            { 1.0f, 0.5f, 0.4f, 1.0f },
+            { 0.9f, 0.5f, 0.9f, 1.0f },
+        };
+        for (int i = 0; i < 4; ++i) {
+            auto* row2 = Instantiate<GameObject>();
+            row2->SetParent(col);
+            auto* rrt = row2->AddComponent<RectTransform>();
+            rrt->sizeDelta = { 160.0f, 36.0f };
+            auto* img = row2->AddComponent<Image>();
+            img->color = colColors[i];
+        }
     }
 };
 

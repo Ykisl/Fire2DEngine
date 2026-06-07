@@ -19,6 +19,14 @@ public:
     // Для Collider: регистрация в PhysicsWorld сцены.
     virtual void OnAttach() {}
 
+    // Per-frame lifecycle. Аналог MonoBehaviour в Unity. Scene вызывает
+    // ВСЕ Components::OnUpdate владельца ДО его GameObject::OnUpdate, и так
+    // же с OnLateUpdate. Это позволяет Component'ам типа ContentSizeFitter
+    // делать pre-layout работу до того, как соседний LayoutGroup-GameObject
+    // запустит свой Layout в OnLateUpdate.
+    virtual void OnUpdate(float dt)     { (void)dt; }
+    virtual void OnLateUpdate(float dt) { (void)dt; }
+
 protected:
     Component() = default;
 
