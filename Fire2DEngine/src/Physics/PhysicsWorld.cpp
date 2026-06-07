@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <unordered_map>
 
 namespace Fire2D {
 using namespace Math;
@@ -146,8 +147,21 @@ bool TestOverlap(Collider* a, Collider* b) {
 } // namespace
 
 // ===========================================================================
-// Step — основной тик: броадфейз (O(N²)) + narrowphase + события
+// Step — основной тик: broadphase (uniform grid) + narrowphase + события
 // ===========================================================================
+
+void PhysicsWorld::SetBroadphaseCellSize(float s) { m_Grid.SetCellSize(s); }
+
+void PhysicsWorld::RebuildGrid() const {
+    m_Bounds.clear();
+    m_Bounds.reserve(m_Colliders.size());
+    for (Collider* c : m_Colliders) m_Bounds.push_back(c->GetBounds());
+
+    m_Grid.Clear();
+    for (std::size_t i = 0; i < m_Colliders.size(); ++i) {
+        m_Grid.Insert(m_Colliders[i], m_Bounds[i]);
+    }
+}
 
 void PhysicsWorld::Step() {
     // Почистить мёртвые объекты (могли быть помечены Destroy() но ещё не вычищены).
@@ -156,31 +170,52 @@ void PhysicsWorld::Step() {
         else                                                       ++it;
     }
 
+    // Авто-тюнинг cell size раз в ~60 кадров. Делает только когда auto on.
+    if (m_AutoSizeCountdown <= 0) {
+        // Нужны bounds — посчитаем разово, сохраним в m_Bounds, потом
+        // RebuildGrid переиспользует.
+        m_Bounds.clear();
+        m_Bounds.reserve(m_Colliders.size());
+        for (Collider* c : m_Colliders) m_Bounds.push_back(c->GetBounds());
+        m_Grid.RecomputeCellSize(m_Bounds);
+        m_AutoSizeCountdown = 60;
+    } else {
+        --m_AutoSizeCountdown;
+    }
+
+    RebuildGrid();
+
+    // Индекс collider* → его bounds в локальном массиве (O(1) lookup в narrowphase).
+    std::unordered_map<Collider*, std::size_t> idx;
+    idx.reserve(m_Colliders.size() * 2);
+    for (std::size_t i = 0; i < m_Colliders.size(); ++i) idx.emplace(m_Colliders[i], i);
+
+    // Сначала собираем подтверждённые пересечения в snapshot, и только потом
+    // диспатчим события. Без этого вызов Physics::Overlap* из OnTriggerEnter
+    // ребилдит m_Grid внутри ForEachPair → invalidate iterator.
+    std::vector<PairKey> contacts;
+    m_Grid.ForEachPair([&](Collider* a, Collider* b) {
+        auto ia = idx.find(a);
+        auto ib = idx.find(b);
+        if (ia == idx.end() || ib == idx.end()) return;
+        if (!m_Bounds[ia->second].Intersects(m_Bounds[ib->second])) return;
+        if (!TestOverlap(a, b)) return;
+        contacts.push_back(MakePair(a, b));
+    });
+
     std::set<PairKey> current;
+    for (const PairKey& key : contacts) {
+        current.insert(key);
 
-    for (size_t i = 0; i + 1 < m_Colliders.size(); ++i) {
-        Collider* a = m_Colliders[i];
-        const Rect ba = a->GetBounds();
-        for (size_t j = i + 1; j < m_Colliders.size(); ++j) {
-            Collider* b = m_Colliders[j];
-            // Broadphase — AABB vs AABB.
-            if (!ba.Intersects(b->GetBounds())) continue;
-            // Narrowphase.
-            if (!TestOverlap(a, b)) continue;
-
-            const PairKey key = MakePair(a, b);
-            current.insert(key);
-
-            const bool isNew = !m_LastContacts.count(key);
-            GameObject* goA = a->gameObject;
-            GameObject* goB = b->gameObject;
-            if (isNew) {
-                if (goA) goA->OnTriggerEnter(b);
-                if (goB) goB->OnTriggerEnter(a);
-            } else {
-                if (goA) goA->OnTriggerStay(b);
-                if (goB) goB->OnTriggerStay(a);
-            }
+        const bool isNew = !m_LastContacts.count(key);
+        GameObject* goA = key.a->gameObject;
+        GameObject* goB = key.b->gameObject;
+        if (isNew) {
+            if (goA) goA->OnTriggerEnter(key.b);
+            if (goB) goB->OnTriggerEnter(key.a);
+        } else {
+            if (goA) goA->OnTriggerStay(key.b);
+            if (goB) goB->OnTriggerStay(key.a);
         }
     }
 
@@ -368,8 +403,18 @@ std::vector<RaycastHit> PhysicsWorld::RaycastAll(Vec2 origin, Vec2 direction,
 // ===========================================================================
 
 std::vector<Collider*> PhysicsWorld::OverlapCircle(Vec2 center, float radius) const {
+    // Объекты могли двигаться с последнего Step — пересобираем grid под
+    // актуальные позиции. Cost = старого O(N) проходку; win — когда query rect
+    // покрывает малую часть мира, narrowphase запускается только по candidates.
+    RebuildGrid();
+    const Rect queryAABB{ center.x - radius, center.y - radius,
+                           radius * 2.0f,     radius * 2.0f };
+    std::vector<Collider*> candidates;
+    m_Grid.Query(queryAABB, candidates);
+
     std::vector<Collider*> result;
-    for (Collider* c : m_Colliders) {
+    result.reserve(candidates.size());
+    for (Collider* c : candidates) {
         if (!c->gameObject || !c->gameObject->IsAlive()) continue;
         if (auto* cc = dynamic_cast<CircleCollider*>(c)) {
             if (CircleCircle(center, radius, cc->WorldCenter(), cc->EffectiveRadius()))
@@ -383,9 +428,15 @@ std::vector<Collider*> PhysicsWorld::OverlapCircle(Vec2 center, float radius) co
 }
 
 std::vector<Collider*> PhysicsWorld::OverlapBox(Vec2 center, Vec2 size) const {
+    RebuildGrid();
     const Rect queryBox{ center.x - size.x*0.5f, center.y - size.y*0.5f, size.x, size.y };
+
+    std::vector<Collider*> candidates;
+    m_Grid.Query(queryBox, candidates);
+
     std::vector<Collider*> result;
-    for (Collider* c : m_Colliders) {
+    result.reserve(candidates.size());
+    for (Collider* c : candidates) {
         if (!c->gameObject || !c->gameObject->IsAlive()) continue;
         if (auto* cc = dynamic_cast<CircleCollider*>(c)) {
             // Query — AABB, поэтому обычный CircleAABB годится.

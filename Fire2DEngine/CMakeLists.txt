@@ -46,6 +46,7 @@ set(FIRE2D_SOURCES
     src/UI/Text/Text.cpp
     src/UI/Text/RichText.cpp
     src/Physics/PhysicsWorld.cpp
+    src/Physics/UniformGrid.cpp
     src/RHI/OpenGL/GLES3Device.cpp
     src/RHI/OpenGL/GLES3Shader.cpp
     src/RHI/OpenGL/GLES3Buffer.cpp
@@ -128,6 +129,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Physics/CircleCollider.h
     include/Fire2D/Physics/BoxCollider.h
     include/Fire2D/Physics/PhysicsWorld.h
+    include/Fire2D/Physics/UniformGrid.h
     include/Fire2D/Audio/AudioEngine.h
     include/Fire2D/Audio/AudioSource.h
     include/Fire2D/Audio/AudioClip.h

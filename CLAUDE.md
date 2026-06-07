@@ -435,6 +435,34 @@ Unity решает через layerMask. У нас пока нет layers — д
 1. `Raycast<Enemy>` — отфильтровать по типу
 2. Offset: `origin = myPos + dir * myRadius` — сдвинуть старт за свой коллайдер
 
+### Broadphase
+
+`PhysicsWorld` использует uniform-grid broadphase ([Physics/UniformGrid.h](Fire2DEngine/include/Fire2D/Physics/UniformGrid.h))
+— spatial hash из cells, в которые вставляются AABB колайдеров. Cell size
+по умолчанию авто-пересчитывается раз в 60 кадров по среднему максимальному
+side AABB × 2 (типичный коллайдер попадает в 1–4 cells).
+
+```cpp
+auto& phys = scene.GetPhysics();
+phys.SetBroadphaseCellSize(1.5f);  // фиксированный, отключает auto
+phys.BroadphaseCellSize();         // текущий
+phys.IsBroadphaseAutoSized();      // bool
+phys.BroadphaseCellCount();        // сколько cells занято — для профайла
+```
+
+Когда фиксировать вручную: если игра имеет известный профиль (платформер с
+тайлами 1×1, шутер с большими врагами 3×3), фикс может быть точнее чем auto.
+Если объекты сильно разного размера (большой босс + куча мелких пуль) —
+рассмотри отдельный bucket для крупных в будущем.
+
+`Step()` пересобирает grid каждый тик (объекты двигаются). `OverlapCircle/Box`
+тоже пересобирает grid (чтобы query отражал актуальные позиции, не stale
+последнего Step). Cost = старого O(N) проходка; win появляется когда query
+покрывает малую часть мира.
+
+`Raycast` пока **не** использует grid — ray traversal по cells (DDA) в TODO.
+Для сцен в сотни-тысячи колайдеров это уже узкое место.
+
 ---
 
 ## AssetManager
@@ -1196,7 +1224,7 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - **Transform иерархия**: Unity-style local/world API (`localPosition` + `position()/SetPosition()`), каскадный Destroy
 - **Math**: Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, **Mathf**, **Vec2 Unity-API**
 - **AssetManager**: weak-ref кэш текстур/AudioClip/SoundFont, Assets:: глобальный доступ
-- **Физика**: Collider/CircleCollider/BoxCollider, PhysicsWorld (O(N²) broadphase), `OnTrigger*`, `Raycast/RaycastAll`, `Raycast<T>/RaycastAll<T>`, `OverlapCircle/Box`, `RaycastHit::As<T>()`, `RaycastWhere` (с предикатом)
+- **Физика**: Collider/CircleCollider/BoxCollider, PhysicsWorld (uniform-grid broadphase, auto cell size), `OnTrigger*`, `Raycast/RaycastAll`, `Raycast<T>/RaycastAll<T>`, `OverlapCircle/Box`, `RaycastHit::As<T>()`, `RaycastWhere` (с предикатом)
 - **Audio**: AudioEngine на miniaudio, AudioClip (WAV/OGG/MP3/FLAC/procedural), OneShotSource, SoundFont на TinySoundFont (live NoteOn/NoteOff), MidiTrack на TinyMidiLoader
 - **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB` — kinematic movement с axis-by-axis resolve и edge-touch epsilon
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnPreRender (фоны) / OnRender (эффекты) / OnDestroy / OnTrigger*
@@ -1213,7 +1241,7 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 
 - **Rigidbody + collision response** (пока только триггеры, нет физ-отклика)
 - Layer masks / collision matrix
-- Broadphase upgrade (uniform grid) — пока O(N²)
+- Raycast broadphase (grid-DDA) — Raycast/RaycastAll сейчас всё ещё O(N)
 - UI Phase 4: Layout Groups (Horizontal/Vertical/Grid), Slider/Toggle/Scrollbar/Dropdown, World-Space Canvas, sprite атлас для UI, `Canvas::sortOrder` в рендере, word-wrap, `<u>`/`<s>`/`<sprite>` теги, touch/gamepad input в EventSystem
 - Tween / Animation
 - Input axes (Unity GetAxis)

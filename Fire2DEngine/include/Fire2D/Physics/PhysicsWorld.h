@@ -4,6 +4,7 @@
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
 #include "Fire2D/Physics/Collider.h"
+#include "Fire2D/Physics/UniformGrid.h"
 #include "Fire2D/Scene/Component.h"
 #include "Fire2D/Scene/GameObject.h"
 
@@ -96,6 +97,14 @@ public:
 
     const std::vector<Collider*>& Colliders() const { return m_Colliders; }
 
+    // --- Broadphase tuning -------------------------------------------------
+    // По умолчанию cell size авто-пересчитывается раз в N кадров по среднему
+    // размеру AABB. SetCellSize фиксирует значение и отключает auto.
+    void  SetBroadphaseCellSize(float s);     // > 0
+    float BroadphaseCellSize() const          { return m_Grid.CellSize(); }
+    bool  IsBroadphaseAutoSized() const       { return m_Grid.IsAutoSize(); }
+    std::size_t BroadphaseCellCount() const   { return m_Grid.CellCount(); }
+
 private:
     // Пара коллайдеров в порядке возрастания указателя — чтобы (a,b) и (b,a)
     // считались одним контактом.
@@ -112,6 +121,16 @@ private:
 
     std::vector<Collider*> m_Colliders;
     std::set<PairKey>      m_LastContacts;
+
+    // Grid и bounds-кэш. mutable потому что Overlap'ы (const) пересобирают
+    // grid под актуальные позиции — объекты могли двигаться с последнего Step.
+    mutable UniformGrid       m_Grid;
+    mutable std::vector<Rect> m_Bounds;
+    int                       m_AutoSizeCountdown = 0;
+
+    // Перезаливает m_Grid и m_Bounds из текущих m_Colliders. Вызывается из
+    // Step и Overlap* — гарантирует свежие позиции.
+    void RebuildGrid() const;
 };
 
 // --- Глобальный доступ (current world) -------------------------------------
