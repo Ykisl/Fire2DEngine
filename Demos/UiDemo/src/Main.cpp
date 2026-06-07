@@ -17,6 +17,7 @@
 
 #include <Fire2D/Fire2D.h>
 #include <Fire2D/IO/AsyncManifestLoader.h>
+#include <Fire2D/Scene/SpriteAnimator.h>
 
 #include <cmath>
 #include <cstdint>
@@ -241,6 +242,26 @@ public:
                 img->SetSprite(*spr);
             }
             img->color = { 1.0f, 1.0f, 1.0f, 1.0f };
+        }
+
+        // ---- SpriteAnimator demo (циклическая смена sprite'ов) ------------
+        // Большая фигура слева от sprite-ряда, циклически меняет
+        // circle → square → triangle с частотой 3 fps (через PingPong).
+        {
+            auto* go = Instantiate<GameObject>();
+            go->SetParent(canvas);
+            auto* rt = go->AddComponent<RectTransform>();
+            rt->anchorMin = { 0.5f, 0.0f };
+            rt->anchorMax = { 0.5f, 0.0f };
+            rt->pivot     = { 0.5f, 0.0f };
+            rt->sizeDelta = { 120.0f, 120.0f };
+            rt->anchoredPosition = { -240.0f, 70.0f };
+            go->AddComponent<Image>();
+            auto anim = Graphics::SpriteAnimation::FromNames(
+                { "circle", "square", "triangle" },
+                /*fps=*/3.0f,
+                Graphics::AnimationLoopMode::PingPong);
+            go->AddComponent<SpriteAnimator>()->Play(anim);
         }
 
         // ---- Центральный logo ----------------------------------------------

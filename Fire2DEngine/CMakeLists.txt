@@ -54,6 +54,8 @@ set(FIRE2D_SOURCES
     src/IO/AsyncManifestLoader.cpp
     src/IO/ThreadPool.cpp
     src/Graphics/SpriteAtlas.cpp
+    src/Graphics/SpriteAnimation.cpp
+    src/Scene/SpriteAnimator.cpp
     src/RHI/OpenGL/GLES3Device.cpp
     src/RHI/OpenGL/GLES3Shader.cpp
     src/RHI/OpenGL/GLES3Buffer.cpp
@@ -150,6 +152,10 @@ set(FIRE2D_HEADERS
     include/Fire2D/IO/SpriteAtlas/FsaSpriteEntry.h
     include/Fire2D/Graphics/AtlasSprite.h
     include/Fire2D/Graphics/SpriteAtlas.h
+    include/Fire2D/Graphics/AnimationLoopMode.h
+    include/Fire2D/Graphics/SpriteAnimation.h
+    include/Fire2D/Graphics/SpriteAnimationFrame.h
+    include/Fire2D/Scene/SpriteAnimator.h
     include/Fire2D/IO/Fpck/Fpck.h
     include/Fire2D/IO/Fpck/FpckCodec.h
     include/Fire2D/IO/Fpck/FpckEntry.h

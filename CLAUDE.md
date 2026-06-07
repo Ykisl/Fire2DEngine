@@ -840,6 +840,53 @@ Fire2DAtlasc --input <file.spriteatlas>
              [--verbose]
 ```
 
+### Sprite Animation (code-only в v1)
+
+`Graphics::SpriteAnimation` — список frame'ов (sprite-имя + duration) +
+LoopMode (Once | Loop | PingPong). Резолв sprite'ов через global registry
+на каждом frame-swap'е (Assets::GetSprite).
+
+`SpriteAnimator` — Component, auto-обнаруживает sibling `Image` (UI) ИЛИ
+`SpriteRenderer` (world) на том же GameObject. Image имеет приоритет.
+
+```cpp
+// Создание (code-only — нет .spriteanim файла пока):
+auto anim = Graphics::SpriteAnimation::FromNames(
+    { "run_01", "run_02", "run_03", "run_04" },
+    /*fps=*/12.0f,
+    Graphics::AnimationLoopMode::Loop);
+
+// Per-frame durations — если нужны разные:
+// auto anim = Graphics::SpriteAnimation::FromFrames({{"a", 0.2f}, {"b", 0.5f}});
+
+// Использование:
+auto* go = Instantiate<GameObject>();
+go->AddComponent<Image>();  // или SpriteRenderer
+auto* sa = go->AddComponent<SpriteAnimator>();
+sa->Play(anim);
+sa->speed = 2.0f;             // ускорить
+sa->onComplete = []{ ... };   // для Once: callback на конце
+sa->onCompleteEveryLoop = true; // для Loop/PingPong: на каждом цикле
+```
+
+Логика advance'а:
+- `m_Time += dt * speed` каждый OnUpdate
+- Когда `m_Time >= frames[m_FrameIdx].duration` → переход на след. frame
+  по LoopMode (вычитает duration → может перешагнуть несколько frame'ов
+  за один dt)
+- На каждый swap'е: lookup `Assets::GetSprite(frame.spriteName)` →
+  `target->SetSprite(*spr)`. Если sprite не в registry — silent skip
+  (попробуем след. кадр)
+
+API:
+- `Play(anim)` — reset cursor + autoplay первого frame
+- `Pause() / Resume() / Stop()`
+- `IsFinished()` — true только для Once после последнего frame
+- `CurrentFrame()` / `ElapsedTime()` / `Animation()` — accessors
+
+Format `.spriteanim` → `.fan` НЕ реализован в v1. Если понадобится
+manifest preload анимаций — добавим как separate phase.
+
 ---
 
 ## Math
