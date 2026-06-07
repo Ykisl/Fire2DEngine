@@ -4,6 +4,7 @@
 #include "Fire2D/Scene/Scene.h"
 #include "Fire2D/UI/Canvas.h"
 #include "Fire2D/UI/PointerHandler.h"
+#include "Fire2D/UI/Selectable.h"
 
 #include <algorithm>
 
@@ -57,6 +58,13 @@ void EventSystem::OnUpdate(float /*dt*/) {
             if (auto* h = m_PressTarget->FindComponent<IPointerHandler>())
                 h->OnPointerDown();
         }
+
+        // Эксклюзивный фокус: новый Selectable под кликом перехватывает
+        // выделение. Если кликнули в пустоту — снимаем все выделения.
+        Selectable* newSel = m_PressTarget
+            ? m_PressTarget->FindComponent<Selectable>()
+            : nullptr;
+        SetSelected(newSel ? m_PressTarget : nullptr);
     }
 
     // --- Up / Click ----------------------------------------------------
@@ -72,8 +80,27 @@ void EventSystem::OnUpdate(float /*dt*/) {
     }
 
     // Безопасность от висящих указателей на удалённые объекты.
-    if (m_LastHover && !m_LastHover->IsAlive())   m_LastHover   = nullptr;
+    if (m_LastHover && !m_LastHover->IsAlive())     m_LastHover   = nullptr;
     if (m_PressTarget && !m_PressTarget->IsAlive()) m_PressTarget = nullptr;
+    if (m_CurrentSelected && !m_CurrentSelected->IsAlive()) {
+        m_CurrentSelected = nullptr;
+    }
+}
+
+void EventSystem::SetSelected(GameObject* go) {
+    if (m_CurrentSelected == go) return;
+
+    if (m_CurrentSelected && m_CurrentSelected->IsAlive()) {
+        if (auto* s = m_CurrentSelected->FindComponent<Selectable>()) {
+            s->NotifySelectionChanged(false);
+        }
+    }
+    m_CurrentSelected = go;
+    if (m_CurrentSelected) {
+        if (auto* s = m_CurrentSelected->FindComponent<Selectable>()) {
+            s->NotifySelectionChanged(true);
+        }
+    }
 }
 
 } // namespace Fire2D

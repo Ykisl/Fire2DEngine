@@ -24,12 +24,21 @@ public:
 
     void OnUpdate(float dt) override;
 
+    // Unity-style currentSelectedGameObject. Эксклюзивный фокус — ровно
+    // один Selectable в сцене может быть "selected". Устанавливается
+    // автоматически по pointer click на Selectable'е (старый — deselect'ится).
+    // Передавай nullptr чтобы очистить выделение.
+    void        SetSelected(GameObject* go);
+    GameObject* Selected() const { return m_CurrentSelected; }
+
 private:
     // GameObject под курсором в прошлом кадре (для Enter/Exit).
     GameObject* m_LastHover    = nullptr;
     // GameObject, на котором был зафиксирован OnPointerDown (для Click /
     // позднего Up).
     GameObject* m_PressTarget  = nullptr;
+    // Текущий "selected" — последний кликнутый Selectable.
+    GameObject* m_CurrentSelected = nullptr;
 
     // Helper: пройти всем Canvas'ам в сцене (от большего sortOrder к меньшему,
     // в их пределах — позднее Instantiate'd сверху), вернуть первый hit.

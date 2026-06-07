@@ -36,6 +36,8 @@ set(FIRE2D_SOURCES
     src/UI/SDFTextBatch.cpp
     src/UI/EventSystem.cpp
     src/UI/Selectable.cpp
+    src/UI/Slider.cpp
+    src/UI/Scrollbar.cpp
     src/UI/Layout/LayoutGroup.cpp
     src/UI/Layout/ContentSizeFitter.cpp
     src/UI/Layout/HorizontalLayoutGroup.cpp
@@ -101,7 +103,10 @@ set(FIRE2D_HEADERS
     include/Fire2D/UI/RectTransform.h
     include/Fire2D/UI/SDFTextBatch.h
     include/Fire2D/UI/Selectable.h
+    include/Fire2D/UI/Slider.h
+    include/Fire2D/UI/Scrollbar.h
     include/Fire2D/UI/Text.h
+    include/Fire2D/UI/Toggle.h
     include/Fire2D/UI/Text/RichText.h
     include/Fire2D/UI/Text/Utf8.h
     include/Fire2D/UI/VertexSDFText.h

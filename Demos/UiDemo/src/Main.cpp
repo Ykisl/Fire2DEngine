@@ -273,6 +273,7 @@ public:
             btn->normalColor   = { 0.20f, 0.55f, 0.30f, 1.0f };
             btn->hoverColor    = { 0.30f, 0.75f, 0.45f, 1.0f };
             btn->pressedColor  = { 0.15f, 0.40f, 0.22f, 1.0f };
+            btn->selectedColor = btn->normalColor; // не "светимся" после клика
             btn->onClick = [canvas]{
                 FIRE2D_INFO("Button clicked!  (resetting scaler to MatchHeight)");
                 canvas->uiScaleMode        = UiScaleMode::ScaleWithScreenSize;
@@ -439,6 +440,124 @@ public:
             rrt->sizeDelta = { 160.0f, 36.0f };
             auto* img = row2->AddComponent<Image>();
             img->color = colColors[i];
+        }
+
+        // ---- Toggle + Slider + Scrollbar — слева внизу --------------------
+        // Контейнер VerticalLayoutGroup с авто-фиттером.
+        auto* controlsCol = Instantiate<UI::VerticalLayoutGroup>();
+        controlsCol->name = "Controls";
+        controlsCol->SetParent(canvas);
+        controlsCol->padding = UI::LayoutPadding(12.0f);
+        controlsCol->spacing = 14.0f;
+        controlsCol->hAlign  = UI::VerticalLayoutGroup::HAlign::Left;
+        controlsCol->vAlign  = UI::VerticalLayoutGroup::VAlign::Top;
+        {
+            auto* rt = controlsCol->AddComponent<RectTransform>();
+            rt->anchorMin = { 0.0f, 0.0f };
+            rt->anchorMax = { 0.0f, 0.0f };
+            rt->pivot     = { 0.0f, 0.0f };
+            rt->anchoredPosition = { 30.0f, 100.0f };
+            auto* bg = controlsCol->AddComponent<Image>();
+            bg->color = { 1.0f, 1.0f, 1.0f, 0.08f };
+            controlsCol->AddComponent<UI::ContentSizeFitter>()
+                ->SetFit(UI::ContentSizeFitter::Fit::PreferredSize);
+        }
+
+        // ---- Toggle ----
+        {
+            auto* togGo = Instantiate<GameObject>();
+            togGo->SetParent(controlsCol);
+            togGo->AddComponent<RectTransform>()->sizeDelta = { 32.0f, 32.0f };
+            auto* bg = togGo->AddComponent<Image>();
+            bg->color = { 0.25f, 0.25f, 0.30f, 1.0f };
+
+            // Checkmark — child Image, скрывается/показывается по isOn.
+            auto* mark = Instantiate<GameObject>();
+            mark->SetParent(togGo);
+            auto* mrt = mark->AddComponent<RectTransform>();
+            mrt->anchorMin = { 0.0f, 0.0f };
+            mrt->anchorMax = { 1.0f, 1.0f };
+            mrt->pivot     = { 0.5f, 0.5f };
+            mrt->sizeDelta = { -8.0f, -8.0f }; // inset 4px
+            auto* markImg = mark->AddComponent<Image>();
+            markImg->color = { 0.4f, 0.9f, 0.5f, 1.0f };
+
+            auto* tog = togGo->AddComponent<Toggle>();
+            tog->targetGraphic = bg;
+            tog->normalColor   = { 0.25f, 0.25f, 0.30f, 1.0f };
+            tog->hoverColor    = { 0.35f, 0.35f, 0.40f, 1.0f };
+            tog->pressedColor  = tog->hoverColor;  // без press-flash'а — состояние
+                                                    // показывает checkmark, а не bg
+            tog->selectedColor = tog->normalColor; // не "светимся" после клика
+            tog->checkmark     = markImg;
+            tog->isOn          = true;
+            tog->onValueChanged = [](bool on) {
+                FIRE2D_INFO(std::string("Toggle: ") + (on ? "ON" : "OFF"));
+            };
+        }
+
+        // ---- Slider 0..100 ----
+        {
+            auto* sliderGo = Instantiate<GameObject>();
+            sliderGo->SetParent(controlsCol);
+            sliderGo->AddComponent<RectTransform>()->sizeDelta = { 240.0f, 20.0f };
+            auto* trackImg = sliderGo->AddComponent<Image>();
+            trackImg->color = { 0.25f, 0.25f, 0.30f, 1.0f };
+
+            // Handle — child Image.
+            auto* handle = Instantiate<GameObject>();
+            handle->SetParent(sliderGo);
+            auto* hrt = handle->AddComponent<RectTransform>();
+            hrt->sizeDelta = { 24.0f, 28.0f };
+            auto* hImg = handle->AddComponent<Image>();
+            hImg->color = { 0.85f, 0.6f, 0.2f, 1.0f };
+
+            auto* slider = sliderGo->AddComponent<Slider>();
+            // Тинт-target = handle (track остаётся тёмным). Цвета в орandже-
+            // гамме под исходный hImg.
+            slider->targetGraphic = hImg;
+            slider->normalColor   = { 0.85f, 0.60f, 0.20f, 1.0f };
+            slider->hoverColor    = { 1.00f, 0.75f, 0.30f, 1.0f };
+            slider->pressedColor  = { 0.65f, 0.45f, 0.10f, 1.0f };
+            slider->selectedColor = slider->normalColor;
+            slider->handleRect    = hrt;
+            slider->minValue      = 0.0f;
+            slider->maxValue      = 100.0f;
+            slider->value         = 50.0f;
+            slider->onValueChanged = [](float v) {
+                FIRE2D_INFO("Slider value=" + std::to_string((int)v));
+            };
+        }
+
+        // ---- Scrollbar (вертикальный) ----
+        {
+            auto* sbGo = Instantiate<GameObject>();
+            sbGo->SetParent(controlsCol);
+            sbGo->AddComponent<RectTransform>()->sizeDelta = { 24.0f, 160.0f };
+            auto* trackImg = sbGo->AddComponent<Image>();
+            trackImg->color = { 0.25f, 0.25f, 0.30f, 1.0f };
+
+            auto* handle = Instantiate<GameObject>();
+            handle->SetParent(sbGo);
+            auto* hrt = handle->AddComponent<RectTransform>();
+            auto* hImg = handle->AddComponent<Image>();
+            hImg->color = { 0.4f, 0.7f, 1.0f, 1.0f };
+
+            auto* sb = sbGo->AddComponent<Scrollbar>();
+            // Тинтим handle (синий), track оставляем тёмным.
+            sb->targetGraphic = hImg;
+            sb->normalColor   = { 0.40f, 0.70f, 1.00f, 1.0f };
+            sb->hoverColor    = { 0.55f, 0.85f, 1.00f, 1.0f };
+            sb->pressedColor  = { 0.25f, 0.55f, 0.85f, 1.0f };
+            sb->selectedColor = sb->normalColor;
+            sb->handleRect    = hrt;
+            sb->direction     = Scrollbar::Direction::BottomToTop;
+            sb->size          = 0.3f;
+            sb->value         = 0.0f;
+            sb->onValueChanged = [](float v) {
+                FIRE2D_INFO("Scrollbar value=" +
+                            std::to_string((int)(v * 100.0f)) + "%");
+            };
         }
     }
 };
