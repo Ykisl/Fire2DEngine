@@ -29,6 +29,8 @@ set(FIRE2D_SOURCES
     src/Tilemap/Tilemap.cpp
     src/Scene/Scene.cpp
     src/Shading/ShaderAsset.cpp
+    src/UI/RectTransform.cpp
+    src/UI/Canvas.cpp
     src/Physics/PhysicsWorld.cpp
     src/RHI/OpenGL/GLES3Device.cpp
     src/RHI/OpenGL/GLES3Shader.cpp
@@ -70,7 +72,11 @@ set(FIRE2D_HEADERS
     include/Fire2D/Math/Quat.h
     include/Fire2D/Math/Transform2D.h
     include/Fire2D/Math/Rect.h
+    include/Fire2D/Math/ITransform.h
     include/Fire2D/Platform/Window.h
+    include/Fire2D/UI/RectTransform.h
+    include/Fire2D/UI/Canvas.h
+    include/Fire2D/UI/Image.h
     include/Fire2D/Scene/Component.h
     include/Fire2D/Scene/SpriteRenderer.h
     include/Fire2D/Scene/LineRenderer.h

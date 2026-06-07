@@ -2,6 +2,7 @@
 
 #include "Component.h"
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Math/ITransform.h"
 #include "Fire2D/Math/Transform2D.h"
 
 #include <algorithm>
@@ -28,21 +29,23 @@ class Scene;      // forward
 //       SetPosition(v), SetRotation(r), SetScale(v)  — сеттеры (конвертируют в local)
 //
 // Если у объекта нет родителя: local == world.
-class FIRE2D_EXPORT Transform {
+//
+// Реализует ITransform — тот же контракт, что у RectTransform для UI.
+class FIRE2D_EXPORT Transform : public ITransform {
 public:
     Vec2  localPosition = { 0.0f, 0.0f };
     float localRotation = 0.0f;
     Vec2  localScale    = { 1.0f, 1.0f };
 
     // Мировые координаты (Unity: transform.position/rotation/lossyScale).
-    Vec2  position() const;
-    float rotation() const;
-    Vec2  scale() const;
+    Vec2  position() const override;
+    float rotation() const override;
+    Vec2  scale()    const override;
 
     // Установка в мировой системе (Unity: transform.position = v).
     // Автоматически конвертирует в local через обратный transform родителя.
-    void SetPosition(Vec2 world);
-    void SetRotation(float world);
+    void SetPosition(Vec2 world) override;
+    void SetRotation(float world) override;
 
 private:
     friend class GameObject;

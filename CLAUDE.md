@@ -27,6 +27,8 @@ Fire2D/
 │   │   │                   # GameObject (Transform+иерархия), Scene
 │   │   ├── Tilemap/        # TileBehavior, Tileset, Tilemap
 │   │   │                   # (chunked, per-tile properties/logic, MoveAABB)
+│   │   ├── UI/             # Canvas, RectTransform, Image
+│   │   │                   # (Unity-style UI + CanvasScaler)
 │   │   └── RHI/            # IRenderDevice, IShader, IBuffer, IPipeline,
 │   │                       # ITexture, RHITypes
 │   └── src/                # реализации
@@ -39,8 +41,12 @@ Fire2D/
 │   ├── SceneDemo/          # Scene-as-entity + Transform-иерархия +
 │   │                       # физика (Collider+Raycast) + AssetManager + смена сцен
 │   ├── AudioDemo/          # beep + SF2 live synth + MIDI playback
-│   └── TilemapDemo/        # мини-платформер: WASD+Space, Tilemap,
-│                           # TileBehavior (шипы/пружины/монеты), MoveAABB
+│   ├── TilemapDemo/        # мини-платформер: WASD+Space, Tilemap,
+│   │                       # TileBehavior (шипы/пружины/монеты), MoveAABB
+│   ├── ShaderDemo/         # HLSL .shader pipeline (sprite + outline + keywords)
+│   ├── PostFxDemo/         # RenderTexture + MSAA + post-fx (WAVE/GRAYSCALE/VIGNETTE)
+│   └── UiDemo/             # Canvas/RectTransform/Image — HP-бар, corner icon, центр-logo
+│                           # (CanvasScaler автоматом подстраивает разрешение)
 ├── Sandbox/src/Main.cpp    # пустая стартовая точка
 └── build/                  # артефакты
 ```
@@ -841,6 +847,123 @@ texel-bleeding при движении камеры. Никаких артефа
 
 ---
 
+## UI — Canvas / RectTransform / Image (Unity-style)
+
+`Fire2D::Canvas` + `RectTransform` + `Image` — UI-система в духе Unity uGUI.
+Все UI-элементы живут в **reference pixel** пространстве (логические 1920×1080
+или другое), `CanvasScaler` переводит их в screen pixels автоматически.
+
+### Быстрый старт
+
+```cpp
+auto* canvas = Instantiate<Canvas>();
+canvas->referenceResolution = { 1920, 1080 };
+canvas->matchWidthOrHeight  = 0.5f;          // 0=width, 1=height, 0.5=log-blend
+
+auto* btn = Instantiate<GameObject>();
+btn->SetParent(canvas);                       // ← все UI-узлы дети Canvas'а
+
+auto* rt = btn->AddComponent<RectTransform>();
+rt->anchorMin = rt->anchorMax = { 0.5f, 0.5f }; // pinpoint-центр
+rt->pivot     = { 0.5f, 0.5f };
+rt->sizeDelta = { 200, 60 };
+rt->anchoredPosition = { 0, 0 };
+
+auto* img = btn->AddComponent<Image>();
+img->color = { 0.3f, 0.6f, 1.0f, 1.0f };       // без texture → закрашенный rect
+```
+
+### ITransform — общий контракт
+
+`Math::ITransform` объявляет `position()/rotation()/scale()/SetPosition()` —
+реализован И обычным `Transform` (на GameObject), И `RectTransform`. Можно писать
+код, который работает с любым видом трансформа.
+
+### RectTransform anchors
+
+- `anchorMin == anchorMax` (pinpoint): элемент приколочен к точке, `sizeDelta`
+  = его размер, `anchoredPosition` = offset pivot'а от точки якоря.
+- `anchorMin != anchorMax` (stretched): элемент тянется. Финальный размер =
+  `anchor_span * parent_size + sizeDelta`.
+
+Примеры:
+| Что | anchorMin | anchorMax | pivot | sizeDelta | anchoredPosition |
+|---|---|---|---|---|---|
+| Центр | (0.5,0.5) | (0.5,0.5) | (0.5,0.5) | (W,H) | (0,0) |
+| Верх-лево | (0,1) | (0,1) | (0,1) | (W,H) | (margin, -margin) |
+| Низ stretch | (0,0) | (1,0) | (0.5,0) | (extra, H) | (0, margin) |
+| Полный stretch | (0,0) | (1,1) | (0.5,0.5) | (-padX*2,-padY*2) | (0,0) |
+
+`GetRect()` возвращает финальный AABB в canvas-pixel space (bottom-left + size).
+
+### Иерархия
+
+`SetParent` на уровне GameObject. RectTransform смотрит у parent.GameObject
+есть ли свой RectTransform — если да, использует его rect. Если нет (родитель
+— сам Canvas или ванильный GameObject) — берёт `Canvas::ReferenceRect()`
+({0,0,refW,refH}). Fallback на отсутствие Canvas — 1920×1080.
+
+### CanvasScaler — режимы
+
+Unity-equivalent. `Canvas::uiScaleMode` + `Canvas::screenMatchMode` определяют,
+как reference resolution мапится на screen pixels:
+
+| Mode | Что делает | Use case |
+|---|---|---|
+| `ConstantPixelSize` | `scale = scaleFactor`, canvas = screen pixels. UI всегда одного пиксельного размера независимо от разрешения | Pixel-perfect UI, retro |
+| `ScaleWithScreenSize` + `MatchWidthOrHeight` | `scale = exp(lerp(log(sW), log(sH), match))`, где `sW = screenW/refW`, `sH = screenH/refH`. `match=0` — фиксируем ширину, `match=1` — высоту, `0.5` — log-blend | Большинство 2D игр |
+| `ScaleWithScreenSize` + `Expand` | `scale = min(sW, sH)` — канвас расширяется ≥ reference. Reference всегда виден целиком, по одной оси лишнее место | Гарантия, что весь UI всегда виден |
+| `ScaleWithScreenSize` + `Shrink` | `scale = max(sW, sH)` — канвас сжимается ≤ reference. Reference обрезается по одной оси | Когда лучше отрезать края, чем шкалить |
+
+`canvasW/H = screenW/H / scale` — фактический размер canvas-space.
+UI камера: `SetViewSize(canvasH)`, position = `(canvasW/2, canvasH/2)`.
+
+CanvasScaler разворачивается **каждый кадр** — UI пересобирается при ресайзе автоматически.
+
+`Constant Physical Size` (DPI-based) — НЕ реализован, нужен для мобильных.
+
+### Render flow
+
+Canvas — `GameObject`, рендерится в фазе `OnRender` после Scene SpriteBatch:
+1. Save MainCamera
+2. Конфигурирует UI-камеру (CanvasScaler) → MakeMain
+3. Рекурсивно обходит дочерние GameObject — каждый с `Image + RectTransform`
+   рисуется через внутренний SpriteBatch
+4. Восстанавливает прежний MainCamera
+
+Несколько Canvas в сцене — порядок по `Canvas::sortOrder` (TODO: сейчас рисуются
+в порядке Instantiate). Внутри одного Canvas — порядок отрисовки = порядок
+обхода детей (Unity convention).
+
+### Демо
+
+`Demos/UiDemo/` — HP-бар (растянут по нижнему краю, ширина пульсирует через
+`Mathf::PingPong`, цвет green→yellow→red), score-иконка в правом верхнем углу
+(круг, pulse-анимация через localScale), центральный logo (медленно вращается
+через localRotation). Поресайзь окно — углы остаются на местах. Клавиши 1..6
+переключают режимы CanvasScaler:
+
+| Key | Mode |
+|---|---|
+| 1 | ConstantPixelSize |
+| 2 | ScaleWithScreenSize + MatchWidth (match=0) |
+| 3 | ScaleWithScreenSize + MatchHeight (match=1) |
+| 4 | ScaleWithScreenSize + Match log-blend (match=0.5) |
+| 5 | ScaleWithScreenSize + Expand |
+| 6 | ScaleWithScreenSize + Shrink |
+
+### Ограничения MVP
+
+- Нет Text (требует stb_truetype + glyph atlas — P2)
+- Нет Layout Groups (Horizontal/Vertical/Grid)
+- Нет Button/EventSystem (нужен hit-testing + Input events)
+- Нет World-Space Canvas (только Screen-Space Overlay)
+- `sortOrder` поле есть, но между Canvas'ами не сортируется (порядок Instantiate)
+- Нет sprite атласа для UI
+- Нет CanvasScaler в режиме `Constant Physical Size` (DPI-based, для mobile)
+
+---
+
 ## Типичные ловушки
 
 ### Конструктор GameObject
@@ -961,14 +1084,14 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий
 - **Input latch**: `IsKeyPressed/Released` через event-latch (не state-diff) — не теряет fast-tap на низком FPS
 - **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) — `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы
+- **UI MVP**: `Canvas` (GameObject + CanvasScaler: ConstantPixelSize, ScaleWithScreenSize × {MatchWidthOrHeight log-blend, Expand, Shrink}), `RectTransform` (Unity-style anchors/pivot/sizeDelta/anchoredPosition с full stretched и pinpoint режимами), `Image` (texture + color + uvRect), `Math::ITransform` интерфейс — общий контракт для `Transform` и `RectTransform`. Resize-aware (UI пересобирается каждый кадр). Демо `Demos/UiDemo/` — клавиши 1..6 переключают scaler-режимы
 
 ### Не реализовано
 
 - **Rigidbody + collision response** (пока только триггеры, нет физ-отклика)
 - Layer masks / collision matrix
 - Broadphase upgrade (uniform grid) — пока O(N²)
-- Текст (stb_truetype / MSDF)
-- UI (retained-mode / ImGui)
+- UI Phase 2: Text (stb_truetype), Layout Groups (Horizontal/Vertical/Grid), Button + EventSystem (hover/click), Slider/Toggle, World-Space Canvas, sprite атлас для UI, `Canvas::sortOrder` сортировка между несколькими canvas'ами
 - Tween / Animation
 - Input axes (Unity GetAxis)
 - Частицы как компонент (ParticleSystem)

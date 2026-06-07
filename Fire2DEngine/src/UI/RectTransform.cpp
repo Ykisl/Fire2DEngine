@@ -1,0 +1,117 @@
+#include "Fire2D/UI/RectTransform.h"
+
+#include "Fire2D/Scene/GameObject.h"
+#include "Fire2D/UI/Canvas.h"
+
+#include <cmath>
+
+namespace Fire2D {
+
+using Math::Rect;
+using Math::Vec2;
+
+// Поиск parent-rect:
+//   1. Если GameObject-родитель имеет RectTransform → его GetRect().
+//   2. Если Canvas среди предков → его ReferenceRect().
+//   3. Иначе fallback 1920×1080.
+Rect RectTransform::ParentRect() const {
+    if (!gameObject) return { 0.0f, 0.0f, 1920.0f, 1080.0f };
+
+    if (auto* parent = gameObject->GetParent()) {
+        if (auto* prt = parent->GetComponent<RectTransform>()) {
+            return prt->GetRect();
+        }
+    }
+
+    if (auto* canvas = FindCanvasInAncestors(gameObject)) {
+        return canvas->ReferenceRect();
+    }
+
+    return { 0.0f, 0.0f, 1920.0f, 1080.0f };
+}
+
+// Unity-style resolve:
+//   anchorRect = (parent.min + parent.size*anchorMin,
+//                 parent.min + parent.size*anchorMax)
+//   anchorRefPoint = anchorRect.min + (anchorRect.size) * pivot
+//   rect.size      = anchorRect.size + sizeDelta
+//   ourPivotPoint  = anchorRefPoint + anchoredPosition
+//   rect.min       = ourPivotPoint - rect.size * pivot
+Rect RectTransform::GetRect() const {
+    const Rect parent   = ParentRect();
+    const Vec2 pMin     = { parent.x, parent.y };
+    const Vec2 pSize    = { parent.width, parent.height };
+
+    const Vec2 aMinPos  = { pMin.x + pSize.x * anchorMin.x,
+                            pMin.y + pSize.y * anchorMin.y };
+    const Vec2 aMaxPos  = { pMin.x + pSize.x * anchorMax.x,
+                            pMin.y + pSize.y * anchorMax.y };
+    const Vec2 aSpan    = { aMaxPos.x - aMinPos.x, aMaxPos.y - aMinPos.y };
+
+    const Vec2 refPoint = { aMinPos.x + aSpan.x * pivot.x,
+                            aMinPos.y + aSpan.y * pivot.y };
+
+    const Vec2 size     = { aSpan.x + sizeDelta.x,
+                            aSpan.y + sizeDelta.y };
+
+    const Vec2 myPivot  = { refPoint.x + anchoredPosition.x,
+                            refPoint.y + anchoredPosition.y };
+
+    return { myPivot.x - size.x * pivot.x,
+             myPivot.y - size.y * pivot.y,
+             size.x, size.y };
+}
+
+Vec2 RectTransform::position() const {
+    const Rect r = GetRect();
+    return { r.x + r.width * pivot.x, r.y + r.height * pivot.y };
+}
+
+float RectTransform::rotation() const {
+    if (!gameObject) return localRotation;
+    if (auto* parent = gameObject->GetParent()) {
+        if (auto* prt = parent->GetComponent<RectTransform>()) {
+            return prt->rotation() + localRotation;
+        }
+    }
+    return localRotation;
+}
+
+Vec2 RectTransform::scale() const {
+    if (!gameObject) return localScale;
+    if (auto* parent = gameObject->GetParent()) {
+        if (auto* prt = parent->GetComponent<RectTransform>()) {
+            const Vec2 ps = prt->scale();
+            return { ps.x * localScale.x, ps.y * localScale.y };
+        }
+    }
+    return localScale;
+}
+
+// SetPosition: меняем anchoredPosition так, чтобы pivot-point оказался в world.
+void RectTransform::SetPosition(Vec2 world) {
+    const Rect r        = GetRect();
+    const Vec2 curPivot = { r.x + r.width * pivot.x, r.y + r.height * pivot.y };
+    const Vec2 delta    = { world.x - curPivot.x, world.y - curPivot.y };
+    anchoredPosition.x += delta.x;
+    anchoredPosition.y += delta.y;
+}
+
+void RectTransform::SetRotation(float world) {
+    float parentRot = 0.0f;
+    if (gameObject) {
+        if (auto* parent = gameObject->GetParent()) {
+            if (auto* prt = parent->GetComponent<RectTransform>()) {
+                parentRot = prt->rotation();
+            }
+        }
+    }
+    localRotation = world - parentRot;
+}
+
+Vec2 RectTransform::size() const {
+    const Rect r = GetRect();
+    return { r.width, r.height };
+}
+
+} // namespace Fire2D
