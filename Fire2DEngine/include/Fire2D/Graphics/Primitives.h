@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/Mesh.h"
 #include "Fire2D/Graphics/Vertex2D.h"
 #include "Fire2D/Math/Rect.h"
@@ -15,17 +16,17 @@ using namespace Math;
 
 // Треугольник с отдельным цветом в каждой вершине.
 FIRE2D_EXPORT std::unique_ptr<Mesh> Triangle(
-    Vec2 p0, Vec4 c0,
-    Vec2 p1, Vec4 c1,
-    Vec2 p2, Vec4 c2);
+    Vec2 p0, Fire2D::Color c0,
+    Vec2 p1, Fire2D::Color c1,
+    Vec2 p2, Fire2D::Color c2);
 
 // Прямоугольник, заполненный сплошным цветом.
 FIRE2D_EXPORT std::unique_ptr<Mesh> Quad(
-    const Rect& rect, Vec4 color = { 1.0f, 1.0f, 1.0f, 1.0f });
+    const Rect& rect, Fire2D::Color color = Fire2D::Color::White());
 
 // Круг из `segments` треугольников, центр в `center`, радиус `radius`.
 FIRE2D_EXPORT std::unique_ptr<Mesh> Circle(
     Vec2 center, float radius, int segments = 32,
-    Vec4 color = { 1.0f, 1.0f, 1.0f, 1.0f });
+    Fire2D::Color color = Fire2D::Color::White());
 
 } // namespace Fire2D::Graphics::Primitives

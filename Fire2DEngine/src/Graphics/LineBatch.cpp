@@ -115,7 +115,7 @@ void LineBatch::Flush() {
     m_LineCount = 0;
 }
 
-void LineBatch::AddLine(Vec2 a, Vec2 b, Vec4 color, float thickness) {
+void LineBatch::AddLine(Vec2 a, Vec2 b, Fire2D::Color color, float thickness) {
     if (!m_InBatch) return;
     EnsureInitialized();
     if (m_LineCount >= m_MaxLines) Flush();
@@ -136,14 +136,14 @@ void LineBatch::AddLine(Vec2 a, Vec2 b, Vec4 color, float thickness) {
     ++m_LineCount;
 }
 
-void LineBatch::AddRay(Vec2 origin, Vec2 direction, float length, Vec4 color, float thickness) {
+void LineBatch::AddRay(Vec2 origin, Vec2 direction, float length, Fire2D::Color color, float thickness) {
     const float dl = std::sqrt(direction.x*direction.x + direction.y*direction.y);
     if (dl < 1e-6f) return;
     const Vec2 dn{ direction.x / dl, direction.y / dl };
     AddLine(origin, { origin.x + dn.x * length, origin.y + dn.y * length }, color, thickness);
 }
 
-void LineBatch::AddBox(Rect r, Vec4 color, float thickness) {
+void LineBatch::AddBox(Rect r, Fire2D::Color color, float thickness) {
     const Vec2 bl{ r.Left(),  r.Bottom() };
     const Vec2 br{ r.Right(), r.Bottom() };
     const Vec2 tr{ r.Right(), r.Top()    };
@@ -154,7 +154,7 @@ void LineBatch::AddBox(Rect r, Vec4 color, float thickness) {
     AddLine(tl, bl, color, thickness);
 }
 
-void LineBatch::AddOBB(Vec2 center, Vec2 halfSize, float rotation, Vec4 color, float thickness) {
+void LineBatch::AddOBB(Vec2 center, Vec2 halfSize, float rotation, Fire2D::Color color, float thickness) {
     const float c = std::cos(rotation), s = std::sin(rotation);
     auto rot = [&](Vec2 p) -> Vec2 {
         return { center.x + c*p.x - s*p.y, center.y + s*p.x + c*p.y };
@@ -169,7 +169,7 @@ void LineBatch::AddOBB(Vec2 center, Vec2 halfSize, float rotation, Vec4 color, f
     AddLine(tl, bl, color, thickness);
 }
 
-void LineBatch::AddCircle(Vec2 center, float radius, Vec4 color, float thickness, int segments) {
+void LineBatch::AddCircle(Vec2 center, float radius, Fire2D::Color color, float thickness, int segments) {
     if (segments < 3) segments = 3;
     const float step = Tau / static_cast<float>(segments);
     Vec2 prev{ center.x + radius, center.y };
@@ -182,13 +182,13 @@ void LineBatch::AddCircle(Vec2 center, float radius, Vec4 color, float thickness
     }
 }
 
-void LineBatch::AddPolyline(const Vec2* pts, size_t count, Vec4 color, float thickness, bool closed) {
+void LineBatch::AddPolyline(const Vec2* pts, size_t count, Fire2D::Color color, float thickness, bool closed) {
     if (count < 2) return;
     for (size_t i = 0; i + 1 < count; ++i) AddLine(pts[i], pts[i+1], color, thickness);
     if (closed) AddLine(pts[count-1], pts[0], color, thickness);
 }
 
-void LineBatch::AddArrow(Vec2 from, Vec2 to, Vec4 color, float thickness) {
+void LineBatch::AddArrow(Vec2 from, Vec2 to, Fire2D::Color color, float thickness) {
     AddLine(from, to, color, thickness);
     Vec2 d{ to.x - from.x, to.y - from.y };
     const float len = std::sqrt(d.x*d.x + d.y*d.y);

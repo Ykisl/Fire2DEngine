@@ -1,8 +1,8 @@
 #pragma once
 
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/VertexLayout.h"
 #include "Fire2D/Math/Vec2.h"
-#include "Fire2D/Math/Vec4.h"
 
 namespace Fire2D::Graphics {
 using namespace Math;
@@ -14,9 +14,9 @@ using namespace Math;
 //   layout(location = 1) in vec2 a_UV;
 //   layout(location = 2) in vec4 a_Color;
 struct Vertex2D {
-    Vec2 position;
-    Vec2 uv    = { 0.0f, 0.0f };
-    Vec4 color = { 1.0f, 1.0f, 1.0f, 1.0f };
+    Vec2  position;
+    Vec2  uv    = { 0.0f, 0.0f };
+    Color color = Color::White();
 };
 
 inline RHI::VertexLayout StandardVertex2DLayout() {

@@ -1,8 +1,8 @@
 #pragma once
 
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/VertexLayout.h"
 #include "Fire2D/Math/Vec2.h"
-#include "Fire2D/Math/Vec4.h"
 
 namespace Fire2D {
 
@@ -14,7 +14,7 @@ namespace Fire2D {
 struct VertexSDFText {
     Math::Vec2 position;
     Math::Vec2 uv     = { 0.0f, 0.0f };
-    Math::Vec4 color  = { 1.0f, 1.0f, 1.0f, 1.0f };
+    Color      color  = Color::White();
     float      weight = 0.0f;
 };
 

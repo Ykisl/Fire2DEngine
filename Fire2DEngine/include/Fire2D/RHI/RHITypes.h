@@ -4,7 +4,6 @@
 // конкретные заголовки точечно (BlendState.h, DepthState.h, ...), а старый
 // и обзорные include'ы получают всю поверхность RHI одной строкой.
 
-#include "Fire2D/RHI/Color.h"
 #include "Fire2D/RHI/Viewport.h"
 #include "Fire2D/RHI/CompareOp.h"
 #include "Fire2D/RHI/GraphicsAPI.h"

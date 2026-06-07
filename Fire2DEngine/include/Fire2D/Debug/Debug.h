@@ -1,9 +1,9 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
-#include "Fire2D/Math/Vec4.h"
 
 namespace Fire2D::Graphics { class LineBatch; }
 
@@ -27,12 +27,12 @@ FIRE2D_EXPORT Graphics::LineBatch* Current();
 FIRE2D_EXPORT void                 SetCurrent(Graphics::LineBatch* batch);
 
 // --- API ------------------------------------------------------------------
-FIRE2D_EXPORT void DrawLine   (Vec2 a, Vec2 b, Vec4 color = {1,1,1,1}, float thickness = 0.03f);
-FIRE2D_EXPORT void DrawRay    (Vec2 origin, Vec2 direction, float length, Vec4 color = {1,1,0,1}, float thickness = 0.03f);
-FIRE2D_EXPORT void DrawBox    (Rect r, Vec4 color = {0,1,0,1}, float thickness = 0.03f);
-FIRE2D_EXPORT void DrawOBB    (Vec2 center, Vec2 halfSize, float rotation, Vec4 color = {0,1,0,1}, float thickness = 0.03f);
-FIRE2D_EXPORT void DrawCircle (Vec2 center, float radius, Vec4 color = {0,1,1,1}, float thickness = 0.03f, int segments = 24);
-FIRE2D_EXPORT void DrawArrow  (Vec2 from, Vec2 to, Vec4 color = {1,0.5f,0,1}, float thickness = 0.03f);
-FIRE2D_EXPORT void DrawCross  (Vec2 center, float size = 0.2f, Vec4 color = {1,0,0,1}, float thickness = 0.03f); // +
+FIRE2D_EXPORT void DrawLine   (Vec2 a, Vec2 b, Fire2D::Color color = Fire2D::Color::White(), float thickness = 0.03f);
+FIRE2D_EXPORT void DrawRay    (Vec2 origin, Vec2 direction, float length, Fire2D::Color color = Fire2D::Color::Yellow(), float thickness = 0.03f);
+FIRE2D_EXPORT void DrawBox    (Rect r, Fire2D::Color color = Fire2D::Color::Green(), float thickness = 0.03f);
+FIRE2D_EXPORT void DrawOBB    (Vec2 center, Vec2 halfSize, float rotation, Fire2D::Color color = Fire2D::Color::Green(), float thickness = 0.03f);
+FIRE2D_EXPORT void DrawCircle (Vec2 center, float radius, Fire2D::Color color = Fire2D::Color::Cyan(), float thickness = 0.03f, int segments = 24);
+FIRE2D_EXPORT void DrawArrow  (Vec2 from, Vec2 to, Fire2D::Color color = { 1.0f, 0.5f, 0.0f, 1.0f }, float thickness = 0.03f);
+FIRE2D_EXPORT void DrawCross  (Vec2 center, float size = 0.2f, Fire2D::Color color = Fire2D::Color::Red(), float thickness = 0.03f); // +
 
 } // namespace Fire2D::Debug

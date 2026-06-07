@@ -57,6 +57,13 @@ struct TweenImpl {
     std::function<void(float t)>     onUpdate;
     std::function<void()>            onKill;
 
+    // Сброс lazy-захвата start значения (см. LazyStart.h). Вызывается
+    // Sequence'ом на loop restart, чтобы следующая итерация sequence'а
+    // снова сняла актуальное current-значение target'а. Standalone tween
+    // loops это НЕ вызывают (поведение совпадает с eager: start остаётся
+    // тем что было на первом apply).
+    std::function<void()>            resetLazy;
+
     // Marker — t=1 already applied? (нужно когда Yoyo, чтобы не пропустить
     // crisp end-state перед переключением dir).
     bool finalApplied = false;

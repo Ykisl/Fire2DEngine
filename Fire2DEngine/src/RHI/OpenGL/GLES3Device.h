@@ -28,7 +28,7 @@ public:
     std::unique_ptr<IRenderTarget> CreateRenderTarget(const RenderTargetDesc&) override;
 
     void SetViewport(const Viewport& vp) override;
-    void SetClearColor(const Color4f& c) override;
+    void SetClearColor(const Fire2D::Color& c) override;
     void Clear(uint32_t flags) override;
     void BindRenderTarget(IRenderTarget* rt) override;
     void ResolveRenderTarget(IRenderTarget* rt) override;

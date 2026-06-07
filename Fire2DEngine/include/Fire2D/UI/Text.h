@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/Text/Font.h"
-#include "Fire2D/Math/Vec4.h"
 #include "Fire2D/UI/Graphic.h"
 
 #include <cstdint>
@@ -34,7 +34,7 @@ class FIRE2D_EXPORT Text : public Graphic {
 public:
     std::shared_ptr<Graphics::Font> font;
     std::string                     text;     // UTF-8
-    Math::Vec4                      color    = { 1.0f, 1.0f, 1.0f, 1.0f };
+    Color                           color    = Color::White();
     float                           fontSize = 32.0f; // canvas px
     TextAlign                       alignH   = TextAlign::Left;
     VertAlign                       alignV   = VertAlign::Top;

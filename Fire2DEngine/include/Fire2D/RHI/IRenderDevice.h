@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/RHI/RHITypes.h"
 #include "Fire2D/RHI/IShader.h"
 #include "Fire2D/RHI/IBuffer.h"
@@ -36,7 +37,7 @@ public:
 
     // --- Render state -----------------------------------------------------
     virtual void SetViewport(const Viewport& vp) = 0;
-    virtual void SetClearColor(const Color4f& color) = 0;
+    virtual void SetClearColor(const Fire2D::Color& color) = 0;
     virtual void Clear(uint32_t flags) = 0;
     // Сделать render target активным. nullptr — отрисовка идёт в backbuffer
     // (window default framebuffer). Auto-устанавливает viewport под размер RT;

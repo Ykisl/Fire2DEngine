@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Math/Vec2.h"
 #include "Fire2D/Math/Vec3.h"
 #include "Fire2D/Math/Vec4.h"
@@ -14,10 +15,12 @@ using namespace Math;
 // При необходимости добавить новый формат — пишется ещё одна специализация.
 template<typename T> struct VertexFormatOf;
 
-template<> struct VertexFormatOf<float> { static constexpr RHI::VertexFormat value = RHI::VertexFormat::Float32;   };
-template<> struct VertexFormatOf<Vec2>  { static constexpr RHI::VertexFormat value = RHI::VertexFormat::Float32x2; };
-template<> struct VertexFormatOf<Vec3>  { static constexpr RHI::VertexFormat value = RHI::VertexFormat::Float32x3; };
-template<> struct VertexFormatOf<Vec4>  { static constexpr RHI::VertexFormat value = RHI::VertexFormat::Float32x4; };
+template<> struct VertexFormatOf<float>          { static constexpr RHI::VertexFormat value = RHI::VertexFormat::Float32;   };
+template<> struct VertexFormatOf<Vec2>           { static constexpr RHI::VertexFormat value = RHI::VertexFormat::Float32x2; };
+template<> struct VertexFormatOf<Vec3>           { static constexpr RHI::VertexFormat value = RHI::VertexFormat::Float32x3; };
+template<> struct VertexFormatOf<Vec4>           { static constexpr RHI::VertexFormat value = RHI::VertexFormat::Float32x4; };
+// Color = 4 contiguous float'а (r,g,b,a), бинарно совместим с Float32x4.
+template<> struct VertexFormatOf<Fire2D::Color>  { static constexpr RHI::VertexFormat value = RHI::VertexFormat::Float32x4; };
 
 // Строитель vertex layout'а по вашей C++-структуре.
 //

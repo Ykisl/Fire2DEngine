@@ -16,7 +16,7 @@ int HexDigit(char c) {
     return -1;
 }
 
-bool ParseHexColor(std::string_view hex, Math::Vec4& out) {
+bool ParseHexColor(std::string_view hex, Color& out) {
     if (hex.empty()) return false;
     if (hex.size() != 3 && hex.size() != 6 && hex.size() != 8) return false;
     int v[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
@@ -26,15 +26,15 @@ bool ParseHexColor(std::string_view hex, Math::Vec4& out) {
         v[i] = d;
     }
     if (hex.size() == 3) {
-        out.x = (v[0] * 17) / 255.0f;
-        out.y = (v[1] * 17) / 255.0f;
-        out.z = (v[2] * 17) / 255.0f;
-        out.w = 1.0f;
+        out.r = (v[0] * 17) / 255.0f;
+        out.g = (v[1] * 17) / 255.0f;
+        out.b = (v[2] * 17) / 255.0f;
+        out.a = 1.0f;
     } else {
-        out.x = (v[0] * 16 + v[1]) / 255.0f;
-        out.y = (v[2] * 16 + v[3]) / 255.0f;
-        out.z = (v[4] * 16 + v[5]) / 255.0f;
-        out.w = hex.size() == 8 ? (v[6] * 16 + v[7]) / 255.0f : 1.0f;
+        out.r = (v[0] * 16 + v[1]) / 255.0f;
+        out.g = (v[2] * 16 + v[3]) / 255.0f;
+        out.b = (v[4] * 16 + v[5]) / 255.0f;
+        out.a = hex.size() == 8 ? (v[6] * 16 + v[7]) / 255.0f : 1.0f;
     }
     return true;
 }
@@ -47,16 +47,16 @@ bool StartsWith(std::string_view s, std::string_view prefix) {
 } // namespace
 
 void ParseStyledText(std::string_view src,
-                     Math::Vec4 defaultColor, float defaultSize, bool richText,
+                     Color defaultColor, float defaultSize, bool richText,
                      std::vector<StyledLine>& outLines)
 {
-    Math::Vec4 curColor  = defaultColor;
-    float      curSize   = defaultSize;
-    int        boldDepth = 0;
-    int        italDepth = 0;
+    Color curColor  = defaultColor;
+    float curSize   = defaultSize;
+    int   boldDepth = 0;
+    int   italDepth = 0;
 
-    std::vector<Math::Vec4> colorStack;
-    std::vector<float>      sizeStack;
+    std::vector<Color> colorStack;
+    std::vector<float> sizeStack;
 
     outLines.clear();
     outLines.emplace_back();
@@ -86,7 +86,7 @@ void ParseStyledText(std::string_view src,
                 if (tag == "br") {
                     newLine();
                 } else if (StartsWith(tag, "color=#")) {
-                    Math::Vec4 cc;
+                    Color cc;
                     if (ParseHexColor(tag.substr(7), cc)) {
                         colorStack.push_back(curColor);
                         curColor = cc;

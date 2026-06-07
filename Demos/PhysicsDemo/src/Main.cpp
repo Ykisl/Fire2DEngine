@@ -42,7 +42,7 @@ std::shared_ptr<Graphics::Texture> MakeCircleTex() {
 // Стенка — static collider (без Rigidbody2D). Используется для bounds.
 class Wall : public GameObject {
 public:
-    Wall(Vec2 center, Vec2 halfSize, Vec4 color)
+    Wall(Vec2 center, Vec2 halfSize, Color color)
         : m_Center(center), m_HalfSize(halfSize), m_Color(color) {}
 
     void OnInit() override {
@@ -57,13 +57,13 @@ public:
     }
 private:
     Vec2 m_Center, m_HalfSize;
-    Vec4 m_Color;
+    Color m_Color;
 };
 
 // Шарик — динамическое тело.
 class Ball : public GameObject {
 public:
-    Ball(Vec2 pos, float radius, Vec4 color)
+    Ball(Vec2 pos, float radius, Color color)
         : m_Pos(pos), m_Radius(radius), m_Color(color) {}
 
     void OnInit() override {
@@ -87,8 +87,8 @@ public:
     void OnCollisionEnter(Collider* /*other*/, const Contact& /*c*/) override {
         auto* sr = GetComponent<SpriteRenderer>();
         if (!sr) return;
-        const Vec4 flash{ 1.0f, 1.0f, 1.0f, 1.0f };
-        const Vec4 orig = m_Color;
+        const Color flash{ 1.0f, 1.0f, 1.0f, 1.0f };
+        const Color orig = m_Color;
         using namespace Fire2D::Animation;
         sr->color = flash;
         // Tween от white обратно к orig за 0.3с.
@@ -98,7 +98,7 @@ public:
 private:
     Vec2  m_Pos;
     float m_Radius;
-    Vec4  m_Color;
+    Color  m_Color;
     std::shared_ptr<Graphics::Texture> m_Tex;
 };
 
@@ -114,7 +114,7 @@ public:
             std::uniform_real_distribution<float> rRad(0.25f, 0.6f);
             std::uniform_real_distribution<float> rCol(0.4f, 1.0f);
             const float r = rRad(m_Rng);
-            const Vec4 col{ rCol(m_Rng), rCol(m_Rng), rCol(m_Rng), 1.0f };
+            const Color col{ rCol(m_Rng), rCol(m_Rng), rCol(m_Rng), 1.0f };
 
             GetScene()->Instantiate<Ball>(mouseWorld, r, col);
         }
@@ -140,7 +140,7 @@ public:
         cam->MakeMain();
 
         // Стенки — пол, потолок, лево, право.
-        const Vec4 wallC = { 0.25f, 0.32f, 0.45f, 1.0f };
+        const Color wallC = { 0.25f, 0.32f, 0.45f, 1.0f };
         Instantiate<Wall>(Vec2{ 0.0f, -kWorldHalfH },         Vec2{ kWorldHalfW + 1.0f, 0.5f }, wallC);  // floor
         Instantiate<Wall>(Vec2{ 0.0f,  kWorldHalfH },         Vec2{ kWorldHalfW + 1.0f, 0.5f }, wallC);  // ceiling
         Instantiate<Wall>(Vec2{ -kWorldHalfW, 0.0f },         Vec2{ 0.5f, kWorldHalfH }, wallC);        // left
@@ -156,7 +156,7 @@ public:
             Instantiate<Ball>(
                 Vec2{ rx(rng), ry(rng) },
                 rRad(rng),
-                Vec4{ rCol(rng), rCol(rng), rCol(rng), 1.0f });
+                Color{ rCol(rng), rCol(rng), rCol(rng), 1.0f });
         }
 
         Instantiate<Spawner>();

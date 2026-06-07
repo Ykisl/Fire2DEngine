@@ -75,7 +75,7 @@ std::shared_ptr<Graphics::Texture> MakeDvdLogoTexture() {
         flipped.data(), (uint32_t)W, (uint32_t)H, RHI::PixelFormat::RGBA8, opts);
 }
 
-constexpr Vec4 kPalette[] = {
+constexpr Color kPalette[] = {
     { 1.00f, 0.20f, 0.20f, 1.0f },
     { 0.20f, 1.00f, 0.20f, 1.0f },
     { 0.30f, 0.50f, 1.00f, 1.0f },
@@ -132,7 +132,7 @@ public:
 
         if (bounced) {
             std::uniform_int_distribution<int> d(0, kPaletteSize - 1);
-            Vec4 next;
+            Color next;
             do { next = kPalette[d(m_Rng)]; } while (next == m_Sprite.color);
             m_Sprite.color = next;
         }

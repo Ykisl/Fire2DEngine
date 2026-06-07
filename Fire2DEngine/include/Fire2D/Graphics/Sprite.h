@@ -1,9 +1,9 @@
 #pragma once
 
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
-#include "Fire2D/Math/Vec4.h"
 
 #include <memory>
 
@@ -22,8 +22,8 @@ struct Sprite {
     Vec2  size     = { 1.0f, 1.0f };
     Vec2  origin   = { 0.5f, 0.5f };
     float rotation = 0.0f; // радианы
-    Vec4  color    = { 1.0f, 1.0f, 1.0f, 1.0f };
-    Rect  uvRect   = { 0.0f, 0.0f, 1.0f, 1.0f }; // sub-region в текстуре
+    Fire2D::Color color = Fire2D::Color::White();
+    Rect          uvRect = { 0.0f, 0.0f, 1.0f, 1.0f }; // sub-region в текстуре
 };
 
 } // namespace Fire2D::Graphics

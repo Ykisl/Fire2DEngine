@@ -1,5 +1,6 @@
 #include "Fire2D/Animation/Tween.h"
 
+#include "Fire2D/Animation/LazyStart.h"
 #include "Fire2D/Animation/SequenceImpl.h"
 #include "Fire2D/Animation/TweenImpl.h"
 #include "Fire2D/Animation/TweenManager.h"
@@ -33,74 +34,112 @@ std::shared_ptr<TweenImpl> MakeImpl(float duration, GameObject* owner) {
     return impl;
 }
 
+// Хелпер: создаёт shared LazyStart<T> + ставит TweenImpl::resetLazy
+// callback, который сбрасывает captured=false. Возвращает указатель для
+// захвата в apply lambda.
+template <typename T>
+std::shared_ptr<LazyStart<T>> MakeLazy(TweenImpl& impl) {
+    auto lazy = std::make_shared<LazyStart<T>>();
+    impl.resetLazy = [lazy] { lazy->captured = false; };
+    return lazy;
+}
+
 } // namespace
 
 TweenHandle Move(GameObject& go, Vec2 target, float duration) {
     auto impl = MakeImpl(duration, &go);
-    const Vec2 start = go.transform.position();
+    auto lazy = MakeLazy<Vec2>(*impl);
     GameObject* p = &go;
-    impl->apply = [p, start, target](float t) {
-        p->transform.SetPosition(LerpV2(start, target, t));
+    impl->apply = [p, lazy, target](float t) {
+        if (!lazy->captured) {
+            lazy->value    = p->transform.position();
+            lazy->captured = true;
+        }
+        p->transform.SetPosition(LerpV2(lazy->value, target, t));
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }
 
 TweenHandle Scale(GameObject& go, Vec2 target, float duration) {
     auto impl = MakeImpl(duration, &go);
-    const Vec2 start = go.transform.localScale;
+    auto lazy = MakeLazy<Vec2>(*impl);
     GameObject* p = &go;
-    impl->apply = [p, start, target](float t) {
-        p->transform.localScale = LerpV2(start, target, t);
+    impl->apply = [p, lazy, target](float t) {
+        if (!lazy->captured) {
+            lazy->value    = p->transform.localScale;
+            lazy->captured = true;
+        }
+        p->transform.localScale = LerpV2(lazy->value, target, t);
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }
 
 TweenHandle Rotate(GameObject& go, float target, float duration) {
     auto impl = MakeImpl(duration, &go);
-    const float start = go.transform.rotation();
+    auto lazy = MakeLazy<float>(*impl);
     GameObject* p = &go;
-    impl->apply = [p, start, target](float t) {
-        p->transform.SetRotation(start + (target - start) * t);
+    impl->apply = [p, lazy, target](float t) {
+        if (!lazy->captured) {
+            lazy->value    = p->transform.rotation();
+            lazy->captured = true;
+        }
+        p->transform.SetRotation(lazy->value + (target - lazy->value) * t);
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }
 
-TweenHandle Color(Image& img, Vec4 target, float duration) {
+TweenHandle Color(Image& img, Fire2D::Color target, float duration) {
     auto impl = MakeImpl(duration, img.gameObject);
-    const Vec4 start = img.color;
+    auto lazy = MakeLazy<Fire2D::Color>(*impl);
     Image* p = &img;
-    impl->apply = [p, start, target](float t) {
-        p->color = LerpV4(start, target, t);
+    impl->apply = [p, lazy, target](float t) {
+        if (!lazy->captured) {
+            lazy->value    = p->color;
+            lazy->captured = true;
+        }
+        p->color = Fire2D::Color::Lerp(lazy->value, target, t);
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }
 
 TweenHandle Fade(Image& img, float targetA, float duration) {
     auto impl = MakeImpl(duration, img.gameObject);
-    const float start = img.color.w;
+    auto lazy = MakeLazy<float>(*impl);
     Image* p = &img;
-    impl->apply = [p, start, targetA](float t) {
-        p->color.w = start + (targetA - start) * t;
+    impl->apply = [p, lazy, targetA](float t) {
+        if (!lazy->captured) {
+            lazy->value    = p->color.a;
+            lazy->captured = true;
+        }
+        p->color.a = lazy->value + (targetA - lazy->value) * t;
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }
 
-TweenHandle ColorSR(SpriteRenderer& sr, Vec4 target, float duration) {
+TweenHandle ColorSR(SpriteRenderer& sr, Fire2D::Color target, float duration) {
     auto impl = MakeImpl(duration, sr.gameObject);
-    const Vec4 start = sr.color;
+    auto lazy = MakeLazy<Fire2D::Color>(*impl);
     SpriteRenderer* p = &sr;
-    impl->apply = [p, start, target](float t) {
-        p->color = LerpV4(start, target, t);
+    impl->apply = [p, lazy, target](float t) {
+        if (!lazy->captured) {
+            lazy->value    = p->color;
+            lazy->captured = true;
+        }
+        p->color = Fire2D::Color::Lerp(lazy->value, target, t);
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }
 
 TweenHandle FadeSR(SpriteRenderer& sr, float targetA, float duration) {
     auto impl = MakeImpl(duration, sr.gameObject);
-    const float start = sr.color.w;
+    auto lazy = MakeLazy<float>(*impl);
     SpriteRenderer* p = &sr;
-    impl->apply = [p, start, targetA](float t) {
-        p->color.w = start + (targetA - start) * t;
+    impl->apply = [p, lazy, targetA](float t) {
+        if (!lazy->captured) {
+            lazy->value    = p->color.a;
+            lazy->captured = true;
+        }
+        p->color.a = lazy->value + (targetA - lazy->value) * t;
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }
@@ -108,10 +147,14 @@ TweenHandle FadeSR(SpriteRenderer& sr, float targetA, float duration) {
 TweenHandle ValueTo(float& value, float target, float duration) {
     // owner = nullptr — caller отвечает за lifetime ссылочной переменной.
     auto impl = MakeImpl(duration, nullptr);
-    const float start = value;
+    auto lazy = MakeLazy<float>(*impl);
     float* p = &value;
-    impl->apply = [p, start, target](float t) {
-        *p = start + (target - start) * t;
+    impl->apply = [p, lazy, target](float t) {
+        if (!lazy->captured) {
+            lazy->value    = *p;
+            lazy->captured = true;
+        }
+        *p = lazy->value + (target - lazy->value) * t;
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }
@@ -120,30 +163,42 @@ TweenHandle ValueTo(float& value, float target, float duration) {
 
 TweenHandle RectMove(RectTransform& rt, Vec2 target, float duration) {
     auto impl = MakeImpl(duration, rt.gameObject);
-    const Vec2 start = rt.anchoredPosition;
+    auto lazy = MakeLazy<Vec2>(*impl);
     RectTransform* p = &rt;
-    impl->apply = [p, start, target](float t) {
-        p->anchoredPosition = LerpV2(start, target, t);
+    impl->apply = [p, lazy, target](float t) {
+        if (!lazy->captured) {
+            lazy->value    = p->anchoredPosition;
+            lazy->captured = true;
+        }
+        p->anchoredPosition = LerpV2(lazy->value, target, t);
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }
 
 TweenHandle RectScale(RectTransform& rt, Vec2 target, float duration) {
     auto impl = MakeImpl(duration, rt.gameObject);
-    const Vec2 start = rt.localScale;
+    auto lazy = MakeLazy<Vec2>(*impl);
     RectTransform* p = &rt;
-    impl->apply = [p, start, target](float t) {
-        p->localScale = LerpV2(start, target, t);
+    impl->apply = [p, lazy, target](float t) {
+        if (!lazy->captured) {
+            lazy->value    = p->localScale;
+            lazy->captured = true;
+        }
+        p->localScale = LerpV2(lazy->value, target, t);
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }
 
 TweenHandle RectSize(RectTransform& rt, Vec2 target, float duration) {
     auto impl = MakeImpl(duration, rt.gameObject);
-    const Vec2 start = rt.sizeDelta;
+    auto lazy = MakeLazy<Vec2>(*impl);
     RectTransform* p = &rt;
-    impl->apply = [p, start, target](float t) {
-        p->sizeDelta = LerpV2(start, target, t);
+    impl->apply = [p, lazy, target](float t) {
+        if (!lazy->captured) {
+            lazy->value    = p->sizeDelta;
+            lazy->captured = true;
+        }
+        p->sizeDelta = LerpV2(lazy->value, target, t);
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }

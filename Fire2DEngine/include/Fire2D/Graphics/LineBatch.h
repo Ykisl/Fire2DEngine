@@ -1,10 +1,10 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/Vertex2D.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
-#include "Fire2D/Math/Vec4.h"
 #include "Fire2D/RHI/IBuffer.h"
 
 #include <memory>
@@ -36,25 +36,25 @@ public:
     void End();       // flush + завершение кадра
 
     // --- Примитивы --------------------------------------------------------
-    void AddLine(Vec2 a, Vec2 b, Vec4 color, float thickness = 0.03f);
+    void AddLine(Vec2 a, Vec2 b, Fire2D::Color color, float thickness = 0.03f);
 
     // Луч из origin с заданной длиной.
-    void AddRay(Vec2 origin, Vec2 direction, float length, Vec4 color, float thickness = 0.03f);
+    void AddRay(Vec2 origin, Vec2 direction, float length, Fire2D::Color color, float thickness = 0.03f);
 
     // AABB-прямоугольник (4 линии).
-    void AddBox(Rect r, Vec4 color, float thickness = 0.03f);
+    void AddBox(Rect r, Fire2D::Color color, float thickness = 0.03f);
 
     // Повёрнутый OBB (центр, полуразмер, rotation в радианах).
-    void AddOBB(Vec2 center, Vec2 halfSize, float rotation, Vec4 color, float thickness = 0.03f);
+    void AddOBB(Vec2 center, Vec2 halfSize, float rotation, Fire2D::Color color, float thickness = 0.03f);
 
     // Окружность через polyline (больше segments — плавнее).
-    void AddCircle(Vec2 center, float radius, Vec4 color, float thickness = 0.03f, int segments = 24);
+    void AddCircle(Vec2 center, float radius, Fire2D::Color color, float thickness = 0.03f, int segments = 24);
 
     // Ломаная из точек. closed — соединить конец с началом.
-    void AddPolyline(const Vec2* points, size_t count, Vec4 color, float thickness = 0.03f, bool closed = false);
+    void AddPolyline(const Vec2* points, size_t count, Fire2D::Color color, float thickness = 0.03f, bool closed = false);
 
     // Стрелка (line + треугольник на конце).
-    void AddArrow(Vec2 from, Vec2 to, Vec4 color, float thickness = 0.03f);
+    void AddArrow(Vec2 from, Vec2 to, Fire2D::Color color, float thickness = 0.03f);
 
     std::size_t LineCount() const { return m_LineCount; }
 

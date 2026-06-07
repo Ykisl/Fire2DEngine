@@ -2,9 +2,9 @@
 
 #include "Component.h"
 #include "Fire2D/Graphics/AtlasSprite.h"
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Vec2.h"
-#include "Fire2D/Math/Vec4.h"
 #include "Fire2D/Math/Rect.h"
 
 #include <memory>
@@ -27,10 +27,10 @@ class FIRE2D_EXPORT SpriteRenderer : public Component {
 public:
     std::shared_ptr<Graphics::Texture> texture;
 
-    Vec2 size    = { 1.0f, 1.0f };  // базовый размер в мировых единицах
-    Vec2 origin  = { 0.5f, 0.5f };  // pivot: (0,0)=bottom-left, (0.5,0.5)=center
-    Vec4 color   = { 1.0f, 1.0f, 1.0f, 1.0f };
-    Rect uvRect  = { 0.0f, 0.0f, 1.0f, 1.0f }; // sub-region в текстуре
+    Vec2  size    = { 1.0f, 1.0f };  // базовый размер в мировых единицах
+    Vec2  origin  = { 0.5f, 0.5f };  // pivot: (0,0)=bottom-left, (0.5,0.5)=center
+    Color color   = Color::White();
+    Rect  uvRect  = { 0.0f, 0.0f, 1.0f, 1.0f }; // sub-region в текстуре
 
     bool enabled = true; // выключить не удаляя компонент
 

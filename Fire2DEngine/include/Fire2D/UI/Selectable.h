@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
-#include "Fire2D/Math/Vec4.h"
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Scene/Component.h"
 #include "Fire2D/UI/PointerHandler.h"
 
@@ -23,13 +23,13 @@ public:
     // Selectable в сцене (как Unity EventSystem.currentSelectedGameObject).
     enum class State { Normal, Selected, Hover, Pressed, Disabled };
 
-    bool       interactable  = true;    // false → Disabled, события игнорятся
-    Image*     targetGraphic = nullptr; // на чём показывать state-tint
-    Math::Vec4 normalColor    = { 1.0f, 1.0f, 1.0f, 1.0f };
-    Math::Vec4 hoverColor     = { 0.92f, 0.92f, 0.92f, 1.0f };
-    Math::Vec4 pressedColor   = { 0.78f, 0.78f, 0.78f, 1.0f };
-    Math::Vec4 selectedColor  = { 1.0f, 1.0f, 1.0f, 1.0f }; // = normalColor by default
-    Math::Vec4 disabledColor  = { 0.50f, 0.50f, 0.50f, 0.6f };
+    bool   interactable  = true;     // false → Disabled, события игнорятся
+    Image* targetGraphic = nullptr;  // на чём показывать state-tint
+    Color  normalColor   = { 1.00f, 1.00f, 1.00f, 1.0f };
+    Color  hoverColor    = { 0.92f, 0.92f, 0.92f, 1.0f };
+    Color  pressedColor  = { 0.78f, 0.78f, 0.78f, 1.0f };
+    Color  selectedColor = { 1.00f, 1.00f, 1.00f, 1.0f }; // = normalColor by default
+    Color  disabledColor = { 0.50f, 0.50f, 0.50f, 0.6f };
 
     State CurrentState() const { return m_State; }
     bool  IsSelected()   const { return m_IsSelected; }

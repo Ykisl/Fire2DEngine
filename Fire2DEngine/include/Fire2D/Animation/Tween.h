@@ -3,8 +3,8 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Animation/SequenceHandle.h"
 #include "Fire2D/Animation/TweenHandle.h"
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Math/Vec2.h"
-#include "Fire2D/Math/Vec4.h"
 
 namespace Fire2D {
 class GameObject;
@@ -28,13 +28,14 @@ FIRE2D_EXPORT TweenHandle Move    (GameObject& go, Math::Vec2 target,    float d
 FIRE2D_EXPORT TweenHandle Scale   (GameObject& go, Math::Vec2 targetXY,  float duration);
 FIRE2D_EXPORT TweenHandle Rotate  (GameObject& go, float      targetRad, float duration);
 
-// UI Image.
-FIRE2D_EXPORT TweenHandle Color   (Image& img,     Math::Vec4 targetRGBA,float duration);
-FIRE2D_EXPORT TweenHandle Fade    (Image& img,     float      targetA,   float duration);
+// UI Image. Параметр quotably `Fire2D::Color` — внутри namespace ::Tween
+// функция Color() прячет одноимённую struct, поэтому qualify обязательно.
+FIRE2D_EXPORT TweenHandle Color   (Image& img,     Fire2D::Color targetRGBA, float duration);
+FIRE2D_EXPORT TweenHandle Fade    (Image& img,     float         targetA,    float duration);
 
 // SpriteRenderer.
-FIRE2D_EXPORT TweenHandle ColorSR (SpriteRenderer& sr, Math::Vec4 targetRGBA, float duration);
-FIRE2D_EXPORT TweenHandle FadeSR  (SpriteRenderer& sr, float      targetA,    float duration);
+FIRE2D_EXPORT TweenHandle ColorSR (SpriteRenderer& sr, Fire2D::Color targetRGBA, float duration);
+FIRE2D_EXPORT TweenHandle FadeSR  (SpriteRenderer& sr, float         targetA,    float duration);
 
 // UI (RectTransform — для Canvas-элементов; Move/Scale на обычном Transform
 // игнорируются Canvas'ом).

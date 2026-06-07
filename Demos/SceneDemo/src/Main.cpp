@@ -17,7 +17,7 @@ using namespace Fire2D::Math;
 namespace {
 
 // "Сырая" генерация текстуры — факторка для AssetManager'а.
-std::shared_ptr<Graphics::Texture> MakeCircleRaw(Vec4 tint) {
+std::shared_ptr<Graphics::Texture> MakeCircleRaw(Color tint) {
     constexpr int N = 64;
     std::vector<uint32_t> px(N * N);
     const float cx = (N - 1) * 0.5f;
@@ -25,11 +25,11 @@ std::shared_ptr<Graphics::Texture> MakeCircleRaw(Vec4 tint) {
         for (int x = 0; x < N; ++x) {
             const float dx = x - cx, dy = y - cx;
             const float r  = std::sqrt(dx * dx + dy * dy) / cx;
-            const float a  = Clamp(1.0f - r, 0.0f, 1.0f) * tint.w;
+            const float a  = Clamp(1.0f - r, 0.0f, 1.0f) * tint.a;
             px[y * N + x] = ((uint32_t)(a * 255) << 24)
-                          | ((uint32_t)(tint.z * 255) << 16)
-                          | ((uint32_t)(tint.y * 255) << 8)
-                          | ((uint32_t)(tint.x * 255));
+                          | ((uint32_t)(tint.b * 255) << 16)
+                          | ((uint32_t)(tint.g * 255) << 8)
+                          | ((uint32_t)(tint.r * 255));
         }
     }
     Graphics::TextureOptions o; o.flipY = false;
@@ -39,11 +39,11 @@ std::shared_ptr<Graphics::Texture> MakeCircleRaw(Vec4 tint) {
 
 // Ключ из компонентов цвета (квантованный до 256 градаций) — одинаковые
 // цвета → одна GPU-текстура. Пропускаем через AssetManager.
-std::shared_ptr<Graphics::Texture> MakeCircle(Vec4 tint) {
+std::shared_ptr<Graphics::Texture> MakeCircle(Color tint) {
     auto q = [](float v) { return (int)Clamp(v * 255.0f, 0.0f, 255.0f); };
     char key[64];
     std::snprintf(key, sizeof(key), "circle:%d,%d,%d,%d",
-                  q(tint.x), q(tint.y), q(tint.z), q(tint.w));
+                  q(tint.r), q(tint.g), q(tint.b), q(tint.a));
     return Assets::GetOrCreateTexture(key, [tint]{ return MakeCircleRaw(tint); });
 }
 
@@ -101,12 +101,12 @@ public:
 
 class Enemy : public GameObject {
 public:
-    explicit Enemy(Player* target, Vec4 col, float speed)
+    explicit Enemy(Player* target, Color col, float speed)
         : m_Target(target), m_Color(col), m_Speed(speed) {}
 
     void OnInit() override {
         auto* sr    = AddComponent<SpriteRenderer>();
-        sr->texture = MakeCircle({ m_Color.x, m_Color.y, m_Color.z, 0.85f });
+        sr->texture = MakeCircle({ m_Color.r, m_Color.g, m_Color.b, 0.85f });
         sr->size    = { 0.6f, 0.6f };
         sr->color   = m_Color;
 
@@ -122,7 +122,7 @@ public:
     }
 private:
     Player* m_Target;
-    Vec4    m_Color;
+    Color    m_Color;
     float   m_Speed;
 };
 
@@ -137,7 +137,7 @@ private:
     void SpawnEnemies(int n) {
         static std::mt19937 rng(42);
         std::uniform_real_distribution<float> ud(-1.0f, 1.0f);
-        const Vec4 cols[] = {
+        const Color cols[] = {
             {1,.3f,.3f,1}, {.3f,1,.3f,1}, {.3f,.5f,1,1},
             {1,.6f,.1f,1}, {.8f,.3f,1,1}
         };
@@ -159,7 +159,7 @@ private:
 // вычисляются при рендере автоматически (включая вращение VictoryRoot).
 class Orbiter : public GameObject {
 public:
-    Orbiter(float radius, float speed, float phase, Vec4 color, float size = 0.7f)
+    Orbiter(float radius, float speed, float phase, Color color, float size = 0.7f)
         : m_Radius(radius), m_Speed(speed), m_Phase(phase), m_Color(color), m_Size(size) {}
 
     void OnInit() override {
@@ -175,7 +175,7 @@ public:
     }
 private:
     float m_Radius, m_Speed, m_Phase, m_Size;
-    Vec4  m_Color;
+    Color  m_Color;
 };
 
 // Корневой объект сцены победы — пульсирует в центре, R → перезапуск.
@@ -221,7 +221,7 @@ public:
         // Корень сам вращается — все orbiter-дети наследуют это вращение.
         auto* root = Instantiate<VictoryRoot>();
 
-        const Vec4 cols[] = {
+        const Color cols[] = {
             {1,.3f,.3f,1}, {.3f,1,.3f,1}, {.3f,.5f,1,1},
             {1,.6f,.1f,1}, {.8f,.3f,1,1}
         };

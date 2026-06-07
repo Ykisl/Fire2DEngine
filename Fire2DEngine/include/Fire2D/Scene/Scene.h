@@ -1,11 +1,12 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/Color.h"
+#include "Fire2D/Graphics/LineBatch.h"
+#include "Fire2D/Graphics/SpriteBatch.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
 #include "Fire2D/RHI/RHITypes.h"
 #include "Fire2D/Scene/GameObject.h"
-#include "Fire2D/Graphics/LineBatch.h"
-#include "Fire2D/Graphics/SpriteBatch.h"
 
 #include <memory>
 #include <string>
@@ -47,7 +48,7 @@ public:
     virtual void OnUnload() {}
 
     // --- Цвет очистки фона (вместо Application::SetClearColor) --------------
-    RHI::Color4f clearColor = { 0.1f, 0.12f, 0.16f, 1.0f };
+    Color clearColor = { 0.1f, 0.12f, 0.16f, 1.0f };
 
     // --- Создание объектов --------------------------------------------------
     template<typename T = GameObject, typename... Args>

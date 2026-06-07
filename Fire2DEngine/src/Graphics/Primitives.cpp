@@ -9,9 +9,9 @@ namespace Fire2D::Graphics::Primitives {
 using namespace Math;
 
 std::unique_ptr<Mesh> Triangle(
-    Vec2 p0, Vec4 c0,
-    Vec2 p1, Vec4 c1,
-    Vec2 p2, Vec4 c2)
+    Vec2 p0, Fire2D::Color c0,
+    Vec2 p1, Fire2D::Color c1,
+    Vec2 p2, Fire2D::Color c2)
 {
     std::array<Vertex2D, 3> v{ {
         { p0, { 0.0f, 0.0f }, c0 },
@@ -21,7 +21,7 @@ std::unique_ptr<Mesh> Triangle(
     return Mesh::Create(std::span{ v }, RHI::BufferAccess::Static, "primitive.triangle");
 }
 
-std::unique_ptr<Mesh> Quad(const Rect& r, Vec4 color) {
+std::unique_ptr<Mesh> Quad(const Rect& r, Fire2D::Color color) {
     std::array<Vertex2D, 4> v{ {
         { { r.Left(),  r.Bottom() }, { 0.0f, 0.0f }, color },
         { { r.Right(), r.Bottom() }, { 1.0f, 0.0f }, color },
@@ -33,7 +33,7 @@ std::unique_ptr<Mesh> Quad(const Rect& r, Vec4 color) {
                                RHI::BufferAccess::Static, "primitive.quad");
 }
 
-std::unique_ptr<Mesh> Circle(Vec2 center, float radius, int segments, Vec4 color) {
+std::unique_ptr<Mesh> Circle(Vec2 center, float radius, int segments, Fire2D::Color color) {
     if (segments < 3) segments = 3;
 
     std::vector<Vertex2D> verts;

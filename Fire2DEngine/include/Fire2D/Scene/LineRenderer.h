@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Math/Vec2.h"
-#include "Fire2D/Math/Vec4.h"
 #include "Fire2D/Scene/Component.h"
 
 #include <vector>
@@ -25,7 +25,7 @@ using namespace Math;
 class FIRE2D_EXPORT LineRenderer : public Component {
 public:
     std::vector<Vec2> points;
-    Vec4  color     = { 1.0f, 1.0f, 1.0f, 1.0f };
+    Color color     = Color::White();
     float thickness = 0.05f;
     bool  closed    = false;
     bool  enabled   = true;

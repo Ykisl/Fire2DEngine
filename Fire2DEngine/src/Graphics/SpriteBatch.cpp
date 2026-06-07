@@ -185,7 +185,7 @@ void SpriteBatch::Draw(const Sprite& s) {
 
 void SpriteBatch::Draw(const std::shared_ptr<Texture>& texture,
                        Vec2 position, Vec2 size,
-                       Vec4 color, float rotation)
+                       Fire2D::Color color, float rotation)
 {
     Sprite s;
     s.texture  = texture;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Math.h"
@@ -41,10 +42,10 @@ public:
     void SetMat4  (std::string name, const Mat4& m)  { m_Mat4s [std::move(name)] = m; }
 
     // Удобные алиасы для семантически выделенных типов.
-    // Color = Vec4 (RGBA), Matrix = Mat4, Bool = Int 0/1.
-    void SetColor (std::string name, Vec4  rgba)     { SetVec4(std::move(name), rgba); }
-    void SetMatrix(std::string name, const Mat4& m)  { SetMat4(std::move(name), m); }
-    void SetBool  (std::string name, bool  v)        { SetInt (std::move(name), v ? 1 : 0); }
+    // Color имеет implicit-конверт в Vec4 (RGBA), Matrix = Mat4, Bool = Int 0/1.
+    void SetColor (std::string name, Fire2D::Color c) { SetVec4(std::move(name), c); }
+    void SetMatrix(std::string name, const Mat4& m)   { SetMat4(std::move(name), m); }
+    void SetBool  (std::string name, bool  v)         { SetInt (std::move(name), v ? 1 : 0); }
 
     // Привязать текстуру к sampler-uniform'у. Юнит — номер текстурного
     // слота (0..N); если несколько текстур конфликтуют, явно задайте разные.

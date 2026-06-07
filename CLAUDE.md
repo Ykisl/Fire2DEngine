@@ -976,17 +976,19 @@ World / general:
 - `Move(GameObject&, Vec2 target, dur)` — `transform.SetPosition`
 - `Scale(GameObject&, Vec2 target, dur)` — `transform.localScale`
 - `Rotate(GameObject&, float rad, dur)` — `transform.SetRotation`
-- `Color(Image&, Vec4, dur)` / `Fade(Image&, alpha, dur)`
+- `Color(Image&, Color, dur)` / `Fade(Image&, alpha, dur)`
 - `ColorSR(SpriteRenderer&, ...)` / `FadeSR(SpriteRenderer&, ...)`
 - `ValueTo(float& value, target, dur)`
 
 UI (RectTransform):
 - `RectMove(RectTransform&, Vec2 anchored, dur)` — `anchoredPosition`
-- `RectScale(RectTransform&, Vec2 target, dur)` — `localScale` ⚠️ Canvas/Image
-  пока **игнорирует** `localScale` при render'е — это known gap (см. ниже).
-  Используй `RectSize` если нужно реальное визуальное масштабирование.
-- `RectSize(RectTransform&, Vec2 sizeDelta, dur)` — меняет `sizeDelta`,
-  Canvas render это видит → реальный визуальный resize.
+- `RectScale(RectTransform&, Vec2 target, dur)` — `localScale`. GetRect()
+  применяет scale вокруг pivot point — визуально элемент растёт/уменьшается
+  на месте, оставаясь приколочен анкорами. Подходит для pulse/bounce/hover
+  эффектов на любом UI-элементе.
+- `RectSize(RectTransform&, Vec2 sizeDelta, dur)` — меняет `sizeDelta`
+  (логический размер до scale'а). Тоже валидный путь, но RectScale обычно
+  читабельнее и не ломает layout-математику родителя.
 
 **Easing:** Linear, In/Out/InOut Quad/Cubic/Sine/Expo, OutBack, OutElastic,
 OutBounce. Закрытые формы (easings.net стандарт).
@@ -1030,26 +1032,21 @@ SequenceImpl хранит `std::vector<SequenceStep>`; внутри Tick'а
 **Yoyo loop для Sequence в v1 не support'ится** — children apply lambdas
 не reverse-aware. Используй Restart для обоих.
 
-#### ⚠️ KNOWN BUG (TODO к фиксу)
+#### Lazy start-capture
 
-Tween factories захватывают `start` value в `apply` lambda **при создании
-TweenImpl** (eager capture). Для одиночных tween'ов это нормально — start =
-текущее значение в момент `Tween::Move(...)` вызова.
+Tween factories снимают `start` value **лениво** — при первом `apply(t)`
+вызове, а не при создании TweenImpl. Это критично для Sequence: все child
+tweens создаются ДО Play sequence'а, и eager-capture дал бы snapshot ДО
+первого stage'а; second-stage "back to original" получил бы `start == target ==
+исходное` → instant-snap без анимации.
 
-Но для Sequence: все child tweens создаются **до** Play sequence'а. Когда
-второй стейдж "back to original" запускается, его `start` = снимок ДО
-первого стейджа, и target тоже = original. → t=0..1 идёт `original → original`,
-анимации нет, и FIRST apply мгновенно snap'ит к original (визуально это
-"reset без анимации").
-
-Поведение наблюдаемо в UiDemo Sequence demo: фигура увеличивается + краснеет
-(первый стейдж работает), но не уменьшается обратно (второй стейдж — instant
-snap к 120/white).
-
-**Fix (отложен на след. сессию):** перенести snapshot `start` в первый
-`apply(t)` call вместо factory. Lambda capture через mutable bool + Vec2
-state. Это безболезненно для одиночных tween'ов и автоматически чинит
-Sequence-замыкания.
+Реализация: `LazyStart<T>` (Animation/LazyStart.h) — `shared_ptr` обёртка
+с `{value, captured=false}`, capture'нная в apply lambda. На первый apply
+снимается текущее значение target'а. `TweenImpl::resetLazy` — callback,
+который Sequence вызывает в `ResetSteps` на loop restart, чтобы каждая
+итерация снова сняла актуальное current-значение. Standalone tween loops
+resetLazy НЕ вызывают (поведение идентично eager-capture: start фиксирован
+после первого apply'а).
 
 ---
 
@@ -1112,6 +1109,43 @@ Vec2::Zero()  Vec2::One()  Vec2::Up()  Vec2::Down()  Vec2::Left()  Vec2::Right()
 
 ---
 
+## Color
+
+`Fire2D::Color` (top-level namespace) — линейный RGBA [0..1]. Один тип на весь
+движок: UI/SpriteRenderer/Text/Selectable/vertex types/debug draw/Material
+все используют `Color`. Бинарно совместим с `Math::Vec4` (4 float'а r/g/b/a),
+есть implicit `operator Vec4()` для vertex buffer'ов и `Material::SetVec4`.
+
+```cpp
+// Поля
+Color c{ 1.0f, 0.0f, 0.5f, 1.0f };
+c.r c.g c.b c.a                              // именованный доступ
+
+// Named константы
+Color::White()    Color::Black()   Color::Red()    Color::Green()
+Color::Blue()     Color::Yellow()  Color::Cyan()   Color::Magenta()
+Color::Gray()     Color::Transparent()
+
+// Hex (Unity/CSS-style)
+auto x = Color::Hex(0x80C0FFFF);             // 0xRRGGBBAA
+auto y = Color::Hex(0x80C0FF, 0.5f);         // 0xRRGGBB + alpha
+
+// Утилиты
+img->color = orig.WithAlpha(0.5f);           // тот же rgb, новая alpha
+auto m = Color::Lerp(red, blue, 0.5f);       // компонентный lerp
+
+// Material:
+mat->SetColor("u_Tint", Color::White());     // под капотом → SetVec4
+
+// Tween:
+Tween::Color(*image, Color::Red(), 0.3f);
+Tween::Fade(*image, 0.0f, 0.5f);             // только альфа
+```
+
+Файл: [Fire2DEngine/include/Fire2D/Graphics/Color.h](Fire2DEngine/include/Fire2D/Graphics/Color.h).
+
+---
+
 ## Input
 
 ```cpp
@@ -1162,7 +1196,7 @@ auto shader = Graphics::Shader::FromSource(vertSrc, fragSrc,
 
 auto mat = std::make_shared<Graphics::Material>(shader);
 mat->SetFloat("u_Time", 1.0f);
-mat->SetVec4("u_Tint", {1, 1, 1, 1});
+mat->SetColor("u_Tint", Color::White());
 mat->SetTexture("u_MainTex", texture, 0);
 mat->Apply();  // биндит шейдер + uniforms
 ```

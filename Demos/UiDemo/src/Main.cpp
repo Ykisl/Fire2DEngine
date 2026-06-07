@@ -245,11 +245,11 @@ public:
             }
             img->color = { 1.0f, 1.0f, 1.0f, 1.0f };
 
-            // Tween: каждая фигура пульсирует 80→100 px с phase-shift'ом.
-            // Используем RectSize (sizeDelta) — Canvas reading. RectScale
-            // меняет localScale которое Canvas рендеринг пока игнорирует.
+            // Tween: каждая фигура пульсирует localScale 1.0→1.25 с
+            // phase-shift'ом. GetRect() применяет localScale вокруг pivot,
+            // поэтому видно реальное визуальное масштабирование.
             using namespace Fire2D::Animation;
-            Tween::RectSize(*rt, { 100.0f, 100.0f }, 0.6f)
+            Tween::RectScale(*rt, { 1.25f, 1.25f }, 0.6f)
                 .SetEase(Easing::InOutSine)
                 .SetLoops(-1, TweenLoopType::Yoyo)
                 .SetDelay(i * 0.2f);
@@ -447,7 +447,7 @@ public:
             bg->color = { 1.0f, 1.0f, 1.0f, 0.08f };
         }
         {
-            const Vec4 cols[5] = {
+            const Color cols[5] = {
                 { 0.95f, 0.30f, 0.30f, 1.0f },
                 { 0.95f, 0.60f, 0.20f, 1.0f },
                 { 0.95f, 0.85f, 0.20f, 1.0f },
@@ -521,7 +521,7 @@ public:
             col->AddComponent<UI::ContentSizeFitter>()
                 ->SetFit(UI::ContentSizeFitter::Fit::PreferredSize);
         }
-        const Vec4 colColors[4] = {
+        const Color colColors[4] = {
             { 0.4f, 0.7f, 1.0f, 1.0f },
             { 0.5f, 0.9f, 0.4f, 1.0f },
             { 1.0f, 0.5f, 0.4f, 1.0f },

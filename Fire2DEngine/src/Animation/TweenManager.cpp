@@ -189,6 +189,10 @@ void ResetSteps(SequenceImpl& s) {
     for (auto& step : s.steps) {
         step.fired = false;
         step.childDone = false;
+        // Сброс lazy start-снимка: следующая итерация sequence'а должна
+        // снять текущее значение target'а на первом apply'е, иначе
+        // multi-stage scenarios на одном свойстве дадут instant-snap.
+        if (step.child && step.child->resetLazy) step.child->resetLazy();
     }
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Sprite.h"
 #include "Fire2D/Graphics/Vertex2D.h"
@@ -38,7 +39,7 @@ public:
     void Draw(const Sprite& sprite);
     void Draw(const std::shared_ptr<Texture>& texture,
               Vec2 position, Vec2 size,
-              Vec4 color = { 1.0f, 1.0f, 1.0f, 1.0f },
+              Fire2D::Color color = Fire2D::Color::White(),
               float rotation = 0.0f);
 
     // Заменить стандартный sprite-шейдер своим (например, для эффектов).

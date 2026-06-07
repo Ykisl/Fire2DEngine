@@ -2,9 +2,9 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/AtlasSprite.h"
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Rect.h"
-#include "Fire2D/Math/Vec4.h"
 #include "Fire2D/UI/Graphic.h"
 
 #include <memory>
@@ -17,7 +17,7 @@ namespace Fire2D {
 class FIRE2D_EXPORT Image : public Graphic {
 public:
     std::shared_ptr<Graphics::Texture> texture;
-    Math::Vec4 color  = { 1.0f, 1.0f, 1.0f, 1.0f };
+    Color      color  = Color::White();
     // Подобласть текстуры (UV в нормализованных координатах). По умолчанию —
     // вся текстура. Y-вверх.
     Math::Rect uvRect = { 0.0f, 0.0f, 1.0f, 1.0f };

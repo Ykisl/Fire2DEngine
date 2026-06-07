@@ -1,11 +1,11 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
-#include "Fire2D/Math/Vec4.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 #include "Fire2D/UI/VertexSDFText.h"
 
@@ -25,7 +25,7 @@ struct SDFTextQuad {
     Math::Vec2 position   = { 0.0f, 0.0f };
     Math::Vec2 size       = { 1.0f, 1.0f };
     Math::Vec2 origin     = { 0.5f, 0.5f }; // нормализованная точка привязки (0..1)
-    Math::Vec4 color      = { 1.0f, 1.0f, 1.0f, 1.0f };
+    Color      color      = Color::White();
     Math::Rect uvRect     = { 0.0f, 0.0f, 1.0f, 1.0f };
     float      weight     = 0.0f;
     float      italicSkew = 0.0f; // top.x += italicSkew (в pixel'ах)

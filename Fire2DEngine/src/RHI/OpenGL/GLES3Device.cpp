@@ -502,7 +502,7 @@ void GLES3Device::ResolveRenderTarget(IRenderTarget* rt) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void GLES3Device::SetClearColor(const Color4f& c) {
+void GLES3Device::SetClearColor(const Fire2D::Color& c) {
     glClearColor(c.r, c.g, c.b, c.a);
 }
 

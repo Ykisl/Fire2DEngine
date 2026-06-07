@@ -34,9 +34,15 @@ Rect RectTransform::ParentRect() const {
 //   anchorRect = (parent.min + parent.size*anchorMin,
 //                 parent.min + parent.size*anchorMax)
 //   anchorRefPoint = anchorRect.min + (anchorRect.size) * pivot
-//   rect.size      = anchorRect.size + sizeDelta
-//   ourPivotPoint  = anchorRefPoint + anchoredPosition
-//   rect.min       = ourPivotPoint - rect.size * pivot
+//   logicalSize    = anchorRect.size + sizeDelta
+//   myPivotPoint   = anchorRefPoint + anchoredPosition
+//   renderSize     = logicalSize * localScale   ← scale около pivot
+//   rect.min       = myPivotPoint - renderSize * pivot
+//
+// localScale применяется ВОКРУГ pivot point — он остаётся на месте, а rect
+// растёт/уменьшается вокруг него. Поскольку ParentRect() возвращает
+// parent->GetRect() (уже scaled), масштаб компонуется по родительской
+// цепочке естественно: ребёнок наследует scaled parent rect через анкоры.
 Rect RectTransform::GetRect() const {
     const Rect parent   = ParentRect();
     const Vec2 pMin     = { parent.x, parent.y };
@@ -51,15 +57,18 @@ Rect RectTransform::GetRect() const {
     const Vec2 refPoint = { aMinPos.x + aSpan.x * pivot.x,
                             aMinPos.y + aSpan.y * pivot.y };
 
-    const Vec2 size     = { aSpan.x + sizeDelta.x,
+    const Vec2 logical  = { aSpan.x + sizeDelta.x,
                             aSpan.y + sizeDelta.y };
 
     const Vec2 myPivot  = { refPoint.x + anchoredPosition.x,
                             refPoint.y + anchoredPosition.y };
 
-    return { myPivot.x - size.x * pivot.x,
-             myPivot.y - size.y * pivot.y,
-             size.x, size.y };
+    const Vec2 render   = { logical.x * localScale.x,
+                            logical.y * localScale.y };
+
+    return { myPivot.x - render.x * pivot.x,
+             myPivot.y - render.y * pivot.y,
+             render.x, render.y };
 }
 
 Vec2 RectTransform::position() const {

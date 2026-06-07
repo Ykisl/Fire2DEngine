@@ -40,13 +40,13 @@ public:
     void OnUpdate(float dt) override {
         // Плавно затухаем к зелёному (idle-цвет).
         if (auto* sr = GetComponent<SpriteRenderer>()) {
-            const Vec4 idle{ 0.3f, 0.8f, 0.3f, 1.0f };
-            sr->color.x += (idle.x - sr->color.x) * dt * 3.0f;
-            sr->color.y += (idle.y - sr->color.y) * dt * 3.0f;
-            sr->color.z += (idle.z - sr->color.z) * dt * 3.0f;
+            const Color idle{ 0.3f, 0.8f, 0.3f, 1.0f };
+            sr->color.r += (idle.r - sr->color.r) * dt * 3.0f;
+            sr->color.g += (idle.g - sr->color.g) * dt * 3.0f;
+            sr->color.b += (idle.b - sr->color.b) * dt * 3.0f;
         }
     }
-    void Flash(Vec4 c) {
+    void Flash(Color c) {
         if (auto* sr = GetComponent<SpriteRenderer>()) sr->color = c;
     }
 };

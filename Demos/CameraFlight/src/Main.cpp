@@ -46,7 +46,7 @@ struct Particle {
     Vec2  velocity;
     float rotation;
     float angularVel;
-    Vec4  color;
+    Color  color;
     float size;
 };
 

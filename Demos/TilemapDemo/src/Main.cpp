@@ -216,8 +216,8 @@ public:
 
         // --- Debug visualization --------------------------------------------
         // Hitbox игрока (зелёный — grounded, красный — в воздухе).
-        const Vec4 boxCol = grounded ? Vec4{ 0.3f, 1.0f, 0.3f, 0.9f }
-                                      : Vec4{ 1.0f, 0.3f, 0.3f, 0.9f };
+        const Color boxCol = grounded ? Color{ 0.3f, 1.0f, 0.3f, 0.9f }
+                                      : Color{ 1.0f, 0.3f, 0.3f, 0.9f };
         Debug::DrawBox({ res.position.x - 0.45f, res.position.y - 0.45f, 0.9f, 0.9f },
                        boxCol, 0.04f);
         // Вектор скорости.
