@@ -47,6 +47,11 @@ public:
     void SetUniform1i  (const char* name, int32_t v) override;
     void SetUniformMat4(const char* name, const float* m) override;
 
+    // Вызывается из ~GLES3Pipeline. Чистит кеш bound-state, если он указывал
+    // на разрушаемый pipeline — иначе остался бы dangling pointer / stale
+    // GLuint program, и следующий BindVertexBuffer/SetUniform мог бы упасть.
+    void NotifyPipelineDestroyed(GLES3Pipeline* p);
+
 private:
     bool   m_Initialized  = false;
     GLenum m_CurPrimitive = GL_TRIANGLES;

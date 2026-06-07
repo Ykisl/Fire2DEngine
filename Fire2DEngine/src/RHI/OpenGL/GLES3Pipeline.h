@@ -7,6 +7,8 @@
 
 namespace Fire2D::RHI {
 
+class GLES3Device;
+
 struct GLAttribDesc {
     GLuint    location;
     GLint     components;
@@ -28,6 +30,11 @@ public:
 
     ~GLES3Pipeline() override;
 
+    // Установка владельца — при разрушении pipeline'а оповестит device,
+    // чтобы тот обнулил кешированный m_CurPipeline / m_CurProgram. Без
+    // этого мог бы остаться dangling pointer и stale GLuint program.
+    void SetOwner(GLES3Device* owner) { m_Owner = owner; }
+
     PrimitiveType Primitive() const override { return m_Primitive; }
 
     GLuint             Program()     const { return m_Program; }
@@ -45,6 +52,7 @@ private:
     RenderState   m_State;
     uint32_t      m_Stride;
     std::vector<GLAttribDesc> m_Attribs;
+    GLES3Device*  m_Owner   = nullptr; // для destructor-notify
 };
 
 } // namespace Fire2D::RHI

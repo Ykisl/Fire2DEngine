@@ -181,7 +181,14 @@ bool GLES3Device::Initialize(ProcLoaderFn loader) {
     return true;
 }
 
-void GLES3Device::Shutdown() { m_Initialized = false; }
+void GLES3Device::Shutdown() {
+    m_Initialized = false;
+    // Сбросить state cache: pipelines, которые могли быть переживут shutdown
+    // (статические кэши и т.п.), при разрушении попытаются вызвать
+    // NotifyPipelineDestroyed на уже мёртвом device — крэш.
+    m_CurPipeline = nullptr;
+    m_CurProgram  = 0;
+}
 
 // ---------------------------------------------------------------------------
 // Ресурсы
@@ -336,9 +343,18 @@ std::unique_ptr<IPipeline> GLES3Device::CreatePipeline(const PipelineDesc& desc)
     GLuint vao = 0;
     glGenVertexArrays(1, &vao);
 
-    return std::make_unique<GLES3Pipeline>(
+    auto pipeline = std::make_unique<GLES3Pipeline>(
         program, vao, desc.primitive, ToGLPrimitive(desc.primitive),
         desc.state, desc.vertexLayout.stride, std::move(attribs));
+    pipeline->SetOwner(this); // чтобы ~GLES3Pipeline мог обнулить m_CurPipeline
+    return pipeline;
+}
+
+void GLES3Device::NotifyPipelineDestroyed(GLES3Pipeline* p) {
+    if (m_CurPipeline == p) {
+        m_CurPipeline = nullptr;
+        m_CurProgram  = 0; // GLuint становится невалидным после glDeleteProgram
+    }
 }
 
 std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTarget(const RenderTargetDesc& desc) {
