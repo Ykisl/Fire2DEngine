@@ -74,30 +74,52 @@ void Mesh::UpdateVerticesRaw(const void* data, size_t bytes, size_t byteOffset) 
     if (m_VB) m_VB->Update(data, bytes, byteOffset);
 }
 
-void Mesh::Draw() const {
-    if (m_Material) m_Material->Apply();
-    auto* device = CurrentDevice();
-    if (!device || !m_VB) return;
-    device->BindVertexBuffer(m_VB.get());
-    if (m_IB) {
-        device->BindIndexBuffer(m_IB.get(), m_IndexFormat);
-        device->DrawIndexed(m_IndexCount);
+namespace {
+
+// Один draw call: предполагает что Material::ApplyPass уже привязал нужный
+// pipeline + UBO + текстуры. VBO/IBO связываются здесь, потом draw.
+void IssueDraw(const Mesh& m, RHI::IRenderDevice& dev,
+               RHI::IBuffer* vb, RHI::IBuffer* ib,
+               uint32_t indexCount, uint32_t vertexCount,
+               RHI::IndexFormat indexFormat)
+{
+    dev.BindVertexBuffer(vb);
+    if (ib) {
+        dev.BindIndexBuffer(ib, indexFormat);
+        dev.DrawIndexed(indexCount);
     } else {
-        device->Draw(m_VertexCount);
+        dev.Draw(vertexCount);
+    }
+    (void)m;
+}
+
+void DrawMultiPass(const Mesh& mesh, Material& material,
+                   RHI::IBuffer* vb, RHI::IBuffer* ib,
+                   uint32_t indexCount, uint32_t vertexCount,
+                   RHI::IndexFormat indexFormat)
+{
+    auto* device = CurrentDevice();
+    if (!device || !vb) return;
+
+    const uint32_t passes = material.PassCount();
+    if (passes == 0) return;
+    for (uint32_t p = 0; p < passes; ++p) {
+        material.ApplyPass(p);
+        IssueDraw(mesh, *device, vb, ib, indexCount, vertexCount, indexFormat);
     }
 }
 
+} // namespace
+
+void Mesh::Draw() const {
+    if (!m_Material) return;
+    DrawMultiPass(*this, *m_Material, m_VB.get(), m_IB.get(),
+                  m_IndexCount, m_VertexCount, m_IndexFormat);
+}
+
 void Mesh::Draw(Material& material) const {
-    material.Apply();
-    auto* device = CurrentDevice();
-    if (!device || !m_VB) return;
-    device->BindVertexBuffer(m_VB.get());
-    if (m_IB) {
-        device->BindIndexBuffer(m_IB.get(), m_IndexFormat);
-        device->DrawIndexed(m_IndexCount);
-    } else {
-        device->Draw(m_VertexCount);
-    }
+    DrawMultiPass(*this, material, m_VB.get(), m_IB.get(),
+                  m_IndexCount, m_VertexCount, m_IndexFormat);
 }
 
 } // namespace Fire2D::Graphics

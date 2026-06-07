@@ -78,6 +78,13 @@ void Application::Frame() {
     double now = glfwGetTime();
     float dt = float(now - m_LastTime);
     m_LastTime = now;
+    // Передаём dt в GraphicsContext, чтобы Shader::Bind мог заполнить
+    // u_DeltaTime в EngineConstants UBO.
+    Graphics::SetFrameDeltaTime(dt);
+
+    // Hot-reload шейдеров — дросселено внутри (полл раз в 0.5s), no-op
+    // если EnableShaderHotReload не был вызван пользователем.
+    m_Assets.TickHotReload();
 
     Input::detail::BeginFrame();
     Input::detail::PollGamepads();

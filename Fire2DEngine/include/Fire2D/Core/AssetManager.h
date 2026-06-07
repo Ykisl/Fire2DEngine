@@ -3,12 +3,16 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Audio/AudioClip.h"
 #include "Fire2D/Audio/SoundFont.h"
+#include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Graphics/Texture.h"
+#include "Fire2D/RHI/VertexTypes.h"
 
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace Fire2D {
 
@@ -51,6 +55,31 @@ public:
     // Очистить всю таблицу (не влияет на живущие shared_ptr у пользователей).
     void Clear();
 
+    // --- Hot-reload шейдеров ---------------------------------------------
+    // Включить отслеживание изменений .shader и .hlsli файлов. Когда любой
+    // tracked файл изменился, AssetManager вызывает Fire2DShaderc.exe для
+    // пересборки .shader.bin и применяет новый Shader::ReloadPipelines.
+    //
+    // Дефолтный путь к shaderc:
+    //   1. env FIRE2D_SHADERC
+    //   2. рядом с running executable
+    //   3. ./tools/Fire2DShaderc.exe
+    //   4. если не найден — silently no-op (логируется один раз)
+    void EnableShaderHotReload(bool enabled);
+    bool IsShaderHotReloadEnabled() const { return m_HotReloadEnabled; }
+
+    // Вызывается Application::Frame() каждый кадр (или реже — внутренне
+    // дросселится до ~2 проверок в секунду).
+    void TickHotReload();
+
+    // --- Шейдеры -------------------------------------------------------------
+    // Загружает .shader.bin, парсит и собирает RHI-pipeline. Ключ кэша — path.
+    // Vertex layout по умолчанию берётся из reflection (записан packager'ом).
+    // Передавай override только если нужно non-default packing.
+    std::shared_ptr<Graphics::Shader> LoadShader(
+        const std::string&       path,
+        const RHI::VertexLayout&  overrideLayout = {});
+
     // --- Audio ---------------------------------------------------------------
     std::shared_ptr<AudioClip> LoadAudioClip(const std::string& path);
 
@@ -59,13 +88,37 @@ public:
     std::shared_ptr<SoundFont> LoadSoundFont(const std::string& path);
 
     std::size_t CachedCount() const {
-        return m_Textures.size() + m_AudioClips.size() + m_SoundFonts.size();
+        return m_Textures.size() + m_AudioClips.size() + m_SoundFonts.size()
+             + m_Shaders.size();
     }
 
 private:
     std::unordered_map<std::string, std::weak_ptr<Graphics::Texture>> m_Textures;
+    std::unordered_map<std::string, std::weak_ptr<Graphics::Shader>>  m_Shaders;
     std::unordered_map<std::string, std::weak_ptr<AudioClip>>         m_AudioClips;
     std::unordered_map<std::string, std::weak_ptr<SoundFont>>         m_SoundFonts;
+
+    // ---- Hot-reload state ----
+    struct WatchedShader {
+        std::string                                  binPath;       // ключ кэша
+        std::weak_ptr<Graphics::Shader>              shader;
+        std::string                                  sourcePath;    // .shader на диске
+        std::vector<std::string>                     watchPaths;    // sourcePath + .hlsli deps
+        std::vector<std::filesystem::file_time_type> lastWriteTimes;
+    };
+    std::vector<WatchedShader>            m_HotReloadList;
+    bool                                  m_HotReloadEnabled  = false;
+    std::filesystem::file_time_type       m_LastReloadCheck{};
+    std::string                           m_ShadercPath;             // cached
+    bool                                  m_ShadercSearched   = false;
+    bool                                  m_ShadercMissingLogged = false;
+
+    // Helpers
+    std::string FindShadercExecutable();
+    bool        TryHotReload(WatchedShader& w);
+    void        TrackShaderForHotReload(const std::string& binPath,
+                                          const std::shared_ptr<Graphics::Shader>& shader,
+                                          const Shading::ShaderAsset& asset);
 };
 
 // --- Глобальный доступ (current asset manager) ------------------------------
@@ -84,6 +137,10 @@ FIRE2D_EXPORT std::shared_ptr<Graphics::Texture> LoadTexture(
 FIRE2D_EXPORT std::shared_ptr<Graphics::Texture> GetOrCreateTexture(
     const std::string& key,
     const std::function<std::shared_ptr<Graphics::Texture>()>& factory);
+
+FIRE2D_EXPORT std::shared_ptr<Graphics::Shader> LoadShader(
+    const std::string&       path,
+    const RHI::VertexLayout&  overrideLayout = {});
 
 FIRE2D_EXPORT std::shared_ptr<AudioClip> LoadAudioClip(const std::string& path);
 FIRE2D_EXPORT std::shared_ptr<SoundFont> LoadSoundFont(const std::string& path);

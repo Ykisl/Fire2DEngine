@@ -1,0 +1,666 @@
+# Fire2D Shaders — руководство
+
+Документация по shader-системе Fire2D: формат `.shader`, инструмент `Fire2DShaderc`, runtime API.
+
+Шейдеры пишутся **один раз на HLSL**, offline-компилятор Fire2DShaderc развёртывает их в 4 target'а (GLSL ES 3.00, MSL, HLSL, SPIR-V) и упаковывает в `.shader.bin`. Runtime берёт нужный blob под активный RHI-бэкенд.
+
+---
+
+## Содержание
+
+1. [Быстрый старт](#быстрый-старт)
+2. [Формат `.shader`](#формат-shader)
+3. [Properties](#properties)
+4. [Pass и render state](#pass-и-render-state)
+5. [HLSL-программа](#hlsl-программа)
+6. [Built-in переменные](#built-in-переменные)
+7. [Multi-compile variants](#multi-compile-variants)
+8. [Multi-pass](#multi-pass)
+9. [`#include`](#include)
+10. [Compile error mapping](#compile-error-mapping)
+11. [Render targets и post-processing](#render-targets-и-post-processing)
+12. [Hot-reload](#hot-reload)
+13. [Global keywords](#global-keywords)
+14. [CMake integration](#cmake-integration)
+15. [Runtime API](#runtime-api)
+
+---
+
+## Быстрый старт
+
+`MyShader.shader`:
+
+```glsl
+shader "MyShader" {
+    properties {
+        _MainTex ("Texture", 2D)    = "white"
+        _Tint    ("Tint",    Color) = (1, 1, 1, 1)
+    }
+
+    subshader {
+        pass {
+            blend SrcAlpha OneMinusSrcAlpha
+            cull  Off
+
+            hlslprogram {
+                #pragma vertex   vert
+                #pragma fragment frag
+
+                struct VsIn  { float2 pos:POSITION; float2 uv:TEXCOORD0; float4 color:COLOR; };
+                struct VsOut { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float4 color:COLOR; };
+
+                VsOut vert(VsIn i) {
+                    VsOut o;
+                    o.pos   = mul(u_ViewProj, float4(i.pos, 0, 1));
+                    o.uv    = i.uv;
+                    o.color = i.color;
+                    return o;
+                }
+
+                float4 frag(VsOut i) : SV_TARGET {
+                    return _MainTex.Sample(_MainTex_sampler, i.uv) * i.color * _Tint;
+                }
+            }
+        }
+    }
+}
+```
+
+CMake:
+```cmake
+fire2d_add_shader(TARGET MyGame SHADER Shaders/MyShader.shader MODE EXTERNAL)
+```
+
+C++:
+```cpp
+auto shader   = Assets::LoadShader("MyShader.shader.bin");
+auto material = std::make_shared<Material>(shader);
+material->SetTexture("_MainTex", myTexture);
+material->SetColor ("_Tint", { 1, 0.5f, 0, 1 });
+mesh->SetMaterial(material);
+mesh->Draw();
+```
+
+---
+
+## Формат `.shader`
+
+```
+shader "Path/Name" {
+    properties { ... }
+    subshader {
+        tags { "Queue" = "Transparent" }
+        pass { ... }
+        pass { ... }      // multi-pass
+    }
+    fallback "Path/Other"
+}
+```
+
+Имена директив case-insensitive (`Shader` ≡ `shader`), имена properties и пользовательских строк — sensitive.
+
+---
+
+## Properties
+
+Объявления делают значения **доступными в HLSL без декларации** (компилятор инжектит `cbuffer MaterialConstants` или `Texture2D` за тебя) и применяются как **дефолты для Material**.
+
+```
+properties {
+    _Speed   ("Speed",          Float)        = 1.0
+    _Cutoff  ("Alpha Cutoff",   Range(0, 1))  = 0.1
+    _Tint    ("Tint",           Color)        = (1, 1, 1, 1)
+    _Offset  ("Offset",         Vector)       = (0, 0, 0, 0)
+    _MainTex ("Texture",        2D)           = "white"
+}
+```
+
+### Типы
+
+| Тип | HLSL | Default value |
+|---|---|---|
+| `Float` | `float` | число |
+| `Range(min, max)` | `float` | число (для UI-слайдера) |
+| `Color` | `float4` | `(r, g, b, a)` |
+| `Vector` | `float4` | `(x, y, z, w)` |
+| `2D` | `Texture2D` + `SamplerState` | `"white"` \| `"black"` \| `"gray"` \| `"normal"` \| `"path/to.png"` |
+
+### Texture options
+
+После default-значения **Texture2D** можно передать опции загрузки:
+
+```
+_Pixels ("Pixel Art", 2D) = "art.png" { Filter=Nearest, Wrap=Repeat, Mips=Off }
+```
+
+Применяются только к **default-текстуре** (загруженной по `path` или для built-in `white`/`black`/...). Текстуры, переданные через `Material::SetTexture`, используют свои опции (заданные при `Texture::FromFile`).
+
+| Опция | Значения |
+|---|---|
+| `Filter` | `Linear` (default), `Nearest` |
+| `Wrap` | `Clamp`/`ClampToEdge` (default), `Repeat`, `Mirror`/`MirroredRepeat` |
+| `Mips` | `Off` (default), `On`, `true`, `false` |
+
+Для 1×1 built-in (`white`, `black`, ...) опции игнорируются — визуально не имеют значения.
+
+### Built-in default-имена
+
+| Имя | Что |
+|---|---|
+| `"white"` (или пустое) | 1×1 RGBA (1, 1, 1, 1) |
+| `"black"` | 1×1 RGBA (0, 0, 0, 1) |
+| `"gray"` / `"grey"` | 1×1 RGBA (0.5, 0.5, 0.5, 1) |
+| `"normal"` / `"bump"` | 1×1 RGBA (0.5, 0.5, 1, 1) |
+| любой другой | трактуется как path для `Assets::LoadTexture` |
+
+---
+
+## Pass и render state
+
+```
+pass {
+    name "outline"           // опционально, для дебага
+    blend  SrcAlpha OneMinusSrcAlpha
+    cull   Off
+    zwrite Off
+    ztest  LessEqual
+
+    stencil {
+        ref       1
+        comp      Equal
+        pass      Keep
+        fail      Keep
+        zfail     Keep
+        readmask  255
+        writemask 255
+    }
+
+    hlslprogram { ... }
+}
+```
+
+| Директива | Значения |
+|---|---|
+| `blend src dst` | Zero, One, SrcAlpha, OneMinusSrcAlpha, DstAlpha, OneMinusDstAlpha, SrcColor, OneMinusSrcColor, DstColor, OneMinusDstColor |
+| `blend src dst, srcA dstA` | разделённые color/alpha factors |
+| `cull` | Off, Front, Back |
+| `zwrite` | on, off |
+| `ztest` | Never, Less, LessEqual, Equal, NotEqual, GreaterEqual, Greater, Always |
+| `stencil { ref / comp / pass / fail / zfail / readmask / writemask }` | полный stencil state |
+
+---
+
+## HLSL-программа
+
+Внутри `hlslprogram { ... }` пишется обычный HLSL. Fire2DShaderc автоматически добавляет:
+
+```hlsl
+cbuffer EngineConstants : register(b0) { /* built-ins */ };
+
+// если в properties есть не-textures:
+cbuffer MaterialConstants : register(b1) { float4 _Tint; float _Cutoff; };
+
+// для каждой Texture2D-property:
+Texture2D    _MainTex : register(t0);
+SamplerState _MainTex_sampler : register(s0);
+```
+
+Так что **просто используй имена** — `u_ViewProj`, `_Tint`, `_MainTex` доступны без декларации.
+
+### Pragma директивы
+
+```hlsl
+#pragma vertex   vert         // имя entry-функции VS
+#pragma fragment frag         // имя entry-функции FS
+#pragma multi_compile _ FOG_ON ALPHA_TEST   // см. ниже
+```
+
+### Vertex layout
+
+Layout автоматически выводится из `struct VsIn` через SPIR-V reflection. Не нужно передавать `StandardVertex2DLayout` руками — packager пропишет `(location, format, offset, stride)` в bin.
+
+Пример кастомного layout:
+```hlsl
+struct VsIn {
+    float2 pos      : POSITION;     // location=0, float2
+    float2 uv       : TEXCOORD0;    // location=1, float2
+    float4 color    : COLOR;        // location=2, float4
+    float3 velocity : TEXCOORD1;    // location=3, float3 — кастомный input
+    float  lifetime : TEXCOORD2;    // location=4, float
+};
+```
+
+Stride рассчитывается auto-tight-pack (sum of attribute sizes). Если нужно padding — передавай custom `VertexLayout` вторым аргументом в `Shader::FromBinary`.
+
+---
+
+## Built-in переменные
+
+Доступны во всех `.shader`-файлах **без объявления**. Заполняются `Shader::Bind` каждый кадр.
+
+```hlsl
+cbuffer EngineConstants : register(b0) {
+    float4x4 u_ViewProj;       // главная камера
+    float4x4 u_View;
+    float4x4 u_Projection;
+    float2   u_CameraPos;      // world position
+    float2   _engine_pad0;
+    float4   u_Time;           // (t/20, t, 2t, 3t)      Unity-style _Time
+    float4   u_DeltaTime;      // (dt, 1/dt, smoothDt, 1/smoothDt)
+    float4   u_Resolution;     // (w, h, 1/w, 1/h)        viewport size
+    float4   u_SinTime;        // sin от 4 скоростей (t/8, t/4, t/2, t)
+    float4   u_CosTime;        // cos от 4 скоростей
+};
+```
+
+| Variable | Что | Пример |
+|---|---|---|
+| `u_ViewProj` | view × projection главной камеры | `o.pos = mul(u_ViewProj, float4(i.pos, 0, 1));` |
+| `u_Time.y` | сек. с запуска приложения | `c.rgb *= sin(u_Time.y) * 0.5 + 0.5;` |
+| `u_DeltaTime.x` | dt последнего кадра | motion-blur, fade |
+| `u_Resolution.zw` | `(1/w, 1/h)` | screen-space эффекты (vignette, scanlines) |
+| `u_SinTime.y` | `sin(t/4)` | дешёвая периодическая анимация |
+
+---
+
+## Multi-compile variants
+
+Keyword'ы порождают **варианты** шейдера, runtime переключает их через `Material::EnableKeyword`.
+
+```hlsl
+#pragma multi_compile _ ALPHA_TEST
+#pragma multi_compile _ FOG_ON
+
+// шейдер компилится в 2×2 = 4 варианта:
+//   mask=00: baseline
+//   mask=01: ALPHA_TEST
+//   mask=10: FOG_ON
+//   mask=11: ALPHA_TEST + FOG_ON
+
+#ifdef ALPHA_TEST
+    if (c.a < _Cutoff) discard;
+#endif
+#ifdef FOG_ON
+    c.rgb = lerp(c.rgb, _FogColor.rgb, fog);
+#endif
+```
+
+Runtime:
+```cpp
+material->EnableKeyword("ALPHA_TEST");  // переключает на variant с #define ALPHA_TEST
+material->DisableKeyword("ALPHA_TEST");
+material->IsKeywordEnabled("ALPHA_TEST");
+```
+
+Ключевое слово `_` (Unity convention) означает «нет keyword» — baseline. Так что `#pragma multi_compile _ ALPHA_TEST` это «**либо** baseline, **либо** ALPHA_TEST», а не «оба сразу».
+
+Cartesian product N групп даёт `2^K` вариантов где K = sum of non-`_` keywords. Шейдеры с >63 keyword'ами не поддерживаются (mask = u64).
+
+---
+
+## Multi-pass
+
+Один SubShader может иметь несколько `pass { }` блоков. `Material::Apply()` (через `Mesh::Draw`/`SpriteBatch`/`LineBatch`) автоматически рисует **каждый pass** последовательно.
+
+```glsl
+shader "Outline" {
+    properties {
+        _MainTex      ("Texture",  2D)            = "white"
+        _OutlineColor ("Color",    Color)         = (0, 0, 0, 1)
+        _OutlineWidth ("Width",    Range(1, 1.5)) = 1.1
+    }
+
+    subshader {
+        pass {                  // Pass 1: outline (раздутый quad)
+            blend SrcAlpha OneMinusSrcAlpha
+            hlslprogram {
+                ...
+                o.pos = mul(u_ViewProj, float4(i.pos * _OutlineWidth, 0, 1));
+                return float4(_OutlineColor.rgb, _OutlineColor.a * texAlpha);
+            }
+        }
+        pass {                  // Pass 2: основной спрайт
+            blend SrcAlpha OneMinusSrcAlpha
+            hlslprogram { /* нормальный sprite */ }
+        }
+    }
+}
+```
+
+Material делит **один UBO** + **один набор текстур** между всеми pass'ами (HLSL prefix injection одинакова). Для разных state'ов используй разные `pass { ... }` блоки с разными `blend/cull/...`.
+
+---
+
+## `#include`
+
+Утилиты можно выносить в `.hlsli` файлы.
+
+`Color.hlsli`:
+```hlsl
+float Luminance709(float3 rgb) {
+    return dot(rgb, float3(0.2126, 0.7152, 0.0722));
+}
+float3 Desaturate(float3 rgb) {
+    float l = Luminance709(rgb);
+    return float3(l, l, l);
+}
+```
+
+`PostFx.shader`:
+```hlsl
+hlslprogram {
+    #include "Color.hlsli"
+    ...
+    c.rgb = Desaturate(c.rgb);
+}
+```
+
+Поведение:
+- `#include "name"` — путь относительно текущего файла
+- Рекурсивные includes — поддерживаются
+- Pragma-once-by-default — один и тот же файл (canonical absolute path) включается один раз
+- При изменении `.hlsli` файлов hot-reload пересобирает зависимые шейдеры
+
+Не поддерживается: `#include <system>` (system paths), полный C-препроцессор (`#define`/`#if`/`#ifdef` обрабатывает уже glslang на этапе компиляции).
+
+---
+
+## Compile error mapping
+
+Препроцессор расставляет `#line N "filename"` директивы. glslang сразу даёт сообщение с **исходным** путём и строкой:
+
+```
+ERROR: E:/.../Demos/PostFxDemo/PostFx.shader:36: '__BI_SampelTYPO' : no matching overloaded function
+ERROR: E:/.../Demos/PostFxDemo/Color.hlsli:6: 'BADSYMBOL' : unknown variable
+```
+
+Ошибки в auto-injected prefix помечаются `<auto-injected>:N` — явно понятно что код generated.
+
+---
+
+## Render targets и post-processing
+
+```cpp
+#include <Fire2D/Graphics/RenderTexture.h>
+
+Graphics::RenderTextureOptions opts;
+opts.sampleCount = 4;                 // MSAA
+opts.hasDepth    = true;
+auto rt = Graphics::RenderTexture::Create(640, 360, opts);
+
+// В OnRender:
+auto* dev = &GetDevice();
+
+// 1. Рендер сцены в RT
+dev->BindRenderTarget(rt->Handle());
+dev->SetClearColor({...});
+dev->Clear(RHI::ClearFlag_Color);
+sceneMesh->Draw();
+rt->Resolve();                         // MSAA → resolve texture (no-op без MSAA)
+
+// 2. Fullscreen quad с post-effect в backbuffer
+dev->BindRenderTarget(nullptr);
+dev->SetViewport({0, 0, win.Width(), win.Height()});
+postMaterial->SetTexture("_MainTex", rt->AsTexture());
+fullscreenQuad->Draw();
+```
+
+MSAA на GLES3: главный FBO имеет multisample renderbuffer (color+depth), `Resolve()` blit'ит в обычную texture. После `Resolve` готовая texture доступна через `rt->AsTexture()` для sampling в шейдере.
+
+---
+
+## Hot-reload
+
+`Application::Frame()` автоматически вызывает `AssetManager::TickHotReload`. Включается в коде один раз:
+
+```cpp
+void MyApp::OnInit() override {
+    Assets::Current()->EnableShaderHotReload(true);
+    // ...
+}
+```
+
+Поведение:
+- AssetManager `polls mtime` файлов (source `.shader` + `.hlsli` deps) каждые ~0.5 сек
+- При изменении любого зависимого файла — subprocess `Fire2DShaderc.exe --emit-bin <source> -o <bin>`
+- Re-parse + `Shader::ReloadPipelines(newAsset)` (mutating) — Material'ы продолжают работать
+- В логе: `[INFO] Hot-reload: MyShader.shader.bin reloaded`
+
+### Поиск Fire2DShaderc.exe
+
+В порядке приоритета:
+1. Env переменная `FIRE2D_SHADERC`
+2. Рядом с running `.exe`
+3. `./tools/Fire2DShaderc.exe` относительно `.exe`
+4. Если не найден — один warning, дальше silent no-op
+
+На shipping машинах (без source файлов / без shaderc) — silent no-op, игра ничего не теряет.
+
+---
+
+## Global keywords
+
+Влияют на **все** Material'ы / Shader'ы при выборе variant'а. Полезно для game-wide настроек.
+
+```cpp
+Shader::EnableGlobalKeyword("QUALITY_LOW");
+Shader::EnableGlobalKeyword("FOG_ON");
+
+Shader::DisableGlobalKeyword("FOG_ON");
+Shader::IsGlobalKeywordEnabled("FOG_ON");
+```
+
+Внутри `Shader::Bind`: per-material keyword mask OR'ится с глобальным набором. Шейдеры, не объявившие keyword в `multi_compile`, — не затронуты (для них `KeywordBit("FOG_ON") = 0`).
+
+---
+
+## CMake integration
+
+```cmake
+include(${CMAKE_SOURCE_DIR}/cmake/Fire2DShaders.cmake)
+
+# Встроить в .lib/.exe как байт-массив:
+fire2d_add_shader(TARGET MyEngine
+                  SHADER Engine/Shaders/Sprite.shader
+                  MODE   EMBED)        # default
+
+# Сгенерировать .shader.bin рядом с .exe:
+fire2d_add_shader(TARGET MyGame
+                  SHADER Game/Shaders/PostFx.shader
+                  MODE   EXTERNAL)
+```
+
+### `MODE EMBED`
+
+- `.shader` → `--emit-cpp` → `.cpp` с `extern const uint8_t kShader_<Name>[]`
+- `.cpp` добавляется в sources target'а → встраивается в `.lib`/`.exe`
+- Для движковых built-in шейдеров (Sprite, Line) — игре не нужно таскать файлы
+
+В коде потребитель:
+```cpp
+namespace Fire2D::Shading {
+    extern const uint8_t kShader_Sprite[];
+    extern const size_t  kShader_Sprite_Size;
+}
+auto asset  = Shading::ParseShaderBinary(kShader_Sprite, kShader_Sprite_Size);
+auto shader = Shader::FromBinary(*asset);
+```
+
+### `MODE EXTERNAL`
+
+- `.shader` → `--emit-bin` → `.shader.bin` рядом с `.exe`
+- Файл становится игровым ассетом — грузится в runtime через `Assets::LoadShader`
+- Удобно для пользовательских шейдеров (можно swap'ать без рекомпиляции)
+- Hot-reload работает только с EXTERNAL шейдерами
+
+В коде:
+```cpp
+auto shader = Assets::LoadShader("PostFx.shader.bin");
+```
+
+---
+
+## Runtime API
+
+### Material
+
+```cpp
+auto material = std::make_shared<Material>(shader);
+
+// Скаляры/векторы
+material->SetFloat ("_Speed",   2.0f);
+material->SetVec2  ("_Offset",  { 1, 0 });
+material->SetVec3  ("_Dir",     { 0, 1, 0 });
+material->SetVec4  ("_Tint",    { 1, 1, 1, 1 });
+material->SetColor ("_Tint",    rgba);                    // = SetVec4 alias
+material->SetMatrix("_Custom",  mat4);                    // = SetMat4 alias
+material->SetBool  ("_Enabled", true);                    // = SetInt 0/1
+material->SetInt   ("_Mode",    3);
+
+// Текстура
+material->SetTexture("_MainTex", tex);
+
+// Keywords
+material->EnableKeyword ("ALPHA_TEST");
+material->DisableKeyword("ALPHA_TEST");
+
+// Применение
+material->ApplyPass(0);                                    // ручной (multi-pass)
+material->Apply();                                         // = ApplyPass(0)
+uint32_t passCount = material->PassCount();
+```
+
+### Shader
+
+```cpp
+// Создание (выбирай нужный конструктор):
+auto s1 = Shader::FromBinary(*asset);                      // bin → pipeline
+auto s2 = Shader::FromFile  ("MyShader.shader.bin");       // file → bin → pipeline
+auto s3 = Shader::FromSource(vs, fs, layout, state);       // legacy inline GLSL
+auto s4 = Assets::LoadShader("MyShader.shader.bin");       // через кэш AssetManager
+
+// Inspector
+shader->PassCount();                                       // multi-pass
+shader->Properties();                                      // ShaderProperty[]
+shader->MaterialFields();                                  // UboField[]
+shader->Samplers();                                        // SamplerBinding[]
+shader->KeywordBit("FOG_ON");                              // 0 если не объявлен
+
+// Global keywords (static)
+Shader::EnableGlobalKeyword ("FOG_ON");
+Shader::DisableGlobalKeyword("FOG_ON");
+Shader::IsGlobalKeywordEnabled("FOG_ON");
+
+// Hot-reload (вызывается AssetManager автоматически)
+shader->ReloadPipelines(newAsset);
+```
+
+### Assets
+
+```cpp
+Assets::Current()->EnableShaderHotReload(true);
+auto shader = Assets::LoadShader("Path.shader.bin");        // кэширован через weak_ptr
+```
+
+---
+
+## Архитектурные детали
+
+### Pipeline компиляции
+
+```
+.shader (HLSL) ─→ Parser ─→ AST
+                    │
+                    ▼
+              preprocessor (#include, #line directives)
+                    │
+                    ▼
+            BuildHlslPrefix (cbuffers + textures injection)
+                    │
+                    ▼
+                  glslang
+                    │
+                    ▼              ┌─→ GLSL ES 3.00 (для GLES3 / WebGL2)
+                 SPIR-V ─→ SPIRV-Cross ──→ MSL          (для Metal)
+                                   │  └─→ HLSL          (для D3D11+)
+                                   │
+                                   └─→ raw SPIR-V       (для Vulkan)
+                                                │
+                                                ▼
+                                         BinaryPackager
+                                                │
+                                                ▼
+                                          .shader.bin
+                                                │
+                                                ▼
+                                       ShaderBinaryReader
+                                                │
+                                                ▼
+                                  Shader::FromBinary → N Pipelines
+                                                │
+                                                ▼
+                                            Material
+                                                │
+                                                ▼
+                                       Draw (auto multi-pass)
+```
+
+### Binary format
+
+Текущая версия: **v8**.
+
+| Section | Содержание |
+|---|---|
+| Header | Magic `F2DSHADR` + version |
+| Shader name | PascalString |
+| Properties | array of `ShaderProperty` (+ texture opts для 2D) |
+| SubShaders | array of `{ tags, passes }` |
+| Pass | `name + RenderState + UBO reflection + samplers + vertexLayout + keywords + variants` |
+| Variant | `keywordMask + (target × blob)` for each variant |
+| Fallback | shader name |
+| Hot-reload metadata | `sourcePath + .hlsli deps` (v7+) |
+
+### Format history
+
+| Version | Что добавлено |
+|---|---|
+| v1 | Initial format |
+| v2 | Per-pass keyword list (для multi_compile variants) |
+| v3 | Полный stencil state |
+| v4 | `u_Time` в EngineConstants |
+| v5 | `u_DeltaTime / u_Resolution / u_SinTime / u_CosTime` |
+| v6 | Vertex layout reflection per-pass |
+| v7 | Hot-reload metadata (sourcePath + deps) |
+| v8 | Texture property options (Filter/Wrap/Mips) |
+
+### Bindings
+
+Фиксированная схема (Fire2DShaderc устанавливает, runtime ожидает):
+
+```
+binding=0  → EngineConstants UBO
+binding=1  → MaterialConstants UBO
+unit=2..N  → samplers (по порядку Texture2D-properties)
+```
+
+GLSL ES 3.0 не поддерживает `layout(binding=N) uniform Block`, поэтому GLES3Device после `glLinkProgram` явно вызывает `glUniformBlockBinding(program, blockIndex, bindingPoint)`.
+
+### Матрицы
+
+C++ `Mat4` хранится **column-major** (как требует `glUniformMatrix4fv` без транспонирования). HLSL по умолчанию row-major; SPIRV-Cross эмитит `layout(row_major)` decoration на матрицах в UBO. В шейдере код выглядит как `vec4(...) * spvWorkaroundRowMajor(M)` — это row-vector × matrix, что для row-major-аннотированной column-major-памяти даёт правильный `M * v`.
+
+Тот же byte layout работает для всех targets — write to UBO без транспонирования.
+
+### CLI Fire2DShaderc
+
+```
+Fire2DShaderc --dump-ast       <input.shader> [-o <out.json>]
+Fire2DShaderc --target=gles3|msl|hlsl|spirv  <input.shader> [-o <out>]
+Fire2DShaderc --emit-bin       <input.shader>  -o <out.shader.bin>
+Fire2DShaderc --emit-cpp       <input.shader>  -o <out.cpp>
+```
+
+`--dump-ast` — JSON-дамп AST для дебага парсера.
+`--target=X` — текстовый вывод одного target'а для inspect'а.
+`--emit-bin` — упаковка в `.shader.bin` (для `MODE EXTERNAL`).
+`--emit-cpp` — генерация `.cpp` с byte-array (для `MODE EMBED`).

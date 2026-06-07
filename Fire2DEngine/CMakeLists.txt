@@ -5,6 +5,7 @@ set(FIRE2D_SOURCES
     src/Core/Application.cpp
     src/Core/AssetManager.cpp
     src/Core/Log.cpp
+    src/Graphics/EngineConstants.cpp
     src/Graphics/GraphicsContext.cpp
     src/Graphics/Material.cpp
     src/Graphics/Mesh.cpp
@@ -13,6 +14,7 @@ set(FIRE2D_SOURCES
     src/Graphics/SpriteBatch.cpp
     src/Graphics/LineBatch.cpp
     src/Graphics/Texture.cpp
+    src/Graphics/RenderTexture.cpp
     src/Debug/Debug.cpp
     src/Input/Input.cpp
     src/Platform/Window.cpp
@@ -26,12 +28,14 @@ set(FIRE2D_SOURCES
     src/Tilemap/Tileset.cpp
     src/Tilemap/Tilemap.cpp
     src/Scene/Scene.cpp
+    src/Shading/ShaderAsset.cpp
     src/Physics/PhysicsWorld.cpp
     src/RHI/OpenGL/GLES3Device.cpp
     src/RHI/OpenGL/GLES3Shader.cpp
     src/RHI/OpenGL/GLES3Buffer.cpp
     src/RHI/OpenGL/GLES3Pipeline.cpp
     src/RHI/OpenGL/GLES3Texture.cpp
+    src/RHI/OpenGL/GLES3RenderTarget.cpp
 )
 
 set(FIRE2D_HEADERS
@@ -49,6 +53,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/SpriteBatch.h
     include/Fire2D/Graphics/LineBatch.h
     include/Fire2D/Graphics/Texture.h
+    include/Fire2D/Graphics/RenderTexture.h
     include/Fire2D/Debug/Debug.h
     include/Fire2D/Graphics/Vertex2D.h
     include/Fire2D/Graphics/VertexLayout.h
@@ -85,11 +90,14 @@ set(FIRE2D_HEADERS
     include/Fire2D/Tilemap/TileBehavior.h
     include/Fire2D/Tilemap/Tileset.h
     include/Fire2D/Tilemap/Tilemap.h
+    include/Fire2D/Shading/ShaderBinary.h
+    include/Fire2D/Shading/ShaderAsset.h
     include/Fire2D/RHI/RHITypes.h
     include/Fire2D/RHI/IShader.h
     include/Fire2D/RHI/IBuffer.h
     include/Fire2D/RHI/IPipeline.h
     include/Fire2D/RHI/ITexture.h
+    include/Fire2D/RHI/IRenderTarget.h
     include/Fire2D/RHI/IRenderDevice.h
     src/RHI/OpenGL/GLHeaders.h
     src/RHI/OpenGL/GLES3Device.h
@@ -193,4 +201,15 @@ if(MSVC)
     target_compile_options(Fire2DEngine PRIVATE /W4 /permissive-)
 else()
     target_compile_options(Fire2DEngine PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# -----------------------------------------------------------------------------
+# Built-in shaders. Компилируются Fire2DShaderc при билде и встраиваются как
+# C++ массивы байт в Fire2DEngine.lib — игре не нужно таскать .shader.bin.
+# -----------------------------------------------------------------------------
+if(TARGET Fire2DShaderc)
+    fire2d_add_shader(TARGET Fire2DEngine
+                      SHADER Fire2DEngine/Shaders/Sprite.shader)
+    fire2d_add_shader(TARGET Fire2DEngine
+                      SHADER Fire2DEngine/Shaders/Line.shader)
 endif()

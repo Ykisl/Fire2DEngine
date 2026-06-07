@@ -3,6 +3,7 @@
 #include "RHI/OpenGL/GLES3Buffer.h"
 #include "RHI/OpenGL/GLES3Pipeline.h"
 #include "RHI/OpenGL/GLES3Texture.h"
+#include "RHI/OpenGL/GLES3RenderTarget.h"
 #include "Fire2D/Core/Log.h"
 
 #include <string>
@@ -301,6 +302,24 @@ std::unique_ptr<IPipeline> GLES3Device::CreatePipeline(const PipelineDesc& desc)
     glDetachShader(program, vs->Handle());
     glDetachShader(program, fs->Handle());
 
+    // GLSL ES 3.0 не поддерживает `layout(binding=N) uniform Block`,
+    // поэтому связываем uniform blocks с binding point'ами здесь.
+    // Соглашение совпадает с Fire2DShaderc и Graphics::EngineConstants:
+    //   EngineConstants   → binding 0
+    //   MaterialConstants → binding 1
+    // Для шейдеров без этих блоков (inline через FromSource) индекс будет
+    // GL_INVALID_INDEX — вызов пропускается, no-op.
+    {
+        GLuint engineIdx = glGetUniformBlockIndex(program, "EngineConstants");
+        if (engineIdx != GL_INVALID_INDEX) {
+            glUniformBlockBinding(program, engineIdx, 0);
+        }
+        GLuint matIdx = glGetUniformBlockIndex(program, "MaterialConstants");
+        if (matIdx != GL_INVALID_INDEX) {
+            glUniformBlockBinding(program, matIdx, 1);
+        }
+    }
+
     // Пересчитаем layout из RHI-формата в GL-описание один раз и сохраним
     // в pipeline. На каждый BindVertexBuffer будем применять сохранённые
     // атрибуты напрямую — без ненадёжного readback'а VAO-состояния.
@@ -322,12 +341,132 @@ std::unique_ptr<IPipeline> GLES3Device::CreatePipeline(const PipelineDesc& desc)
         desc.state, desc.vertexLayout.stride, std::move(attribs));
 }
 
+std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTarget(const RenderTargetDesc& desc) {
+    if (desc.width == 0 || desc.height == 0) {
+        FIRE2D_ERROR("GLES3Device::CreateRenderTarget: zero dimensions");
+        return nullptr;
+    }
+
+    const GLsizei W = (GLsizei)desc.width;
+    const GLsizei H = (GLsizei)desc.height;
+    const GLsizei S = (GLsizei)(desc.sampleCount > 1 ? desc.sampleCount : 1);
+    const bool   msaa = S > 1;
+
+    // Resolve-texture (для MSAA — конечный output, для non-MSAA — color прямой).
+    TextureDesc colorDesc{};
+    colorDesc.width     = desc.width;
+    colorDesc.height    = desc.height;
+    colorDesc.format    = desc.colorFormat;
+    colorDesc.minFilter = desc.filter;
+    colorDesc.magFilter = desc.filter;
+    colorDesc.wrapU     = desc.wrap;
+    colorDesc.wrapV     = desc.wrap;
+    colorDesc.debugName = desc.debugName;
+    auto colorTex = CreateTexture(colorDesc);
+    if (!colorTex) {
+        FIRE2D_ERROR("GLES3Device::CreateRenderTarget: color texture creation failed");
+        return nullptr;
+    }
+    const GLuint colorTexHandle = static_cast<GLES3Texture*>(colorTex.get())->Handle();
+
+    // Главный FBO. Если MSAA — color = multisample renderbuffer; иначе сразу
+    // прикрепляем texture.
+    GLuint fbo = 0;
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+
+    GLuint colorRb = 0;
+    if (msaa) {
+        glGenRenderbuffers(1, &colorRb);
+        glBindRenderbuffer(GL_RENDERBUFFER, colorRb);
+        // GL_RGBA8 — стандартный multisample color формат.
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, S, GL_RGBA8, W, H);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                   GL_RENDERBUFFER, colorRb);
+    } else {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                GL_TEXTURE_2D, colorTexHandle, 0);
+    }
+
+    // Опциональный depth(+stencil) — multisample если MSAA.
+    GLuint depthRb = 0;
+    if (desc.hasDepth || desc.hasStencil) {
+        glGenRenderbuffers(1, &depthRb);
+        glBindRenderbuffer(GL_RENDERBUFFER, depthRb);
+        const GLenum fmt = desc.hasStencil ? GL_DEPTH24_STENCIL8 : GL_DEPTH_COMPONENT24;
+        if (msaa) glRenderbufferStorageMultisample(GL_RENDERBUFFER, S, fmt, W, H);
+        else      glRenderbufferStorage           (GL_RENDERBUFFER,    fmt, W, H);
+        const GLenum attach = desc.hasStencil ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT;
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, attach, GL_RENDERBUFFER, depthRb);
+    }
+
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        FIRE2D_ERROR("GLES3Device::CreateRenderTarget: main FBO incomplete");
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        if (depthRb)  glDeleteRenderbuffers(1, &depthRb);
+        if (colorRb)  glDeleteRenderbuffers(1, &colorRb);
+        glDeleteFramebuffers(1, &fbo);
+        return nullptr;
+    }
+
+    // Resolve FBO — только для MSAA. Привязывает обычную (single-sample) texture
+    // для последующего blit'а из multisample renderbuffer'а.
+    GLuint resolveFbo = 0;
+    if (msaa) {
+        glGenFramebuffers(1, &resolveFbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, resolveFbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                GL_TEXTURE_2D, colorTexHandle, 0);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            FIRE2D_ERROR("GLES3Device::CreateRenderTarget: resolve FBO incomplete");
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glDeleteFramebuffers(1, &resolveFbo);
+            if (depthRb) glDeleteRenderbuffers(1, &depthRb);
+            if (colorRb) glDeleteRenderbuffers(1, &colorRb);
+            glDeleteFramebuffers(1, &fbo);
+            return nullptr;
+        }
+    }
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+    return std::make_unique<GLES3RenderTarget>(
+        fbo, resolveFbo, colorRb, depthRb, std::move(colorTex),
+        desc.width, desc.height, (uint32_t)S);
+}
+
 // ---------------------------------------------------------------------------
 // Состояние
 // ---------------------------------------------------------------------------
 
 void GLES3Device::SetViewport(const Viewport& vp) {
     glViewport(vp.x, vp.y, vp.width, vp.height);
+}
+
+void GLES3Device::BindRenderTarget(IRenderTarget* rt) {
+    if (!rt) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return;
+    }
+    auto* gl = static_cast<GLES3RenderTarget*>(rt);
+    glBindFramebuffer(GL_FRAMEBUFFER, gl->Handle());
+    // Auto-viewport под размер RT. Пользователь может перезаписать через
+    // SetViewport если хочет sub-rect.
+    glViewport(0, 0, (GLint)gl->Width(), (GLint)gl->Height());
+}
+
+void GLES3Device::ResolveRenderTarget(IRenderTarget* rt) {
+    if (!rt) return;
+    auto* gl = static_cast<GLES3RenderTarget*>(rt);
+    if (gl->SampleCount() <= 1 || gl->ResolveHandle() == 0) return;  // no-op
+
+    const GLint w = (GLint)gl->Width();
+    const GLint h = (GLint)gl->Height();
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, gl->Handle());
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, gl->ResolveHandle());
+    glBlitFramebuffer(0, 0, w, h, 0, 0, w, h,
+                      GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 void GLES3Device::SetClearColor(const Color4f& c) {
@@ -482,6 +621,14 @@ void GLES3Device::BindIndexBuffer(IBuffer* buffer, IndexFormat format) {
     if (!b) return;
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b->Handle());
     m_IndexType = (format == IndexFormat::UInt16) ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT;
+}
+
+void GLES3Device::BindUniformBuffer(uint32_t binding, IBuffer* buffer) {
+    auto* b = static_cast<GLES3Buffer*>(buffer);
+    if (!b) { glBindBufferBase(GL_UNIFORM_BUFFER, binding, 0); return; }
+    // glBindBufferBase подвязывает весь буфер целиком к binding point.
+    // Шейдер с `layout(binding = N) uniform Block {...};` будет читать отсюда.
+    glBindBufferBase(GL_UNIFORM_BUFFER, binding, b->Handle());
 }
 
 void GLES3Device::Draw(uint32_t vertexCount, uint32_t firstVertex) {

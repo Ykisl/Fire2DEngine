@@ -38,20 +38,41 @@ public:
                                                RHI::PixelFormat format,
                                                const TextureOptions& opts = TextureOptions{});
 
-    // Белая 1×1 заглушка — используется как fallback, например для
-    // Material, которому нужна текстура, но у разработчика её ещё нет.
+    // Встроенные 1×1 заглушки. Используются как property defaults в .shader
+    // ("white"/"black"/"gray"/"normal") и как fallback в Material.
     static std::shared_ptr<Texture> White();
+    static std::shared_ptr<Texture> Black();
+    static std::shared_ptr<Texture> Gray();
+    // Нейтральная нормаль (0.5, 0.5, 1, 1) — z-up. Для будущих 2D-нормалок.
+    static std::shared_ptr<Texture> Normal();
+
+    // Получить встроенную текстуру по имени из .shader properties (Unity-style:
+    // "white" | "black" | "gray" | "normal"). Возвращает White() для unknown.
+    static std::shared_ptr<Texture> BuiltinByName(std::string_view name);
+
+    // Создать «view» — Texture, который НЕ владеет RHI-handle'ом, а лишь
+    // хранит указатель. Используется RenderTexture::AsTexture(), чтобы
+    // отдавать color attachment в Material::SetTexture без двойного владения.
+    // anchor — любой shared_ptr, который держит реальный owner живым (RT).
+    static std::shared_ptr<Texture> FromBorrowedHandle(
+        RHI::ITexture* handle, std::shared_ptr<void> anchor);
 
     ~Texture();
 
-    uint32_t         Width()  const { return m_Handle ? m_Handle->Width()  : 0; }
-    uint32_t         Height() const { return m_Handle ? m_Handle->Height() : 0; }
-    RHI::PixelFormat Format() const { return m_Handle ? m_Handle->Format() : RHI::PixelFormat::Unknown; }
-    RHI::ITexture*   Handle() const { return m_Handle.get(); }
+    uint32_t         Width()  const { auto* h = Handle(); return h ? h->Width()  : 0; }
+    uint32_t         Height() const { auto* h = Handle(); return h ? h->Height() : 0; }
+    RHI::PixelFormat Format() const { auto* h = Handle(); return h ? h->Format() : RHI::PixelFormat::Unknown; }
+    RHI::ITexture*   Handle() const {
+        return m_OwnedHandle ? m_OwnedHandle.get() : m_BorrowedHandle;
+    }
 
 private:
     Texture() = default;
-    std::unique_ptr<RHI::ITexture> m_Handle;
+    // Один из двух: либо мы владеем handle'ом (обычный case), либо смотрим
+    // в чужой (RenderTexture view). Anchor продлевает жизнь real-owner'а.
+    std::unique_ptr<RHI::ITexture> m_OwnedHandle;
+    RHI::ITexture*                 m_BorrowedHandle = nullptr;
+    std::shared_ptr<void>          m_LifetimeAnchor;
 };
 
 } // namespace Fire2D::Graphics

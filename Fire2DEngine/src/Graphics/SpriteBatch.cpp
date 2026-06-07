@@ -1,46 +1,23 @@
 #include "Fire2D/Graphics/SpriteBatch.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Shading/ShaderAsset.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Math/Math.h"
 
 #include <algorithm>
 #include <cmath>
 
+namespace Fire2D::Shading {
+    // Встроенный спрайтовый шейдер. Содержимое — массив байт .shader.bin,
+    // генерируется Fire2DShaderc'ом при билде (см. fire2d_add_shader в
+    // Fire2DEngine/CMakeLists.txt).
+    extern const std::uint8_t  kShader_Sprite[];
+    extern const std::size_t   kShader_Sprite_Size;
+}
+
 namespace Fire2D::Graphics {
 using namespace Math;
-
-namespace {
-
-constexpr const char* kSpriteVS = R"(#version 300 es
-precision highp float;
-layout(location = 0) in vec2 a_Pos;
-layout(location = 1) in vec2 a_UV;
-layout(location = 2) in vec4 a_Color;
-uniform mat4 u_ViewProj;
-out vec2 v_UV;
-out vec4 v_Color;
-void main() {
-    v_UV    = a_UV;
-    v_Color = a_Color;
-    gl_Position = u_ViewProj * vec4(a_Pos, 0.0, 1.0);
-}
-)";
-
-constexpr const char* kSpriteFS = R"(#version 300 es
-precision mediump float;
-in  vec2 v_UV;
-in  vec4 v_Color;
-uniform sampler2D u_MainTex;
-out vec4 o_Color;
-void main() {
-    o_Color = texture(u_MainTex, v_UV) * v_Color;
-}
-)";
-
-// std::span не используем ради простоты — работаем через RHI::BufferDesc.
-
-} // namespace
 
 SpriteBatch::SpriteBatch(uint32_t maxSpritesPerBatch)
     : m_MaxSprites(std::min<uint32_t>(maxSpritesPerBatch, 16383))
@@ -65,21 +42,25 @@ void SpriteBatch::EnsureInitialized() {
     }
 
     // --- Материал по умолчанию ------------------------------------------
+    // Грузим встроенный Sprite.shader (вкомпилирован в Fire2DEngine как
+    // kShader_Sprite[]). RenderState (alpha-blend и т.п.) приходит из
+    // самого .shader-файла, поэтому здесь его не задаём.
     if (!m_Material) {
-        // Прозрачность по умолчанию включена — спрайтам почти всегда нужна
-        // src-alpha-смешивание.
-        RHI::RenderState state{};
-        state.blend.enabled  = true;
-        state.blend.srcColor = RHI::BlendFactor::SrcAlpha;
-        state.blend.dstColor = RHI::BlendFactor::OneMinusSrcAlpha;
-        state.blend.srcAlpha = RHI::BlendFactor::One;
-        state.blend.dstAlpha = RHI::BlendFactor::OneMinusSrcAlpha;
+        auto asset = Shading::ParseShaderBinary(
+            Shading::kShader_Sprite, Shading::kShader_Sprite_Size);
+        if (!asset) {
+            FIRE2D_ERROR("SpriteBatch: failed to parse embedded Sprite shader");
+            return;
+        }
 
-        auto shader = Shader::FromSource(
-            kSpriteVS, kSpriteFS,
-            StandardVertex2DLayout(),
-            state, "sprite");
+        auto shader = Shader::FromBinary(*asset);   // layout из reflection
+        if (!shader) {
+            FIRE2D_ERROR("SpriteBatch: failed to build pipeline from Sprite shader");
+            return;
+        }
 
+        // Material сам подхватит property defaults (_Tint=(1,1,1,1) и т.п.)
+        // из reflection шейдера — задавать руками не нужно.
         m_Material = std::make_shared<Material>(shader);
     }
 
@@ -138,19 +119,24 @@ void SpriteBatch::Flush() {
     auto* device = CurrentDevice();
     if (!device) return;
 
-    // Привязать текущую текстуру к материалу и применить.
+    // Привязать текущую текстуру к материалу.
     if (m_CurTexture) {
-        m_Material->SetTexture("u_MainTex", m_CurTexture, 0);
+        m_Material->SetTexture("_MainTex", m_CurTexture, 0);
     }
-    m_Material->Apply();
 
-    // Загрузить CPU-буфер в GPU и отрисовать m_Count*6 индексов.
+    // Загрузить CPU-буфер в GPU один раз — он переиспользуется всеми pass'ами.
     const size_t bytes = (size_t)m_Count * 4 * sizeof(Vertex2D);
     m_VB->Update(m_VertCPU.data(), bytes, 0);
 
-    device->BindVertexBuffer(m_VB.get());
-    device->BindIndexBuffer(m_IB.get(), RHI::IndexFormat::UInt16);
-    device->DrawIndexed(m_Count * 6);
+    // Multi-pass loop: для встроенного Sprite shader pass всего один,
+    // но если пользователь подсунет multi-pass material — отрисуем все.
+    const uint32_t passes = m_Material->PassCount();
+    for (uint32_t p = 0; p < passes; ++p) {
+        m_Material->ApplyPass(p);
+        device->BindVertexBuffer(m_VB.get());
+        device->BindIndexBuffer(m_IB.get(), RHI::IndexFormat::UInt16);
+        device->DrawIndexed(m_Count * 6);
+    }
 
     m_Count = 0;
 }

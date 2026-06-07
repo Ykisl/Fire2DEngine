@@ -6,6 +6,7 @@
 #include "Fire2D/RHI/IBuffer.h"
 #include "Fire2D/RHI/IPipeline.h"
 #include "Fire2D/RHI/ITexture.h"
+#include "Fire2D/RHI/IRenderTarget.h"
 #include <memory>
 
 namespace Fire2D::RHI {
@@ -27,15 +28,26 @@ public:
     virtual bool         SupportsShaderFormat(ShaderFormat fmt) const = 0;
 
     // --- Resource creation ------------------------------------------------
-    virtual std::unique_ptr<IShader>   CreateShader  (const ShaderDesc&   desc) = 0;
-    virtual std::unique_ptr<IBuffer>   CreateBuffer  (const BufferDesc&   desc) = 0;
-    virtual std::unique_ptr<IPipeline> CreatePipeline(const PipelineDesc& desc) = 0;
-    virtual std::unique_ptr<ITexture>  CreateTexture (const TextureDesc&  desc) = 0;
+    virtual std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&       desc) = 0;
+    virtual std::unique_ptr<IBuffer>       CreateBuffer      (const BufferDesc&       desc) = 0;
+    virtual std::unique_ptr<IPipeline>     CreatePipeline    (const PipelineDesc&     desc) = 0;
+    virtual std::unique_ptr<ITexture>      CreateTexture     (const TextureDesc&      desc) = 0;
+    virtual std::unique_ptr<IRenderTarget> CreateRenderTarget(const RenderTargetDesc& desc) = 0;
 
     // --- Render state -----------------------------------------------------
     virtual void SetViewport(const Viewport& vp) = 0;
     virtual void SetClearColor(const Color4f& color) = 0;
     virtual void Clear(uint32_t flags) = 0;
+    // Сделать render target активным. nullptr — отрисовка идёт в backbuffer
+    // (window default framebuffer). Auto-устанавливает viewport под размер RT;
+    // для backbuffer'а пользователь сам вызывает SetViewport.
+    virtual void BindRenderTarget(IRenderTarget* rt) = 0;
+
+    // Для MSAA RT — резолвит multisample color в обычную texture (которую
+    // отдаёт ColorTexture()). Для не-MSAA — no-op. Вызывать после того, как
+    // вся отрисовка в RT завершена, перед использованием ColorTexture()
+    // в шейдере.
+    virtual void ResolveRenderTarget(IRenderTarget* rt) = 0;
 
     // --- Draw -------------------------------------------------------------
     virtual void BindPipeline(IPipeline* pipeline) = 0;
@@ -44,6 +56,11 @@ public:
     // Привязывает текстуру к указанному текстурному юниту (0..N).
     // В шейдере sampler2D получает значение юнита через SetUniform1i.
     virtual void BindTexture(uint32_t unit, ITexture* texture) = 0;
+    // Привязывает uniform buffer к указанному binding point'у. Соответствует
+    // `layout(binding = N) uniform Block {...};` в GLSL ES 3.0 / Vulkan.
+    // Шейдеры из .shader-файлов используют именно этот путь; inline шейдеры
+    // через glUniformXxx (SetUniformXxx) — параллельный legacy путь.
+    virtual void BindUniformBuffer(uint32_t binding, IBuffer* buffer) = 0;
 
     virtual void Draw       (uint32_t vertexCount, uint32_t firstVertex = 0) = 0;
     virtual void DrawIndexed(uint32_t indexCount,  uint32_t firstIndex = 0) = 0;

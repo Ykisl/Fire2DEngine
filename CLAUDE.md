@@ -960,22 +960,20 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnPreRender (фоны) / OnRender (эффекты) / OnDestroy / OnTrigger*
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий
 - **Input latch**: `IsKeyPressed/Released` через event-latch (не state-diff) — не теряет fast-tap на низком FPS
+- **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) — `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы
 
 ### Не реализовано
 
 - **Rigidbody + collision response** (пока только триггеры, нет физ-отклика)
 - Layer masks / collision matrix
-- OBB (rotated BoxCollider) с SAT
 - Broadphase upgrade (uniform grid) — пока O(N²)
-- Debug draw / LineRenderer (визуализация raycast/колайдеров)
 - Текст (stb_truetype / MSDF)
 - UI (retained-mode / ImGui)
 - Tween / Animation
 - Input axes (Unity GetAxis)
-- Постпроцесс (FBO ping-pong, bloom и т.п.)
 - Частицы как компонент (ParticleSystem)
 - `Scene::LoadFromFile` — парсер JSON/binary (сейчас заглушка)
-- Hot-reload шейдеров/текстур
 - Box2D (когда нужна полная физика)
 - Audio: streaming music, 3D-spatial, effects (reverb/filter), шины/ducking, sample-accurate MIDI dispatch
 - Tilemap: slopes, rotated/animated tiles, Tiled JSON loader, `KinematicBody2D` компонент
+- Шейдеры (мелочи): SubShader fallback по device caps, Material parameter blocks (для inspector'а), shader compile cache по hash, `.hlsli` deps в CMake build dependency graph

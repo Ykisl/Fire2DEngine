@@ -1,6 +1,18 @@
 #include "Fire2D/Core/AssetManager.h"
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Core/Log.h"
+#include "Fire2D/Shading/ShaderAsset.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
+
+#if defined(_WIN32)
+    #include <windows.h>
+#endif
+
+namespace fs = std::filesystem;
 
 namespace Fire2D {
 
@@ -47,8 +59,187 @@ void AssetManager::UnloadUnused() {
 
 void AssetManager::Clear() {
     m_Textures.clear();
+    m_Shaders.clear();
     m_AudioClips.clear();
     m_SoundFonts.clear();
+}
+
+std::shared_ptr<Graphics::Shader> AssetManager::LoadShader(
+    const std::string& path, const RHI::VertexLayout& overrideLayout)
+{
+    auto it = m_Shaders.find(path);
+    if (it != m_Shaders.end()) {
+        if (auto existing = it->second.lock()) return existing;
+    }
+    // Hot-reload требует доступ к asset metadata (sourcePath/deps), поэтому
+    // здесь делаем парсинг сами вместо Shader::FromFile.
+    auto asset = Shading::LoadShaderBinaryFile(path);
+    if (!asset) {
+        FIRE2D_WARN(("AssetManager::LoadShader: cannot parse " + path).c_str());
+        return nullptr;
+    }
+    auto shader = Graphics::Shader::FromBinary(*asset, overrideLayout);
+    if (!shader) {
+        FIRE2D_WARN(("AssetManager::LoadShader failed: " + path).c_str());
+        return nullptr;
+    }
+    m_Shaders[path] = shader;
+    if (m_HotReloadEnabled) TrackShaderForHotReload(path, shader, *asset);
+    return shader;
+}
+
+// =========================================================================
+// Hot-reload
+// =========================================================================
+
+void AssetManager::EnableShaderHotReload(bool enabled) {
+    m_HotReloadEnabled = enabled;
+    if (!enabled) m_HotReloadList.clear();
+}
+
+std::string AssetManager::FindShadercExecutable() {
+    if (m_ShadercSearched) return m_ShadercPath;
+    m_ShadercSearched = true;
+
+    auto tryPath = [](const fs::path& p) -> std::string {
+        std::error_code ec;
+        if (fs::exists(p, ec)) return p.string();
+        return {};
+    };
+
+    // 1. env var
+    if (const char* env = std::getenv("FIRE2D_SHADERC")) {
+        auto p = tryPath(env);
+        if (!p.empty()) { m_ShadercPath = p; return p; }
+    }
+
+    // 2/3. рядом с running executable
+#if defined(_WIN32)
+    char buf[1024]{};
+    DWORD n = GetModuleFileNameA(nullptr, buf, sizeof(buf));
+    if (n > 0) {
+        fs::path exeDir = fs::path(std::string(buf, n)).parent_path();
+        for (const auto& rel : { "Fire2DShaderc.exe",
+                                  "tools/Fire2DShaderc.exe",
+                                  "../tools/Fire2DShaderc.exe",
+                                  "../Tools/Fire2DShaderc.exe" }) {
+            auto p = tryPath(exeDir / rel);
+            if (!p.empty()) { m_ShadercPath = p; return p; }
+        }
+    }
+#endif
+
+    return {};
+}
+
+void AssetManager::TrackShaderForHotReload(
+    const std::string& binPath,
+    const std::shared_ptr<Graphics::Shader>& shader,
+    const Shading::ShaderAsset& asset)
+{
+    if (asset.sourcePath.empty()) return;          // no metadata, can't watch
+    std::error_code ec;
+    if (!fs::exists(asset.sourcePath, ec)) return; // shipped build — no source
+
+    WatchedShader w;
+    w.binPath    = binPath;
+    w.shader     = shader;
+    w.sourcePath = asset.sourcePath;
+    w.watchPaths.push_back(asset.sourcePath);
+    for (const auto& d : asset.hotReloadDeps) {
+        if (fs::exists(d, ec)) w.watchPaths.push_back(d);
+    }
+    w.lastWriteTimes.reserve(w.watchPaths.size());
+    for (const auto& p : w.watchPaths) {
+        w.lastWriteTimes.push_back(fs::last_write_time(p, ec));
+    }
+    m_HotReloadList.push_back(std::move(w));
+}
+
+bool AssetManager::TryHotReload(WatchedShader& w) {
+    // 1. Найти shaderc.
+    const std::string shaderc = FindShadercExecutable();
+    if (shaderc.empty()) {
+        if (!m_ShadercMissingLogged) {
+            FIRE2D_WARN("Hot-reload: Fire2DShaderc executable not found (set "
+                        "FIRE2D_SHADERC env or place next to .exe). Disabling.");
+            m_ShadercMissingLogged = true;
+        }
+        return false;
+    }
+    // 2. Запустить subprocess: shaderc --emit-bin <source> -o <binPath>
+    // Используем std::system — простой кросс-платформенный путь. На Windows
+    // обворачиваем в дополнительные кавычки чтобы пробелы в путях не ломали.
+    std::string cmd;
+#if defined(_WIN32)
+    cmd = "\"\"" + shaderc + "\" --emit-bin \"" + w.sourcePath +
+          "\" -o \"" + w.binPath + "\"\"";
+#else
+    cmd = "'" + shaderc + "' --emit-bin '" + w.sourcePath +
+          "' -o '" + w.binPath + "'";
+#endif
+    const int rc = std::system(cmd.c_str());
+    if (rc != 0) {
+        FIRE2D_WARN(("Hot-reload: shaderc failed (rc=" + std::to_string(rc) +
+                     ") for " + w.sourcePath).c_str());
+        return false;
+    }
+    // 3. Распарсить новый .shader.bin и вызвать Shader::ReloadPipelines.
+    auto newAsset = Shading::LoadShaderBinaryFile(w.binPath);
+    if (!newAsset) {
+        FIRE2D_WARN(("Hot-reload: failed to parse new " + w.binPath).c_str());
+        return false;
+    }
+    auto sh = w.shader.lock();
+    if (!sh) return false;            // Shader был отпущен — больше не нужен
+    if (!sh->ReloadPipelines(*newAsset)) {
+        FIRE2D_WARN(("Hot-reload: ReloadPipelines failed for " + w.binPath).c_str());
+        return false;
+    }
+    // 4. Обновить трекинг (deps могут поменяться если редактирование изменило
+    // includes). Перепрописываем watchPaths.
+    w.watchPaths.clear();
+    w.watchPaths.push_back(newAsset->sourcePath);
+    std::error_code ec;
+    for (const auto& d : newAsset->hotReloadDeps) {
+        if (fs::exists(d, ec)) w.watchPaths.push_back(d);
+    }
+    w.lastWriteTimes.clear();
+    for (const auto& p : w.watchPaths) {
+        w.lastWriteTimes.push_back(fs::last_write_time(p, ec));
+    }
+    FIRE2D_INFO(("Hot-reload: " + w.binPath + " reloaded").c_str());
+    return true;
+}
+
+void AssetManager::TickHotReload() {
+    if (!m_HotReloadEnabled || m_HotReloadList.empty()) return;
+
+    // Дросселим до ~2 проверок в секунду — не нужно стат'ить файлы каждый кадр.
+    using clk = std::chrono::steady_clock;
+    static auto s_last = clk::now() - std::chrono::seconds(10);
+    if (clk::now() - s_last < std::chrono::milliseconds(500)) return;
+    s_last = clk::now();
+
+    std::error_code ec;
+    for (auto& w : m_HotReloadList) {
+        // Удаляем shader'ы, на которые уже никто не ссылается (lazy cleanup
+        // в начале каждого тика).
+        if (w.shader.expired()) continue;
+
+        bool changed = false;
+        for (size_t i = 0; i < w.watchPaths.size(); ++i) {
+            const auto cur = fs::last_write_time(w.watchPaths[i], ec);
+            if (ec) continue;
+            if (cur != w.lastWriteTimes[i]) { changed = true; break; }
+        }
+        if (changed) TryHotReload(w);
+    }
+    // Удаляем expired entries чтобы list не рос.
+    m_HotReloadList.erase(
+        std::remove_if(m_HotReloadList.begin(), m_HotReloadList.end(),
+                       [](const WatchedShader& w) { return w.shader.expired(); }),
+        m_HotReloadList.end());
 }
 
 std::shared_ptr<AudioClip> AssetManager::LoadAudioClip(const std::string& path) {
@@ -111,6 +302,13 @@ std::shared_ptr<Graphics::Texture> GetOrCreateTexture(
         return factory(); // fallback — просто создадим без кэша
     }
     return s_Current->GetOrCreateTexture(key, factory);
+}
+
+std::shared_ptr<Graphics::Shader> LoadShader(
+    const std::string& path, const RHI::VertexLayout& overrideLayout)
+{
+    if (!s_Current) { FIRE2D_ERROR("Assets::LoadShader: no current AssetManager"); return nullptr; }
+    return s_Current->LoadShader(path, overrideLayout);
 }
 
 std::shared_ptr<AudioClip> LoadAudioClip(const std::string& path) {

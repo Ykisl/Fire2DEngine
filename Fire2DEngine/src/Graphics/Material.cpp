@@ -1,10 +1,157 @@
 #include "Fire2D/Graphics/Material.h"
+#include "Fire2D/Core/AssetManager.h"
+#include "Fire2D/Graphics/EngineConstants.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
+
+#include <cstring>
 
 namespace Fire2D::Graphics {
 
+namespace {
+
+// Перевод Serialized*-enum'ов в RHI-enum'ы для опций загрузки текстуры.
+RHI::TextureFilter ToRhiFilter(Shading::SerializedTextureFilter f) {
+    return (f == Shading::SerializedTextureFilter::Nearest)
+        ? RHI::TextureFilter::Nearest : RHI::TextureFilter::Linear;
+}
+RHI::TextureWrap ToRhiWrap(Shading::SerializedTextureWrap w) {
+    switch (w) {
+        case Shading::SerializedTextureWrap::ClampToEdge:    return RHI::TextureWrap::ClampToEdge;
+        case Shading::SerializedTextureWrap::Repeat:         return RHI::TextureWrap::Repeat;
+        case Shading::SerializedTextureWrap::MirroredRepeat: return RHI::TextureWrap::MirroredRepeat;
+    }
+    return RHI::TextureWrap::ClampToEdge;
+}
+
+// Резолв `Texture2D _MainTex = "<name>"` дефолта в реальную текстуру:
+//   • "white" | "black" | "gray" | "normal" — встроенные 1×1 заглушки.
+//     Filter/Wrap для 1×1 не имеют визуального смысла — opts игнорируются.
+//   • любое другое (или пусто) — трактуем как путь, применяя opts из .shader.
+std::shared_ptr<Texture> ResolveTextureDefault(
+    std::string_view name,
+    const std::optional<Shading::TextureLoadOptions>& opts)
+{
+    if (name == "white"  || name.empty())  return Texture::White();
+    if (name == "black")                    return Texture::Black();
+    if (name == "gray"   || name == "grey") return Texture::Gray();
+    if (name == "normal" || name == "bump") return Texture::Normal();
+
+    if (Assets::Current()) {
+        Graphics::TextureOptions to{};
+        if (opts) {
+            to.minFilter = ToRhiFilter(opts->filter);
+            to.magFilter = ToRhiFilter(opts->filter);
+            to.wrapU     = ToRhiWrap(opts->wrap);
+            to.wrapV     = ToRhiWrap(opts->wrap);
+            to.mipmaps   = opts->mipmaps;
+        }
+        if (auto tex = Assets::LoadTexture(std::string(name), to)) return tex;
+    }
+    return Texture::White();
+}
+
+} // namespace
+
+namespace {
+
+// Записать значение в CPU-side байт-буфер по offset'у. Размер берётся
+// из field metadata, поэтому это safe для любой типа (Float/Vec2/Vec4/Mat4).
+void WriteField(std::vector<uint8_t>& buf,
+                const Shading::UboField& f,
+                const void* src, size_t srcSize)
+{
+    if (f.offset + f.size > buf.size()) return;            // safety
+    const size_t toCopy = (srcSize < f.size) ? srcSize : f.size;
+    std::memcpy(buf.data() + f.offset, src, toCopy);
+}
+
+const Shading::UboField* FindField(const std::vector<Shading::UboField>& fields,
+                                    std::string_view name)
+{
+    for (const auto& f : fields) {
+        if (f.name == name) return &f;
+    }
+    return nullptr;
+}
+
+const Shading::SamplerBinding* FindSampler(const std::vector<Shading::SamplerBinding>& samplers,
+                                            std::string_view name)
+{
+    for (const auto& s : samplers) {
+        if (s.name == name) return &s;
+    }
+    return nullptr;
+}
+
+} // namespace
+
+// =========================================================================
+// Конструкция
+// =========================================================================
+
+Material::Material(std::shared_ptr<Shader> shader) : m_Shader(std::move(shader)) {
+    // Для UBO-пути сразу создаём GPU-buffer нужного размера и CPU-зеркало.
+    // Material не существует без шейдера, поэтому делаем это в конструкторе.
+    if (m_Shader && m_Shader->UsesUbo() && m_Shader->MaterialUboSize() > 0) {
+        m_MaterialCpuBuffer.assign(m_Shader->MaterialUboSize(), 0);
+        if (auto* dev = CurrentDevice()) {
+            RHI::BufferDesc d{};
+            d.usage     = RHI::BufferUsage::Uniform;
+            d.access    = RHI::BufferAccess::Dynamic;
+            d.size      = m_Shader->MaterialUboSize();
+            d.debugName = "MaterialConstants";
+            m_MaterialUbo = dev->CreateBuffer(d);
+        }
+    }
+
+    // Property defaults из .shader. Применяются ДО первого Apply, так что
+    // если пользователь ничего не сетит, UBO/legacy uniforms всё равно
+    // получают разумные значения (как в Unity: вытащил Material, _Tint
+    // равен дефолту из properties).
+    if (m_Shader) {
+        for (const auto& p : m_Shader->Properties()) {
+            using PT = Shading::SerializedPropertyType;
+            switch (p.type) {
+                case PT::Float:
+                case PT::Range:
+                    m_Floats[p.name] = p.defaultValue.fValue;
+                    break;
+                case PT::Color:
+                case PT::Vector:
+                    m_Vec4s[p.name] = p.defaultValue.vValue;
+                    break;
+                case PT::Texture2D:
+                    // Имя дефолта — "white"/"black"/"gray"/"normal" (Unity-style)
+                    // или путь к файлу. ResolveTextureDefault сам разруливает.
+                    SetTexture(p.name,
+                               ResolveTextureDefault(p.defaultValue.sValue, p.textureOpts), 0);
+                    break;
+            }
+        }
+    }
+}
+
+// =========================================================================
+// Setters
+// =========================================================================
+
+void Material::EnableKeyword(std::string_view name) {
+    if (!m_Shader) return;
+    m_KeywordMask |= m_Shader->KeywordBit(name);
+}
+
+void Material::DisableKeyword(std::string_view name) {
+    if (!m_Shader) return;
+    m_KeywordMask &= ~m_Shader->KeywordBit(name);
+}
+
+bool Material::IsKeywordEnabled(std::string_view name) const {
+    if (!m_Shader) return false;
+    const uint64_t bit = m_Shader->KeywordBit(name);
+    return bit != 0 && (m_KeywordMask & bit) != 0;
+}
+
 void Material::SetTexture(std::string name, std::shared_ptr<Texture> tex, int unit) {
-    // Перезаписать, если uniform с таким именем уже есть.
     for (auto& b : m_Textures) {
         if (b.uniformName == name) {
             b.texture = std::move(tex);
@@ -15,17 +162,71 @@ void Material::SetTexture(std::string name, std::shared_ptr<Texture> tex, int un
     m_Textures.push_back({ std::move(name), std::move(tex), unit });
 }
 
-void Material::Apply() {
+// =========================================================================
+// Apply
+// =========================================================================
+
+uint32_t Material::PassCount() const {
+    return m_Shader ? m_Shader->PassCount() : 0;
+}
+
+void Material::ApplyPass(uint32_t passIdx) {
     if (!m_Shader) return;
-    m_Shader->Bind(); // в т.ч. подхватывает engine built-ins (u_ViewProj и т.д.)
+    m_Shader->Bind(passIdx, m_KeywordMask); // pipeline + engine UBO
 
-    for (auto& [k, v] : m_Floats) m_Shader->SetFloat(k.c_str(), v);
-    for (auto& [k, v] : m_Vec2s)  m_Shader->SetVec2 (k.c_str(), v);
-    for (auto& [k, v] : m_Vec4s)  m_Shader->SetVec4 (k.c_str(), v);
-    for (auto& [k, v] : m_Ints)   m_Shader->SetInt  (k.c_str(), v);
-    for (auto& [k, v] : m_Mat4s)  m_Shader->SetMat4 (k.c_str(), v);
+    auto* dev = CurrentDevice();
+    if (!dev) return;
 
-    if (auto* dev = CurrentDevice()) {
+    if (m_Shader->UsesUbo()) {
+        // ---- UBO-путь -----------------------------------------------------
+        // Кешированные значения → байтовый буфер по offsets из reflection.
+        const auto& fields = m_Shader->MaterialFields();
+        for (const auto& [k, v] : m_Floats) {
+            if (auto* f = FindField(fields, k)) WriteField(m_MaterialCpuBuffer, *f, &v, 4);
+        }
+        for (const auto& [k, v] : m_Vec2s)  {
+            if (auto* f = FindField(fields, k)) WriteField(m_MaterialCpuBuffer, *f, &v, 8);
+        }
+        for (const auto& [k, v] : m_Vec3s)  {
+            if (auto* f = FindField(fields, k)) WriteField(m_MaterialCpuBuffer, *f, &v, 12);
+        }
+        for (const auto& [k, v] : m_Vec4s)  {
+            if (auto* f = FindField(fields, k)) WriteField(m_MaterialCpuBuffer, *f, &v, 16);
+        }
+        for (const auto& [k, v] : m_Mat4s)  {
+            if (auto* f = FindField(fields, k)) WriteField(m_MaterialCpuBuffer, *f, v.Data(), 64);
+        }
+
+        if (m_MaterialUbo && !m_MaterialCpuBuffer.empty()) {
+            m_MaterialUbo->Update(m_MaterialCpuBuffer.data(),
+                                  m_MaterialCpuBuffer.size(), 0);
+            dev->BindUniformBuffer(kMaterialConstantsBinding, m_MaterialUbo.get());
+        }
+
+        // Текстуры: slot из reflection, ручной unit игнорируется.
+        // GLSL ES 3.0 не поддерживает `layout(binding=N)` для sampler'ов —
+        // texture unit нужно ассоциировать с sampler'ом через glUniform1i.
+        const auto& samplers = m_Shader->Samplers();
+        for (auto& b : m_Textures) {
+            if (auto* s = FindSampler(samplers, b.uniformName)) {
+                dev->BindTexture(s->unit, b.texture ? b.texture->Handle() : nullptr);
+                m_Shader->SetInt(b.uniformName.c_str(), (int)s->unit);
+            }
+        }
+    } else {
+        // ---- Legacy путь (glUniformXxx) ----------------------------------
+        for (auto& [k, v] : m_Floats) m_Shader->SetFloat(k.c_str(), v);
+        for (auto& [k, v] : m_Vec2s)  m_Shader->SetVec2 (k.c_str(), v);
+        for (auto& [k, v] : m_Vec4s)  m_Shader->SetVec4 (k.c_str(), v);
+        for (auto& [k, v] : m_Ints)   m_Shader->SetInt  (k.c_str(), v);
+        for (auto& [k, v] : m_Mat4s)  m_Shader->SetMat4 (k.c_str(), v);
+        // Vec3 в legacy path не поддерживается RHI напрямую, пишем как
+        // vec4 с w=0 — рассогласование с шейдером, но реально такой путь
+        // используется только inline GLSL'ом (SpriteBatch/LineBatch) который
+        // Vec3 properties не использует. Для UBO-path выше всё правильно.
+        for (auto& [k, v] : m_Vec3s)
+            m_Shader->SetVec4(k.c_str(), { v.x, v.y, v.z, 0.0f });
+
         for (auto& b : m_Textures) {
             dev->BindTexture((uint32_t)b.unit, b.texture ? b.texture->Handle() : nullptr);
             m_Shader->SetInt(b.uniformName.c_str(), b.unit);

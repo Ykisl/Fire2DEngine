@@ -32,6 +32,15 @@ if(MINGW AND NOT EMSCRIPTEN)
     add_link_options(-static -static-libgcc -static-libstdc++)
 endif()
 
+option(FIRE2D_BUILD_TOOLS "Build host tools (Fire2DShaderc, ...)" ON)
+
+if(FIRE2D_BUILD_TOOLS AND NOT EMSCRIPTEN)
+    add_subdirectory(Tools/Fire2DShaderc)
+endif()
+
+# fire2d_add_shader() — для билда .shader → встроенный C++ массив байт.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DShaders.cmake)
+
 add_subdirectory(Fire2DEngine)
 
 if(FIRE2D_BUILD_SANDBOX)
@@ -47,4 +56,6 @@ if(FIRE2D_BUILD_DEMOS)
     add_subdirectory(Demos/SceneDemo)
     add_subdirectory(Demos/AudioDemo)
     add_subdirectory(Demos/TilemapDemo)
+    add_subdirectory(Demos/ShaderDemo)
+    add_subdirectory(Demos/PostFxDemo)
 endif()

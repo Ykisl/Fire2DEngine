@@ -2,38 +2,20 @@
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Shading/ShaderAsset.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Math/Math.h"
 
 #include <algorithm>
 #include <cmath>
 
+namespace Fire2D::Shading {
+    extern const std::uint8_t  kShader_Line[];
+    extern const std::size_t   kShader_Line_Size;
+}
+
 namespace Fire2D::Graphics {
 using namespace Math;
-
-namespace {
-
-constexpr const char* kLineVS = R"(#version 300 es
-precision highp float;
-layout(location = 0) in vec2 a_Pos;
-layout(location = 1) in vec2 a_UV;   // ignored
-layout(location = 2) in vec4 a_Color;
-uniform mat4 u_ViewProj;
-out vec4 v_Color;
-void main() {
-    v_Color = a_Color;
-    gl_Position = u_ViewProj * vec4(a_Pos, 0.0, 1.0);
-}
-)";
-
-constexpr const char* kLineFS = R"(#version 300 es
-precision mediump float;
-in  vec4 v_Color;
-out vec4 o_Color;
-void main() { o_Color = v_Color; }
-)";
-
-} // namespace
 
 LineBatch::LineBatch(uint32_t maxLines)
     : m_MaxLines(std::min<uint32_t>(maxLines, 16383))
@@ -52,19 +34,20 @@ void LineBatch::EnsureInitialized() {
         return;
     }
 
-    // Material — alpha-blending + простой color-shader.
+    // Material — встроенный Line.shader (alpha-blend живёт в .shader-файле).
     if (!m_Material) {
-        RHI::RenderState state{};
-        state.blend.enabled  = true;
-        state.blend.srcColor = RHI::BlendFactor::SrcAlpha;
-        state.blend.dstColor = RHI::BlendFactor::OneMinusSrcAlpha;
-        state.blend.srcAlpha = RHI::BlendFactor::One;
-        state.blend.dstAlpha = RHI::BlendFactor::OneMinusSrcAlpha;
-
-        auto shader = Shader::FromSource(
-            kLineVS, kLineFS,
-            StandardVertex2DLayout(),
-            state, "line");
+        auto asset = Shading::ParseShaderBinary(
+            Shading::kShader_Line, Shading::kShader_Line_Size);
+        if (!asset) {
+            FIRE2D_ERROR("LineBatch: failed to parse embedded Line shader");
+            return;
+        }
+        auto shader = Shader::FromBinary(*asset);   // layout из reflection
+        if (!shader) {
+            FIRE2D_ERROR("LineBatch: failed to build pipeline from Line shader");
+            return;
+        }
+        // Material сам подхватит property defaults из reflection шейдера.
         m_Material = std::make_shared<Material>(shader);
     }
 
@@ -118,14 +101,16 @@ void LineBatch::Flush() {
     auto* device = CurrentDevice();
     if (!device) return;
 
-    m_Material->Apply();
-
     const size_t bytes = size_t(m_LineCount) * 4 * sizeof(Vertex2D);
     m_VB->Update(m_VertCPU.data(), bytes, 0);
 
-    device->BindVertexBuffer(m_VB.get());
-    device->BindIndexBuffer(m_IB.get(), RHI::IndexFormat::UInt16);
-    device->DrawIndexed(m_LineCount * 6);
+    const uint32_t passes = m_Material->PassCount();
+    for (uint32_t p = 0; p < passes; ++p) {
+        m_Material->ApplyPass(p);
+        device->BindVertexBuffer(m_VB.get());
+        device->BindIndexBuffer(m_IB.get(), RHI::IndexFormat::UInt16);
+        device->DrawIndexed(m_LineCount * 6);
+    }
 
     m_LineCount = 0;
 }

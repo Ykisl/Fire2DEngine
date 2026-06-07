@@ -21,19 +21,23 @@ public:
         return fmt == ShaderFormat::GLSL_ES_300;
     }
 
-    std::unique_ptr<IShader>   CreateShader  (const ShaderDesc&)   override;
-    std::unique_ptr<IBuffer>   CreateBuffer  (const BufferDesc&)   override;
-    std::unique_ptr<IPipeline> CreatePipeline(const PipelineDesc&) override;
-    std::unique_ptr<ITexture>  CreateTexture (const TextureDesc&)  override;
+    std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&)       override;
+    std::unique_ptr<IBuffer>       CreateBuffer      (const BufferDesc&)       override;
+    std::unique_ptr<IPipeline>     CreatePipeline    (const PipelineDesc&)     override;
+    std::unique_ptr<ITexture>      CreateTexture     (const TextureDesc&)      override;
+    std::unique_ptr<IRenderTarget> CreateRenderTarget(const RenderTargetDesc&) override;
 
     void SetViewport(const Viewport& vp) override;
     void SetClearColor(const Color4f& c) override;
     void Clear(uint32_t flags) override;
+    void BindRenderTarget(IRenderTarget* rt) override;
+    void ResolveRenderTarget(IRenderTarget* rt) override;
 
     void BindPipeline(IPipeline* pipeline) override;
     void BindVertexBuffer(IBuffer* buffer) override;
     void BindIndexBuffer(IBuffer* buffer, IndexFormat format) override;
     void BindTexture(uint32_t unit, ITexture* texture) override;
+    void BindUniformBuffer(uint32_t binding, IBuffer* buffer) override;
     void Draw       (uint32_t vertexCount, uint32_t firstVertex = 0) override;
     void DrawIndexed(uint32_t indexCount,  uint32_t firstIndex   = 0) override;
 

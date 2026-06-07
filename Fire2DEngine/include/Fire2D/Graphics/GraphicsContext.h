@@ -25,4 +25,13 @@ FIRE2D_EXPORT RHI::IRenderDevice* CurrentDevice();
 FIRE2D_EXPORT void       SetMainCamera(Camera2D* cam);
 FIRE2D_EXPORT Camera2D*  MainCamera();
 
+// --- Frame timing ---------------------------------------------------------
+// Application::Frame() выставляет dt текущего кадра, чтобы Shader::Bind
+// мог заполнить u_DeltaTime в EngineConstants. SmoothDt — exponential
+// moving average (a=0.1), помогает шейдерам, которым нужно «спокойное» dt
+// (motion blur, smooth fade).
+FIRE2D_EXPORT void  SetFrameDeltaTime(float dt);
+FIRE2D_EXPORT float LastDeltaTime();
+FIRE2D_EXPORT float SmoothDeltaTime();
+
 } // namespace Fire2D::Graphics

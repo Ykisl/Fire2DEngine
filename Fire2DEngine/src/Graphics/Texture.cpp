@@ -74,7 +74,7 @@ std::shared_ptr<Texture> Texture::FromPixels(
     if (!handle) return nullptr;
 
     auto t = std::shared_ptr<Texture>(new Texture());
-    t->m_Handle = std::move(handle);
+    t->m_OwnedHandle = std::move(handle);
     return t;
 }
 
@@ -108,16 +108,62 @@ std::shared_ptr<Texture> Texture::FromMemory(const void* data, size_t size, cons
     return LoadFromStbResult(pixels, w, h, opts);
 }
 
-std::shared_ptr<Texture> Texture::White() {
-    static std::weak_ptr<Texture> s_Cached;
-    if (auto cached = s_Cached.lock()) return cached;
+namespace {
 
-    const uint32_t whitePixel = 0xFFFFFFFFu; // RGBA8 (1,1,1,1)
+// Создать 1×1 RGBA8 текстуру с заданным цветом, кешировать через weak_ptr.
+// Вся «жирная часть» — путь через FromPixels — одинаковая, поэтому фабрики
+// различаются только пакованным RGBA-словом.
+std::shared_ptr<Texture> Make1x1(uint32_t rgba) {
     TextureOptions opts{};
     opts.flipY = false;
-    auto tex = FromPixels(&whitePixel, 1, 1, RHI::PixelFormat::RGBA8, opts);
-    s_Cached = tex;
+    return Texture::FromPixels(&rgba, 1, 1, RHI::PixelFormat::RGBA8, opts);
+}
+
+std::shared_ptr<Texture> CachedSolid(uint32_t rgba, std::weak_ptr<Texture>& cache) {
+    if (auto cached = cache.lock()) return cached;
+    auto tex = Make1x1(rgba);
+    cache = tex;
     return tex;
+}
+
+} // namespace
+
+std::shared_ptr<Texture> Texture::White() {
+    static std::weak_ptr<Texture> s_Cached;
+    return CachedSolid(0xFFFFFFFFu, s_Cached);          // (1,1,1,1)
+}
+
+std::shared_ptr<Texture> Texture::Black() {
+    static std::weak_ptr<Texture> s_Cached;
+    return CachedSolid(0xFF000000u, s_Cached);          // (0,0,0,1)
+}
+
+std::shared_ptr<Texture> Texture::Gray() {
+    static std::weak_ptr<Texture> s_Cached;
+    return CachedSolid(0xFF808080u, s_Cached);          // (0.5,0.5,0.5,1)
+}
+
+std::shared_ptr<Texture> Texture::Normal() {
+    static std::weak_ptr<Texture> s_Cached;
+    // (0.5, 0.5, 1, 1) — нейтральная нормаль в tangent-space (z up).
+    return CachedSolid(0xFFFF8080u, s_Cached);
+}
+
+std::shared_ptr<Texture> Texture::FromBorrowedHandle(
+    RHI::ITexture* handle, std::shared_ptr<void> anchor)
+{
+    auto t = std::shared_ptr<Texture>(new Texture());
+    t->m_BorrowedHandle = handle;
+    t->m_LifetimeAnchor = std::move(anchor);
+    return t;
+}
+
+std::shared_ptr<Texture> Texture::BuiltinByName(std::string_view name) {
+    if (name == "white"  || name.empty()) return White();
+    if (name == "black")                   return Black();
+    if (name == "gray"   || name == "grey") return Gray();
+    if (name == "normal" || name == "bump") return Normal();
+    return White();   // unknown → белая 1×1 (нейтрально умножается)
 }
 
 } // namespace Fire2D::Graphics
