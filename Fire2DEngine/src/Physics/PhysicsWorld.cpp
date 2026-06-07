@@ -105,33 +105,47 @@ void PhysicsWorld::Step(float dt) {
     }
 
     for (Rigidbody2D* rb : rigidbodies) {
+        // Lazy inertia compute — пользователь либо задал явно, либо ждёт
+        // auto-compute из sibling Circle/Box collider'а.
+        if (rb->inertia <= 0.0f) rb->RecomputeInertia();
+
         if (rb->isKinematic) {
-            rb->ClearAccumForce();
+            rb->ClearAccumulators();
             continue;
         }
+        // --- Linear integrate (semi-implicit Euler) -------------------------
         Vec2 acc{ rb->AccumForce().x / std::max(rb->mass, 1e-6f),
                    rb->AccumForce().y / std::max(rb->mass, 1e-6f) };
         if (rb->useGravity) {
             acc.x += rb->gravity.x;
             acc.y += rb->gravity.y;
         }
-        // semi-implicit Euler.
         rb->velocity.x += acc.x * dt;
         rb->velocity.y += acc.y * dt;
-
         if (rb->linearDrag > 0.0f) {
             const float factor = std::max(0.0f, 1.0f - rb->linearDrag * dt);
             rb->velocity.x *= factor;
             rb->velocity.y *= factor;
         }
-
         const Vec2 pos = rb->gameObject->transform.position();
         rb->gameObject->transform.SetPosition({
             pos.x + rb->velocity.x * dt,
             pos.y + rb->velocity.y * dt
         });
 
-        rb->ClearAccumForce();
+        // --- Angular integrate ----------------------------------------------
+        if (rb->inertia > 0.0f) {
+            const float angAcc = rb->AccumTorque() / rb->inertia;
+            rb->angularVelocity += angAcc * dt;
+            if (rb->angularDrag > 0.0f) {
+                const float factor = std::max(0.0f, 1.0f - rb->angularDrag * dt);
+                rb->angularVelocity *= factor;
+            }
+            const float rot = rb->gameObject->transform.rotation();
+            rb->gameObject->transform.SetRotation(rot + rb->angularVelocity * dt);
+        }
+
+        rb->ClearAccumulators();
     }
 
     // --- Phase 2: Auto-tune cell size + rebuild grid ------------------------
@@ -151,6 +165,8 @@ void PhysicsWorld::Step(float dt) {
     for (std::size_t i = 0; i < m_Colliders.size(); ++i) idx.emplace(m_Colliders[i], i);
 
     // --- Phase 3: Collect contacts ------------------------------------------
+    // Один pair может породить до 2 contact-точек (manifold для face-on-face
+    // OBB-OBB). Каждая точка — свой PairContact с тем же key/triggerness.
     struct PairContact { PairKey key; Contact contact; bool isTrigger; bool hasResolve; };
     std::vector<PairContact> pairs;
     m_Grid.ForEachPair([&](Collider* a, Collider* b) {
@@ -158,8 +174,9 @@ void PhysicsWorld::Step(float dt) {
         auto ib = idx.find(b);
         if (ia == idx.end() || ib == idx.end()) return;
         if (!m_Bounds[ia->second].Intersects(m_Bounds[ib->second])) return;
-        Contact c;
-        if (!detail::TestContact(a, b, c)) return;
+        Contact cs[detail::kMaxContactsPerPair];
+        const int n = detail::TestContact(a, b, cs);
+        if (n == 0) return;
 
         const bool anyTrigger = a->isTrigger || b->isTrigger;
         bool hasResolve = false;
@@ -170,65 +187,231 @@ void PhysicsWorld::Step(float dt) {
             const float invB = rbB ? rbB->InvMass() : 0.0f;
             hasResolve = (invA + invB) > 0.0f;
         }
-        pairs.push_back({ MakePair(a, b), c, anyTrigger, hasResolve });
+        const PairKey k = MakePair(a, b);
+        for (int i = 0; i < n; ++i) {
+            pairs.push_back({ k, cs[i], anyTrigger, hasResolve });
+        }
     });
 
     // --- Phase 4: Resolve solid contacts ------------------------------------
+    // Sequential Impulses (Box2D-style):
+    //   4a) Pre-compute per-pair constants (r, effective mass, μ, bias).
+    //   4b) Position iterations (3 passes) — пенетрация пересчитывается
+    //       live каждую итерацию, что даёт correction'у "распространиться"
+    //       по стэку (top → mid → bottom).
+    //   4c) Velocity iterations (8 passes) — нормаль + tangent friction
+    //       с накопленным jn/jt + Coulomb cone clamp.
+    //
+    // Single-pass position correction приводил к stacking instability:
+    // когда A падает на B на полу, pair (A,B) пушит B вниз → пенетрация
+    // (B, floor) растёт, но обрабатывается ОДИН раз → B "продавливается"
+    // в пол на 1 frame, velocity impulse выталкивает обратно — visible
+    // "долбление" lower-body в floor.
+    //
+    // 2D cross product helpers:
+    //   cross_zv(scalar ω, Vec2 r) = (-ω·r.y, ω·r.x)   // (0,0,ω) × (r.x,r.y,0)
+    //   cross_vv(Vec2 a, Vec2 b)   = a.x·b.y - a.y·b.x // scalar, (a × b).z
+    auto Cross_vv = [](Vec2 a, Vec2 b) { return a.x * b.y - a.y * b.x; };
+    auto Cross_zv = [](float w, Vec2 r) { return Vec2{ -w * r.y, w * r.x }; };
+
+    constexpr float kSlop    = 0.005f;
+    // 0.8 per iter × 3 iter с live-recompute даёт ~99% correction за frame.
+    // Live recompute предотвращает over-correction (depth→0 → пропуск iter'а),
+    // поэтому можно держать высокий percent без жёсткого jitter'а.
+    constexpr float kPercent = 0.8f;
+
+    // 4a) Pre-compute per-pair constants (r vectors, effective masses, μ,
+    //      restitution bias). Position correction идёт ниже, но r вычисляются
+    //      ОДИН раз: position correction двигает только translation, а r это
+    //      contact-offset-from-center, который invariant под translation.
+    struct ResolveData {
+        GameObject*  goA;
+        GameObject*  goB;
+        Rigidbody2D* rbA;
+        Rigidbody2D* rbB;
+        Vec2  rA;    // contact - posA (invariant под translation)
+        Vec2  rB;
+        Vec2  n;     // normal a→b
+        Vec2  t;     // tangent
+        float invMA, invMB, invIA, invIB;
+        float kn;    // effective mass along normal
+        float kt;    // effective mass along tangent
+        float mu;    // combined friction coef
+        float restitutionBias;
+        float jnAcc;
+        float jtAcc;
+        // Для live position correction: depth_now = pen0 - (ΔB - ΔA)·n,
+        // где Δx = posX_now - posX_capture. Convention-agnostic, не зависит
+        // от того где narrowphase разместил c.point.
+        Vec2  posA0;
+        Vec2  posB0;
+        float pen0;
+    };
+    std::vector<ResolveData> resolves;
+    resolves.reserve(pairs.size());
+
     for (auto& p : pairs) {
         if (!p.hasResolve) continue;
         const Contact& c = p.contact;
-
         auto* goA = c.a ? c.a->gameObject : nullptr;
         auto* goB = c.b ? c.b->gameObject : nullptr;
         auto* rbA = goA ? goA->GetComponent<Rigidbody2D>() : nullptr;
         auto* rbB = goB ? goB->GetComponent<Rigidbody2D>() : nullptr;
-        const float invA = rbA ? rbA->InvMass() : 0.0f;
-        const float invB = rbB ? rbB->InvMass() : 0.0f;
-        const float invSum = invA + invB;
-        if (invSum <= 0.0f) continue;
+        const float invMA = rbA ? rbA->InvMass()    : 0.0f;
+        const float invMB = rbB ? rbB->InvMass()    : 0.0f;
+        const float invIA = rbA ? rbA->InvInertia() : 0.0f;
+        const float invIB = rbB ? rbB->InvInertia() : 0.0f;
+        if (invMA + invMB <= 0.0f) continue;
 
-        // 4a) Position correction. Slop предотвращает jitter на edge contacts.
-        constexpr float kSlop    = 0.01f;
-        constexpr float kPercent = 0.8f;
-        const float correctMag = std::max(c.penetration - kSlop, 0.0f) * kPercent / invSum;
-        const Vec2  correction{ c.normal.x * correctMag, c.normal.y * correctMag };
-        if (rbA) {
-            const Vec2 pos = goA->transform.position();
-            goA->transform.SetPosition({ pos.x - correction.x * invA,
-                                          pos.y - correction.y * invA });
-        }
-        if (rbB) {
-            const Vec2 pos = goB->transform.position();
-            goB->transform.SetPosition({ pos.x + correction.x * invB,
-                                          pos.y + correction.y * invB });
-        }
+        const Vec2 posA = goA ? goA->transform.position() : Vec2{ 0, 0 };
+        const Vec2 posB = goB ? goB->transform.position() : Vec2{ 0, 0 };
+        const Vec2 rA{ c.point.x - posA.x, c.point.y - posA.y };
+        const Vec2 rB{ c.point.x - posB.x, c.point.y - posB.y };
 
-        // 4b) Velocity impulse по нормали.
-        const Vec2 va = rbA ? rbA->velocity : Vec2{ 0, 0 };
-        const Vec2 vb = rbB ? rbB->velocity : Vec2{ 0, 0 };
-        const Vec2 rv{ vb.x - va.x, vb.y - va.y };
-        const float vn = rv.x * c.normal.x + rv.y * c.normal.y;
-        if (vn > 0.0f) continue;  // already separating
+        // Initial velocity at contact (для restitution bias).
+        auto VelAtPoint = [&](Rigidbody2D* rb, Vec2 r) -> Vec2 {
+            if (!rb) return { 0.0f, 0.0f };
+            const Vec2 vr = Cross_zv(rb->angularVelocity, r);
+            return { rb->velocity.x + vr.x, rb->velocity.y + vr.y };
+        };
+        const Vec2 vA0 = VelAtPoint(rbA, rA);
+        const Vec2 vB0 = VelAtPoint(rbB, rB);
+        const Vec2 rv0{ vB0.x - vA0.x, vB0.y - vA0.y };
+        const float vn0 = rv0.x * c.normal.x + rv0.y * c.normal.y;
 
-        // Restitution: если у обоих есть RB — берём min (Unity-style).
-        // Если только у одного — это его значение (без min с нулём от static
-        // body, иначе ball-vs-wall стал бы perfectly inelastic).
+        Vec2 t{ rv0.x - c.normal.x * vn0, rv0.y - c.normal.y * vn0 };
+        const float tLen = std::sqrt(t.x * t.x + t.y * t.y);
+        if (tLen > 1e-6f) { t.x /= tLen; t.y /= tLen; }
+        else              { t = { -c.normal.y, c.normal.x }; }
+
+        const float rAn = Cross_vv(rA, c.normal);
+        const float rBn = Cross_vv(rB, c.normal);
+        const float kn  = (invMA + invMB) + invIA * rAn * rAn + invIB * rBn * rBn;
+
+        const float rAt = Cross_vv(rA, t);
+        const float rBt = Cross_vv(rB, t);
+        const float kt  = (invMA + invMB) + invIA * rAt * rAt + invIB * rBt * rBt;
+
         float e = 0.0f;
         if (rbA && rbB)      e = std::min(rbA->restitution, rbB->restitution);
         else if (rbA)        e = rbA->restitution;
         else if (rbB)        e = rbB->restitution;
-        const float j = -(1.0f + e) * vn / invSum;
-        const Vec2  impulse{ c.normal.x * j, c.normal.y * j };
-        if (rbA) { rbA->velocity.x -= impulse.x * invA;
-                   rbA->velocity.y -= impulse.y * invA; }
-        if (rbB) { rbB->velocity.x += impulse.x * invB;
-                   rbB->velocity.y += impulse.y * invB; }
+        constexpr float kVnSlop = 0.5f;
+        const float bias = (vn0 < -kVnSlop) ? (-e * vn0) : 0.0f;
+
+        const float muA = c.a ? c.a->friction : 0.0f;
+        const float muB = c.b ? c.b->friction : 0.0f;
+
+        resolves.push_back({
+            goA, goB, rbA, rbB, rA, rB, c.normal, t,
+            invMA, invMB, invIA, invIB,
+            kn, kt,
+            std::sqrt(muA * muB),
+            bias,
+            0.0f, 0.0f,
+            posA, posB, c.penetration
+        });
+    }
+
+    // 4b) Position iterations — live penetration = pen0 - (ΔB - ΔA)·n.
+    // Convention-agnostic (не зависит от того где narrowphase разместил
+    // c.point). Stacking propagation: pair (A,B) пушит B → pair (B,floor)
+    // на следующей итерации видит увеличенную пенетрацию через accumulated Δ.
+    constexpr int kPositionIterations = 3;
+    for (int iter = 0; iter < kPositionIterations; ++iter) {
+        for (auto& r : resolves) {
+            const Vec2 posA = r.goA ? r.goA->transform.position() : Vec2{ 0, 0 };
+            const Vec2 posB = r.goB ? r.goB->transform.position() : Vec2{ 0, 0 };
+            const float dAn = (posA.x - r.posA0.x) * r.n.x + (posA.y - r.posA0.y) * r.n.y;
+            const float dBn = (posB.x - r.posB0.x) * r.n.x + (posB.y - r.posB0.y) * r.n.y;
+            const float depth = r.pen0 - (dBn - dAn);
+            if (depth <= kSlop) continue;
+
+            const float invSum = r.invMA + r.invMB;
+            const float correctMag = (depth - kSlop) * kPercent / invSum;
+            const Vec2 corr{ r.n.x * correctMag, r.n.y * correctMag };
+            if (r.rbA) {
+                r.goA->transform.SetPosition({ posA.x - corr.x * r.invMA,
+                                                posA.y - corr.y * r.invMA });
+            }
+            if (r.rbB) {
+                r.goB->transform.SetPosition({ posB.x + corr.x * r.invMB,
+                                                posB.y + corr.y * r.invMB });
+            }
+        }
+    }
+
+    // 4c) Velocity iterations (Sequential Impulses) --------------------------
+    constexpr int kVelocityIterations = 8;
+    for (int iter = 0; iter < kVelocityIterations; ++iter) {
+        for (auto& r : resolves) {
+            auto VelAtPoint = [&](Rigidbody2D* rb, Vec2 arm) -> Vec2 {
+                if (!rb) return { 0.0f, 0.0f };
+                const Vec2 vr = Cross_zv(rb->angularVelocity, arm);
+                return { rb->velocity.x + vr.x, rb->velocity.y + vr.y };
+            };
+            const Vec2 vA = VelAtPoint(r.rbA, r.rA);
+            const Vec2 vB = VelAtPoint(r.rbB, r.rB);
+            const Vec2 rv{ vB.x - vA.x, vB.y - vA.y };
+
+            // --- Normal: incremental impulse + accumulated clamp ≥ 0 ---
+            const float vn = rv.x * r.n.x + rv.y * r.n.y;
+            float lambdaN = -(vn + r.restitutionBias) / r.kn;
+            const float newJnAcc = std::max(0.0f, r.jnAcc + lambdaN);
+            lambdaN = newJnAcc - r.jnAcc;
+            r.jnAcc = newJnAcc;
+
+            const Vec2 Jn{ r.n.x * lambdaN, r.n.y * lambdaN };
+            if (r.rbA) {
+                r.rbA->velocity.x      -= Jn.x * r.invMA;
+                r.rbA->velocity.y      -= Jn.y * r.invMA;
+                r.rbA->angularVelocity -= Cross_vv(r.rA, Jn) * r.invIA;
+            }
+            if (r.rbB) {
+                r.rbB->velocity.x      += Jn.x * r.invMB;
+                r.rbB->velocity.y      += Jn.y * r.invMB;
+                r.rbB->angularVelocity += Cross_vv(r.rB, Jn) * r.invIB;
+            }
+
+            if (r.mu <= 0.0f) continue;
+
+            // --- Tangent friction: clamp по μ·jnAcc (накопленный!) ---
+            const Vec2 vA2 = VelAtPoint(r.rbA, r.rA);
+            const Vec2 vB2 = VelAtPoint(r.rbB, r.rB);
+            const Vec2 rv2{ vB2.x - vA2.x, vB2.y - vA2.y };
+            const float vt = rv2.x * r.t.x + rv2.y * r.t.y;
+
+            float lambdaT = -vt / r.kt;
+            const float maxJt = r.mu * r.jnAcc;
+            float newJtAcc = r.jtAcc + lambdaT;
+            if (newJtAcc >  maxJt) newJtAcc =  maxJt;
+            if (newJtAcc < -maxJt) newJtAcc = -maxJt;
+            lambdaT = newJtAcc - r.jtAcc;
+            r.jtAcc = newJtAcc;
+
+            const Vec2 Jt{ r.t.x * lambdaT, r.t.y * lambdaT };
+            if (r.rbA) {
+                r.rbA->velocity.x      -= Jt.x * r.invMA;
+                r.rbA->velocity.y      -= Jt.y * r.invMA;
+                r.rbA->angularVelocity -= Cross_vv(r.rA, Jt) * r.invIA;
+            }
+            if (r.rbB) {
+                r.rbB->velocity.x      += Jt.x * r.invMB;
+                r.rbB->velocity.y      += Jt.y * r.invMB;
+                r.rbB->angularVelocity += Cross_vv(r.rB, Jt) * r.invIB;
+            }
+        }
     }
 
     // --- Phase 5: Dispatch events -------------------------------------------
+    // Dedupe по PairKey — manifold породил 2 PairContact с одинаковым key,
+    // но событие должно выстрелить один раз. Берём first-occurrence как
+    // representative contact.
     std::set<PairKey> current;
+    std::set<PairKey> dispatched;
     for (auto& p : pairs) {
         current.insert(p.key);
+        if (!dispatched.insert(p.key).second) continue;  // уже обработали
 
         const bool isNew = !m_LastContacts.count(p.key);
         GameObject* goA = p.key.a->gameObject;
@@ -250,7 +433,7 @@ void PhysicsWorld::Step(float dt) {
                 if (goB) goB->OnCollisionStay(p.key.a);
             }
         }
-        // else: !isTrigger && !hasResolve — collider без RB, silent (видим только raycast'ам)
+        // else: !isTrigger && !hasResolve — collider без RB, silent
     }
 
     // Exit-события — пары, которые были в прошлом кадре, но не в текущем.

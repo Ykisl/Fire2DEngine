@@ -48,6 +48,7 @@ set(FIRE2D_SOURCES
     src/Physics/Narrowphase.cpp
     src/Physics/Queries.cpp
     src/Physics/UniformGrid.cpp
+    src/Physics/Rigidbody2D.cpp
     src/IO/FileSystem.cpp
     src/IO/FresMount.cpp
     src/IO/FpckReader.cpp

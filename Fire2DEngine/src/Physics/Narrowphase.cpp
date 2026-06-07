@@ -75,53 +75,198 @@ bool OBBRect(const OBB& b, Rect queryBox) {
 
 // --- Contact-возвращающие версии (normal от a → b) ---
 
-bool CircleCircleContact(Vec2 ca, float ra, Vec2 cb, float rb, Contact& out) {
+int CircleCircleContact(Vec2 ca, float ra, Vec2 cb, float rb,
+                          Contact out[kMaxContactsPerPair])
+{
     const Vec2  d{ cb.x - ca.x, cb.y - ca.y };
     const float dist2 = d.x * d.x + d.y * d.y;
     const float rs    = ra + rb;
-    if (dist2 > rs * rs) return false;
+    if (dist2 > rs * rs) return 0;
 
     const float dist = std::sqrt(dist2);
     if (dist > 1e-6f) {
-        out.normal = { d.x / dist, d.y / dist };
+        out[0].normal = { d.x / dist, d.y / dist };
     } else {
-        out.normal = { 0.0f, 1.0f };  // centers совпадают
+        out[0].normal = { 0.0f, 1.0f };
     }
-    out.penetration = rs - dist;
-    out.point = { ca.x + out.normal.x * (ra - 0.5f * out.penetration),
-                  ca.y + out.normal.y * (ra - 0.5f * out.penetration) };
-    return true;
+    out[0].penetration = rs - dist;
+    out[0].point = { ca.x + out[0].normal.x * (ra - 0.5f * out[0].penetration),
+                     ca.y + out[0].normal.y * (ra - 0.5f * out[0].penetration) };
+    return 1;
 }
 
-bool OBBOBBContact(const OBB& a, const OBB& b, Contact& out) {
+// Closest point на OBB к point query (world space).
+Vec2 ClosestPointOnOBB(const OBB& b, Vec2 p) {
+    const Vec2 d{ p.x - b.center.x, p.y - b.center.y };
+    float lx = d.x * b.axisX.x + d.y * b.axisX.y;
+    float ly = d.x * b.axisY.x + d.y * b.axisY.y;
+    if (lx < -b.halfSize.x) lx = -b.halfSize.x; else if (lx > b.halfSize.x) lx = b.halfSize.x;
+    if (ly < -b.halfSize.y) ly = -b.halfSize.y; else if (ly > b.halfSize.y) ly = b.halfSize.y;
+    return { b.center.x + lx * b.axisX.x + ly * b.axisY.x,
+             b.center.y + lx * b.axisX.y + ly * b.axisY.y };
+}
+
+// --- OBB-OBB manifold через reference/incident face + Sutherland-Hodgman ---
+//
+// 4 вершины OBB (углы): bl, br, tr, tl.
+inline void OBBVertices(const OBB& b, Vec2 v[4]) {
+    const Vec2 hx{ b.axisX.x * b.halfSize.x, b.axisX.y * b.halfSize.x };
+    const Vec2 hy{ b.axisY.x * b.halfSize.y, b.axisY.y * b.halfSize.y };
+    v[0] = { b.center.x - hx.x - hy.x, b.center.y - hx.y - hy.y }; // bl
+    v[1] = { b.center.x + hx.x - hy.x, b.center.y + hx.y - hy.y }; // br
+    v[2] = { b.center.x + hx.x + hy.x, b.center.y + hx.y + hy.y }; // tr
+    v[3] = { b.center.x - hx.x + hy.x, b.center.y - hx.y + hy.y }; // tl
+}
+
+// Reference edge на box `b` — edge чья outward normal ближе всего к `n`.
+inline void FindReferenceEdge(const OBB& b, Vec2 n,
+                              Vec2& outV0, Vec2& outV1, Vec2& outNormal)
+{
+    Vec2 v[4]; OBBVertices(b, v);
+    const Vec2 normals[4] = {
+        {  b.axisY.x,  b.axisY.y }, // top: edge tl→tr
+        { -b.axisY.x, -b.axisY.y }, // bot: edge bl→br
+        {  b.axisX.x,  b.axisX.y }, // right: edge br→tr
+        { -b.axisX.x, -b.axisX.y }, // left: edge bl→tl
+    };
+    const int edgeIdx[4][2] = { {3,2}, {0,1}, {1,2}, {0,3} };
+    int best = 0;
+    float bestDot = normals[0].x * n.x + normals[0].y * n.y;
+    for (int i = 1; i < 4; ++i) {
+        const float d = normals[i].x * n.x + normals[i].y * n.y;
+        if (d > bestDot) { bestDot = d; best = i; }
+    }
+    outV0 = v[edgeIdx[best][0]];
+    outV1 = v[edgeIdx[best][1]];
+    outNormal = normals[best];
+}
+
+// Incident edge на box `b` — edge с outward normal максимально против `n`
+// (т.е. dot минимален).
+inline void FindIncidentEdge(const OBB& b, Vec2 n, Vec2& outV0, Vec2& outV1) {
+    Vec2 v[4]; OBBVertices(b, v);
+    const Vec2 normals[4] = {
+        {  b.axisY.x,  b.axisY.y },
+        { -b.axisY.x, -b.axisY.y },
+        {  b.axisX.x,  b.axisX.y },
+        { -b.axisX.x, -b.axisX.y },
+    };
+    const int edgeIdx[4][2] = { {3,2}, {0,1}, {1,2}, {0,3} };
+    int best = 0;
+    float bestDot = normals[0].x * n.x + normals[0].y * n.y;
+    for (int i = 1; i < 4; ++i) {
+        const float d = normals[i].x * n.x + normals[i].y * n.y;
+        if (d < bestDot) { bestDot = d; best = i; }
+    }
+    outV0 = v[edgeIdx[best][0]];
+    outV1 = v[edgeIdx[best][1]];
+}
+
+// Clip segment [v0..v1] keep points where (v · axis) >= offset.
+// Возвращает 0..2 точек.
+inline int ClipSegmentToHalfspace(Vec2 v0, Vec2 v1, Vec2 axis, float offset,
+                                    Vec2 out[2])
+{
+    int n = 0;
+    const float d0 = v0.x * axis.x + v0.y * axis.y - offset;
+    const float d1 = v1.x * axis.x + v1.y * axis.y - offset;
+    if (d0 >= 0.0f) out[n++] = v0;
+    if (d1 >= 0.0f) out[n++] = v1;
+    if (d0 * d1 < 0.0f && n < 2) {
+        const float t = d0 / (d0 - d1);
+        out[n++] = { v0.x + (v1.x - v0.x) * t, v0.y + (v1.y - v0.y) * t };
+    }
+    return std::min(n, 2);
+}
+
+int OBBOBBContact(const OBB& a, const OBB& b, Contact out[kMaxContactsPerPair]) {
     const Vec2 axes[4] = { a.axisX, a.axisY, b.axisX, b.axisY };
     float minOverlap = std::numeric_limits<float>::infinity();
-    Vec2  minAxis    { 1.0f, 0.0f };
+    int   minIdx     = 0;
 
-    for (const Vec2& ax : axes) {
+    for (int i = 0; i < 4; ++i) {
         float aMin, aMax, bMin, bMax;
-        ProjectOBB(a, ax, aMin, aMax);
-        ProjectOBB(b, ax, bMin, bMax);
+        ProjectOBB(a, axes[i], aMin, aMax);
+        ProjectOBB(b, axes[i], bMin, bMax);
         const float overlap = std::min(aMax, bMax) - std::max(aMin, bMin);
-        if (overlap <= 0.0f) return false;
+        if (overlap <= 0.0f) return 0;
         if (overlap < minOverlap) {
             minOverlap = overlap;
-            minAxis    = ax;
+            minIdx     = i;
         }
     }
 
-    // Ensure normal points from a → b.
+    Vec2 n = axes[minIdx];
     const Vec2 ab{ b.center.x - a.center.x, b.center.y - a.center.y };
-    const float d = ab.x * minAxis.x + ab.y * minAxis.y;
-    if (d < 0.0f) { minAxis.x = -minAxis.x; minAxis.y = -minAxis.y; }
+    if (ab.x * n.x + ab.y * n.y < 0.0f) { n.x = -n.x; n.y = -n.y; }
 
-    out.normal      = minAxis;
-    out.penetration = minOverlap;
-    out.point = { 0.5f * (a.center.x + b.center.x), 0.5f * (a.center.y + b.center.y) };
-    return true;
+    // Reference box: тот чья ось дала min overlap. Reference face — face
+    // с наружной нормалью совпадающей с n (push direction).
+    const bool refIsA = (minIdx < 2);
+    const OBB& refBox = refIsA ? a : b;
+    const OBB& incBox = refIsA ? b : a;
+    const Vec2 refN   = refIsA ? n : Vec2{ -n.x, -n.y };
+
+    Vec2 refV0, refV1, refNormal;
+    FindReferenceEdge(refBox, refN, refV0, refV1, refNormal);
+
+    Vec2 incV0, incV1;
+    FindIncidentEdge(incBox, refN, incV0, incV1);
+
+    // Tangent reference edge — для двух side-plane clip'ов.
+    Vec2 refTan{ refV1.x - refV0.x, refV1.y - refV0.y };
+    const float refLen = std::sqrt(refTan.x * refTan.x + refTan.y * refTan.y);
+    if (refLen < 1e-8f) {
+        // Degenerate — fallback на center-avg single-point.
+        const Vec2 pA = ClosestPointOnOBB(a, b.center);
+        const Vec2 pB = ClosestPointOnOBB(b, a.center);
+        out[0].normal      = n;
+        out[0].penetration = minOverlap;
+        out[0].point       = { (pA.x + pB.x) * 0.5f, (pA.y + pB.y) * 0.5f };
+        return 1;
+    }
+    refTan.x /= refLen; refTan.y /= refLen;
+    const float side0 = refV0.x * refTan.x + refV0.y * refTan.y;
+    const float side1 = refV1.x * refTan.x + refV1.y * refTan.y;
+
+    // Clip incident против левой и правой side-planes.
+    Vec2 clipped[2];
+    int cnt = ClipSegmentToHalfspace(incV0, incV1, refTan, side0, clipped);
+    if (cnt < 1) return 0;
+    Vec2 a0 = clipped[0], a1 = (cnt > 1) ? clipped[1] : clipped[0];
+
+    Vec2 clipped2[2];
+    cnt = ClipSegmentToHalfspace(a0, a1, { -refTan.x, -refTan.y }, -side1, clipped2);
+    if (cnt < 1) return 0;
+
+    // Оставляем только точки penetrating reference plane:
+    //   sep = (p - refV0) · refNormal; sep <= 0 → penetrating, depth = -sep.
+    int nOut = 0;
+    for (int i = 0; i < cnt && nOut < kMaxContactsPerPair; ++i) {
+        const Vec2 p = clipped2[i];
+        const float sep = (p.x - refV0.x) * refNormal.x
+                        + (p.y - refV0.y) * refNormal.y;
+        if (sep > 0.0f) continue;
+        out[nOut].normal      = n;
+        out[nOut].penetration = -sep;
+        out[nOut].point       = p;
+        ++nOut;
+    }
+    if (nOut == 0) {
+        // Все clipped over reference plane — fallback single-point.
+        const Vec2 pA = ClosestPointOnOBB(a, b.center);
+        const Vec2 pB = ClosestPointOnOBB(b, a.center);
+        out[0].normal      = n;
+        out[0].penetration = minOverlap;
+        out[0].point       = { (pA.x + pB.x) * 0.5f, (pA.y + pB.y) * 0.5f };
+        return 1;
+    }
+    return nOut;
 }
 
-bool CircleOBBContact(Vec2 cc, float cr, const OBB& b, Contact& out, bool circleIsA) {
+int CircleOBBContact(Vec2 cc, float cr, const OBB& b,
+                       Contact out[kMaxContactsPerPair], bool circleIsA)
+{
     const Vec2 d{ cc.x - b.center.x, cc.y - b.center.y };
     const float lx = d.x * b.axisX.x + d.y * b.axisX.y;
     const float ly = d.x * b.axisY.x + d.y * b.axisY.y;
@@ -159,27 +304,28 @@ bool CircleOBBContact(Vec2 cc, float cr, const OBB& b, Contact& out, bool circle
     // Если circle = a, нужна circle → box → invertируем.
     if (circleIsA) { worldNormal.x = -worldNormal.x; worldNormal.y = -worldNormal.y; }
 
-    out.normal      = worldNormal;
-    out.penetration = penetration;
-    out.point       = { cc.x - worldNormal.x * (circleIsA ? cr : -cr),
-                        cc.y - worldNormal.y * (circleIsA ? cr : -cr) };
-    return true;
+    out[0].normal      = worldNormal;
+    out[0].penetration = penetration;
+    out[0].point       = { cc.x - worldNormal.x * (circleIsA ? cr : -cr),
+                           cc.y - worldNormal.y * (circleIsA ? cr : -cr) };
+    return 1;
 }
 
-bool TestContact(Collider* a, Collider* b, Contact& out) {
+int TestContact(Collider* a, Collider* b, Contact out[kMaxContactsPerPair]) {
     auto* ca = dynamic_cast<CircleCollider*>(a);
     auto* cb = dynamic_cast<CircleCollider*>(b);
     auto* ba = dynamic_cast<BoxCollider*>(a);
     auto* bb = dynamic_cast<BoxCollider*>(b);
-    out.a = a; out.b = b;
-    if (ca && cb) return CircleCircleContact(ca->WorldCenter(), ca->EffectiveRadius(),
-                                              cb->WorldCenter(), cb->EffectiveRadius(), out);
-    if (ba && bb) return OBBOBBContact(MakeOBB(ba), MakeOBB(bb), out);
-    if (ca && bb) return CircleOBBContact(ca->WorldCenter(), ca->EffectiveRadius(),
-                                           MakeOBB(bb), out, /*circleIsA=*/true);
-    if (ba && cb) return CircleOBBContact(cb->WorldCenter(), cb->EffectiveRadius(),
-                                           MakeOBB(ba), out, /*circleIsA=*/false);
-    return false;
+    int n = 0;
+    if      (ca && cb) n = CircleCircleContact(ca->WorldCenter(), ca->EffectiveRadius(),
+                                                cb->WorldCenter(), cb->EffectiveRadius(), out);
+    else if (ba && bb) n = OBBOBBContact(MakeOBB(ba), MakeOBB(bb), out);
+    else if (ca && bb) n = CircleOBBContact(ca->WorldCenter(), ca->EffectiveRadius(),
+                                             MakeOBB(bb), out, /*circleIsA=*/true);
+    else if (ba && cb) n = CircleOBBContact(cb->WorldCenter(), cb->EffectiveRadius(),
+                                             MakeOBB(ba), out, /*circleIsA=*/false);
+    for (int i = 0; i < n; ++i) { out[i].a = a; out[i].b = b; }
+    return n;
 }
 
 // --- Raycast primitives ---

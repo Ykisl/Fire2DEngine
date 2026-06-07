@@ -509,24 +509,38 @@ phys.BroadphaseCellCount();        // сколько cells занято — дл
 ```cpp
 auto* col = AddComponent<CircleCollider>(0.5f);
 col->isTrigger = false;            // false = solid collision (default true!)
+col->friction  = 0.4f;             // surface friction (Coulomb), default 0.4
 auto* rb = AddComponent<Rigidbody2D>();
 rb->mass        = 1.0f;
 rb->restitution = 0.85f;           // 0 = inelastic, 1 = perfectly elastic
-rb->linearDrag  = 0.05f;           // velocity *= (1 - drag*dt) каждый шаг
+rb->linearDrag  = 0.05f;
+rb->angularDrag = 0.05f;           // затухание вращения
 rb->gravity     = { 0, -9.81f };
 rb->useGravity  = true;
-rb->isKinematic = false;           // true = двигается только пользователем
+rb->isKinematic = false;
+// inertia = 0 → auto-compute (½mr² для Circle, m(w²+h²)/12 для Box) на 1-м Step.
 
-rb->ApplyForce  ({ 10, 0 });       // аккумулируется до конца FixedStep
-rb->ApplyImpulse({ 0, 5 });        // мгновенный velocity += impulse / mass
+rb->ApplyForce  ({ 10, 0 });                     // в центр масс
+rb->ApplyTorque (5.0f);                          // вращающий момент (rad/s²·I)
+rb->ApplyImpulse({ 0, 5 });                      // мгновенный, в центр
+rb->ApplyImpulseAt({ 0, 5 }, worldHitPoint);     // off-center → linear + torque
 ```
 
 **PhysicsWorld::Step(dt) flow:**
-1. Integrate forces для каждого Rigidbody2D (semi-implicit Euler:
-   v += a*dt, pos += v*dt; drag в конце)
-2. Broadphase rebuild + narrowphase → Contact (normal/penetration/point)
-3. Resolve solid contacts: position correction (Baumgarte 80%, slop 0.01) +
-   velocity impulse по нормали (`j = -(1+e) * v_n / (invMa + invMb)`)
+1. Integrate для каждого Rigidbody2D (semi-implicit Euler):
+   - Linear: `v += a*dt; pos += v*dt; v *= (1 - linearDrag*dt)`
+   - Angular: `ω += (τ/I)*dt; rot += ω*dt; ω *= (1 - angularDrag*dt)`
+2. Broadphase rebuild + narrowphase → `Contact` (normal/penetration/point)
+3. Resolve solid contacts:
+   - Position correction (Baumgarte 80%, slop 0.01)
+   - Normal velocity impulse с угловым вкладом:
+     `vrel = (vB + ωB×rB) - (vA + ωA×rA)`
+     `jn = -(1+e)*vn / (1/mA + 1/mB + (rA×n)²/IA + (rB×n)²/IB)`
+   - Tangent friction impulse (Coulomb cone):
+     `μ = sqrt(μA * μB)` (Collider::friction)
+     `jt = -vt / (1/mA + 1/mB + (rA×t)²/IA + (rB×t)²/IB)`,
+     clamped `|jt| ≤ μ*|jn|`
+   - Применяются и линейно, и как torque через `cross_2d(r, J) / I`
 4. Dispatch events: OnTrigger* для trigger-пар, OnCollision* для resolve-пар
 
 **Event semantics (Unity-like):**
@@ -542,15 +556,27 @@ rb->ApplyImpulse({ 0, 5 });        // мгновенный velocity += impulse /
 **Restitution rule:** если у обоих есть RB — `min(eA, eB)`; если только у
 одного (ball-vs-static-wall) — берётся его e (НЕ min с нулём от static!).
 
+**Friction rule:** combined `μ = sqrt(μA * μB)` — оба коллайдера несут
+поле `friction`. Static collider (без RB) тоже имеет friction = 0.4 default,
+поэтому ball-vs-wall имеет нормальное трение. Установи `friction = 0` на
+любой стороне чтобы выключить трение в этой паре (например, ice).
+
+**Inertia:** `Rigidbody2D::inertia = 0` — sentinel "auto-compute". На первом
+Step PhysicsWorld вызывает `RecomputeInertia()` который читает sibling
+CircleCollider (½mr²) или BoxCollider (m(w²+h²)/12). Composite-тела
+(несколько colliders) требуют ручного задания inertia.
+
 `OnCollisionEnter(other, Contact)` получает контакт с normal/penetration/point.
 `OnCollisionStay/Exit` — только collider counterpart.
 
-**В v1 НЕ реализовано:** angular dynamics (rotation от impulse'ов), tangent
-friction impulse, joints/constraints, CCD. Без них работают: платформеры
-с kinematic-player'ом, bouncy balls, разлёт обломков, отскок снарядов.
+**В v1.1 НЕ реализовано:** joints/constraints, CCD, polygon-colliders
+(только circle/box), sleeping bodies, sub-stepping, layer masks. Без них
+работают: платформеры с kinematic-player'ом, bouncy balls, стак ящиков,
+разлёт обломков, off-center удары с вращением.
 
-`Demos/PhysicsDemo` — 12 шариков падают и сталкиваются (LMB = spawn new,
-R = reset). 4 wall-collider'а без RB, шарики с restitution 0.85.
+`Demos/PhysicsDemo` — шарики + boxes падают и сталкиваются. LMB = spawn ball,
+RMB = spawn box, R = reset. Boxes наглядно показывают angular dynamics
+(вращаются от off-center hits + тормозят на полу friction'ом).
 
 ---
 

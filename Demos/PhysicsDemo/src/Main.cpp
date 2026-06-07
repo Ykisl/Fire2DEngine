@@ -29,10 +29,28 @@ std::shared_ptr<Graphics::Texture> MakeCircleTex() {
     for (int y = 0; y < N; ++y) {
         for (int x = 0; x < N; ++x) {
             const float dx = x - cx, dy = y - cx;
-            const float r = std::sqrt(dx * dx + dy * dy) / cx;
-            const float a = Clamp(1.0f - r, 0.0f, 1.0f);
+            const float dist = std::sqrt(dx * dx + dy * dy) / cx;
+            const float a = Clamp(1.0f - dist, 0.0f, 1.0f);
             const uint8_t ai = (uint8_t)(a * 255.0f);
             px[y * N + x] = ((uint32_t)ai << 24) | 0x00FFFFFFu;
+        }
+    }
+    Graphics::TextureOptions o; o.flipY = false;
+    return Graphics::Texture::FromPixels(px.data(), N, N, RHI::PixelFormat::RGBA8, o);
+}
+
+// Box-текстура — квадрат с тёмным крестом, чтобы было видно вращение.
+std::shared_ptr<Graphics::Texture> MakeBoxTex() {
+    constexpr int N = 64;
+    std::vector<uint32_t> px(N * N);
+    for (int y = 0; y < N; ++y) {
+        for (int x = 0; x < N; ++x) {
+            const bool edge = (x == 0 || y == 0 || x == N - 1 || y == N - 1);
+            const bool cross = (std::abs(x - y) < 2) || (std::abs(x + y - (N - 1)) < 2);
+            uint32_t c = 0xFFFFFFFFu;
+            if (cross)            c = 0xFF202028u;
+            if (edge)             c = 0xFF000000u;
+            px[y * N + x] = c;
         }
     }
     Graphics::TextureOptions o; o.flipY = false;
@@ -75,12 +93,14 @@ public:
 
         auto* col = AddComponent<CircleCollider>(m_Radius);
         col->isTrigger = false;
+        col->friction  = 0.3f;     // среднее трение — круги катятся, но замедляются
 
         auto* rb = AddComponent<Rigidbody2D>();
         rb->mass        = 1.0f;
-        rb->restitution = 0.85f;    // высокая прыгучесть
-        rb->linearDrag  = 0.02f;    // минимальное воздушное трение
-        rb->gravity     = { 0.0f, -25.0f };  // экстремальная гравитация для drama
+        rb->restitution = 0.6f;     // меньше bounce — drama от вращения, не от прыжков
+        rb->linearDrag  = 0.02f;
+        rb->angularDrag = 0.05f;    // вращение тоже затухает
+        rb->gravity     = { 0.0f, -25.0f };
     }
 
     // Реакция на collision — flash цвет на короткое время.
@@ -102,21 +122,64 @@ private:
     std::shared_ptr<Graphics::Texture> m_Tex;
 };
 
+// Box body — динамический box, заметно вращается от off-center hits.
+class Box : public GameObject {
+public:
+    Box(Vec2 pos, Vec2 size, Color color, float initialAngle = 0.0f)
+        : m_Pos(pos), m_Size(size), m_Color(color), m_Angle(initialAngle) {}
+
+    void OnInit() override {
+        transform.SetPosition(m_Pos);
+        transform.SetRotation(m_Angle);
+
+        auto* sr = AddComponent<SpriteRenderer>();
+        sr->texture = MakeBoxTex();
+        sr->size    = m_Size;
+        sr->color   = m_Color;
+
+        auto* col = AddComponent<BoxCollider>(m_Size);
+        col->isTrigger = false;
+        col->friction  = 0.6f;     // выше чем у мячиков — для красивого stacking
+
+        auto* rb = AddComponent<Rigidbody2D>();
+        rb->mass        = m_Size.x * m_Size.y * 2.0f;  // плотность ~постоянная
+        rb->restitution = 0.2f;     // боксы не прыгают
+        rb->linearDrag  = 0.05f;
+        rb->angularDrag = 0.1f;
+        rb->gravity     = { 0.0f, -25.0f };
+        // inertia auto-computed по m, w, h на первом Step через RecomputeInertia.
+    }
+
+private:
+    Vec2  m_Pos;
+    Vec2  m_Size;
+    Color m_Color;
+    float m_Angle;
+};
+
 class Spawner : public GameObject {
 public:
     void OnUpdate(float /*dt*/) override {
-        if (Input::IsMousePressed(Input::MouseButton::Left)) {
-            auto* cam = Graphics::MainCamera();
-            if (!cam) return;
-            const Vec2 mouseWorld = cam->ScreenToWorld(Input::MousePosition());
+        auto* cam = Graphics::MainCamera();
+        if (!cam) return;
+        const Vec2 mouseWorld = cam->ScreenToWorld(Input::MousePosition());
 
-            // Случайный размер + цвет.
+        // LMB — спавн шарика.
+        if (Input::IsMousePressed(Input::MouseButton::Left)) {
             std::uniform_real_distribution<float> rRad(0.25f, 0.6f);
             std::uniform_real_distribution<float> rCol(0.4f, 1.0f);
             const float r = rRad(m_Rng);
             const Color col{ rCol(m_Rng), rCol(m_Rng), rCol(m_Rng), 1.0f };
-
             GetScene()->Instantiate<Ball>(mouseWorld, r, col);
+        }
+        // RMB — спавн box'а (демонстрирует angular dynamics).
+        if (Input::IsMousePressed(Input::MouseButton::Right)) {
+            std::uniform_real_distribution<float> rSize(0.6f, 1.2f);
+            std::uniform_real_distribution<float> rCol(0.4f, 1.0f);
+            std::uniform_real_distribution<float> rAng(-Pi * 0.25f, Pi * 0.25f);
+            const Vec2  sz{ rSize(m_Rng), rSize(m_Rng) };
+            const Color col{ rCol(m_Rng), rCol(m_Rng), rCol(m_Rng), 1.0f };
+            GetScene()->Instantiate<Box>(mouseWorld, sz, col, rAng(m_Rng));
         }
         if (Input::IsKeyPressed(Input::Key::R)) {
             GetScene()->GetApplication()->LoadScene(MakePhysicsScene());
@@ -146,17 +209,28 @@ public:
         Instantiate<Wall>(Vec2{ -kWorldHalfW, 0.0f },         Vec2{ 0.5f, kWorldHalfH }, wallC);        // left
         Instantiate<Wall>(Vec2{  kWorldHalfW, 0.0f },         Vec2{ 0.5f, kWorldHalfH }, wallC);        // right
 
-        // Несколько начальных шариков.
         std::mt19937 rng{ 12345 };
         std::uniform_real_distribution<float> rx(-kWorldHalfW + 1.5f, kWorldHalfW - 1.5f);
         std::uniform_real_distribution<float> ry(2.0f, kWorldHalfH - 1.0f);
-        std::uniform_real_distribution<float> rRad(0.3f, 0.55f);
         std::uniform_real_distribution<float> rCol(0.4f, 1.0f);
-        for (int i = 0; i < 12; ++i) {
+
+        // Начальные шарики.
+        std::uniform_real_distribution<float> rRad(0.3f, 0.55f);
+        for (int i = 0; i < 8; ++i) {
             Instantiate<Ball>(
                 Vec2{ rx(rng), ry(rng) },
                 rRad(rng),
                 Color{ rCol(rng), rCol(rng), rCol(rng), 1.0f });
+        }
+        // Начальные boxes — большие, вращаются от ударов.
+        std::uniform_real_distribution<float> rSize(0.7f, 1.3f);
+        std::uniform_real_distribution<float> rAng(-Pi * 0.25f, Pi * 0.25f);
+        for (int i = 0; i < 5; ++i) {
+            Instantiate<Box>(
+                Vec2{ rx(rng), ry(rng) },
+                Vec2{ rSize(rng), rSize(rng) },
+                Color{ rCol(rng), rCol(rng), rCol(rng), 1.0f },
+                rAng(rng));
         }
 
         Instantiate<Spawner>();
@@ -171,7 +245,7 @@ std::unique_ptr<Scene> Spawner::MakePhysicsScene() {
 
 class Game : public Application {
 public:
-    Game() : Application({ "Fire2D — Rigidbody2D physics (LMB=spawn, R=reset)", 1280, 720 }) {}
+    Game() : Application({ "Fire2D — Rigidbody2D + angular/friction (LMB=ball, RMB=box, R=reset)", 1280, 720 }) {}
     void OnInit() override { LoadScene(Spawner::MakePhysicsScene()); }
 };
 

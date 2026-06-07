@@ -30,17 +30,31 @@ bool OBBOBB     (const OBB& a, const OBB& b);
 bool CircleOBB  (Vec2 cc, float cr, const OBB& b);
 bool OBBRect    (const OBB& b, Rect queryBox);
 
-// --- Contact-возвращающие версии (для collision resolve). ----
-// Convention: normal от a → b (push direction).
-bool CircleCircleContact(Vec2 ca, float ra, Vec2 cb, float rb, Contact& out);
-bool OBBOBBContact      (const OBB& a, const OBB& b, Contact& out);
+// --- Contact manifold (для collision resolve) ----
+// Convention: normal a→b (push direction).
+//
+// Manifold возвращает 0..2 точек. Для CircleCircle/CircleOBB всегда ≤1.
+// Для OBB-OBB face-face — может быть 2 (на краях зоны касания); face-vertex
+// или vertex-vertex — 1. Multiple points критичны для angular dynamics:
+// без них face-on-face контакт даёт friction в одной точке посередине,
+// которая совпадает с осью вращения для лежащего бокса — friction не видит
+// касательное скольжение corner'ов, не создаёт counter-torque, и бокс
+// крутится вечно.
+constexpr int kMaxContactsPerPair = 2;
+
+int CircleCircleContact(Vec2 ca, float ra, Vec2 cb, float rb,
+                         Contact out[kMaxContactsPerPair]);
+int OBBOBBContact      (const OBB& a, const OBB& b,
+                         Contact out[kMaxContactsPerPair]);
 // circleIsA = true если в pair (a, b) circle — это a; нужно для правильного
 // направления normal.
-bool CircleOBBContact   (Vec2 cc, float cr, const OBB& b, Contact& out, bool circleIsA);
+int CircleOBBContact   (Vec2 cc, float cr, const OBB& b,
+                         Contact out[kMaxContactsPerPair], bool circleIsA);
 
-// Dispatch: возвращает Contact для пары двух колайдеров любых типов.
-// Заполняет out.a/b и normal/penetration/point.
-bool TestContact(class Collider* a, class Collider* b, Contact& out);
+// Dispatch: возвращает количество contact points (0..2) для пары
+// колайдеров любых типов. Заполняет out[i].a/b/normal/penetration/point.
+int TestContact(class Collider* a, class Collider* b,
+                 Contact out[kMaxContactsPerPair]);
 
 // --- Raycast helpers ---
 // Все возвращают t∈[0..maxT] пересечения, либо -1.0f при промахе.
