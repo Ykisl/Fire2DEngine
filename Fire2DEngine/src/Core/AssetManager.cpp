@@ -84,7 +84,16 @@ void AssetManager::CacheTexture    (const std::string& key, std::shared_ptr<Grap
 void AssetManager::CacheFont       (const std::string& key, std::shared_ptr<Graphics::Font>       f) { if (f) m_Fonts        [key] = f; }
 void AssetManager::CacheAudioClip  (const std::string& key, std::shared_ptr<AudioClip>            a) { if (a) m_AudioClips   [key] = a; }
 void AssetManager::CacheShader     (const std::string& key, std::shared_ptr<Graphics::Shader>     s) { if (s) m_Shaders      [key] = s; }
-void AssetManager::CacheSpriteAtlas(const std::string& key, std::shared_ptr<Graphics::SpriteAtlas> a) { if (a) m_SpriteAtlases[key] = a; }
+void AssetManager::CacheSpriteAtlas(const std::string& key, std::shared_ptr<Graphics::SpriteAtlas> a) {
+    if (!a) return;
+    m_SpriteAtlases[key] = a;
+    // Auto-register все sprite'ы атласа в global registry (Unity-style).
+    // Этот путь хитов из manifest preload через ManifestLoader/Async — без
+    // него GetSprite("name") вернёт nullptr.
+    for (const auto& [name, sprite] : a->Sprites()) {
+        RegisterSprite(name, sprite);
+    }
+}
 
 void AssetManager::UnloadUnused() {
     for (auto it = m_Textures.begin(); it != m_Textures.end(); ) {
@@ -340,19 +349,23 @@ std::shared_ptr<Graphics::SpriteAtlas> AssetManager::LoadSpriteAtlas(const std::
     }
     auto atlas = Graphics::SpriteAtlas::FromMemory(bytes.data(), bytes.size());
     if (!atlas) return nullptr;
-    m_SpriteAtlases[path] = atlas;
-
-    // Auto-register все sprite'ы атласа в global registry — Unity-style.
-    // Имена flat, дубликат → warn + last-win.
-    for (const auto& [name, sprite] : atlas->Sprites()) {
-        RegisterSprite(name, sprite);
-    }
+    // Через CacheSpriteAtlas — single source of truth для auto-register.
+    CacheSpriteAtlas(path, atlas);
     return atlas;
 }
 
 void AssetManager::RegisterSprite(const std::string& name, const Graphics::AtlasSprite& sprite) {
     auto it = m_Sprites.find(name);
     if (it != m_Sprites.end()) {
+        // Re-register тем же sprite'ом (повторный preload, или Cache из
+        // двух разных мест) — silent, не спамим warning'ом.
+        const auto& cur = it->second;
+        if (cur.texture == sprite.texture &&
+            cur.uvRect.x == sprite.uvRect.x && cur.uvRect.y == sprite.uvRect.y &&
+            cur.uvRect.width == sprite.uvRect.width &&
+            cur.uvRect.height == sprite.uvRect.height) {
+            return;
+        }
         FIRE2D_WARN(("AssetManager: duplicate sprite name '" + name +
                      "' — last-win override").c_str());
     }
