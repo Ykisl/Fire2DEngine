@@ -583,6 +583,58 @@ CircleCollider (½mr²) или BoxCollider (m(w²+h²)/12). Composite-тела
 RMB = spawn box, R = reset. Boxes наглядно показывают angular dynamics
 (вращаются от off-center hits + тормозят на полу friction'ом).
 
+### KinematicBody2D — game-driven body для player'а / NPC
+
+Аналог Godot CharacterBody2D / Unity Rigidbody2D{Kinematic}. Тебя двигает
+game-code (velocity), engine делает только collision-resolve.
+
+```cpp
+auto* body = AddComponent<KinematicBody2D>();
+body->tilemap = level->GetTilemap();   // collision-context
+// halfSize авто из sibling BoxCollider; иначе {0.5, 0.5} или задай руками.
+
+// В OnUpdate (game-code) — velocity:
+body->velocity.x = Input::AxisX() * runSpeed;
+if (!body->IsOnFloor()) body->velocity.y -= 25.0f * dt;       // gravity by hand
+if (body->IsOnFloor() && Input::IsKeyPressed(Key::Space)) {
+    body->velocity.y = 10.0f;                                  // jump by hand
+}
+// Body сам делает MoveAndCollide(velocity*dt) в OnLateUpdate.
+// На столкновении X/Y velocity.X/Y зануляется.
+
+// Query:
+if (body->IsOnFloor())  { /* стою на чём-то */ }
+if (body->IsOnWall())   { /* упёрся в стену */ }
+if (body->IsOnCeiling()){ /* головой потолок */ }
+auto& m = body->lastMove;  // полный MoveResult
+```
+
+**Что body НЕ делает** (намеренно, это game logic):
+- Не применяет gravity. Хочешь — пишешь `velocity.y -= g*dt;` в OnUpdate.
+- Не делает Velocity Verlet. Default = простой Euler. Хочешь точный jump
+  apex на любом FPS — `body->autoMove = false` и вызови `MoveAndCollide`
+  с `delta.y = v.y*dt - 0.5*g*dt*dt` сам.
+- Не делает ground-stick / jump-buffer / coyote / friction — всё это
+  platformer-specific тюнинг, см. "Типичные ловушки".
+
+**Что body делает:**
+- Хранит velocity (Vec2).
+- `MoveAndCollide(delta)` → `Tilemap::MoveAABB` (если tilemap set) →
+  resolve → пишет в transform.position. Возвращает `MoveResult` с
+  hitX/Y/grounded/ceiling.
+- `OnLateUpdate` авто-вызывает `MoveAndCollide(velocity * dt)` если
+  `autoMove = true` (default). На ударе обнуляет соответствующую
+  компоненту velocity.
+- dt-clamp до 0.05с (не телепортироваться при tab-out).
+
+Single-step API для нестандартных integration-схем:
+```cpp
+body->autoMove = false;   // отключить auto
+// в OnUpdate (game-driven):
+const Vec2 delta = { vx*dt, vy*dt - 0.5f*g*dt*dt };   // Velocity Verlet
+auto r = body->MoveAndCollide(delta);
+```
+
 ---
 
 ## AssetManager

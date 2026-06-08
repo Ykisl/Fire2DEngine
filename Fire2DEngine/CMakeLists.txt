@@ -30,6 +30,7 @@ set(FIRE2D_SOURCES
     src/Tilemap/Tilemap.cpp
     src/Scene/Scene.cpp
     src/Scene/Animator.cpp
+    src/Scene/KinematicBody2D.cpp
     src/Shading/ShaderAsset.cpp
     src/UI/RectTransform.cpp
     src/UI/Canvas.cpp
