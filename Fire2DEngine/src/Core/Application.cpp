@@ -91,6 +91,13 @@ void Application::ApplyPendingSceneSwap() {
 }
 
 void Application::Frame() {
+    // Очистить strong-refs на ассеты, загруженные в ПРЕДЫДУЩЕМ кадре.
+    // Логика: всё что было загружено через Assets::LoadX в кадре N, живо
+    // как минимум до начала кадра N+1 — у game-code'а full frame чтобы
+    // сохранить shared_ptr куда-то постоянно. Защищает от weak-cache trap
+    // (см. AssetManager::EndFrameKeepAlive).
+    m_Assets.EndFrameKeepAlive();
+
     double now = glfwGetTime();
     float dt = float(now - m_LastTime);
     m_LastTime = now;

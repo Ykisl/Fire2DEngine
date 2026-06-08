@@ -8,12 +8,20 @@
 //       padding  2          // px между sprites
 //       max_size 2048       // max side атласа
 //
-//       // Вариант 1 — explicit sprite list:
+//       // Опционально: default pivot для всех sprites (0..1, Y вверх).
+//       // Без него default = 0.5 0.5 (центр).
+//       default_pivot 0.5 0.0   // bottom-center
+//
+//       // Вариант 1 — explicit sprite list; pivot опционально (override default):
 //       sprite "Button"  "Sprites/button.png"
-//       sprite "Icon_HP" "Sprites/hp.png"
+//       sprite "Icon_HP" "Sprites/hp.png"           pivot 0.5 1.0
 //
 //       // Вариант 2 — auto-scan source dir (берёт все .png/.jpg/.tga):
 //       source "Sprites/ui/"   // путь относительно .spriteatlas файла
+//
+//       // Override pivot для конкретного имени (работает и с source-scanned,
+//       // и с explicit). Имя — то же что у sprite/file stem.
+//       pivot "Logo" 0.5 0.5
 //   }
 //
 // Output:
@@ -41,14 +49,17 @@
 #include "stb_rect_pack.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -105,12 +116,22 @@ bool ParseCli(int argc, char** argv, CliArgs& out) {
 
 struct ParsedDecl {
     struct Pair { std::string key; std::string value; };
-    struct Sprite { std::string name; std::string path; };
+    struct Sprite {
+        std::string name;
+        std::string path;
+        // NaN = inline pivot не задан, использовать default или named override.
+        float       pivotX = std::numeric_limits<float>::quiet_NaN();
+        float       pivotY = std::numeric_limits<float>::quiet_NaN();
+    };
 
-    int                  padding   = 2;
-    int                  maxSize   = 2048;
+    int                  padding         = 2;
+    int                  maxSize         = 2048;
+    float                defaultPivotX   = 0.5f;
+    float                defaultPivotY   = 0.5f;
     std::vector<Sprite>  sprites;        // explicit
     std::string          sourceDir;      // optional auto-scan
+    // pivot "name" X Y → override по имени (для source-scanned и explicit).
+    std::unordered_map<std::string, std::pair<float, float>> pivotOverrides;
 };
 
 std::vector<std::string> TokenizeLine(std::string_view line) {
@@ -179,13 +200,39 @@ bool ParseDecl(const std::string& src, ParsedDecl& out, std::string& err) {
             if (i + 1 >= tokens.size()) { err = "source needs value"; return false; }
             out.sourceDir = StripQuotes(tokens[i + 1]);
             i += 2;
+        } else if (key == "default_pivot") {
+            if (i + 2 >= tokens.size()) { err = "default_pivot needs X Y"; return false; }
+            out.defaultPivotX = std::stof(tokens[i + 1]);
+            out.defaultPivotY = std::stof(tokens[i + 2]);
+            i += 3;
+        } else if (key == "pivot") {
+            // pivot "name" X Y — override по имени sprite'а.
+            if (i + 3 >= tokens.size() || tokens[i + 1].empty() || tokens[i + 1].front() != '"') {
+                err = "pivot needs \"name\" X Y";
+                return false;
+            }
+            const std::string nm = StripQuotes(tokens[i + 1]);
+            const float px = std::stof(tokens[i + 2]);
+            const float py = std::stof(tokens[i + 3]);
+            out.pivotOverrides[nm] = { px, py };
+            i += 4;
         } else if (key == "sprite") {
             if (i + 2 >= tokens.size()) { err = "sprite needs name and path"; return false; }
             ParsedDecl::Sprite s;
             s.name = StripQuotes(tokens[i + 1]);
             s.path = StripQuotes(tokens[i + 2]);
-            out.sprites.push_back(std::move(s));
             i += 3;
+            // Optional inline pivot: `sprite "n" "p" pivot X Y`. Различаем
+            // от named-override (`pivot "n" X Y`) по тому, что следующий
+            // token после "pivot" НЕ начинается с кавычки (= число).
+            if (i + 2 < tokens.size() && tokens[i] == "pivot" &&
+                !tokens[i + 1].empty() && tokens[i + 1].front() != '"')
+            {
+                s.pivotX = std::stof(tokens[i + 1]);
+                s.pivotY = std::stof(tokens[i + 2]);
+                i += 3;
+            }
+            out.sprites.push_back(std::move(s));
         } else {
             err = "unknown key: " + key;
             return false;
@@ -201,6 +248,8 @@ struct SourceImage {
     int         w = 0;
     int         h = 0;
     std::vector<uint8_t> pixels; // RGBA8
+    float       pivotX = 0.5f;   // resolved (default или explicit)
+    float       pivotY = 0.5f;
 };
 
 bool LoadSourceImage(const fs::path& path, const std::string& name,
@@ -233,7 +282,11 @@ struct PackedAtlas {
     int                   width  = 0;
     int                   height = 0;
     std::vector<uint8_t>  pixels;            // RGBA8, w*h*4
-    struct Placement { int x, y, w, h; std::string name; };
+    struct Placement {
+        int         x, y, w, h;
+        std::string name;
+        float       pivotX, pivotY;
+    };
     std::vector<Placement> placements;
 };
 
@@ -297,7 +350,7 @@ bool PackImages(std::vector<SourceImage>&& images, int padding, int maxSize,
                         s.pixels.data() + (size_t(y) * s.w) * 4,
                         size_t(s.w) * 4);
         }
-        out.placements.push_back({ dstX, dstY, s.w, s.h, s.name });
+        out.placements.push_back({ dstX, dstY, s.w, s.h, s.name, s.pivotX, s.pivotY });
     }
     return true;
 }
@@ -356,8 +409,8 @@ std::vector<uint8_t> SerializeFsaBlob(int atlasW, int atlasH,
         e.uvH = float(p.h) * invH - 2.0f * insetV;
         e.pixelW = (uint32_t)p.w;
         e.pixelH = (uint32_t)p.h;
-        e.pivotX = 0.5f;
-        e.pivotY = 0.5f;
+        e.pivotX = p.pivotX;
+        e.pivotY = p.pivotY;
         entries.push_back(e);
     }
     (void)padding;
@@ -420,6 +473,24 @@ int main(int argc, char** argv) {
     std::vector<SourceImage> images;
     const fs::path baseDir = args.input.parent_path();
 
+    // Резолв pivot для одного sprite'а по приоритету:
+    //   1. inline (`sprite "n" "p" pivot X Y`) — для explicit
+    //   2. named override (`pivot "n" X Y`)
+    //   3. default_pivot
+    auto resolvePivot = [&](const std::string& name,
+                             float inlineX, float inlineY,
+                             float& outX, float& outY)
+    {
+        if (!std::isnan(inlineX) && !std::isnan(inlineY)) {
+            outX = inlineX; outY = inlineY; return;
+        }
+        auto it = decl.pivotOverrides.find(name);
+        if (it != decl.pivotOverrides.end()) {
+            outX = it->second.first; outY = it->second.second; return;
+        }
+        outX = decl.defaultPivotX; outY = decl.defaultPivotY;
+    };
+
     if (!decl.sprites.empty()) {
         for (const auto& s : decl.sprites) {
             const fs::path p = baseDir / s.path;
@@ -427,6 +498,7 @@ int main(int argc, char** argv) {
             if (!LoadSourceImage(p, s.name, img, err)) {
                 std::cerr << "Fire2DAtlasc: " << err << "\n"; return 1;
             }
+            resolvePivot(s.name, s.pivotX, s.pivotY, img.pivotX, img.pivotY);
             images.push_back(std::move(img));
         }
     }
@@ -441,9 +513,15 @@ int main(int argc, char** argv) {
             if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" &&
                 ext != ".tga" && ext != ".bmp") continue;
             SourceImage img;
-            if (!LoadSourceImage(entry.path(), StemOf(entry.path()), img, err)) {
+            const std::string nm = StemOf(entry.path());
+            if (!LoadSourceImage(entry.path(), nm, img, err)) {
                 std::cerr << "Fire2DAtlasc: " << err << "\n"; return 1;
             }
+            // Source-scanned не имеет inline pivot → только override/default.
+            resolvePivot(nm,
+                std::numeric_limits<float>::quiet_NaN(),
+                std::numeric_limits<float>::quiet_NaN(),
+                img.pivotX, img.pivotY);
             images.push_back(std::move(img));
         }
     }

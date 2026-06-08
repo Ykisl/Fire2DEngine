@@ -584,6 +584,18 @@ RMB = spawn box, R = reset. Boxes наглядно показывают angular 
 
 Кэш ассетов с `weak_ptr` — автоматическая выгрузка когда никто не держит.
 
+**Frame keep-alive (важно!)** — между двумя `LoadX` в одном кадре asset
+гарантированно жив, даже если caller отбросил shared_ptr. Каждый
+`Assets::LoadX` / `CacheX` кладёт strong-ref во внутренний список AssetManager'а;
+`Application::Frame()` чистит его в начале каждого нового кадра. Защищает от
+типичного бага: первый Load дропнут → weak_ptr expired → второй Load той же
+URI делает re-load с **default options** (filter Linear, mip count, sRGB
+flag сбрасываются — pixel-art становится blurry, и т.п.).
+
+Для удержания дольше одного кадра — храни shared_ptr где-то постоянно
+(component field, scene member, или через `PreloadManifest` который сам
+держит strong-refs).
+
 ```cpp
 // Через VFS-bundle (типично, shipping):
 auto tex  = Assets::LoadTexture("fres://Sprites/player.png");
@@ -855,14 +867,33 @@ spriteatlas "shapes" {
     padding   2        // px между sprites
     max_size  2048     // max side атласа
 
+    // Опционально: default pivot для всех sprites (0..1, Y вверх).
+    // Без него — 0.5 0.5 (центр). Bottom-center = 0.5 0.0 — типично для
+    // персонажей в платформере (origin = "ступни").
+    default_pivot 0.5 0.0
+
     // Вариант 1 — auto-scan: берёт все .png/.jpg из source dir
     source "AtlasSrc/"
 
-    // Вариант 2 — explicit list
+    // Вариант 2 — explicit list (с опциональным inline pivot после path):
     sprite "Button"  "Sprites/button.png"
-    sprite "Icon_HP" "Sprites/hp.png"
+    sprite "Icon_HP" "Sprites/hp.png"   pivot 0.5 1.0   // top-center
+
+    // Per-sprite override по имени (работает и с source-scanned, и с
+    // explicit). Удобно когда большинство sprite'ов берётся через source,
+    // а пара штук требует особого pivot'а.
+    pivot "Logo" 0.5 0.5
 }
 ```
+
+**Priority при resolve pivot'а**: inline (`sprite "n" "p" pivot X Y`) →
+named override (`pivot "n" X Y`) → `default_pivot` → встроенный 0.5 0.5.
+
+Pivot читает `AtlasSprite::pivot`. `SpriteRenderer::SetSprite(atlasSprite)`
+автоматически выставит `origin = sprite.pivot` — SpriteBatch использует его
+как привязку quad'а к `transform.position`. UI Image (`Image::SetSprite`)
+**игнорирует** sprite pivot — Canvas-positioning идёт через `RectTransform.pivot`
+(Unity-equivalent).
 
 CMake:
 ```cmake

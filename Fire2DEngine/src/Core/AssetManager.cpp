@@ -60,6 +60,7 @@ std::shared_ptr<Graphics::Texture> AssetManager::LoadTexture(
         return nullptr;
     }
     m_Textures[path] = tex;
+    m_FrameKeepAlive.push_back(tex);   // keep alive until end of frame
     return tex;
 }
 
@@ -72,7 +73,10 @@ std::shared_ptr<Graphics::Texture> AssetManager::GetOrCreateTexture(
         if (auto existing = it->second.lock()) return existing;
     }
     auto tex = factory();
-    if (tex) m_Textures[key] = tex;
+    if (tex) {
+        m_Textures[key] = tex;
+        m_FrameKeepAlive.push_back(tex);
+    }
     return tex;
 }
 
@@ -80,13 +84,14 @@ void AssetManager::Unload(const std::string& key) {
     m_Textures.erase(key);
 }
 
-void AssetManager::CacheTexture    (const std::string& key, std::shared_ptr<Graphics::Texture>    t) { if (t) m_Textures     [key] = t; }
-void AssetManager::CacheFont       (const std::string& key, std::shared_ptr<Graphics::Font>       f) { if (f) m_Fonts        [key] = f; }
-void AssetManager::CacheAudioClip  (const std::string& key, std::shared_ptr<AudioClip>            a) { if (a) m_AudioClips   [key] = a; }
-void AssetManager::CacheShader     (const std::string& key, std::shared_ptr<Graphics::Shader>     s) { if (s) m_Shaders      [key] = s; }
+void AssetManager::CacheTexture    (const std::string& key, std::shared_ptr<Graphics::Texture>    t) { if (t) { m_Textures   [key] = t; m_FrameKeepAlive.push_back(t); } }
+void AssetManager::CacheFont       (const std::string& key, std::shared_ptr<Graphics::Font>       f) { if (f) { m_Fonts      [key] = f; m_FrameKeepAlive.push_back(f); } }
+void AssetManager::CacheAudioClip  (const std::string& key, std::shared_ptr<AudioClip>            a) { if (a) { m_AudioClips [key] = a; m_FrameKeepAlive.push_back(a); } }
+void AssetManager::CacheShader     (const std::string& key, std::shared_ptr<Graphics::Shader>     s) { if (s) { m_Shaders    [key] = s; m_FrameKeepAlive.push_back(s); } }
 void AssetManager::CacheSpriteAtlas(const std::string& key, std::shared_ptr<Graphics::SpriteAtlas> a) {
     if (!a) return;
     m_SpriteAtlases[key] = a;
+    m_FrameKeepAlive.push_back(a);
     // Auto-register все sprite'ы атласа в global registry (Unity-style).
     // Этот путь хитов из manifest preload через ManifestLoader/Async — без
     // него GetSprite("name") вернёт nullptr.
@@ -110,6 +115,11 @@ void AssetManager::Clear() {
     m_Fonts.clear();
     m_SpriteAtlases.clear();
     m_Sprites.clear();
+    m_FrameKeepAlive.clear();
+}
+
+void AssetManager::EndFrameKeepAlive() {
+    m_FrameKeepAlive.clear();
 }
 
 std::shared_ptr<Graphics::Shader> AssetManager::LoadShader(
@@ -138,6 +148,7 @@ std::shared_ptr<Graphics::Shader> AssetManager::LoadShader(
         return nullptr;
     }
     m_Shaders[path] = shader;
+    m_FrameKeepAlive.push_back(shader);
     if (m_HotReloadEnabled) TrackShaderForHotReload(path, shader, *asset);
     return shader;
 }
@@ -313,6 +324,7 @@ std::shared_ptr<AudioClip> AssetManager::LoadAudioClip(const std::string& path) 
         return nullptr;
     }
     m_AudioClips[path] = clip;
+    m_FrameKeepAlive.push_back(clip);
     return clip;
 }
 
@@ -334,6 +346,7 @@ std::shared_ptr<SoundFont> AssetManager::LoadSoundFont(const std::string& path) 
                                      Audio::Current()->SampleRate());
     if (!sf) return nullptr;
     m_SoundFonts[path] = sf;
+    m_FrameKeepAlive.push_back(sf);
     return sf;
 }
 
@@ -392,6 +405,7 @@ std::shared_ptr<Graphics::Font> AssetManager::LoadFont(const std::string& path,
     auto font = Graphics::Font::FromMemory(bytes.data(), bytes.size(), pixelSize);
     if (!font) return nullptr;
     m_Fonts[key] = font;
+    m_FrameKeepAlive.push_back(font);
     return font;
 }
 

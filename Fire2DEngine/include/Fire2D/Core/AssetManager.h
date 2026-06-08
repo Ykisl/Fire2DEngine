@@ -58,6 +58,21 @@ public:
     // Очистить всю таблицу (не влияет на живущие shared_ptr у пользователей).
     void Clear();
 
+    // ---- Frame keep-alive --------------------------------------------------
+    // AssetManager держит weak_ptr — если caller не сохранил shared_ptr,
+    // asset выгружается сразу. Это ловушка: два LoadX в одном кадре с одним
+    // ключом, между которыми shared_ptr "потерян", приводят к re-load'у с
+    // потенциально другими options (filter/sRGB/mips). Поэтому каждый LoadX
+    // / CacheX дополнительно кладёт strong-ref в m_FrameKeepAlive — список,
+    // который Application::Frame() очищает в начале каждого нового кадра.
+    // Эффект: всё загруженное в кадре N живо как минимум до начала кадра N+1;
+    // у caller'а full frame чтобы сохранить shared_ptr куда-то постоянно
+    // (component, scene member, etc).
+    //
+    // Вызывается Application::Frame() автоматически. Game-code обычно не
+    // трогает.
+    void EndFrameKeepAlive();
+
     // --- Hot-reload шейдеров ---------------------------------------------
     // Включить отслеживание изменений .shader и .hlsli файлов. Когда любой
     // tracked файл изменился, AssetManager вызывает Fire2DShaderc.exe для
@@ -150,6 +165,10 @@ private:
     // Sprite держит shared_ptr<Texture> → texture не выгружается пока хотя бы
     // один sprite в registry на неё ссылается.
     std::unordered_map<std::string, Graphics::AtlasSprite>                m_Sprites;
+
+    // Strong-refs на ассеты, загруженные в текущем кадре. Очищается раз в
+    // кадр в EndFrameKeepAlive. Защищает от weak-cache trap (см. EndFrameKeepAlive).
+    std::vector<std::shared_ptr<void>>                                    m_FrameKeepAlive;
 
     // ---- Hot-reload state ----
     struct WatchedShader {
