@@ -1502,6 +1502,24 @@ int presetIdx = sf->MidiProgramToPreset(0 /*bank*/, 40 /*program*/); // violin =
 auto midi = sf->PlayMidi("fres://song.mid", /*loop=*/true);
 Audio::Current()->AddSource(midi);
 midi->Stop();
+
+// Streaming music — длинные треки (3+ минуты) БЕЗ полного decode в RAM.
+// AudioClip декодит в память (~30 МБ для 5-минутного 48kHz stereo), Music
+// держит закодированные bytes и декодит по chunk'ам в audio callback.
+auto music = Assets::LoadMusic("fres://Music/track1.ogg");
+Audio::Current()->AddSource(music);
+music->SetLoop(true);
+music->Play();
+
+// Position query — sample-accurate (для синхронизации с rhythm-нотами,
+// субтитрами, beat-визуализациями).
+double t  = music->CurrentTime();      // секунды от начала текущего playthrough
+double dur = music->Duration();        // секунды (0 если streaming codec не знает)
+
+music->Pause();      // silence в Render, decoder не двигается
+music->Play();       // resume
+music->Seek(60.0);   // прыжок на 1:00
+music->Stop();       // финал — engine удалит source со следующим callback
 ```
 
 ### Управление через Application

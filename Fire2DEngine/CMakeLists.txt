@@ -23,6 +23,7 @@ set(FIRE2D_SOURCES
     src/ThirdParty/tsf_impl.cpp
     src/Audio/AudioEngine.cpp
     src/Audio/AudioClip.cpp
+    src/Audio/Music.cpp
     src/Audio/SoundFont.cpp
     src/Audio/MidiTrack.cpp
     src/Tilemap/Tileset.cpp

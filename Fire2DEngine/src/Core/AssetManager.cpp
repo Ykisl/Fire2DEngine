@@ -309,6 +309,19 @@ void AssetManager::TickHotReload() {
         m_HotReloadList.end());
 }
 
+std::shared_ptr<Music> AssetManager::LoadMusic(const std::string& path) {
+    // Без кэша — Music хранит state (position/playing/loop), один shared
+    // instance из кэша создал бы baddies. Каждый Load → новый инстанс.
+    std::vector<uint8_t> bytes;
+    if (!ReadAssetBytes(path, bytes)) {
+        FIRE2D_WARN(("AssetManager::LoadMusic: cannot read " + path).c_str());
+        return nullptr;
+    }
+    auto m = Music::FromMemory(bytes.data(), bytes.size());
+    if (m) m_FrameKeepAlive.push_back(m);
+    return m;
+}
+
 std::shared_ptr<AudioClip> AssetManager::LoadAudioClip(const std::string& path) {
     auto it = m_AudioClips.find(path);
     if (it != m_AudioClips.end()) {
@@ -504,6 +517,11 @@ std::shared_ptr<Graphics::Shader> LoadShader(
 std::shared_ptr<AudioClip> LoadAudioClip(const std::string& path) {
     if (!s_Current) { FIRE2D_ERROR("Assets::LoadAudioClip: no current AssetManager"); return nullptr; }
     return s_Current->LoadAudioClip(path);
+}
+
+std::shared_ptr<Music> LoadMusic(const std::string& path) {
+    if (!s_Current) { FIRE2D_ERROR("Assets::LoadMusic: no current AssetManager"); return nullptr; }
+    return s_Current->LoadMusic(path);
 }
 
 std::shared_ptr<SoundFont> LoadSoundFont(const std::string& path) {

@@ -43,6 +43,7 @@
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Audio/AudioSource.h"
 #include "Fire2D/Audio/AudioClip.h"
+#include "Fire2D/Audio/Music.h"
 #include "Fire2D/Audio/SoundFont.h"
 #include "Fire2D/Audio/MidiTrack.h"
 #include "Fire2D/Tilemap/TileBehavior.h"
