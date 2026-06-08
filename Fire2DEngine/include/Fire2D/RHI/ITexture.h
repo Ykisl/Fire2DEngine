@@ -20,6 +20,10 @@ public:
     virtual void Update(const void* data,
                         uint32_t offsetX, uint32_t offsetY,
                         uint32_t width,   uint32_t height) = 0;
+
+    // Нативный GPU-handle для interop (ImGui::Image, debug tools).
+    // OpenGL: GLuint texture ID. Другие бэкенды — свои конвенции.
+    virtual uintptr_t NativeHandle() const = 0;
 };
 
 } // namespace Fire2D::RHI

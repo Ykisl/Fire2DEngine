@@ -21,6 +21,8 @@ public:
     void Update(const void* data, uint32_t x, uint32_t y,
                 uint32_t w, uint32_t h) override;
 
+    uintptr_t NativeHandle() const override { return static_cast<uintptr_t>(m_Handle); }
+
     GLuint Handle() const { return m_Handle; }
 
 private:

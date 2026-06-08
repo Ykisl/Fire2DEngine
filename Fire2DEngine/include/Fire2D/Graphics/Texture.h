@@ -101,6 +101,9 @@ public:
     uint32_t         Width()  const { auto* h = Handle(); return h ? h->Width()  : 0; }
     uint32_t         Height() const { auto* h = Handle(); return h ? h->Height() : 0; }
     RHI::PixelFormat Format() const { auto* h = Handle(); return h ? h->Format() : RHI::PixelFormat::Unknown; }
+    // Нативный GPU-handle для ImGui::Image и других interop-сценариев.
+    // OpenGL: возвращает GLuint texture ID, cast'нутый в uintptr_t.
+    uintptr_t        NativeHandle() const { auto* h = Handle(); return h ? h->NativeHandle() : 0; }
     RHI::ITexture*   Handle() const {
         return m_OwnedHandle ? m_OwnedHandle.get() : m_BorrowedHandle;
     }
