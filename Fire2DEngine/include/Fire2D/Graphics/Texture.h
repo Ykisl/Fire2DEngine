@@ -17,10 +17,12 @@ struct TextureOptions {
     RHI::TextureWrap   wrapU     = RHI::TextureWrap::ClampToEdge;
     RHI::TextureWrap   wrapV     = RHI::TextureWrap::ClampToEdge;
     bool               mipmaps   = false;
-    // stb по умолчанию отдаёт изображение с origin в верхнем-левом углу.
-    // Для Y-up 2D-движка и GL удобнее нижнем-левом — flipY по умолчанию on.
-    bool               flipY     = true;
 };
+// NB: flipY removed by design. Все image-загрузки (PNG/JPG/TGA/BMP) ходят
+// через Fire2D::IO::DecodePng — он ВСЕГДА flip'ит в GL canonical (row 0 =
+// bottom). Никаких per-call knob'ов. `FromPixels` ожидает pixels уже в
+// canonical convention; для top-down pixels'ов используй
+// `Fire2D::IO::FlipPixelsY` ДО передачи в FromPixels.
 
 // Высокоуровневая обёртка над RHI::ITexture. Загружает PNG/JPG/BMP/TGA/GIF
 // через stb_image (нативно), на web тот же путь сработает если файл
@@ -62,9 +64,9 @@ public:
         bool                ok       = false; // false если decode failed
     };
 
-    // Worker-safe: parse F2DT blob ИЛИ stb_image-decode PNG/JPG/TGA в CPU
-    // буфер. flipY применяется тут (не через stb global flag — он не
-    // thread-safe). НЕ трогает GL/RHI.
+    // Worker-safe: parse F2DT blob ИЛИ DecodePng (PNG/JPG/TGA/BMP). Decode
+    // всегда возвращает pixels в GL canonical convention (row 0 = bottom).
+    // НЕ трогает GL/RHI.
     static DecodedTexture DecodeFromMemory(const void* data, size_t size,
                                             const TextureOptions& opts = TextureOptions{});
 

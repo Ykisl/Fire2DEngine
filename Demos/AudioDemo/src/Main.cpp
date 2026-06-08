@@ -29,8 +29,7 @@ public:
         auto tex = Assets::GetOrCreateTexture("audio_square_white", [] {
             constexpr int N = 32;
             std::vector<uint32_t> px(N * N, 0xFFFFFFFFu);
-            Graphics::TextureOptions o; o.flipY = false;
-            return Graphics::Texture::FromPixels(px.data(), N, N, RHI::PixelFormat::RGBA8, o);
+            return Graphics::Texture::FromPixels(px.data(), N, N, RHI::PixelFormat::RGBA8, Graphics::TextureOptions{});
         });
         auto* sr = AddComponent<SpriteRenderer>();
         sr->texture = tex;

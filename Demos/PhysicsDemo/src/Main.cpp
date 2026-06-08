@@ -35,8 +35,7 @@ std::shared_ptr<Graphics::Texture> MakeCircleTex() {
             px[y * N + x] = ((uint32_t)ai << 24) | 0x00FFFFFFu;
         }
     }
-    Graphics::TextureOptions o; o.flipY = false;
-    return Graphics::Texture::FromPixels(px.data(), N, N, RHI::PixelFormat::RGBA8, o);
+    return Graphics::Texture::FromPixels(px.data(), N, N, RHI::PixelFormat::RGBA8, Graphics::TextureOptions{});
 }
 
 // Box-текстура — квадрат с тёмным крестом, чтобы было видно вращение.
@@ -53,8 +52,7 @@ std::shared_ptr<Graphics::Texture> MakeBoxTex() {
             px[y * N + x] = c;
         }
     }
-    Graphics::TextureOptions o; o.flipY = false;
-    return Graphics::Texture::FromPixels(px.data(), N, N, RHI::PixelFormat::RGBA8, o);
+    return Graphics::Texture::FromPixels(px.data(), N, N, RHI::PixelFormat::RGBA8, Graphics::TextureOptions{});
 }
 
 // Стенка — static collider (без Rigidbody2D). Используется для bounds.

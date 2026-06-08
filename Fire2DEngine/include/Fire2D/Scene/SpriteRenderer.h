@@ -32,6 +32,12 @@ public:
     Color color   = Color::White();
     Rect  uvRect  = { 0.0f, 0.0f, 1.0f, 1.0f }; // sub-region в текстуре
 
+    // Runtime mirror (Unity-style SpriteRenderer.flipX/flipY). Свапает UV
+    // при отрисовке — texture не модифицируется, никаких side-effects на
+    // transform/scale/детей. Идиома: `sr->flipX = (velocity.x < 0);`
+    bool flipX = false;
+    bool flipY = false;
+
     bool enabled = true; // выключить не удаляя компонент
 
     // Удобный shortcut для sprite из atlas'а — копирует texture + uvRect

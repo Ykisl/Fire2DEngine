@@ -70,12 +70,10 @@ static std::shared_ptr<Graphics::Texture> MakeDemoAtlas() {
         }
 
     Graphics::TextureOptions opts;
-    // flipY=true: source row 0 (верх в памяти) → верх на экране. Это стандарт
-    // для атласов, где контент рисуется с top-left origin (spike apex сверху,
-    // пружинная полоса внизу и т.п.).
-    opts.flipY     = true;
     opts.minFilter = RHI::TextureFilter::Nearest;
     opts.magFilter = RHI::TextureFilter::Nearest;
+    // Процедурный код выше пишет top-down (row 0 = apex spike сверху) — это
+    // engine convention. RHI флипает на upload для GL.
     return Graphics::Texture::FromPixels(px.data(), W, H, RHI::PixelFormat::RGBA8, opts);
 }
 
@@ -133,7 +131,7 @@ public:
                     const bool inside = dx*dx + dy*dy < 55.0f;
                     p[y*N + x] = inside ? 0xFF30C0FFu : 0u;
                 }
-            Graphics::TextureOptions o; o.flipY = false;
+            Graphics::TextureOptions o;
             o.minFilter = RHI::TextureFilter::Nearest;
             o.magFilter = RHI::TextureFilter::Nearest;
             return Graphics::Texture::FromPixels(p.data(), N, N, RHI::PixelFormat::RGBA8, o);

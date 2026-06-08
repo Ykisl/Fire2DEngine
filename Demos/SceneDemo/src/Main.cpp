@@ -32,7 +32,7 @@ std::shared_ptr<Graphics::Texture> MakeCircleRaw(Color tint) {
                           | ((uint32_t)(tint.r * 255));
         }
     }
-    Graphics::TextureOptions o; o.flipY = false;
+    Graphics::TextureOptions o;
     o.minFilter = RHI::TextureFilter::Linear;
     return Graphics::Texture::FromPixels(px.data(), N, N, RHI::PixelFormat::RGBA8, o);
 }

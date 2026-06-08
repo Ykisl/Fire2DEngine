@@ -170,10 +170,12 @@ void SpriteBatch::Draw(const Sprite& s) {
                  sn * p.x + c * p.y + s.position.y };
     };
 
-    const float u0 = s.uvRect.Left();
-    const float u1 = s.uvRect.Right();
-    const float v0 = s.uvRect.Bottom();
-    const float v1 = s.uvRect.Top();
+    float u0 = s.uvRect.Left();
+    float u1 = s.uvRect.Right();
+    float v0 = s.uvRect.Bottom();
+    float v1 = s.uvRect.Top();
+    if (s.flipX) std::swap(u0, u1);
+    if (s.flipY) std::swap(v0, v1);
 
     Vertex2D* v = &m_VertCPU[m_Count * 4];
     v[0] = { xform(bl), { u0, v0 }, s.color };

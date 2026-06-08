@@ -40,7 +40,6 @@ std::shared_ptr<Graphics::Texture> MakeCheckerboard() {
     Graphics::TextureOptions opts;
     opts.minFilter = RHI::TextureFilter::Nearest;
     opts.magFilter = RHI::TextureFilter::Nearest;
-    opts.flipY     = false;
     return Graphics::Texture::FromPixels(
         pixels.data(), N, N, RHI::PixelFormat::RGBA8, opts);
 }

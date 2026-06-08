@@ -17,6 +17,8 @@ void Image::Render(RectTransform& rt, GraphicContext& ctx) {
     s.rotation = rt.rotation();
     s.color    = color;
     s.uvRect   = uvRect;
+    s.flipX    = flipX;
+    s.flipY    = flipY;
     ctx.spriteBatch->Draw(s);
 }
 

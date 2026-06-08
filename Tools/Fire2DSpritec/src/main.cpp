@@ -12,7 +12,9 @@
 //       mipmaps  true              // default false
 //       srgb     false             // default false
 //       premul   false             // default false (умножить RGB×A)
-//       flip_y   true              // default true (engine convention)
+//
+//       // Y-orientation: engine convention top-down (как видим в PNG).
+//       // RHI флипает на upload где это нужно.
 //
 //       // Future-reserved (пока no-op):
 //       // max_size  1024          // downscale до этого max-side
@@ -43,6 +45,8 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_FAILURE_USERMSG
 #include "stb_image.h"
+
+#include "Fire2D/IO/Image/PngDecode.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -111,7 +115,6 @@ struct Decl {
     bool        mipmaps = false;
     bool        srgb    = false;
     bool        premul  = false;
-    bool        flipY   = true;            // engine convention default
 };
 
 std::vector<std::string> TokenizeLine(std::string_view line) {
@@ -185,14 +188,17 @@ bool ParseDecl(const std::string& src, Decl& out, std::string& err) {
             out.pivotX = std::stof(tokens[i + 1]);
             out.pivotY = std::stof(tokens[i + 2]);
             i += 3;
-        } else if (key == "mipmaps" || key == "srgb" || key == "premul" || key == "flip_y") {
+        } else if (key == "mipmaps" || key == "srgb" || key == "premul") {
             if (i + 1 >= tokens.size()) { err = key + " needs bool"; return false; }
             bool v = false;
             if (!ParseBool(tokens[i + 1], v)) { err = key + ": invalid bool '" + tokens[i+1] + "'"; return false; }
             if      (key == "mipmaps") out.mipmaps = v;
             else if (key == "srgb")    out.srgb    = v;
             else if (key == "premul")  out.premul  = v;
-            else if (key == "flip_y")  out.flipY   = v;
+            i += 2;
+        } else if (key == "flip_y") {
+            // Принимаем для backward compat, но игнорируем — flip всегда applied.
+            if (i + 1 >= tokens.size()) { err = "flip_y needs bool"; return false; }
             i += 2;
         } else {
             err = "unknown key: " + key;
@@ -252,7 +258,7 @@ std::vector<uint8_t> SerializeTextureBlob(uint32_t w, uint32_t h,
     header.flags    = 0;
     if (d.srgb)   header.flags |= static_cast<uint16_t>(TextureFlags::SRgb);
     if (d.premul) header.flags |= static_cast<uint16_t>(TextureFlags::PremulAlpha);
-    if (d.flipY)  header.flags |= static_cast<uint16_t>(TextureFlags::FlipYBaked);
+    // FlipYBaked НЕ устанавливаем — pixel data в engine convention top-down.
     header.width    = w;
     header.height   = h;
     header.format   = TextureFormat::RGBA8;
@@ -343,22 +349,26 @@ int main(int argc, char** argv) {
     const fs::path baseDir = args.input.parent_path();
     const fs::path srcPath = baseDir / decl.source;
 
-    // Decode PNG via stb_image (RGBA8).
-    // flip_y: устанавливаем через stbi global flag — для одиночного однопоточного
-    // тула это безопасно (не worker'ы).
-    stbi_set_flip_vertically_on_load(decl.flipY ? 1 : 0);
-    int srcW = 0, srcH = 0, srcChannels = 0;
-    uint8_t* raw = stbi_load(srcPath.string().c_str(), &srcW, &srcH, &srcChannels, 4);
-    if (!raw) {
-        std::cerr << "Fire2DSpritec: stb_image failed for " << srcPath
-                  << ": " << (stbi_failure_reason() ? stbi_failure_reason() : "fail") << "\n";
+    // Read source + decode через canonical DecodePng (всегда RGBA8, всегда
+    // flipped к GL convention).
+    std::ifstream srcFile(srcPath, std::ios::binary | std::ios::ate);
+    if (!srcFile) {
+        std::cerr << "Fire2DSpritec: cannot open " << srcPath << "\n"; return 1;
+    }
+    const auto sz = srcFile.tellg();
+    srcFile.seekg(0);
+    std::vector<uint8_t> srcBytes(static_cast<std::size_t>(sz));
+    if (sz > 0) srcFile.read(reinterpret_cast<char*>(srcBytes.data()), sz);
+
+    auto decoded = Fire2D::IO::DecodePng(srcBytes.data(), srcBytes.size());
+    if (!decoded.ok()) {
+        std::cerr << "Fire2DSpritec: DecodePng failed for " << srcPath
+                  << ": " << (decoded.error ? decoded.error : "fail") << "\n";
         return 1;
     }
-    const uint32_t w = (uint32_t)srcW;
-    const uint32_t h = (uint32_t)srcH;
-
-    std::vector<uint8_t> mip0(raw, raw + std::size_t(w) * h * 4);
-    stbi_image_free(raw);
+    const uint32_t w = decoded.width;
+    const uint32_t h = decoded.height;
+    std::vector<uint8_t> mip0 = std::move(decoded.rgba);
 
     if (decl.premul) {
         PremultiplyRgba(mip0.data(), std::size_t(w) * h);

@@ -6,9 +6,13 @@
 //              [--srgb]               пометить как sRGB color space
 //              [--premul]             умножить RGB на A (premultiplied)
 //              [--single-channel]     R8 (только красный канал)
-//              [--flip-y]             flip mip-rows вертикально при packing'е
 //              [--verbose]
+//
+// Engine convention: pixel data в .texture лежит **top-down** (row 0 = top
+// of image, PNG-natural — как мы видим картинку). RHI слой адаптирует под
+// native UV-convention backend'а на upload'е. Никаких per-tool flip опций.
 
+#include "Fire2D/IO/Image/PngDecode.h"
 #include "Fire2D/IO/Texture/Texture.h"
 #include "Fire2D/IO/Texture/TextureFlags.h"
 #include "Fire2D/IO/Texture/TextureFormat.h"
@@ -40,7 +44,6 @@ struct CliArgs {
     bool     srgb           = false;
     bool     premultiplied  = false;
     bool     singleChannel  = false;
-    bool     flipY          = false;
     bool     verbose        = false;
 };
 
@@ -50,7 +53,7 @@ void PrintUsage() {
         "Usage:\n"
         "  Fire2DTexc --input <image> --output <name.texture>\n"
         "             [--mipmaps] [--srgb] [--premul]\n"
-        "             [--single-channel] [--flip-y] [--verbose]\n";
+        "             [--single-channel] [--verbose]\n";
 }
 
 bool ParseCli(int argc, char** argv, CliArgs& out) {
@@ -70,7 +73,6 @@ bool ParseCli(int argc, char** argv, CliArgs& out) {
         else if (a == "--srgb")           { out.srgb = true; }
         else if (a == "--premul")         { out.premultiplied = true; }
         else if (a == "--single-channel") { out.singleChannel = true; }
-        else if (a == "--flip-y")         { out.flipY = true; }
         else if (a == "--verbose" || a == "-v") { out.verbose = true; }
         else if (a == "--help"    || a == "-h") { PrintUsage(); return false; }
         else { std::cerr << "Unknown arg: " << a << "\n"; PrintUsage(); return false; }
@@ -108,17 +110,6 @@ std::vector<uint8_t> Downsample2x(const uint8_t* src,
     return dst;
 }
 
-void FlipVerticalInPlace(uint8_t* pixels, uint32_t w, uint32_t h, uint32_t channels) {
-    const std::size_t rowBytes = std::size_t(w) * channels;
-    std::vector<uint8_t> tmp(rowBytes);
-    for (uint32_t y = 0; y < h / 2; ++y) {
-        const uint32_t other = h - 1 - y;
-        std::memcpy(tmp.data(),                  pixels + y * rowBytes,     rowBytes);
-        std::memcpy(pixels + y * rowBytes,       pixels + other * rowBytes, rowBytes);
-        std::memcpy(pixels + other * rowBytes,   tmp.data(),                rowBytes);
-    }
-}
-
 void PremultiplyRgba(uint8_t* pixels, std::size_t count) {
     for (std::size_t i = 0; i < count; ++i) {
         uint8_t* p = pixels + i * 4;
@@ -144,29 +135,40 @@ int main(int argc, char** argv) {
     CliArgs args;
     if (!ParseCli(argc, argv, args)) return 1;
 
-    // Decode source через stb_image. Запросим RGBA или R в зависимости от
-    // --single-channel.
-    const int requestedChannels = args.singleChannel ? 1 : 4;
-    int srcW = 0, srcH = 0, srcChannels = 0;
-    uint8_t* raw = stbi_load(args.input.string().c_str(),
-                              &srcW, &srcH, &srcChannels, requestedChannels);
-    if (!raw) {
-        std::cerr << "Fire2DTexc: stb_image failed for " << args.input
-                  << ": " << stbi_failure_reason() << "\n";
+    // Read bytes + decode через canonical DecodePng (всегда RGBA8, всегда
+    // flipped к GL convention). single-channel = drop'аем G/B/A после decode'а.
+    std::ifstream f(args.input, std::ios::binary | std::ios::ate);
+    if (!f) {
+        std::cerr << "Fire2DTexc: cannot open " << args.input << "\n";
+        return 1;
+    }
+    const auto sz = f.tellg();
+    f.seekg(0);
+    std::vector<uint8_t> srcBytes(static_cast<std::size_t>(sz));
+    if (sz > 0) f.read(reinterpret_cast<char*>(srcBytes.data()), sz);
+
+    auto decoded = Fire2D::IO::DecodePng(srcBytes.data(), srcBytes.size());
+    if (!decoded.ok()) {
+        std::cerr << "Fire2DTexc: DecodePng failed for " << args.input
+                  << ": " << (decoded.error ? decoded.error : "fail") << "\n";
         return 1;
     }
 
-    const uint32_t channels = static_cast<uint32_t>(requestedChannels);
-    const uint32_t w        = static_cast<uint32_t>(srcW);
-    const uint32_t h        = static_cast<uint32_t>(srcH);
+    const uint32_t w = decoded.width;
+    const uint32_t h = decoded.height;
+    const uint32_t channels = args.singleChannel ? 1u : 4u;
 
-    // Копируем в свой vector и сразу освобождаем stb-аллокацию.
-    std::vector<uint8_t> mip0(raw, raw + std::size_t(w) * h * channels);
-    stbi_image_free(raw);
-
-    if (args.flipY) {
-        FlipVerticalInPlace(mip0.data(), w, h, channels);
+    std::vector<uint8_t> mip0;
+    if (args.singleChannel) {
+        // Берём R-канал из RGBA8 буфера.
+        mip0.resize(std::size_t(w) * h);
+        for (std::size_t i = 0; i < std::size_t(w) * h; ++i) {
+            mip0[i] = decoded.rgba[i * 4];
+        }
+    } else {
+        mip0 = std::move(decoded.rgba);
     }
+
     if (args.premultiplied && channels == 4) {
         PremultiplyRgba(mip0.data(), std::size_t(w) * h);
     }
@@ -195,7 +197,9 @@ int main(int argc, char** argv) {
     header.flags    = 0;
     if (args.srgb)          header.flags |= static_cast<uint16_t>(TextureFlags::SRgb);
     if (args.premultiplied) header.flags |= static_cast<uint16_t>(TextureFlags::PremulAlpha);
-    if (args.flipY)         header.flags |= static_cast<uint16_t>(TextureFlags::FlipYBaked);
+    // FlipYBaked НЕ устанавливаем — engine convention: pixel data всегда
+    // top-down (PNG-natural). RHI слой адаптирует под native UV-convention
+    // backend'а (GL flips on upload, Vulkan/D3D as-is).
     header.width    = w;
     header.height   = h;
     header.format   = args.singleChannel ? TextureFormat::R8 : TextureFormat::RGBA8;

@@ -43,7 +43,7 @@ std::shared_ptr<Graphics::Texture> MakeCircleTex() {
             px[y * N + x] = ((uint32_t)ai << 24) | 0x00FFFFFFu;
         }
     }
-    Graphics::TextureOptions o; o.flipY = false;
+    Graphics::TextureOptions o;
     o.minFilter = RHI::TextureFilter::Linear;
     return Graphics::Texture::FromPixels(px.data(), N, N, RHI::PixelFormat::RGBA8, o);
 }

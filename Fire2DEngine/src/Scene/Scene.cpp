@@ -118,6 +118,8 @@ void Scene::Render() {
         s.origin   = sr->origin;
         s.color    = sr->color;
         s.uvRect   = sr->uvRect;
+        s.flipX    = sr->flipX;
+        s.flipY    = sr->flipY;
         m_Batch.Draw(s);
     }
     m_Batch.End();

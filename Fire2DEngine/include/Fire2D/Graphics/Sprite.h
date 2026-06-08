@@ -24,6 +24,12 @@ struct Sprite {
     float rotation = 0.0f; // радианы
     Fire2D::Color color = Fire2D::Color::White();
     Rect          uvRect = { 0.0f, 0.0f, 1.0f, 1.0f }; // sub-region в текстуре
+
+    // Runtime mirror (Unity-style). НЕ трогает texture/uvRect — просто свапает
+    // U/V границы при сборке quad'а. Удобно для "герой смотрит влево/вправо":
+    //   sr->flipX = (velocity.x < 0);
+    bool flipX = false;
+    bool flipY = false;
 };
 
 } // namespace Fire2D::Graphics

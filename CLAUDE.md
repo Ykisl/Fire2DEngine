@@ -371,8 +371,13 @@ sr->size    = { 1, 1 };
 sr->origin  = { 0.5f, 0.5f };
 sr->color   = { 1, 1, 1, 1 };
 sr->uvRect  = { 0, 0, 1, 1 };
+sr->flipX   = false;     // runtime mirror — Unity-style, свапает UV.x на draw
+sr->flipY   = false;     // ... UV.y. Не трогает texture, без side-effects.
 sr->enabled = true;
 ```
+
+`flipX/flipY` — типично для facing-direction: `sr->flipX = (velocity.x < 0)`.
+`Image::flipX/flipY` работает идентично для UI.
 
 Размер на экране = `sr->size * transform.scale()` (world).
 
@@ -741,6 +746,25 @@ Mipchain bytes (dataSize):
 fall-through на stb_image (для raw PNG из dev-overlay). `RHI::TextureDesc`
 поддерживает `mipData[]` + `mipDataCount` — pre-baked mip levels заливаются
 явно через `glTexImage2D` per-level (без `glGenerateMipmap`).
+
+**Y-orientation invariant**: pixel data во ВСЁМ engine space — **top-down**
+(row 0 = top of image, PNG-natural). Это касается decoded PNG, `.texture`
+mip-chains, font glyph atlases, и procedural-pixel buffers, которые
+передаются в `Texture::FromPixels`. Никаких per-call flip опций.
+
+RHI слой (`GLES3Device::CreateTexture` для OpenGL/GLES) flip'ает rows на
+upload (GL native UV = bottom-up). Future Vulkan/D3D/Metal/3DS backend'ы
+не флипают — их native UV-convention уже top-down (компенсируют через
+negative viewport / projection-Y).
+
+Единственный legal декодер: `Fire2D::IO::DecodePng(bytes, size)` (header
+`Fire2D/IO/Image/PngDecode.h`). Возвращает RGBA8 top-down. Если есть
+bottom-up buffer (например glReadPixels), используй `Fire2D::IO::FlipPixelsY`
+перед передачей в `Texture::FromPixels`.
+
+`FlipYBaked` flag в `TextureHeader::flags` оставлен для будущей backward
+compat (старые .texture могут быть pre-flipped). Новые `.texture` от
+Fire2DTexc/Spritec этот flag НЕ ставят — pixel data всегда top-down.
 
 Fire2DTexc CLI:
 ```

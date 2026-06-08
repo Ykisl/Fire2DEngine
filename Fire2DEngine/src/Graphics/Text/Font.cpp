@@ -97,9 +97,8 @@ std::shared_ptr<Font> Font::FromMemory(const void* data, size_t size, float /*pi
     opts.magFilter = RHI::TextureFilter::Linear;
     opts.wrapU     = RHI::TextureWrap::ClampToEdge;
     opts.wrapV     = RHI::TextureWrap::ClampToEdge;
-    // Fontc пишет UV в GL Y-up convention (v0=bottom, v1=top); атлас flipY
-    // при загрузке. Поэтому flipY=true.
-    opts.flipY     = true;
+    // stb_truetype rasterize'ит атлас top-down — это и есть engine convention.
+    // RHI слой сам адаптирует под GL (flip on upload).
     auto atlas = Texture::FromPixels(rgba.data(), header.atlasWidth, header.atlasHeight,
                                       RHI::PixelFormat::RGBA8, opts);
     if (!atlas) {

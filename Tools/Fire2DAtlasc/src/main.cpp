@@ -48,6 +48,8 @@
 #define STB_RECT_PACK_IMPLEMENTATION
 #include "stb_rect_pack.h"
 
+#include "Fire2D/IO/Image/PngDecode.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -254,23 +256,26 @@ struct SourceImage {
 
 bool LoadSourceImage(const fs::path& path, const std::string& name,
                       SourceImage& out, std::string& err) {
-    int w = 0, h = 0, ch = 0;
-    // Flip vertically: согласовано с TextureOptions::flipY = true (default
-    // для Texture::FromFile/FromMemory PNG path'а). В памяти строка 0 =
-    // НИЖНЯЯ строка исходного изображения. После запекания в атлас и
-    // upload'а в GL получаем: v=0 → bottom-of-sprite, что matches
-    // SpriteBatch convention (world-bottom of quad → uv(Bottom)).
-    // Без этого спрайты из atlas'а оказываются перевёрнуты вертикально.
-    stbi_set_flip_vertically_on_load(1);
-    stbi_uc* px = stbi_load(path.string().c_str(), &w, &h, &ch, 4);
-    if (!px) { err = std::string("stb_image: ") +
-                        (stbi_failure_reason() ? stbi_failure_reason() : "fail") +
-                        " (" + path.string() + ")"; return false; }
+    // Read bytes, decode via single canonical DecodePng (returns top-down,
+    // image-natural — engine convention). RHI слой компенсирует под native
+    // UV каждого backend'а на upload'е.
+    std::ifstream f(path, std::ios::binary | std::ios::ate);
+    if (!f) { err = "cannot open " + path.string(); return false; }
+    const auto sz = f.tellg();
+    f.seekg(0);
+    std::vector<uint8_t> bytes(static_cast<std::size_t>(sz));
+    if (sz > 0) f.read(reinterpret_cast<char*>(bytes.data()), sz);
+
+    auto img = Fire2D::IO::DecodePng(bytes.data(), bytes.size());
+    if (!img.ok()) {
+        err = std::string("DecodePng: ") + (img.error ? img.error : "fail") +
+              " (" + path.string() + ")";
+        return false;
+    }
     out.name = name;
-    out.w    = w;
-    out.h    = h;
-    out.pixels.assign(px, px + size_t(w) * h * 4);
-    stbi_image_free(px);
+    out.w    = (int)img.width;
+    out.h    = (int)img.height;
+    out.pixels = std::move(img.rgba);
     return true;
 }
 
@@ -402,9 +407,16 @@ std::vector<uint8_t> SerializeFsaBlob(int atlasW, int atlasH,
         FsaSpriteEntry e{};
         e.nameOffset = intern(p.name);
         e.nameLen    = (uint16_t)p.name.size();
-        // UV в normalized + half-texel inset (защита от bleed):
+        // Atlas pixel data — top-down (engine convention). Game-code UV
+        // convention — Unity-style "y=0 = bottom of sprite". GL RHI флипает
+        // atlas на upload → в GL memory atlas bottom-up. UV должно быть
+        // pre-inverted чтобы SpriteBatch (bl gets uvRect.Bottom() = uvRect.y)
+        // правильно показывал sprite-bottom внизу quad'а:
+        //   sprite bottom in CPU = row (p.y + p.h)        (top-down)
+        //   → after GL flip-on-upload = GL row (H - p.y - p.h)
+        //   → uv.t = (H - p.y - p.h) / H = 1 - (p.y+p.h)/H
         e.uvX = float(p.x) * invW + insetU;
-        e.uvY = float(p.y) * invH + insetV;
+        e.uvY = 1.0f - float(p.y + p.h) * invH + insetV;
         e.uvW = float(p.w) * invW - 2.0f * insetU;
         e.uvH = float(p.h) * invH - 2.0f * insetV;
         e.pixelW = (uint32_t)p.w;

@@ -52,10 +52,10 @@ std::shared_ptr<Graphics::Texture> MakeCheckerboard() {
     }
     // Nearest-фильтр — чтобы пиксели шахматки оставались чёткими при
     // масштабировании, без блюра.
+    // Pixels written top-down (row 0 = top of image) — engine convention.
     Graphics::TextureOptions opts;
     opts.minFilter = RHI::TextureFilter::Nearest;
     opts.magFilter = RHI::TextureFilter::Nearest;
-    opts.flipY     = false; // мы генерим пиксели сами, ориентация уже правильная
     return Graphics::Texture::FromPixels(
         pixels.data(), N, N, RHI::PixelFormat::RGBA8, opts);
 }

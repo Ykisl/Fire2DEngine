@@ -62,17 +62,13 @@ std::shared_ptr<Graphics::Texture> MakeDvdLogoTexture() {
     StampGlyph(pixels, W, H, kGlyphV, 1 * (glyphW + spacing), 0, scale, white);
     StampGlyph(pixels, W, H, kGlyphD, 2 * (glyphW + spacing), 0, scale, white);
 
-    std::vector<uint32_t> flipped(W * H);
-    for (int y = 0; y < H; ++y)
-        for (int x = 0; x < W; ++x)
-            flipped[(H - 1 - y) * W + x] = pixels[y * W + x];
-
+    // pixels[] заполнен top-down (StampGlyph пишет от y=0 наверху). Это и
+    // есть engine convention — передаём как есть. RHI флипает под GL backend.
     Graphics::TextureOptions opts;
-    opts.flipY     = false;
     opts.minFilter = RHI::TextureFilter::Nearest;
     opts.magFilter = RHI::TextureFilter::Nearest;
     return Graphics::Texture::FromPixels(
-        flipped.data(), (uint32_t)W, (uint32_t)H, RHI::PixelFormat::RGBA8, opts);
+        pixels.data(), (uint32_t)W, (uint32_t)H, RHI::PixelFormat::RGBA8, opts);
 }
 
 constexpr Color kPalette[] = {

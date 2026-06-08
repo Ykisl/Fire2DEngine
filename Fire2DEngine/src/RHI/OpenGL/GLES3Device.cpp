@@ -6,7 +6,9 @@
 #include "RHI/OpenGL/GLES3RenderTarget.h"
 #include "Fire2D/Core/Log.h"
 
+#include <cstring>
 #include <string>
+#include <vector>
 
 namespace Fire2D::RHI {
 
@@ -246,6 +248,37 @@ std::unique_ptr<IBuffer> GLES3Device::CreateBuffer(const BufferDesc& desc) {
     return std::make_unique<GLES3Buffer>(desc.usage, desc.size, handle, target);
 }
 
+// Convention: engine-space pixel data — top-down (row 0 = top of image).
+// GL native = bottom-up, поэтому на upload'е флипаем строки. Future Vulkan/D3D/
+// Metal backend'ы не флипают (их native convention уже top-down), компенсируют
+// через negative-viewport / projection-Y. См. Fire2D/IO/Image/PngDecode.h.
+static uint32_t BppForPixelFormatGL(RHI::PixelFormat f) {
+    switch (f) {
+        case RHI::PixelFormat::R8:      return 1;
+        case RHI::PixelFormat::RG8:     return 2;
+        case RHI::PixelFormat::RGB8:    return 3;
+        case RHI::PixelFormat::RGBA8:   return 4;
+        case RHI::PixelFormat::RGBA16F: return 8;
+        case RHI::PixelFormat::RGBA32F: return 16;
+        default:                         return 0;
+    }
+}
+
+// Flip pixel rows top-down → bottom-up в новый буфер.
+static std::vector<uint8_t> FlipForGLUpload(
+    const void* src, uint32_t w, uint32_t h, uint32_t bpp)
+{
+    std::vector<uint8_t> out(static_cast<std::size_t>(w) * h * bpp);
+    const auto* s = static_cast<const uint8_t*>(src);
+    const std::size_t rowBytes = static_cast<std::size_t>(w) * bpp;
+    for (uint32_t r = 0; r < h; ++r) {
+        std::memcpy(out.data() + static_cast<std::size_t>(h - 1 - r) * rowBytes,
+                    s + static_cast<std::size_t>(r) * rowBytes,
+                    rowBytes);
+    }
+    return out;
+}
+
 std::unique_ptr<ITexture> GLES3Device::CreateTexture(const TextureDesc& desc) {
     if (desc.width == 0 || desc.height == 0) {
         FIRE2D_ERROR("GLES3Device::CreateTexture: zero dimensions");
@@ -253,6 +286,7 @@ std::unique_ptr<ITexture> GLES3Device::CreateTexture(const TextureDesc& desc) {
     }
 
     auto fmt = ToGLTextureFormat(desc.format);
+    const uint32_t bpp = BppForPixelFormatGL(desc.format);
 
     GLuint handle = 0;
     glGenTextures(1, &handle);
@@ -263,23 +297,35 @@ std::unique_ptr<ITexture> GLES3Device::CreateTexture(const TextureDesc& desc) {
 
     bool hasMipChain = false;
     if (desc.mipDataCount > 1 && desc.mipData) {
-        // Pre-baked mipchain — заливаем каждый уровень явно.
+        // Pre-baked mipchain — flip каждого уровня before upload.
         uint32_t w = desc.width;
         uint32_t h = desc.height;
         for (uint32_t i = 0; i < desc.mipDataCount; ++i) {
+            const void* src = desc.mipData[i];
+            std::vector<uint8_t> flipped;
+            if (src && bpp > 0) {
+                flipped = FlipForGLUpload(src, w, h, bpp);
+                src = flipped.data();
+            }
             glTexImage2D(GL_TEXTURE_2D, (GLint)i,
                          (GLint)fmt.internalFormat,
                          (GLsizei)w, (GLsizei)h, 0,
-                         fmt.format, fmt.type, desc.mipData[i]);
+                         fmt.format, fmt.type, src);
             w = w > 1 ? w / 2 : 1;
             h = h > 1 ? h / 2 : 1;
         }
         hasMipChain = true;
     } else {
+        const void* src = desc.initialData;
+        std::vector<uint8_t> flipped;
+        if (src && bpp > 0) {
+            flipped = FlipForGLUpload(src, desc.width, desc.height, bpp);
+            src = flipped.data();
+        }
         glTexImage2D(GL_TEXTURE_2D, 0,
                      (GLint)fmt.internalFormat,
                      (GLsizei)desc.width, (GLsizei)desc.height, 0,
-                     fmt.format, fmt.type, desc.initialData);
+                     fmt.format, fmt.type, src);
 
         if (desc.generateMipmaps && desc.initialData) {
             glGenerateMipmap(GL_TEXTURE_2D);

@@ -35,7 +35,6 @@ std::shared_ptr<Graphics::Texture> MakeParticleTexture() {
         }
     }
     Graphics::TextureOptions o;
-    o.flipY     = false;
     o.minFilter = RHI::TextureFilter::Linear;
     o.magFilter = RHI::TextureFilter::Linear;
     return Graphics::Texture::FromPixels(pixels.data(), N, N, RHI::PixelFormat::RGBA8, o);
