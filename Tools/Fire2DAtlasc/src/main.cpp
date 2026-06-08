@@ -206,7 +206,13 @@ struct SourceImage {
 bool LoadSourceImage(const fs::path& path, const std::string& name,
                       SourceImage& out, std::string& err) {
     int w = 0, h = 0, ch = 0;
-    stbi_set_flip_vertically_on_load(0); // не flip — atlas хочет top-left
+    // Flip vertically: согласовано с TextureOptions::flipY = true (default
+    // для Texture::FromFile/FromMemory PNG path'а). В памяти строка 0 =
+    // НИЖНЯЯ строка исходного изображения. После запекания в атлас и
+    // upload'а в GL получаем: v=0 → bottom-of-sprite, что matches
+    // SpriteBatch convention (world-bottom of quad → uv(Bottom)).
+    // Без этого спрайты из atlas'а оказываются перевёрнуты вертикально.
+    stbi_set_flip_vertically_on_load(1);
     stbi_uc* px = stbi_load(path.string().c_str(), &w, &h, &ch, 4);
     if (!px) { err = std::string("stb_image: ") +
                         (stbi_failure_reason() ? stbi_failure_reason() : "fail") +
