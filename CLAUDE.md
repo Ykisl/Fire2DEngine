@@ -1459,12 +1459,13 @@ void main() { o_Color = texture(u_MainTex, v_UV) * v_Color * u_Tint; }
 auto beep = AudioClip::MakeSineBeep(440.0f /*Hz*/, 0.2f /*sec*/);
 Audio::PlayOneShot(beep);
 
-// Файл — WAV/OGG/MP3/FLAC (декодируется в память)
-auto laser = Assets::LoadAudioClip("assets/laser.ogg");
+// Файл — WAV/OGG/MP3/FLAC (декодируется в память). Все loaders идут через
+// AssetManager::ReadAssetBytes — поддержка fres://-URI и disk fallback.
+auto laser = Assets::LoadAudioClip("fres://Audio/laser.ogg");
 Audio::PlayOneShot(laser, 0.7f /*volume*/);
 
-// SoundFont live synth
-auto sf = Assets::LoadSoundFont("piano.sf2");
+// SoundFont live synth — тоже через VFS.
+auto sf = Assets::LoadSoundFont("fres://piano.sf2");
 Audio::Current()->AddSource(sf->CreateSource());  // без этого voices не услышишь
 
 sf->NoteOn(0 /*preset*/, 60 /*MIDI C4*/, 0.9f /*velocity [0..1]*/);
@@ -1473,8 +1474,8 @@ sf->NoteOffAll();                                 // стоп всё
 
 int presetIdx = sf->MidiProgramToPreset(0 /*bank*/, 40 /*program*/); // violin = 40
 
-// SoundFont + MIDI-файл
-auto midi = sf->PlayMidi("song.mid", /*loop=*/true);
+// SoundFont + MIDI-файл. PlayMidi тоже VFS-aware.
+auto midi = sf->PlayMidi("fres://song.mid", /*loop=*/true);
 Audio::Current()->AddSource(midi);
 midi->Stop();
 ```

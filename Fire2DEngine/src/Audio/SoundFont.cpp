@@ -1,5 +1,6 @@
 #include "Fire2D/Audio/SoundFont.h"
 #include "Fire2D/Audio/MidiTrack.h"
+#include "Fire2D/Core/AssetManager.h"
 #include "Fire2D/Core/Log.h"
 
 #include "tsf.h"
@@ -135,9 +136,17 @@ std::shared_ptr<AudioSource> SoundFont::CreateSource() {
 }
 
 std::shared_ptr<MidiTrack> SoundFont::PlayMidi(const std::string& path, bool loop) {
-    tml_message* head = tml_load_filename(path.c_str());
+    // Через AssetManager::ReadAssetBytes → VFS-aware (поддержка fres:// и
+    // disk fallback). tml_load_filename ходит мимо нашей FileSystem'ы и
+    // ломается на любой fres://-URI.
+    std::vector<uint8_t> bytes;
+    if (!AssetManager::ReadAssetBytes(path, bytes)) {
+        FIRE2D_ERROR(("SoundFont::PlayMidi: cannot read " + path).c_str());
+        return nullptr;
+    }
+    tml_message* head = tml_load_memory(bytes.data(), static_cast<int>(bytes.size()));
     if (!head) {
-        FIRE2D_ERROR(("SoundFont::PlayMidi: tml_load failed for " + path).c_str());
+        FIRE2D_ERROR(("SoundFont::PlayMidi: tml parse failed for " + path).c_str());
         return nullptr;
     }
     return std::make_shared<MidiTrack>(shared_from_this(), head, loop);
