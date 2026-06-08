@@ -8,7 +8,7 @@ if(TARGET Fire2DShaderc)
     # .shader → .fgs в Library/ (по дефолту). fire2d_add_pack ниже
     # упакует в PostFxDemo.fres как entry "PostFx" (STRIP_EXT .fgs).
     fire2d_add_shader(TARGET DemoPostFxDemo
-                      SHADER Demos/PostFxDemo/PostFx.shader
+                      SHADER PostFx.shader
                       MODE   EXTERNAL)
 endif()
 

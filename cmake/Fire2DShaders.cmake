@@ -56,7 +56,10 @@ function(fire2d_add_shader)
     endif()
 
     if(NOT IS_ABSOLUTE "${F2DS_SHADER}")
-        set(_input "${CMAKE_SOURCE_DIR}/${F2DS_SHADER}")
+        # Резолвим относительно CALLER'а (CMakeLists вызывающего fire2d_add_shader),
+        # не top-level project. Это нужно когда Fire2D подключён как submodule —
+        # CMAKE_SOURCE_DIR указывает на parent project, не на Fire2D.
+        set(_input "${CMAKE_CURRENT_SOURCE_DIR}/${F2DS_SHADER}")
     else()
         set(_input "${F2DS_SHADER}")
     endif()

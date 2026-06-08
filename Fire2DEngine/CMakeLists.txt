@@ -301,10 +301,9 @@ target_link_libraries(Fire2DEngine PUBLIC Fire2DLz4)
 # C++ массивы байт в Fire2DEngine.lib — игре не нужно таскать .fgs.
 # -----------------------------------------------------------------------------
 if(TARGET Fire2DShaderc)
-    fire2d_add_shader(TARGET Fire2DEngine
-                      SHADER Fire2DEngine/Shaders/Sprite.shader)
-    fire2d_add_shader(TARGET Fire2DEngine
-                      SHADER Fire2DEngine/Shaders/Line.shader)
-    fire2d_add_shader(TARGET Fire2DEngine
-                      SHADER Fire2DEngine/Shaders/SDF_Text.shader)
+    # Пути относительные к Fire2DEngine/ (CALLER's CMAKE_CURRENT_SOURCE_DIR).
+    # Это позволяет engine'у работать как submodule в parent project'е.
+    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Sprite.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Line.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/SDF_Text.shader)
 endif()

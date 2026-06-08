@@ -7,5 +7,5 @@ set_target_properties(DemoShaderDemo PROPERTIES OUTPUT_NAME "ShaderDemo")
 # Multi-pass демо-шейдер встраивается прямо в эту демку через --emit-cpp.
 if(TARGET Fire2DShaderc)
     fire2d_add_shader(TARGET DemoShaderDemo
-                      SHADER Demos/ShaderDemo/Outline.shader)
+                      SHADER Outline.shader)
 endif()
