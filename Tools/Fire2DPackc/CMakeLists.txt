@@ -12,7 +12,7 @@ add_executable(Fire2DPackc
 
 target_include_directories(Fire2DPackc PRIVATE
     src
-    ${CMAKE_SOURCE_DIR}/Fire2DEngine/include  # для Fire2D/IO/Fpck|Fres|Crc32
+    ${PROJECT_SOURCE_DIR}/Fire2DEngine/include  # для Fire2D/IO/Fpck|Fres|Crc32
 )
 target_compile_features(Fire2DPackc PRIVATE cxx_std_20)
 

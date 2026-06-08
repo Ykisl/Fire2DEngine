@@ -10,8 +10,8 @@ add_executable(Fire2DAtlasc
 
 target_include_directories(Fire2DAtlasc PRIVATE
     src
-    ${CMAKE_SOURCE_DIR}/Fire2DEngine/src/ThirdParty/stb  # vendored stb headers
-    ${CMAKE_SOURCE_DIR}/Fire2DEngine/include             # для Fire2D/IO/SpriteAtlas/* + Texture/*
+    ${PROJECT_SOURCE_DIR}/Fire2DEngine/src/ThirdParty/stb  # vendored stb headers
+    ${PROJECT_SOURCE_DIR}/Fire2DEngine/include             # для Fire2D/IO/SpriteAtlas/* + Texture/*
 )
 target_compile_features(Fire2DAtlasc PRIVATE cxx_std_20)
 

@@ -12,8 +12,8 @@ add_executable(Fire2DTexc
 
 target_include_directories(Fire2DTexc PRIVATE
     src
-    ${CMAKE_SOURCE_DIR}/Fire2DEngine/src/ThirdParty/stb  # vendored stb_image
-    ${CMAKE_SOURCE_DIR}/Fire2DEngine/include             # для Fire2D/IO/Texture/*
+    ${PROJECT_SOURCE_DIR}/Fire2DEngine/src/ThirdParty/stb  # vendored stb_image
+    ${PROJECT_SOURCE_DIR}/Fire2DEngine/include             # для Fire2D/IO/Texture/*
 )
 target_compile_features(Fire2DTexc PRIVATE cxx_std_20)
 

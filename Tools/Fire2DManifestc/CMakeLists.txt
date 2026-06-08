@@ -10,7 +10,7 @@ add_executable(Fire2DManifestc
 
 target_include_directories(Fire2DManifestc PRIVATE
     src
-    ${CMAKE_SOURCE_DIR}/Fire2DEngine/include  # для Fire2D/IO/Manifest/*
+    ${PROJECT_SOURCE_DIR}/Fire2DEngine/include  # для Fire2D/IO/Manifest/*
 )
 target_compile_features(Fire2DManifestc PRIVATE cxx_std_20)
 

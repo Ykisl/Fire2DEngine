@@ -16,8 +16,8 @@ add_executable(Fire2DFontc
 
 target_include_directories(Fire2DFontc PRIVATE
     src
-    ${CMAKE_SOURCE_DIR}/Fire2DEngine/src/ThirdParty/stb  # vendored stb_truetype/rect_pack
-    ${CMAKE_SOURCE_DIR}/Fire2DEngine/include             # для Fire2D/Graphics/FontBinary.h
+    ${PROJECT_SOURCE_DIR}/Fire2DEngine/src/ThirdParty/stb  # vendored stb_truetype/rect_pack
+    ${PROJECT_SOURCE_DIR}/Fire2DEngine/include             # для Fire2D/Graphics/FontBinary.h
 )
 target_compile_features(Fire2DFontc PRIVATE cxx_std_20)
 

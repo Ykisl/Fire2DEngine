@@ -62,7 +62,7 @@ add_executable(Fire2DShaderc
 
 target_include_directories(Fire2DShaderc PRIVATE
     src
-    ${CMAKE_SOURCE_DIR}/Fire2DEngine/include  # для Fire2D/Shading/ShaderBinary.h
+    ${PROJECT_SOURCE_DIR}/Fire2DEngine/include  # для Fire2D/Shading/ShaderBinary.h
 )
 target_compile_features(Fire2DShaderc PRIVATE cxx_std_23)
 
