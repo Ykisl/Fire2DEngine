@@ -123,8 +123,19 @@ public:
     // globally — дубликаты выдают warning и перезаписываются last-win.
     std::shared_ptr<Graphics::SpriteAtlas> LoadSpriteAtlas(const std::string& path);
 
+    // --- Standalone sprite (.fspr) -----------------------------------------
+    // Грузит .fspr blob через VFS — внутри один sprite с pivot/pixelSize,
+    // ссылающийся на отдельную `.texture` по URI. Загружает texture через
+    // LoadTexture(texturePath), регистрирует AtlasSprite в global sprite
+    // registry под именем из .fspr. После — Assets::GetSprite("Hero") даёт
+    // sprite в O(1), точно так же как для атласных.
+    //
+    // Возвращает nullptr на error (битый .fspr / failed texture load).
+    // Иначе — указатель на запись в registry (тот же, что вернёт GetSprite).
+    const Graphics::AtlasSprite* LoadSprite(const std::string& path);
+
     // Lookup в global sprite registry — заполняется автоматически при
-    // LoadSpriteAtlas. nullptr если не найден.
+    // LoadSpriteAtlas / LoadSprite. nullptr если не найден.
     const Graphics::AtlasSprite* GetSprite(std::string_view name) const;
 
     // Ручная регистрация sprite (редко нужно — атлас делает это сам).
@@ -222,6 +233,9 @@ FIRE2D_EXPORT std::shared_ptr<Graphics::Font> LoadFont(const std::string& path,
 
 FIRE2D_EXPORT std::shared_ptr<Graphics::SpriteAtlas> LoadSpriteAtlas(
     const std::string& path);
+
+// Standalone sprite (.fspr) — см. AssetManager::LoadSprite.
+FIRE2D_EXPORT const Graphics::AtlasSprite* LoadSprite(const std::string& path);
 
 // Global sprite lookup. Sprite автоматически попадает в registry при загрузке
 // его атласа через LoadSpriteAtlas (или PreloadManifest со spriteatlas entry).

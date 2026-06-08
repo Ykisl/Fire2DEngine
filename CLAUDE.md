@@ -948,6 +948,69 @@ Fire2DAtlasc --input <file.spriteatlas>
              [--verbose]
 ```
 
+### `.sprite` / `.fspr` — standalone single sprite
+
+Для sprite'ов которые **не помещаются в атлас** (большие боссы, фоны,
+unique-art) — `.sprite` declaration source, аналог `.font`/`.spriteatlas`,
+но описывает один image + sprite metadata (pivot, имя). Bake'ится
+Fire2DSpritec'ом в пару `.texture` (image data) + `.fspr` (metadata).
+
+Source `.sprite`:
+```
+sprite "Hero" {
+    source  "Hero.png"        // path relative to .sprite
+    pivot   0.5 0.0           // 0..1, Y-up; default 0.5 0.5
+
+    // Texture bake options (те же что у Fire2DTexc):
+    mipmaps true              // default false
+    srgb    false             // default false
+    premul  false             // default false (умножить RGB×A)
+    flip_y  true              // default true (engine convention)
+}
+```
+
+CMake:
+```cmake
+fire2d_add_sprite (TARGET DemoX ASSET assets/Hero.sprite)
+# или recursive:
+fire2d_add_sprites(TARGET DemoX SOURCE_DIR assets/StandaloneSprites/)
+```
+
+В .fres после default STRIP_EXT (`.fspr` теперь тоже стрипается):
+- `Hero` ← `.fspr` (metadata)
+- `Hero_image` ← `.texture` (image, "_image" suffix защищает от collision'а
+  stem'ов; аналог `_atlas` у атласов)
+
+Runtime:
+```cpp
+// Preload через manifest:
+//   sprite "Hero" group=gameplay priority=10
+Assets::PreloadManifest("fres://main");
+// или явно:
+Assets::LoadSprite("fres://Hero");
+
+// Использование — идентично атласному sprite'у:
+const AtlasSprite* spr = Assets::GetSprite("Hero");   // имя из .sprite block
+sr->SetSprite(*spr);                                   // texture + uvRect + origin
+
+// Под капотом LoadSprite читает .fspr → LoadTexture("fres://Hero_image") →
+// строит AtlasSprite { texture, uv=(0,0,1,1), pixelSize, pivot } →
+// регистрирует под именем "Hero" в global registry.
+```
+
+`.fspr` (56 B header + string pool): `Fire2D/IO/Sprite/{Fspr.h, FsprHeader.h}`.
+Manifest type: `ManifestAssetType::Sprite = 7`.
+
+### Fire2DSpritec CLI
+
+```
+Fire2DSpritec --input <file.sprite>
+              --output-texture <out.texture>
+              --output-fspr    <out.fspr>
+              [--texture-uri <stem>]   default = stem of --output-texture
+              [--verbose]
+```
+
 ### Sprite Animation (code-only в v1)
 
 `Graphics::SpriteAnimation` — список frame'ов (sprite-имя + duration) +

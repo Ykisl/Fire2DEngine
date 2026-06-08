@@ -126,6 +126,7 @@ ManifestAssetType ParseType(std::string_view s) {
     if (s == "shader")      return ManifestAssetType::Shader;
     if (s == "raw")         return ManifestAssetType::Raw;
     if (s == "spriteatlas") return ManifestAssetType::SpriteAtlas;
+    if (s == "sprite")      return ManifestAssetType::Sprite;
     return ManifestAssetType::Unknown;
 }
 
@@ -137,6 +138,7 @@ const char* TypeName(ManifestAssetType t) {
         case ManifestAssetType::Shader:      return "shader";
         case ManifestAssetType::Raw:         return "raw";
         case ManifestAssetType::SpriteAtlas: return "spriteatlas";
+        case ManifestAssetType::Sprite:      return "sprite";
         default:                              return "unknown";
     }
 }

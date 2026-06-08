@@ -17,6 +17,7 @@ enum class ManifestAssetType : uint16_t {
     // loader'а в AssetManager — оставлено для будущего.
     Raw         = 5,
     SpriteAtlas = 6,   // Assets::LoadSpriteAtlas (.fsa + связанная texture)
+    Sprite      = 7,   // Assets::LoadSprite (.fspr + связанная texture)
 };
 
 } // namespace Fire2D::IO

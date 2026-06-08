@@ -119,6 +119,9 @@ ManifestLoader::PreloadResult ManifestLoader::Preload(std::string_view groupFilt
             case ManifestAssetType::SpriteAtlas:
                 ok = static_cast<bool>(mgr->LoadSpriteAtlas(path));
                 break;
+            case ManifestAssetType::Sprite:
+                ok = mgr->LoadSprite(path) != nullptr;
+                break;
             default:
                 FIRE2D_WARN(std::string("Manifest::Preload: unknown asset type for ") + path);
                 ok = false;

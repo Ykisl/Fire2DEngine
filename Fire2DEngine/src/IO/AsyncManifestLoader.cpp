@@ -194,6 +194,12 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
             if (atlas) { mgr->CacheSpriteAtlas(item.path, atlas); ok = true; }
             break;
         }
+        case ManifestAssetType::Sprite:
+            // .fspr — small header + LoadTexture call. Async path не выигрывает
+            // ничего (texture decode уже async для своих entries), поэтому
+            // делаем main-thread LoadSprite. Bytes уже прогреты воркером.
+            ok = mgr->LoadSprite(item.path) != nullptr;
+            break;
         default:
             FIRE2D_WARN(std::string("AsyncManifestLoader: unknown type for ") + item.path);
             break;

@@ -3,6 +3,8 @@
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/IO/FileSystem.h"
 #include "Fire2D/IO/ManifestLoader.h"
+#include "Fire2D/IO/Sprite/Fspr.h"
+#include "Fire2D/IO/Sprite/FsprHeader.h"
 #include "Fire2D/Shading/ShaderAsset.h"
 
 #include <algorithm>
@@ -367,6 +369,57 @@ std::shared_ptr<Graphics::SpriteAtlas> AssetManager::LoadSpriteAtlas(const std::
     return atlas;
 }
 
+const Graphics::AtlasSprite* AssetManager::LoadSprite(const std::string& path) {
+    std::vector<uint8_t> bytes;
+    if (!ReadAssetBytes(path, bytes)) {
+        FIRE2D_WARN(("AssetManager::LoadSprite: cannot read " + path).c_str());
+        return nullptr;
+    }
+    if (bytes.size() < sizeof(IO::FsprHeader)) {
+        FIRE2D_WARN(("AssetManager::LoadSprite: blob too small: " + path).c_str());
+        return nullptr;
+    }
+    IO::FsprHeader header{};
+    std::memcpy(&header, bytes.data(), sizeof(header));
+    if (std::memcmp(header.magic, IO::kFsprBinaryMagic, 4) != 0) {
+        FIRE2D_WARN(("AssetManager::LoadSprite: bad magic (expected F2SP): " + path).c_str());
+        return nullptr;
+    }
+    if (header.version != IO::kFsprBinaryVersion) {
+        FIRE2D_WARN(("AssetManager::LoadSprite: unsupported version: " + path).c_str());
+        return nullptr;
+    }
+    const uint64_t poolEnd = header.stringPoolOffset + header.stringPoolSize;
+    if (poolEnd > bytes.size()) {
+        FIRE2D_WARN(("AssetManager::LoadSprite: pool out of bounds: " + path).c_str());
+        return nullptr;
+    }
+    const char* pool = reinterpret_cast<const char*>(bytes.data()) + header.stringPoolOffset;
+    const std::string name       (pool + header.nameOffset,        header.nameLen);
+    std::string       texturePath(pool + header.texturePathOffset, header.texturePathLen);
+    if (name.empty() || texturePath.empty()) {
+        FIRE2D_WARN(("AssetManager::LoadSprite: empty name or texture path: " + path).c_str());
+        return nullptr;
+    }
+    // Префиксируем "fres://" если в path его нет (Fire2DSpritec пишет stem).
+    if (texturePath.rfind("fres://", 0) != 0) texturePath = "fres://" + texturePath;
+
+    auto tex = LoadTexture(texturePath);
+    if (!tex) {
+        FIRE2D_WARN(("AssetManager::LoadSprite: cannot load texture " + texturePath +
+                     " (from " + path + ")").c_str());
+        return nullptr;
+    }
+
+    Graphics::AtlasSprite s;
+    s.texture   = tex;
+    s.uvRect    = { 0.0f, 0.0f, 1.0f, 1.0f };   // whole texture
+    s.pixelSize = { float(header.pixelW), float(header.pixelH) };
+    s.pivot     = { header.pivotX, header.pivotY };
+    RegisterSprite(name, s);
+    return GetSprite(name);
+}
+
 void AssetManager::RegisterSprite(const std::string& name, const Graphics::AtlasSprite& sprite) {
     auto it = m_Sprites.find(name);
     if (it != m_Sprites.end()) {
@@ -466,6 +519,11 @@ std::shared_ptr<Graphics::Font> LoadFont(const std::string& path, float pixelSiz
 std::shared_ptr<Graphics::SpriteAtlas> LoadSpriteAtlas(const std::string& path) {
     if (!s_Current) { FIRE2D_ERROR("Assets::LoadSpriteAtlas: no current AssetManager"); return nullptr; }
     return s_Current->LoadSpriteAtlas(path);
+}
+
+const Graphics::AtlasSprite* LoadSprite(const std::string& path) {
+    if (!s_Current) { FIRE2D_ERROR("Assets::LoadSprite: no current AssetManager"); return nullptr; }
+    return s_Current->LoadSprite(path);
 }
 
 const Graphics::AtlasSprite* GetSprite(std::string_view name) {
