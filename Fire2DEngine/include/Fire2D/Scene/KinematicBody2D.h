@@ -7,6 +7,7 @@
 namespace Fire2D {
 
 class Tilemap;
+class Collider;
 
 // KinematicBody2D — game-code-driven body с collision-response. Аналог
 // Godot CharacterBody2D / Unity Rigidbody2D{bodyType=Kinematic}.
@@ -42,8 +43,12 @@ public:
     // Текущая скорость в мировых единицах в секунду.
     Math::Vec2 velocity { 0.0f, 0.0f };
 
-    // Collision context. Tilemap — единственный supported источник коллизий
-    // в v1. Без него `MoveAndCollide` просто двигает без проверки.
+    // Collision context. Priority:
+    //   1. Если `tilemap` set → MoveAABB через Tilemap (быстрый AABB-grid).
+    //   2. Иначе → PhysicsWorld::SweepAABB против всех solid colliders
+    //      (PolygonCollider chain'ы, Box/Circle, etc). Для slope-heavy игр
+    //      без classic tile-grid.
+    //   3. Если ни tilemap, ни Physics::Current() — just translate.
     Tilemap* tilemap = nullptr;
 
     // AABB half-size для collision. По умолч. {0.5, 0.5}; на `OnStart`

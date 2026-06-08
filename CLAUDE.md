@@ -583,10 +583,52 @@ CircleCollider (½mr²) или BoxCollider (m(w²+h²)/12). Composite-тела
 RMB = spawn box, R = reset. Boxes наглядно показывают angular dynamics
 (вращаются от off-center hits + тормозят на полу friction'ом).
 
+### SweepAABB — kinematic move-and-collide против physics colliders
+
+Для no-Tilemap workflow'а (polygon-chain terrain, Sonic-style склоны и т.п.):
+
+```cpp
+auto hit = Physics::SweepAABB(center, halfSize, delta);
+// или с filter:
+auto hit = world->SweepAABBWhere(center, halfSize, delta,
+    [](Collider* c) { return c->gameObject->layer == kTerrainLayer; });
+
+if (hit.hit) {
+    transform.SetPosition(hit.position);    // already resolved
+    if (hit.grounded) { /* стою на surface */ }
+    if (hit.hitWall)  { velocity.x = 0; }
+    Vec2 surfaceNormal = hit.normal;        // указывает В тело (away from surface)
+}
+```
+
+Алгоритм — iterative position-based depenetration:
+1. Двигаем AABB на delta → target position.
+2. Broadphase: spatial-hash query вокруг path AABB.
+3. Для каждого candidate: `AABBVsColliderContact` narrowphase → `Contact{normal, penetration}`.
+4. Если pen > eps — push'аем `position -= normal * pen`.
+5. Повторяем до 4 итераций (corner / stacked solids).
+6. Возвращаем primary normal (max-pen contact) + flags grounded/ceiling/wall.
+
+**Не CCD** — port'аем порядок "сначала двинули, потом резолвим". Для kinematic
+тел медленнее `halfSize*4` за кадр — достаточно. Для очень быстрых (>200 px/frame)
+caller'у нужен sub-stepping (бить delta на chunks по halfSize).
+
+Поддерживает все типы коллайдеров: BoxCollider (OBB-OBB SAT), CircleCollider
+(circle-OBB), PolygonCollider (poly-poly SAT с Sutherland-Hodgman clip).
+Триггеры по умолчанию пропускаются (`hitTriggers = false`).
+
 ### KinematicBody2D — game-driven body для player'а / NPC
 
 Аналог Godot CharacterBody2D / Unity Rigidbody2D{Kinematic}. Тебя двигает
 game-code (velocity), engine делает только collision-resolve.
+
+**Два режима collision'а:**
+- `tilemap` set → AABB-grid через `Tilemap::MoveAABB` (быстрый, для классических
+  tile-based уровней без склонов).
+- `tilemap = nullptr` → авто-fallback на `PhysicsWorld::SweepAABB` против всех
+  solid colliders (PolygonCollider chain'ы для slope-террейна, Box/Circle).
+  Sibling collider того же GameObject'а игнорируется (иначе body push'ался бы
+  от собственного hitbox'а).
 
 ```cpp
 auto* body = AddComponent<KinematicBody2D>();

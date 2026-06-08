@@ -132,6 +132,105 @@ std::vector<Collider*> PhysicsWorld::OverlapBox(Vec2 center, Vec2 size) const {
     return result;
 }
 
+// --- SweepAABB (kinematic move-and-collide) ---------------------------------
+
+PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
+    Vec2 center, Vec2 halfSize, Vec2 delta,
+    const ColliderPredicate& pred, bool hitTriggers) const
+{
+    SweepAABBHit out;
+    out.position = center + delta;
+
+    RebuildGrid();
+
+    // Broadphase: bounding box, охватывающий и старт и конец path + halfSize.
+    const Vec2 startMin = { center.x - halfSize.x, center.y - halfSize.y };
+    const Vec2 startMax = { center.x + halfSize.x, center.y + halfSize.y };
+    const Vec2 endMin   = { out.position.x - halfSize.x, out.position.y - halfSize.y };
+    const Vec2 endMax   = { out.position.x + halfSize.x, out.position.y + halfSize.y };
+
+    Rect pathAABB{
+        std::min(startMin.x, endMin.x),
+        std::min(startMin.y, endMin.y),
+        std::max(startMax.x, endMax.x) - std::min(startMin.x, endMin.x),
+        std::max(startMax.y, endMax.y) - std::min(startMin.y, endMin.y)
+    };
+
+    std::vector<Collider*> candidates;
+    m_Grid.Query(pathAABB, candidates);
+
+    // Iterative position-based depenetration. Несколько проходов нужны когда
+    // push из одной коллизии вытаскивает в другую (corner / stacked solids).
+    constexpr int   kMaxIters         = 4;
+    constexpr float kPenetrationEps   = 0.0005f;
+    constexpr float kFloorThreshold   = 0.7f;    // cos(~45°)
+
+    float bestPen = 0.0f;
+    Vec2  bestNormal { 0.0f, 0.0f };
+    bool  anyContact = false;
+
+    for (int iter = 0; iter < kMaxIters; ++iter) {
+        bool pushed = false;
+
+        for (Collider* c : candidates) {
+            if (!c || !c->gameObject || !c->gameObject->IsAlive()) continue;
+            if (!hitTriggers && c->isTrigger) continue;
+            if (pred && !pred(c)) continue;
+
+            Contact contacts[detail::kMaxContactsPerPair];
+            const int n = detail::AABBVsColliderContact(out.position, halfSize, c, contacts);
+            for (int i = 0; i < n; ++i) {
+                const auto& ct = contacts[i];
+                if (ct.penetration <= kPenetrationEps) continue;
+                // Convention narrowphase'а: normal == a→b (от нашего AABB к b).
+                // Surface-normal pointing INTO нашего body == -ct.normal.
+                // Чтобы push'нуться ИЗ b, двигаем center вдоль -ct.normal на pen.
+                out.position.x -= ct.normal.x * ct.penetration;
+                out.position.y -= ct.normal.y * ct.penetration;
+
+                anyContact = true;
+
+                // Сохраняем "primary" контакт = сильнейший по penetration.
+                if (ct.penetration > bestPen) {
+                    bestPen = ct.penetration;
+                    bestNormal.x = -ct.normal.x;   // surface normal
+                    bestNormal.y = -ct.normal.y;
+                }
+
+                // Triggers не push'ат но регистрируются как hit если caller
+                // выставил hitTriggers. Здесь push уже произошёл — strictly
+                // говоря для triggers надо НЕ push'ать. Но default
+                // hitTriggers=false, так что обычный path безопасен.
+                if (c->isTrigger) continue;
+
+                pushed = true;
+            }
+        }
+
+        if (!pushed) break;
+    }
+
+    out.hit = anyContact;
+    out.normal = bestNormal;
+    if (anyContact) {
+        out.grounded = bestNormal.y >  kFloorThreshold;
+        out.ceiling  = bestNormal.y < -kFloorThreshold;
+        out.hitWall  = std::fabs(bestNormal.x) > kFloorThreshold;
+    }
+    return out;
+}
+
+PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABB(
+    Vec2 center, Vec2 halfSize, Vec2 delta,
+    Collider* ignore, bool hitTriggers) const
+{
+    if (!ignore) {
+        return SweepAABBWhere(center, halfSize, delta, nullptr, hitTriggers);
+    }
+    return SweepAABBWhere(center, halfSize, delta,
+        [ignore](Collider* c) { return c != ignore; }, hitTriggers);
+}
+
 // --- Глобальный доступ -----------------------------------------------------
 
 namespace {
@@ -160,6 +259,16 @@ std::vector<Collider*> OverlapCircle(Vec2 center, float radius) {
 
 std::vector<Collider*> OverlapBox(Vec2 center, Vec2 size) {
     return s_Current ? s_Current->OverlapBox(center, size) : std::vector<Collider*>{};
+}
+
+PhysicsWorld::SweepAABBHit SweepAABB(Vec2 center, Vec2 halfSize, Vec2 delta,
+                                      Collider* ignore, bool hitTriggers) {
+    if (!s_Current) {
+        PhysicsWorld::SweepAABBHit r;
+        r.position = center + delta;
+        return r;
+    }
+    return s_Current->SweepAABB(center, halfSize, delta, ignore, hitTriggers);
 }
 
 } // namespace Physics

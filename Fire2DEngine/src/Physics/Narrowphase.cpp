@@ -653,6 +653,43 @@ int TestContact(Collider* a, Collider* b, Contact out[kMaxContactsPerPair]) {
     return n;
 }
 
+int AABBVsColliderContact(Vec2 center, Vec2 halfSize, Collider* b,
+                           Contact out[kMaxContactsPerPair])
+{
+    if (!b) return 0;
+
+    // Синтезируем axis-aligned OBB вокруг AABB. axisX/Y — единичные world-оси.
+    OBB ourOBB;
+    ourOBB.center   = center;
+    ourOBB.halfSize = halfSize;
+    ourOBB.axisX    = { 1.0f, 0.0f };
+    ourOBB.axisY    = { 0.0f, 1.0f };
+
+    auto* cb = dynamic_cast<CircleCollider*>(b);
+    auto* bb = dynamic_cast<BoxCollider*>(b);
+    auto* pb = dynamic_cast<PolygonCollider*>(b);
+    int n = 0;
+
+    if (cb) {
+        // CircleOBBContact: circleIsA=false → normal указывает OBB→Circle.
+        // У нас OBB = "a" (наш AABB), Circle = "b" — это и нужно.
+        n = CircleOBBContact(cb->WorldCenter(), cb->EffectiveRadius(),
+                             ourOBB, out, /*circleIsA=*/false);
+    } else if (bb) {
+        n = OBBOBBContact(ourOBB, MakeOBB(bb), out);
+    } else if (pb) {
+        Vec2 obbVerts[4];
+        OBBToVertices(ourOBB, obbVerts);
+        PolygonView viewA{ obbVerts, 4 };
+        std::vector<Vec2> wvB = pb->WorldVertices();
+        PolygonView viewB{ wvB.data(), (int)wvB.size() };
+        n = PolyPolyContact(viewA, viewB, out);
+    }
+
+    for (int i = 0; i < n; ++i) { out[i].a = nullptr; out[i].b = b; }
+    return n;
+}
+
 // --- Raycast primitives ---
 
 float RayCircle(Vec2 origin, Vec2 dir, Vec2 c, float r) {

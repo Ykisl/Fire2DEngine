@@ -70,6 +70,18 @@ int CirclePolyContact  (Vec2 cc, float cr, const PolygonView& p,
 int TestContact(class Collider* a, class Collider* b,
                  Contact out[kMaxContactsPerPair]);
 
+// AABB-vs-Collider contact (для SweepAABB-style kinematic queries). Снаружи
+// нет реального Collider'а для AABB — мы синтезируем axis-aligned OBB и
+// диспатчим под тип b (Circle/Box/Polygon). Convention normal a→b: то есть
+// направлен ОТ AABB (= a) К b. Caller должен push'ить AABB вдоль -normal *
+// penetration чтобы избавиться от overlap'а.
+//
+// out[i].a == nullptr (нет real Collider'а у AABB), out[i].b == b. Caller
+// сам интерпретирует.
+int AABBVsColliderContact(Math::Vec2 center, Math::Vec2 halfSize,
+                           class Collider* b,
+                           Contact out[kMaxContactsPerPair]);
+
 // --- Raycast helpers ---
 // Все возвращают t∈[0..maxT] пересечения, либо -1.0f при промахе.
 float RayCircle(Vec2 origin, Vec2 dir, Vec2 c, float r);

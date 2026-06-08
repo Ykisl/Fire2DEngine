@@ -2,6 +2,8 @@
 
 #include "Fire2D/Physics/BoxCollider.h"
 #include "Fire2D/Physics/CircleCollider.h"
+#include "Fire2D/Physics/Collider.h"
+#include "Fire2D/Physics/PhysicsWorld.h"
 #include "Fire2D/Scene/GameObject.h"
 #include "Fire2D/Tilemap/Tilemap.h"
 
@@ -27,16 +29,30 @@ KinematicBody2D::MoveResult KinematicBody2D::MoveAndCollide(Math::Vec2 delta) {
 
     MoveResult r;
     if (tilemap) {
-        // Делегируем Tilemap::MoveAABB — он сам edge-touch EPS, axis-by-axis
-        // resolve и т.п. Возвращает свой MoveResult — пере-маппим.
+        // Path 1: AABB-grid через Tilemap (быстрый, без полигонов).
         const auto tr = tilemap->MoveAABB(from, halfSize, delta);
         r.position = tr.position;
         r.hitX     = tr.hitX;
         r.hitY     = tr.hitY;
         r.grounded = tr.grounded;
         r.ceiling  = tr.ceiling;
+    } else if (auto* world = Physics::Current()) {
+        // Path 2: против всех solid PolygonCollider/Box/Circle. Для slope-
+        // heavy уровней без tilemap. Игнорируем sibling collider того же
+        // GameObject'а — иначе body будет push'аться от своего же hitbox'а.
+        auto* selfCollider = gameObject->GetComponent<Collider>();
+        const auto hit = world->SweepAABB(from, halfSize, delta,
+                                          selfCollider, /*hitTriggers=*/false);
+        r.position = hit.position;
+        // У SweepAABB normal — surface normal в сторону body. grounded/etc
+        // уже расчитаны по angle thresholds.
+        r.grounded = hit.grounded;
+        r.ceiling  = hit.ceiling;
+        r.hitX     = hit.hitWall;
+        // hitY: вертикальная collision если поверхность горизонтальная.
+        r.hitY     = hit.grounded || hit.ceiling;
     } else {
-        // Без tilemap — простая трансляция, никаких блокировок.
+        // Path 3: нет ни tilemap, ни world — простая трансляция.
         r.position = from + delta;
     }
 

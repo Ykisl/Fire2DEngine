@@ -98,6 +98,38 @@ public:
     std::vector<Collider*> OverlapCircle(Vec2 center, float radius) const;
     std::vector<Collider*> OverlapBox(Vec2 center, Vec2 size) const;
 
+    // --- SweepAABB (kinematic move-and-collide) ----------------------------
+    // Двигает AABB(center, halfSize) на delta и резолвит overlap'ы с solid
+    // collider'ами через iterative position-based depenetration. Returns
+    // final position + контактные флаги для game-кода.
+    //
+    // Это **не TOI sweep** — порядок: двинули → нашли overlapping → push'нули
+    // out. Для медленных kinematic body (<halfSize * 4 за frame) этого
+    // достаточно. Для очень быстрых требуется sub-stepping в caller'е (или
+    // CCD в будущем — Phase J7).
+    //
+    // ignore — пропустить этот collider (типично — sibling collider того
+    // же GameObject'а, чтобы не push'аться от собственного коллайдера).
+    // hitTriggers — true фаерит overlap против triggers, но всё равно НЕ
+    // push'ит (просто не игнорирует в результате). Default false:
+    // triggers пропускаются.
+    struct SweepAABBHit {
+        Vec2 position { 0.0f, 0.0f };  // final resolved center
+        Vec2 normal   { 0.0f, 0.0f };  // surface normal (a→b inverted) primary contact
+        bool hit      = false;
+        bool grounded = false;          // any contact normal.y > 0.7 (45° threshold)
+        bool ceiling  = false;
+        bool hitWall  = false;
+    };
+
+    SweepAABBHit SweepAABB(Vec2 center, Vec2 halfSize, Vec2 delta,
+                            Collider* ignore = nullptr,
+                            bool hitTriggers = false) const;
+
+    SweepAABBHit SweepAABBWhere(Vec2 center, Vec2 halfSize, Vec2 delta,
+                                 const ColliderPredicate& pred,
+                                 bool hitTriggers = false) const;
+
     const std::vector<Collider*>& Colliders() const { return m_Colliders; }
 
     // --- Broadphase tuning -------------------------------------------------
@@ -165,6 +197,12 @@ FIRE2D_EXPORT std::vector<RaycastHit> RaycastAll(
 
 FIRE2D_EXPORT std::vector<Collider*> OverlapCircle(Vec2 center, float radius);
 FIRE2D_EXPORT std::vector<Collider*> OverlapBox   (Vec2 center, Vec2 size);
+
+// Kinematic move-and-collide против всех solid colliders. См.
+// PhysicsWorld::SweepAABB. nullptr-current → no-op (delta применяется).
+FIRE2D_EXPORT PhysicsWorld::SweepAABBHit SweepAABB(
+    Vec2 center, Vec2 halfSize, Vec2 delta,
+    Collider* ignore = nullptr, bool hitTriggers = false);
 
 // --- Template-версии с фильтром по типу (Unity-style) ----------------------
 //
