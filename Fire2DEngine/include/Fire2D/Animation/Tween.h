@@ -6,7 +6,10 @@
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Math/Vec2.h"
 
+#include <memory>
+
 namespace Fire2D {
+class AudioSource;
 class GameObject;
 class Image;
 class RectTransform;
@@ -45,6 +48,38 @@ FIRE2D_EXPORT TweenHandle RectSize (RectTransform& rt, Math::Vec2 sizeDeltaTarge
 
 // Generic float-to (без owner; вызывающий гарантирует lifetime).
 FIRE2D_EXPORT TweenHandle ValueTo (float& value, float target, float duration);
+
+// --- Audio ---
+//
+// Volume: per-source volume tween. Берёт shared_ptr — внутри hold'ит weak_ptr,
+// если source умер до конца tween'а, apply просто no-op (tween естественно
+// завершится по duration). Default targetVolume — стандартный 0..1.
+//
+// Идиомы:
+//   // Fade-in новой музыки:
+//   Tween::Volume(music, 1.0f, 2.0f).SetEase(Easing::InOutSine);
+//
+//   // Fade-out перед сменой сцены:
+//   Tween::Volume(music, 0.0f, 1.0f).OnComplete([music]{ music->Stop(); });
+//
+//   // Ducking — приглушить BGM на время диалога:
+//   Tween::Volume(music, 0.3f, 0.4f);    // duck
+//   // ... диалог ...
+//   Tween::Volume(music, 1.0f, 0.4f);    // restore
+//
+//   // Crossfade двух треков:
+//   Tween::Volume(oldMusic, 0.0f, 1.5f).OnComplete([oldMusic]{ oldMusic->Stop(); });
+//   newMusic->volume = 0; newMusic->Play();
+//   Tween::Volume(newMusic, 1.0f, 1.5f);
+FIRE2D_EXPORT TweenHandle Volume(std::shared_ptr<AudioSource> src,
+                                  float targetVolume, float duration);
+
+// MasterVolume — global volume через Audio::Current()->SetMasterVolume.
+// Если Audio::Current() == nullptr — apply no-op (tween естественно завершится).
+//
+// Идиома: fade-to-silence на смерти / pause-menu / scene transition.
+//   Tween::MasterVolume(0.0f, 0.6f).OnComplete([]{ /* show game over */ });
+FIRE2D_EXPORT TweenHandle MasterVolume(float targetVolume, float duration);
 
 } // namespace Fire2D::Animation::Tween
 

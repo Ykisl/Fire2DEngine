@@ -1322,6 +1322,13 @@ UI (RectTransform):
   (логический размер до scale'а). Тоже валидный путь, но RectScale обычно
   читабельнее и не ломает layout-математику родителя.
 
+Audio:
+- `Volume(shared_ptr<AudioSource>, target, dur)` — per-source volume fade.
+  Hold weak_ptr внутри → если source умер до конца, apply no-op. Идиомы:
+  fade-in BGM, ducking под диалог, crossfade двух треков.
+- `MasterVolume(target, dur)` — global через `Audio::Current()->SetMasterVolume`.
+  Pause-menu fade-to-silence / game-over.
+
 **Easing:** Linear, In/Out/InOut Quad/Cubic/Sine/Expo, OutBack, OutElastic,
 OutBounce. Закрытые формы (easings.net стандарт).
 

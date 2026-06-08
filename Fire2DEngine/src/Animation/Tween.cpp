@@ -4,6 +4,8 @@
 #include "Fire2D/Animation/SequenceImpl.h"
 #include "Fire2D/Animation/TweenImpl.h"
 #include "Fire2D/Animation/TweenManager.h"
+#include "Fire2D/Audio/AudioEngine.h"
+#include "Fire2D/Audio/AudioSource.h"
 #include "Fire2D/Scene/GameObject.h"
 #include "Fire2D/Scene/SpriteRenderer.h"
 #include "Fire2D/UI/Image.h"
@@ -155,6 +157,42 @@ TweenHandle ValueTo(float& value, float target, float duration) {
             lazy->captured = true;
         }
         *p = lazy->value + (target - lazy->value) * t;
+    };
+    return TweenManager::Instance().Submit(std::move(impl));
+}
+
+// --- Audio ---
+
+TweenHandle Volume(std::shared_ptr<AudioSource> src, float target, float duration) {
+    // Lifetime: hold weak_ptr — если source died (последний shared_ptr
+    // дропнут — AudioEngine ловит на IsFinished и удаляет), apply no-op,
+    // tween естественно завершится по duration.
+    auto impl = MakeImpl(duration, nullptr);
+    auto lazy = MakeLazy<float>(*impl);
+    std::weak_ptr<AudioSource> weak = src;
+    impl->apply = [weak, lazy, target](float t) {
+        auto s = weak.lock();
+        if (!s) return;
+        if (!lazy->captured) {
+            lazy->value    = s->volume;
+            lazy->captured = true;
+        }
+        s->volume = lazy->value + (target - lazy->value) * t;
+    };
+    return TweenManager::Instance().Submit(std::move(impl));
+}
+
+TweenHandle MasterVolume(float target, float duration) {
+    auto impl = MakeImpl(duration, nullptr);
+    auto lazy = MakeLazy<float>(*impl);
+    impl->apply = [lazy, target](float t) {
+        auto* eng = Audio::Current();
+        if (!eng) return;
+        if (!lazy->captured) {
+            lazy->value    = eng->MasterVolume();
+            lazy->captured = true;
+        }
+        eng->SetMasterVolume(lazy->value + (target - lazy->value) * t);
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }
