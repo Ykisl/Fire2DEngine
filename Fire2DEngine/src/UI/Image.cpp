@@ -19,6 +19,9 @@ void Image::Render(RectTransform& rt, GraphicContext& ctx) {
     s.uvRect   = uvRect;
     s.flipX    = flipX;
     s.flipY    = flipY;
+    s.pitch    = pitch;
+    s.yaw      = yaw;
+    s.perspectiveStrength = perspectiveStrength;
     ctx.spriteBatch->Draw(s);
 }
 

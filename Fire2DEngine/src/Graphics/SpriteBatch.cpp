@@ -163,12 +163,60 @@ void SpriteBatch::Draw(const Sprite& s) {
     const Vec2 tr = {  s.size.x - pivot.x,   s.size.y - pivot.y  };
     const Vec2 tl = { -pivot.x,              s.size.y - pivot.y  };
 
-    const float c = std::cos(s.rotation);
+    const float c  = std::cos(s.rotation);
     const float sn = std::sin(s.rotation);
-    auto xform = [&](Vec2 p) -> Vec2 {
-        return { c * p.x - sn * p.y + s.position.x,
-                 sn * p.x + c * p.y + s.position.y };
-    };
+
+    Vec2 pBL, pBR, pTR, pTL;
+
+    // Fast path: 2D-only (pitch == yaw == 0). Plain Z-rotate + translate.
+    if (s.pitch == 0.0f && s.yaw == 0.0f) {
+        auto xform = [&](Vec2 p) -> Vec2 {
+            return { c * p.x - sn * p.y + s.position.x,
+                     sn * p.x + c * p.y + s.position.y };
+        };
+        pBL = xform(bl);
+        pBR = xform(br);
+        pTR = xform(tr);
+        pTL = xform(tl);
+    } else {
+        // Pseudo-3D path: yaw → pitch → Z roll → perspective → translate.
+        const float cy = std::cos(s.yaw);
+        const float sy = std::sin(s.yaw);
+        const float cp = std::cos(s.pitch);
+        const float sp = std::sin(s.pitch);
+
+        auto project3D = [&](Vec2 p) -> Vec2 {
+            // Local (x, y, z=0).
+            float lx = p.x, ly = p.y, lz = 0.0f;
+
+            // Yaw around Y axis.
+            float x1 = lx * cy + lz * sy;
+            float y1 = ly;
+            float z1 = -lx * sy + lz * cy;
+
+            // Pitch around X axis.
+            float x2 = x1;
+            float y2 = y1 * cp - z1 * sp;
+            float z2 = y1 * sp + z1 * cp;
+
+            // Z roll (in-plane).
+            float x3 = x2 * c - y2 * sn;
+            float y3 = x2 * sn + y2 * c;
+
+            // Cheap perspective. Clamp denominator чтобы не уходить в NaN
+            // при экстремальных z.
+            float denom = 1.0f + z2 * s.perspectiveStrength;
+            if (denom < 0.05f) denom = 0.05f;
+            const float f = 1.0f / denom;
+
+            return { x3 * f + s.position.x, y3 * f + s.position.y };
+        };
+
+        pBL = project3D(bl);
+        pBR = project3D(br);
+        pTR = project3D(tr);
+        pTL = project3D(tl);
+    }
 
     float u0 = s.uvRect.Left();
     float u1 = s.uvRect.Right();
@@ -178,10 +226,10 @@ void SpriteBatch::Draw(const Sprite& s) {
     if (s.flipY) std::swap(v0, v1);
 
     Vertex2D* v = &m_VertCPU[m_Count * 4];
-    v[0] = { xform(bl), { u0, v0 }, s.color };
-    v[1] = { xform(br), { u1, v0 }, s.color };
-    v[2] = { xform(tr), { u1, v1 }, s.color };
-    v[3] = { xform(tl), { u0, v1 }, s.color };
+    v[0] = { pBL, { u0, v0 }, s.color };
+    v[1] = { pBR, { u1, v0 }, s.color };
+    v[2] = { pTR, { u1, v1 }, s.color };
+    v[3] = { pTL, { u0, v1 }, s.color };
     ++m_Count;
 }
 

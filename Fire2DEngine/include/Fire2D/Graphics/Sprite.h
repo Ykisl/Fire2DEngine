@@ -21,7 +21,7 @@ struct Sprite {
     Vec2  position = { 0.0f, 0.0f };
     Vec2  size     = { 1.0f, 1.0f };
     Vec2  origin   = { 0.5f, 0.5f };
-    float rotation = 0.0f; // радианы
+    float rotation = 0.0f; // радианы — Z-axis (in-plane / "roll")
     Fire2D::Color color = Fire2D::Color::White();
     Rect          uvRect = { 0.0f, 0.0f, 1.0f, 1.0f }; // sub-region в текстуре
 
@@ -30,6 +30,31 @@ struct Sprite {
     //   sr->flipX = (velocity.x < 0);
     bool flipX = false;
     bool flipY = false;
+
+    // --- Pseudo-3D rotation ----------------------------------------------
+    // Вращение спрайта в 3D-пространстве с cheap perspective projection
+    // обратно в 2D. CPU-side в SpriteBatch::Draw — никаких изменений
+    // шейдеров. Используется для эффектов "card flip", "coin spin",
+    // "наклон карты", "leaning boss" и т.п.
+    //
+    //   yaw   — вращение вокруг Y-оси (вертикальная) — "карта переворачивается".
+    //           На π/2 (90°) спрайт виден ребром (≈ невидим); на π — задняя
+    //           сторона (текстура mirror'ена; для разных лиц карты — меняй
+    //           texture на переходе).
+    //   pitch — вращение вокруг X-оси (горизонтальная) — "наклон вперёд".
+    //   rotation (Z) — in-plane spin (как было).
+    //
+    // perspectiveStrength: 0 = orthographic (паралл. проекция, "плоский" поворот),
+    //   >0 = perspective. Типично 0.5..1.5 — приятный card-flip эффект.
+    //   factor = 1 / (1 + z * perspectiveStrength). z = depth после 3D-rotate.
+    //
+    // Order: yaw → pitch → roll (Z) → translate → perspective.
+    //
+    // Fast path: если pitch == 0 && yaw == 0 — SpriteBatch использует 2D
+    // путь без extra ALU; не плати за фичу когда не используешь.
+    float pitch = 0.0f;
+    float yaw   = 0.0f;
+    float perspectiveStrength = 1.0f;
 };
 
 } // namespace Fire2D::Graphics

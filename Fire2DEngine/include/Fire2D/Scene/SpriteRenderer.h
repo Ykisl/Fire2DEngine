@@ -38,6 +38,15 @@ public:
     bool flipX = false;
     bool flipY = false;
 
+    // Pseudo-3D rotation (CPU-side в SpriteBatch). См. Graphics::Sprite.
+    //   yaw   — Y-axis spin (card flip, coin)
+    //   pitch — X-axis tilt
+    //   perspectiveStrength — 0 = ortho, 1.0 (default) = приятный perspective
+    // Fast path работает когда pitch == yaw == 0 (никакого overhead).
+    float pitch               = 0.0f;
+    float yaw                 = 0.0f;
+    float perspectiveStrength = 1.0f;
+
     bool enabled = true; // выключить не удаляя компонент
 
     // Удобный shortcut для sprite из atlas'а — копирует texture + uvRect

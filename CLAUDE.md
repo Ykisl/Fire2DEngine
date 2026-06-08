@@ -373,11 +373,37 @@ sr->color   = { 1, 1, 1, 1 };
 sr->uvRect  = { 0, 0, 1, 1 };
 sr->flipX   = false;     // runtime mirror — Unity-style, свапает UV.x на draw
 sr->flipY   = false;     // ... UV.y. Не трогает texture, без side-effects.
+
+// Pseudo-3D rotation (CPU-side в SpriteBatch, никаких custom-шейдеров):
+sr->yaw     = 0.0f;      // Y-axis spin (card flip, coin)
+sr->pitch   = 0.0f;      // X-axis tilt
+sr->perspectiveStrength = 1.0f;  // 0 = ortho, 0.5..1.5 = nice perspective
+
 sr->enabled = true;
 ```
 
 `flipX/flipY` — типично для facing-direction: `sr->flipX = (velocity.x < 0)`.
 `Image::flipX/flipY` работает идентично для UI.
+
+**Pseudo-3D `pitch/yaw` рендеринг.** SpriteBatch::Draw делает CPU-side 3D
+rotation (yaw → pitch → Z roll → perspective project → translate) — ничего
+не надо менять в шейдерах. Fast path при `pitch == yaw == 0` — никакого
+overhead'а если не используешь.
+
+```cpp
+// Coin spin animation:
+sr->yaw = Time::Now() * 4.0f;   // постоянное вращение вокруг Y
+// На yaw=π спрайт показывает заднюю сторону (texture mirrored). Для разных
+// лиц карты — game-code меняет texture на yaw mod 2π между [π/2, 3π/2].
+
+// Boss leans toward camera:
+sr->pitch = Mathf::Sin(Time::Now() * 2.0f) * 0.3f;
+
+// Card flip с Tween:
+Tween::ValueTo(sr->yaw, 3.14159f, 0.4f).SetEase(Easing::OutBack);
+```
+
+Image (UI) имеет те же поля — менюшные animation'ы через `Tween::ValueTo`.
 
 Размер на экране = `sr->size * transform.scale()` (world).
 

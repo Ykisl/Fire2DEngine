@@ -120,6 +120,9 @@ void Scene::Render() {
         s.uvRect   = sr->uvRect;
         s.flipX    = sr->flipX;
         s.flipY    = sr->flipY;
+        s.pitch    = sr->pitch;
+        s.yaw      = sr->yaw;
+        s.perspectiveStrength = sr->perspectiveStrength;
         m_Batch.Draw(s);
     }
     m_Batch.End();

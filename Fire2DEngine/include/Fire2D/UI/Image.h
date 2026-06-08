@@ -25,6 +25,12 @@ public:
     bool       flipX  = false;
     bool       flipY  = false;
 
+    // Pseudo-3D rotation (см. Graphics::Sprite). Удобно для card-flip /
+    // achievement-popup / settings-tab-rotate UI-эффектов.
+    float      pitch  = 0.0f;
+    float      yaw    = 0.0f;
+    float      perspectiveStrength = 1.0f;
+
     // Удобный shortcut для sprite из atlas'а — копирует texture + uvRect
     // одним вызовом. Чаще всего пара с Assets::GetSprite("name").
     void SetSprite(const Graphics::AtlasSprite& s) {
