@@ -52,9 +52,10 @@ function(fire2d_add_pack)
             "(включи FIRE2D_BUILD_TOOLS=ON)")
     endif()
 
-    # OUTPUT по умолчанию = <runtime out dir>/<target output name>.fres.
-    # Используем свойства таргета напрямую (не gen-expr) — add_custom_command
-    # OUTPUT не поддерживает $<TARGET_FILE_DIR:...> корректно.
+    # OUTPUT по умолчанию = <target runtime dir>/<output name>.fres.
+    # Берём per-target RUNTIME_OUTPUT_DIRECTORY если задан (fire2d_setup_target
+    # ставит per-target subdir), иначе global CMAKE_RUNTIME_OUTPUT_DIRECTORY.
+    # Так .fres всегда оказывается ровно там же где .exe.
     if(NOT FP_OUTPUT)
         if(NOT TARGET ${FP_TARGET})
             message(FATAL_ERROR
@@ -65,7 +66,11 @@ function(fire2d_add_pack)
         if(NOT _out_name)
             set(_out_name "${FP_TARGET}")
         endif()
-        set(FP_OUTPUT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${_out_name}.fres")
+        get_target_property(_out_dir ${FP_TARGET} RUNTIME_OUTPUT_DIRECTORY)
+        if(NOT _out_dir)
+            set(_out_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+        endif()
+        set(FP_OUTPUT "${_out_dir}/${_out_name}.fres")
     endif()
 
     if(NOT FP_NAME)

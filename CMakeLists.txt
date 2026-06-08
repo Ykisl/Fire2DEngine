@@ -58,6 +58,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTextures.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DManifest.cmake)
 # fire2d_add_spriteatlases() — bake .spriteatlas → .fsa + _atlas.texture.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSpriteAtlases.cmake)
+# fire2d_setup_target() — per-target output dir (bin/<name>/) + WIN32_EXECUTABLE.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTarget.cmake)
 
 add_subdirectory(Fire2DEngine)
 
