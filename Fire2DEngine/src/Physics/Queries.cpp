@@ -179,32 +179,51 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
 
             Contact contacts[detail::kMaxContactsPerPair];
             const int n = detail::AABBVsColliderContact(out.position, halfSize, c, contacts);
+            if (n == 0) continue;
+
+            // === Manifold-level resolution === — на пару (self, c) выбираем
+            // ОДИН контакт с max penetration и push'аем по нему один раз.
+            // Узкое место предыдущей версии: face-on-face SAT возвращает 2
+            // контакта с одинаковыми normal+pen → push был сделан дважды
+            // (2× over-correction → джиттер игрока на полу каждый кадр).
+            int bestIdx = -1;
             for (int i = 0; i < n; ++i) {
-                const auto& ct = contacts[i];
-                if (ct.penetration <= kPenetrationEps) continue;
-                // Convention narrowphase'а: normal == a→b (от нашего AABB к b).
-                // Surface-normal pointing INTO нашего body == -ct.normal.
-                // Чтобы push'нуться ИЗ b, двигаем center вдоль -ct.normal на pen.
+                if (contacts[i].penetration <= kPenetrationEps) continue;
+                if (bestIdx < 0 || contacts[i].penetration > contacts[bestIdx].penetration) {
+                    bestIdx = i;
+                }
+            }
+            if (bestIdx < 0) continue;
+
+            const auto& ct = contacts[bestIdx];
+            // Convention narrowphase'а: normal == a→b (от нашего AABB к b).
+            // Surface-normal pointing INTO body == -ct.normal.
+            // Чтобы push'нуться ИЗ b, двигаем center вдоль -ct.normal на pen.
+            if (!c->isTrigger) {
                 out.position.x -= ct.normal.x * ct.penetration;
                 out.position.y -= ct.normal.y * ct.penetration;
-
-                anyContact = true;
-
-                // Сохраняем "primary" контакт = сильнейший по penetration.
-                if (ct.penetration > bestPen) {
-                    bestPen = ct.penetration;
-                    bestNormal.x = -ct.normal.x;   // surface normal
-                    bestNormal.y = -ct.normal.y;
-                }
-
-                // Triggers не push'ат но регистрируются как hit если caller
-                // выставил hitTriggers. Здесь push уже произошёл — strictly
-                // говоря для triggers надо НЕ push'ать. Но default
-                // hitTriggers=false, так что обычный path безопасен.
-                if (c->isTrigger) continue;
-
                 pushed = true;
             }
+
+            anyContact = true;
+
+            // Surface normal для classification (поверхность → body).
+            const Vec2 sn { -ct.normal.x, -ct.normal.y };
+
+            // Primary normal — сильнейший по penetration (для report'а
+            // в hit.normal).
+            if (ct.penetration > bestPen) {
+                bestPen = ct.penetration;
+                bestNormal = sn;
+            }
+
+            // Аккумулируем classification flags от ВСЕХ контактов — если
+            // body стоит на полу И касается стены, оба флага true. Раньше
+            // эти флаги брались из primary normal'а единственного → wall с
+            // большим pen скрывал grounded.
+            if (sn.y >  kFloorThreshold) out.grounded = true;
+            if (sn.y < -kFloorThreshold) out.ceiling  = true;
+            if (std::fabs(sn.x) > kFloorThreshold) out.hitWall = true;
         }
 
         if (!pushed) break;
@@ -212,11 +231,6 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
 
     out.hit = anyContact;
     out.normal = bestNormal;
-    if (anyContact) {
-        out.grounded = bestNormal.y >  kFloorThreshold;
-        out.ceiling  = bestNormal.y < -kFloorThreshold;
-        out.hitWall  = std::fabs(bestNormal.x) > kFloorThreshold;
-    }
     return out;
 }
 

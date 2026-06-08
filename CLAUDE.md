@@ -627,13 +627,18 @@ if (hit.hit) {
 }
 ```
 
-Алгоритм — iterative position-based depenetration:
+Алгоритм — iterative position-based depenetration с manifold-level resolution:
 1. Двигаем AABB на delta → target position.
 2. Broadphase: spatial-hash query вокруг path AABB.
-3. Для каждого candidate: `AABBVsColliderContact` narrowphase → `Contact{normal, penetration}`.
-4. Если pen > eps — push'аем `position -= normal * pen`.
-5. Повторяем до 4 итераций (corner / stacked solids).
-6. Возвращаем primary normal (max-pen contact) + flags grounded/ceiling/wall.
+3. Для каждого candidate: `AABBVsColliderContact` narrowphase → 0..2 `Contact`-ов
+   (face-on-face SAT может вернуть 2 точки с тем же normal'ом + pen'ом).
+4. **На пару (self, candidate) push'аем ОДИН раз по max-pen контакту** —
+   нельзя суммировать per-contact push'ы (face-face SAT дал бы 2× over-correct'у
+   → джиттер игрока на полу). Это manifold-level constraint resolution.
+5. Аккумулируем grounded/ceiling/wall флаги от ВСЕХ контактов (а не только
+   primary). Player может одновременно стоять на полу + касаться стены.
+6. Повторяем до 4 итераций — на след. iter новые pen считаются по текущей
+   position'е.
 
 **Не CCD** — port'аем порядок "сначала двинули, потом резолвим". Для kinematic
 тел медленнее `halfSize*4` за кадр — достаточно. Для очень быстрых (>200 px/frame)
