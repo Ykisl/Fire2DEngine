@@ -3,6 +3,7 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/LineJoin.h"
+#include "Fire2D/Graphics/Stroke.h"
 #include "Fire2D/Graphics/Vertex2D.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
@@ -67,6 +68,22 @@ public:
                      float miterLimit = 10.0f,
                      int roundSegments = 6);
 
+    // Полная Stroke-overload: поддерживает texture/material/tileLength/gradient.
+    // Если stroke.material != null — устанавливается через SetMaterial (flush).
+    // Иначе если stroke.texture != null — default material + texture override
+    // (тоже flush). Per-vertex color интерполируется stroke.color → stroke.endColor
+    // вдоль длины. UV.U = arcLength / tileLength (tileLength>0) или нормализованный
+    // 0..1 (tileLength=0, stretch).
+    void AddPolyline(const Vec2* points, size_t count, const Stroke& stroke,
+                     bool closed = false);
+
+    // Заменить активный material. nullptr → restore default Line shader.
+    // Триггерит Flush если differs от текущего. Caller обязан pre-bind
+    // нужные uniforms / textures на своём material'е.
+    void SetMaterial(std::shared_ptr<Material> material);
+    // Default Line shader material (для restore через SetMaterial(default)).
+    std::shared_ptr<Material> DefaultMaterial() const { return m_DefaultMaterial; }
+
     // Стрелка (line + треугольник на конце).
     void AddArrow(Vec2 from, Vec2 to, Fire2D::Color color, float thickness = 0.03f);
 
@@ -82,7 +99,8 @@ private:
     bool     m_InBatch     = false;
 
     std::vector<Vertex2D>        m_VertCPU;   // 4 вершины на линию
-    std::shared_ptr<Material>    m_Material;
+    std::shared_ptr<Material>    m_DefaultMaterial; // built-in Line shader
+    std::shared_ptr<Material>    m_Material;        // current active (default or user-set)
     std::unique_ptr<RHI::IBuffer> m_VB;
     std::unique_ptr<RHI::IBuffer> m_IB;
 };

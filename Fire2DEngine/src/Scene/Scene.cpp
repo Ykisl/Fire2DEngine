@@ -1,6 +1,7 @@
 #include "Fire2D/Scene/Scene.h"
 #include "Fire2D/Scene/SpriteRenderer.h"
 #include "Fire2D/Scene/LineRenderer.h"
+#include "Fire2D/Scene/ShapeRenderer.h"
 #include "Fire2D/Graphics/Sprite.h"
 #include "Fire2D/Debug/Debug.h"
 #include "Fire2D/Core/Log.h"
@@ -138,6 +139,12 @@ void Scene::Render() {
                                          lr->color, lr->thickness, lr->closed,
                                          lr->join, lr->miterLimit, lr->roundSegments);
             }
+        }
+
+        // ShapeRenderer — production vector graphics (Line/Curve/Polyline/...).
+        // Transform применяется внутри RenderTo (local-space shapes).
+        if (auto* sr = obj->GetComponent<ShapeRenderer>()) {
+            sr->RenderTo(m_LineBatch);
         }
 
         obj->OnRender();

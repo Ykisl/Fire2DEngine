@@ -2,6 +2,7 @@
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Shading/ShaderAsset.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Math/Math.h"
@@ -34,22 +35,22 @@ void LineBatch::EnsureInitialized() {
         return;
     }
 
-    // Material — встроенный Line.shader (alpha-blend живёт в .shader-файле).
-    if (!m_Material) {
+    // Default material — встроенный Line.shader (alpha-blend живёт в .shader-файле).
+    if (!m_DefaultMaterial) {
         auto asset = Shading::ParseShaderBinary(
             Shading::kShader_Line, Shading::kShader_Line_Size);
         if (!asset) {
             FIRE2D_ERROR("LineBatch: failed to parse embedded Line shader");
             return;
         }
-        auto shader = Shader::FromBinary(*asset);   // layout из reflection
+        auto shader = Shader::FromBinary(*asset);
         if (!shader) {
             FIRE2D_ERROR("LineBatch: failed to build pipeline from Line shader");
             return;
         }
-        // Material сам подхватит property defaults из reflection шейдера.
-        m_Material = std::make_shared<Material>(shader);
+        m_DefaultMaterial = std::make_shared<Material>(shader);
     }
+    if (!m_Material) m_Material = m_DefaultMaterial;
 
     {
         RHI::BufferDesc vb{};
@@ -88,6 +89,17 @@ void LineBatch::Begin() {
     EnsureInitialized();
     m_InBatch   = true;
     m_LineCount = 0;
+    // Restore default material at batch start — каждый Begin начинается с известного.
+    m_Material  = m_DefaultMaterial;
+}
+
+void LineBatch::SetMaterial(std::shared_ptr<Material> material) {
+    EnsureInitialized();
+    auto target = material ? std::move(material) : m_DefaultMaterial;
+    if (target.get() == m_Material.get()) return;
+    // Material change → flush текущее накопленное под старым материалом.
+    if (m_LineCount > 0) Flush();
+    m_Material = std::move(target);
 }
 
 void LineBatch::End() {
@@ -180,16 +192,50 @@ void LineBatch::AddCircle(Vec2 center, float radius, Fire2D::Color color, float 
     AddPolyline(pts.data(), pts.size(), color, thickness, /*closed=*/true);
 }
 
+// Legacy color-based AddPolyline — delegate в Stroke-overload.
 void LineBatch::AddPolyline(const Vec2* pts, size_t count, Fire2D::Color color,
                               float thickness, bool closed,
                               LineJoin join, float miterLimit, int roundSegments)
+{
+    Stroke s;
+    s.color         = color;
+    s.endColor      = color;
+    s.thickness     = thickness;
+    s.join          = join;
+    s.miterLimit    = miterLimit;
+    s.roundSegments = roundSegments;
+    AddPolyline(pts, count, s, closed);
+}
+
+void LineBatch::AddPolyline(const Vec2* pts, size_t count, const Stroke& stroke, bool closed)
 {
     if (count < 2) return;
     EnsureInitialized();
     if (!m_InBatch) return;
 
-    const float halfT = thickness * 0.5f;
+    const float halfT = stroke.thickness * 0.5f;
     if (halfT <= 0.0f) return;
+
+    // --- Material / texture binding ----------------------------------------
+    // SetMaterial flush'ит если previous material был другой.
+    if (stroke.material) {
+        SetMaterial(stroke.material);
+    } else {
+        SetMaterial(m_DefaultMaterial);
+        // Каждый AddPolyline rebind'ит texture на default material'е —
+        // защита от cross-shape texture leak'а (несколько rope-systems с
+        // разными текстурами в одном кадре). Flush per-texture-change
+        // встроен через property-set дороже но safe.
+        auto tex = stroke.texture ? stroke.texture : Texture::White();
+        // Если texture отличается, flush + bind. (Material::SetTexture сама
+        // detects no-op.)
+        if (m_LineCount > 0) {
+            // Conservative: всегда flush перед rebind во избежание UV/texture
+            // mismatch'а в одном draw call'е.
+            Flush();
+        }
+        m_DefaultMaterial->SetTexture("_MainTex", tex, 0);
+    }
 
     const size_t segCount = closed ? count : count - 1;
     if (segCount < 1) return;
@@ -208,34 +254,57 @@ void LineBatch::AddPolyline(const Vec2* pts, size_t count, Fire2D::Color color,
         segs.push_back({ d, { -d.y, d.x }, true });
     }
 
-    // Miter offset @ corner между двумя normals. Возвращает offset-vec в
-    // direction'е bisector'а длиной halfT/sin(θ/2). Limited при > miterLimit*halfT.
+    // --- Arc-length per vertex (для gradient + tile UV) --------------------
+    // closed: arc[0..count] (count+1 entries, последняя = total perimeter)
+    // open:   arc[0..count-1]
+    std::vector<float> arc(count + (closed ? 1 : 0));
+    arc[0] = 0.0f;
+    for (size_t i = 1; i < count; ++i) {
+        const float dx = pts[i].x - pts[i - 1].x;
+        const float dy = pts[i].y - pts[i - 1].y;
+        arc[i] = arc[i - 1] + std::sqrt(dx * dx + dy * dy);
+    }
+    if (closed) {
+        const float dx = pts[0].x - pts[count - 1].x;
+        const float dy = pts[0].y - pts[count - 1].y;
+        arc[count] = arc[count - 1] + std::sqrt(dx * dx + dy * dy);
+    }
+    const float totalLen = arc.back();
+    const float gradScale = totalLen > 1e-6f ? (1.0f / totalLen) : 0.0f;
+    const float uScale    = stroke.tileLength > 1e-6f
+        ? (1.0f / stroke.tileLength) : gradScale;
+
+    // Per-vertex color (gradient) + U-coord (tile or stretch).
+    auto vertColor = [&](size_t arcIdx) -> Fire2D::Color {
+        const float t = arc[arcIdx] * gradScale;
+        return Fire2D::Color::Lerp(stroke.color, stroke.endColor, t);
+    };
+    auto vertU = [&](size_t arcIdx) -> float {
+        return arc[arcIdx] * uScale;
+    };
+
+    // Miter offset @ corner. Length halfT/sin(θ/2), clamped к miterLimit*halfT.
     auto miterOffset = [&](Vec2 nIn, Vec2 nOut) -> Vec2 {
         Vec2 sum{ nIn.x + nOut.x, nIn.y + nOut.y };
         const float sumLen2 = sum.x * sum.x + sum.y * sum.y;
-        if (sumLen2 < 1e-12f) {
-            // ~180° reversal — no meaningful miter, fallback to one normal.
-            return { nIn.x * halfT, nIn.y * halfT };
-        }
+        if (sumLen2 < 1e-12f) return { nIn.x * halfT, nIn.y * halfT };
         const float sumLen = std::sqrt(sumLen2);
         const Vec2 dir{ sum.x / sumLen, sum.y / sumLen };
         const float d = dir.x * nIn.x + dir.y * nIn.y;
         if (d < 1e-6f) return { nIn.x * halfT, nIn.y * halfT };
         float len = halfT / d;
-        const float maxLen = miterLimit * halfT;
+        const float maxLen = stroke.miterLimit * halfT;
         if (len > maxLen) len = maxLen;
         return { dir.x * len, dir.y * len };
     };
 
-    // Offset @ start (вертекс v, выходящий segment segIdx). Учитывает join mode.
     auto offsetStart = [&](size_t v, size_t segIdx) -> Vec2 {
         const bool hasPrev = closed || v > 0;
         if (!hasPrev) return { segs[segIdx].normal.x * halfT, segs[segIdx].normal.y * halfT };
         const size_t prev = (segIdx + segCount - 1) % segCount;
-        if (join == LineJoin::Miter) {
+        if (stroke.join == LineJoin::Miter) {
             return miterOffset(segs[prev].normal, segs[segIdx].normal);
         }
-        // Bevel / Round — per-segment normal, без shared vertex.
         return { segs[segIdx].normal.x * halfT, segs[segIdx].normal.y * halfT };
     };
 
@@ -243,7 +312,7 @@ void LineBatch::AddPolyline(const Vec2* pts, size_t count, Fire2D::Color color,
         const bool hasNext = closed || v < count - 1;
         if (!hasNext) return { segs[segIdx].normal.x * halfT, segs[segIdx].normal.y * halfT };
         const size_t next = (segIdx + 1) % segCount;
-        if (join == LineJoin::Miter) {
+        if (stroke.join == LineJoin::Miter) {
             return miterOffset(segs[segIdx].normal, segs[next].normal);
         }
         return { segs[segIdx].normal.x * halfT, segs[segIdx].normal.y * halfT };
@@ -254,67 +323,68 @@ void LineBatch::AddPolyline(const Vec2* pts, size_t count, Fire2D::Color color,
         if (!segs[i].valid) continue;
         const size_t va = i;
         const size_t vb = (i + 1) % count;
+        const size_t arcA = i;
+        const size_t arcB = i + 1;   // safe: arc has count+1 entries for closed, count for open (segCount-1+1 = count-1+1 = count, out-of-bounds!)
+        // Wait — open polyline arcB на последнем сегменте = count-1, arc[count-1] OK.
         const Vec2 startOff = offsetStart(va, i);
         const Vec2 endOff   = offsetEnd(vb, i);
         const Vec2 pa = pts[va];
         const Vec2 pb = pts[vb];
+        const Fire2D::Color cA = vertColor(arcA);
+        const Fire2D::Color cB = vertColor(arcB);
+        const float uA = vertU(arcA);
+        const float uB = vertU(arcB);
 
         if (m_LineCount >= m_MaxLines) Flush();
         Vertex2D* v = &m_VertCPU[m_LineCount * 4];
-        v[0] = { { pa.x - startOff.x, pa.y - startOff.y }, { 0, 0 }, color };
-        v[1] = { { pa.x + startOff.x, pa.y + startOff.y }, { 0, 1 }, color };
-        v[2] = { { pb.x + endOff.x,   pb.y + endOff.y   }, { 1, 1 }, color };
-        v[3] = { { pb.x - endOff.x,   pb.y - endOff.y   }, { 1, 0 }, color };
+        v[0] = { { pa.x - startOff.x, pa.y - startOff.y }, { uA, 0.0f }, cA };
+        v[1] = { { pa.x + startOff.x, pa.y + startOff.y }, { uA, 1.0f }, cA };
+        v[2] = { { pb.x + endOff.x,   pb.y + endOff.y   }, { uB, 1.0f }, cB };
+        v[3] = { { pb.x - endOff.x,   pb.y - endOff.y   }, { uB, 0.0f }, cB };
         ++m_LineCount;
     }
 
     // --- Bevel / Round corner-fillers --------------------------------------
-    // Заполняют OUTER gap между двумя per-segment quad'ами. INNER side имеет
-    // overlap (для alpha-blend visible — используй Miter если нужна clean alpha).
-    if (join == LineJoin::Bevel || join == LineJoin::Round) {
+    if (stroke.join == LineJoin::Bevel || stroke.join == LineJoin::Round) {
         for (size_t i = 0; i < count; ++i) {
-            // Endpoint vertex'ы open polyline'а — без corner.
             if (!closed && (i == 0 || i == count - 1)) continue;
 
             const size_t prevSeg = (i == 0 ? segCount - 1 : i - 1);
             const size_t nextSeg = i % segCount;
             if (!segs[prevSeg].valid || !segs[nextSeg].valid) continue;
 
-            // Determine turn direction via 2D cross product (sign).
             const float cr = segs[prevSeg].dir.x * segs[nextSeg].dir.y -
                               segs[prevSeg].dir.y * segs[nextSeg].dir.x;
-            if (std::fabs(cr) < 1e-6f) continue;   // straight, no corner
+            if (std::fabs(cr) < 1e-6f) continue;
 
-            // turnLeft (cr>0) → outer = right side (-n); turnRight (cr<0) → outer = left side (+n).
             const float outerSign = cr > 0.0f ? -1.0f : 1.0f;
-
             const Vec2 P  = pts[i];
             const Vec2 nA = segs[prevSeg].normal;
             const Vec2 nB = segs[nextSeg].normal;
             const Vec2 A{ P.x + outerSign * nA.x * halfT, P.y + outerSign * nA.y * halfT };
             const Vec2 B{ P.x + outerSign * nB.x * halfT, P.y + outerSign * nB.y * halfT };
 
-            if (join == LineJoin::Bevel) {
-                // Single bevel triangle (P, A, B) — emit как degenerate quad
-                // (v[3] = v[0] делает tri2 zero-area).
+            const Fire2D::Color cornerC = vertColor(i);
+            const float u = vertU(i);
+
+            if (stroke.join == LineJoin::Bevel) {
                 if (m_LineCount >= m_MaxLines) Flush();
                 Vertex2D* v = &m_VertCPU[m_LineCount * 4];
-                v[0] = { P, { 0, 0 }, color };
-                v[1] = { A, { 0, 1 }, color };
-                v[2] = { B, { 1, 1 }, color };
-                v[3] = { P, { 0, 0 }, color };
+                v[0] = { P, { u, 0.5f }, cornerC };
+                v[1] = { A, { u, 1.0f }, cornerC };
+                v[2] = { B, { u, 0.0f }, cornerC };
+                v[3] = { P, { u, 0.5f }, cornerC };
                 ++m_LineCount;
                 continue;
             }
 
-            // Round — arc fan от A до B вокруг P, radius halfT.
+            // Round arc fan.
             const float angA = std::atan2(A.y - P.y, A.x - P.x);
             const float angB = std::atan2(B.y - P.y, B.x - P.x);
             float delta = angB - angA;
-            // Нормализовать в (-π, π] — берём short arc на outer side.
             while (delta >  Pi) delta -= Tau;
             while (delta < -Pi) delta += Tau;
-            const int rs = std::max(2, roundSegments);
+            const int rs = std::max(2, stroke.roundSegments);
             const float step = delta / static_cast<float>(rs);
             Vec2 prevPt = A;
             for (int s = 1; s <= rs; ++s) {
@@ -322,10 +392,10 @@ void LineBatch::AddPolyline(const Vec2* pts, size_t count, Fire2D::Color color,
                 const Vec2 curPt{ P.x + std::cos(a) * halfT, P.y + std::sin(a) * halfT };
                 if (m_LineCount >= m_MaxLines) Flush();
                 Vertex2D* v = &m_VertCPU[m_LineCount * 4];
-                v[0] = { P,      { 0, 0 }, color };
-                v[1] = { prevPt, { 0, 1 }, color };
-                v[2] = { curPt,  { 1, 1 }, color };
-                v[3] = { P,      { 0, 0 }, color };
+                v[0] = { P,      { u, 0.5f }, cornerC };
+                v[1] = { prevPt, { u, 1.0f }, cornerC };
+                v[2] = { curPt,  { u, 0.0f }, cornerC };
+                v[3] = { P,      { u, 0.5f }, cornerC };
                 ++m_LineCount;
                 prevPt = curPt;
             }

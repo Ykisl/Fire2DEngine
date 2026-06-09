@@ -1,12 +1,17 @@
-// Шейдер LineBatch / Debug-overlay'я: цвет = vertex color * tint.
-// Текстура не используется (UV пропускается), но vertex layout совпадает с
-// общим StandardVertex2DLayout — поэтому atrib a_UV объявлен в HLSL pro
-// форма.
+// LineBatch / Debug-overlay / ShapeRenderer shader.
+// final = i.color * _Tint * sample(_MainTex, uv)
+//
+// _MainTex default = "white" (1x1 неизменное) — для color-only lines (Debug
+// overlay, обычные ShapeRenderer-обводки) даёт identity-проход. Для rope /
+// wire / неоновых эффектов: Stroke.texture → material->SetTexture("_MainTex").
+// UV.U идёт вдоль линии, V — поперёк (0=одна сторона, 1=другая); tileLength
+// контролирует repeat вдоль длины.
 
 shader "Line" {
 
     properties {
-        _Tint ("Tint", Color) = (1, 1, 1, 1)
+        _Tint    ("Tint",         Color) = (1, 1, 1, 1)
+        _MainTex ("Main Texture", 2D)    = "white" {}
     }
 
     subshader {
@@ -23,24 +28,27 @@ shader "Line" {
 
                 struct VsIn {
                     float2 pos   : POSITION;
-                    float2 uv    : TEXCOORD0;   // ignored, но в layout есть
+                    float2 uv    : TEXCOORD0;
                     float4 color : COLOR;
                 };
 
                 struct VsOut {
                     float4 pos   : SV_POSITION;
+                    float2 uv    : TEXCOORD0;
                     float4 color : COLOR;
                 };
 
                 VsOut vert(VsIn i) {
                     VsOut o;
                     o.pos   = mul(u_ViewProj, float4(i.pos, 0, 1));
+                    o.uv    = i.uv;
                     o.color = i.color;
                     return o;
                 }
 
                 float4 frag(VsOut i) : SV_TARGET {
-                    return i.color * _Tint;
+                    float4 tex = _MainTex.Sample(_MainTex_sampler, i.uv);
+                    return i.color * _Tint * tex;
                 }
             }
         }

@@ -31,6 +31,7 @@ set(FIRE2D_SOURCES
     src/Scene/Scene.cpp
     src/Scene/Animator.cpp
     src/Scene/KinematicBody2D.cpp
+    src/Scene/ShapeRenderer.cpp
     src/Shading/ShaderAsset.cpp
     src/UI/RectTransform.cpp
     src/UI/Canvas.cpp
@@ -99,6 +100,8 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/SpriteBatch.h
     include/Fire2D/Graphics/LineBatch.h
     include/Fire2D/Graphics/LineJoin.h
+    include/Fire2D/Graphics/Stroke.h
+    include/Fire2D/Graphics/Shape.h
     include/Fire2D/Graphics/Texture.h
     include/Fire2D/Graphics/RenderTexture.h
     include/Fire2D/Debug/Debug.h
@@ -145,6 +148,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Scene/Component.h
     include/Fire2D/Scene/SpriteRenderer.h
     include/Fire2D/Scene/LineRenderer.h
+    include/Fire2D/Scene/ShapeRenderer.h
     include/Fire2D/Scene/Camera.h
     include/Fire2D/Scene/GameObject.h
     include/Fire2D/Scene/Scene.h

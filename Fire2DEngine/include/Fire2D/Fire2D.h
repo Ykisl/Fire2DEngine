@@ -30,6 +30,7 @@
 #include "Fire2D/Scene/Animator.h"
 #include "Fire2D/Scene/KinematicBody2D.h"
 #include "Fire2D/Scene/LineRenderer.h"
+#include "Fire2D/Scene/ShapeRenderer.h"
 #include "Fire2D/Scene/Camera.h"
 #include "Fire2D/Scene/GameObject.h"
 #include "Fire2D/Scene/Scene.h"
