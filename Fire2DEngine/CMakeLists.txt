@@ -66,6 +66,9 @@ set(FIRE2D_SOURCES
     src/Animation/TweenManager.cpp
     src/Animation/Tween.cpp
     src/Animation/SequenceHandle.cpp
+    src/Particles/ParticleCurve.cpp
+    src/Particles/ParticleGradient.cpp
+    src/Particles/ParticleSystem.cpp
     src/RHI/OpenGL/GLES3Device.cpp
     src/RHI/OpenGL/GLES3Shader.cpp
     src/RHI/OpenGL/GLES3Buffer.cpp
@@ -207,6 +210,19 @@ set(FIRE2D_HEADERS
     include/Fire2D/Tilemap/TileBehavior.h
     include/Fire2D/Tilemap/Tileset.h
     include/Fire2D/Tilemap/Tilemap.h
+    include/Fire2D/Particles/ColorOverLifetime.h
+    include/Fire2D/Particles/EmissionModule.h
+    include/Fire2D/Particles/Particle.h
+    include/Fire2D/Particles/ParticleCurve.h
+    include/Fire2D/Particles/ParticleGradient.h
+    include/Fire2D/Particles/ParticleInitModule.h
+    include/Fire2D/Particles/ParticleSystem.h
+    include/Fire2D/Particles/RenderModule.h
+    include/Fire2D/Particles/RotationOverLifetime.h
+    include/Fire2D/Particles/ShapeModule.h
+    include/Fire2D/Particles/SizeOverLifetime.h
+    include/Fire2D/Particles/SubEmitterModule.h
+    include/Fire2D/Particles/VelocityOverLifetime.h
     include/Fire2D/Shading/ShaderBinary.h
     include/Fire2D/Shading/ShaderAsset.h
     include/Fire2D/RHI/RHITypes.h
