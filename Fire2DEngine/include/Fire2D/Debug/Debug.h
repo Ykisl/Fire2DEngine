@@ -2,6 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Color.h"
+#include "Fire2D/Graphics/LineJoin.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
 
@@ -34,5 +35,16 @@ FIRE2D_EXPORT void DrawOBB    (Vec2 center, Vec2 halfSize, float rotation, Fire2
 FIRE2D_EXPORT void DrawCircle (Vec2 center, float radius, Fire2D::Color color = Fire2D::Color::Cyan(), float thickness = 0.03f, int segments = 24);
 FIRE2D_EXPORT void DrawArrow  (Vec2 from, Vec2 to, Fire2D::Color color = { 1.0f, 0.5f, 0.0f, 1.0f }, float thickness = 0.03f);
 FIRE2D_EXPORT void DrawCross  (Vec2 center, float size = 0.2f, Fire2D::Color color = Fire2D::Color::Red(), float thickness = 0.03f); // +
+
+// Polyline с corner joins — для terrain'а, debug-полигонов, любых ломаных.
+// Закрытая ломаная (closed=true) — outline. Join: Miter (smooth) / Bevel
+// (flat) / Round (arc).
+FIRE2D_EXPORT void DrawPolyline(const Vec2* points, size_t count,
+                                 Fire2D::Color color = Fire2D::Color::White(),
+                                 float thickness = 0.03f,
+                                 bool closed = false,
+                                 Graphics::LineJoin join = Graphics::LineJoin::Miter,
+                                 float miterLimit = 10.0f,
+                                 int roundSegments = 6);
 
 } // namespace Fire2D::Debug

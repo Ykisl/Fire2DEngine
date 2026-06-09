@@ -42,4 +42,12 @@ void DrawCross(Vec2 center, float size, Fire2D::Color color, float thickness) {
     s_Current->AddLine({ center.x, center.y - h }, { center.x, center.y + h }, color, thickness);
 }
 
+void DrawPolyline(const Vec2* pts, size_t count, Fire2D::Color color,
+                   float thickness, bool closed,
+                   Graphics::LineJoin join, float miterLimit, int roundSegments)
+{
+    if (s_Current) s_Current->AddPolyline(pts, count, color, thickness, closed,
+                                            join, miterLimit, roundSegments);
+}
+
 } // namespace Fire2D::Debug

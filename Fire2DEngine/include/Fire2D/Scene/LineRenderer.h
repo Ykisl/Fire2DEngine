@@ -2,6 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Color.h"
+#include "Fire2D/Graphics/LineJoin.h"
 #include "Fire2D/Math/Vec2.h"
 #include "Fire2D/Scene/Component.h"
 
@@ -29,6 +30,13 @@ public:
     float thickness = 0.05f;
     bool  closed    = false;
     bool  enabled   = true;
+
+    // Corner join — Miter (default, smooth) / Bevel (flat) / Round (arc fan).
+    // Bevel/Round имеют небольшой inner-side overlap; для alpha-blend используй
+    // Miter (без overlap'а через intersection-vertex).
+    Graphics::LineJoin join          = Graphics::LineJoin::Miter;
+    float              miterLimit    = 10.0f;   // clamp spike при sharp angles
+    int                roundSegments = 6;       // подразделения arc fan для Round
 
     void SetPoints(std::vector<Vec2> pts) { points = std::move(pts); }
     void AddPoint(Vec2 p)                 { points.push_back(p); }

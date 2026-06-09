@@ -2,6 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Color.h"
+#include "Fire2D/Graphics/LineJoin.h"
 #include "Fire2D/Graphics/Vertex2D.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
@@ -50,8 +51,21 @@ public:
     // Окружность через polyline (больше segments — плавнее).
     void AddCircle(Vec2 center, float radius, Fire2D::Color color, float thickness = 0.03f, int segments = 24);
 
-    // Ломаная из точек. closed — соединить конец с началом.
-    void AddPolyline(const Vec2* points, size_t count, Fire2D::Color color, float thickness = 0.03f, bool closed = false);
+    // Ломаная из точек с честными corner join'ами. closed — замкнуть.
+    //
+    // Join mode определяет как обрабатываются interior vertex'ы:
+    //   - Miter: vertex выезжает в intersection двух offset edges. miterLimit
+    //     clamp'ит spike'и на острых углах (default 10 ≈ ~11° минимальный угол).
+    //   - Bevel: flat cut, заливается triangle'ом на outer side.
+    //   - Round: arc fan. Самое плавное; кратно дороже по triangle count.
+    //
+    // Endpoint'ы для closed=false рисуются flat (без round cap). Round cap
+    // пока не support'ится.
+    void AddPolyline(const Vec2* points, size_t count, Fire2D::Color color,
+                     float thickness = 0.03f, bool closed = false,
+                     LineJoin join = LineJoin::Miter,
+                     float miterLimit = 10.0f,
+                     int roundSegments = 6);
 
     // Стрелка (line + треугольник на конце).
     void AddArrow(Vec2 from, Vec2 to, Fire2D::Color color, float thickness = 0.03f);

@@ -144,14 +144,13 @@ void LineBatch::AddRay(Vec2 origin, Vec2 direction, float length, Fire2D::Color 
 }
 
 void LineBatch::AddBox(Rect r, Fire2D::Color color, float thickness) {
-    const Vec2 bl{ r.Left(),  r.Bottom() };
-    const Vec2 br{ r.Right(), r.Bottom() };
-    const Vec2 tr{ r.Right(), r.Top()    };
-    const Vec2 tl{ r.Left(),  r.Top()    };
-    AddLine(bl, br, color, thickness);
-    AddLine(br, tr, color, thickness);
-    AddLine(tr, tl, color, thickness);
-    AddLine(tl, bl, color, thickness);
+    const Vec2 pts[4] = {
+        { r.Left(),  r.Bottom() },
+        { r.Right(), r.Bottom() },
+        { r.Right(), r.Top()    },
+        { r.Left(),  r.Top()    },
+    };
+    AddPolyline(pts, 4, color, thickness, /*closed=*/true);
 }
 
 void LineBatch::AddOBB(Vec2 center, Vec2 halfSize, float rotation, Fire2D::Color color, float thickness) {
@@ -159,33 +158,179 @@ void LineBatch::AddOBB(Vec2 center, Vec2 halfSize, float rotation, Fire2D::Color
     auto rot = [&](Vec2 p) -> Vec2 {
         return { center.x + c*p.x - s*p.y, center.y + s*p.x + c*p.y };
     };
-    const Vec2 bl = rot({ -halfSize.x, -halfSize.y });
-    const Vec2 br = rot({  halfSize.x, -halfSize.y });
-    const Vec2 tr = rot({  halfSize.x,  halfSize.y });
-    const Vec2 tl = rot({ -halfSize.x,  halfSize.y });
-    AddLine(bl, br, color, thickness);
-    AddLine(br, tr, color, thickness);
-    AddLine(tr, tl, color, thickness);
-    AddLine(tl, bl, color, thickness);
+    const Vec2 pts[4] = {
+        rot({ -halfSize.x, -halfSize.y }),
+        rot({  halfSize.x, -halfSize.y }),
+        rot({  halfSize.x,  halfSize.y }),
+        rot({ -halfSize.x,  halfSize.y }),
+    };
+    AddPolyline(pts, 4, color, thickness, /*closed=*/true);
 }
 
 void LineBatch::AddCircle(Vec2 center, float radius, Fire2D::Color color, float thickness, int segments) {
     if (segments < 3) segments = 3;
+    std::vector<Vec2> pts;
+    pts.reserve(static_cast<size_t>(segments));
     const float step = Tau / static_cast<float>(segments);
-    Vec2 prev{ center.x + radius, center.y };
-    for (int i = 1; i <= segments; ++i) {
+    for (int i = 0; i < segments; ++i) {
         const float a = step * static_cast<float>(i);
-        const Vec2 cur{ center.x + std::cos(a) * radius,
-                         center.y + std::sin(a) * radius };
-        AddLine(prev, cur, color, thickness);
-        prev = cur;
+        pts.push_back({ center.x + std::cos(a) * radius,
+                         center.y + std::sin(a) * radius });
     }
+    AddPolyline(pts.data(), pts.size(), color, thickness, /*closed=*/true);
 }
 
-void LineBatch::AddPolyline(const Vec2* pts, size_t count, Fire2D::Color color, float thickness, bool closed) {
+void LineBatch::AddPolyline(const Vec2* pts, size_t count, Fire2D::Color color,
+                              float thickness, bool closed,
+                              LineJoin join, float miterLimit, int roundSegments)
+{
     if (count < 2) return;
-    for (size_t i = 0; i + 1 < count; ++i) AddLine(pts[i], pts[i+1], color, thickness);
-    if (closed) AddLine(pts[count-1], pts[0], color, thickness);
+    EnsureInitialized();
+    if (!m_InBatch) return;
+
+    const float halfT = thickness * 0.5f;
+    if (halfT <= 0.0f) return;
+
+    const size_t segCount = closed ? count : count - 1;
+    if (segCount < 1) return;
+
+    // Per-segment direction + left-perpendicular normal (rotate +90°).
+    struct Seg { Vec2 dir, normal; bool valid; };
+    std::vector<Seg> segs;
+    segs.reserve(segCount);
+    for (size_t i = 0; i < segCount; ++i) {
+        const Vec2 a = pts[i];
+        const Vec2 b = pts[(i + 1) % count];
+        Vec2 d{ b.x - a.x, b.y - a.y };
+        const float len = std::sqrt(d.x * d.x + d.y * d.y);
+        if (len < 1e-6f) { segs.push_back({ {1,0}, {0,1}, false }); continue; }
+        d.x /= len; d.y /= len;
+        segs.push_back({ d, { -d.y, d.x }, true });
+    }
+
+    // Miter offset @ corner между двумя normals. Возвращает offset-vec в
+    // direction'е bisector'а длиной halfT/sin(θ/2). Limited при > miterLimit*halfT.
+    auto miterOffset = [&](Vec2 nIn, Vec2 nOut) -> Vec2 {
+        Vec2 sum{ nIn.x + nOut.x, nIn.y + nOut.y };
+        const float sumLen2 = sum.x * sum.x + sum.y * sum.y;
+        if (sumLen2 < 1e-12f) {
+            // ~180° reversal — no meaningful miter, fallback to one normal.
+            return { nIn.x * halfT, nIn.y * halfT };
+        }
+        const float sumLen = std::sqrt(sumLen2);
+        const Vec2 dir{ sum.x / sumLen, sum.y / sumLen };
+        const float d = dir.x * nIn.x + dir.y * nIn.y;
+        if (d < 1e-6f) return { nIn.x * halfT, nIn.y * halfT };
+        float len = halfT / d;
+        const float maxLen = miterLimit * halfT;
+        if (len > maxLen) len = maxLen;
+        return { dir.x * len, dir.y * len };
+    };
+
+    // Offset @ start (вертекс v, выходящий segment segIdx). Учитывает join mode.
+    auto offsetStart = [&](size_t v, size_t segIdx) -> Vec2 {
+        const bool hasPrev = closed || v > 0;
+        if (!hasPrev) return { segs[segIdx].normal.x * halfT, segs[segIdx].normal.y * halfT };
+        const size_t prev = (segIdx + segCount - 1) % segCount;
+        if (join == LineJoin::Miter) {
+            return miterOffset(segs[prev].normal, segs[segIdx].normal);
+        }
+        // Bevel / Round — per-segment normal, без shared vertex.
+        return { segs[segIdx].normal.x * halfT, segs[segIdx].normal.y * halfT };
+    };
+
+    auto offsetEnd = [&](size_t v, size_t segIdx) -> Vec2 {
+        const bool hasNext = closed || v < count - 1;
+        if (!hasNext) return { segs[segIdx].normal.x * halfT, segs[segIdx].normal.y * halfT };
+        const size_t next = (segIdx + 1) % segCount;
+        if (join == LineJoin::Miter) {
+            return miterOffset(segs[segIdx].normal, segs[next].normal);
+        }
+        return { segs[segIdx].normal.x * halfT, segs[segIdx].normal.y * halfT };
+    };
+
+    // --- Emit segment quads -------------------------------------------------
+    for (size_t i = 0; i < segCount; ++i) {
+        if (!segs[i].valid) continue;
+        const size_t va = i;
+        const size_t vb = (i + 1) % count;
+        const Vec2 startOff = offsetStart(va, i);
+        const Vec2 endOff   = offsetEnd(vb, i);
+        const Vec2 pa = pts[va];
+        const Vec2 pb = pts[vb];
+
+        if (m_LineCount >= m_MaxLines) Flush();
+        Vertex2D* v = &m_VertCPU[m_LineCount * 4];
+        v[0] = { { pa.x - startOff.x, pa.y - startOff.y }, { 0, 0 }, color };
+        v[1] = { { pa.x + startOff.x, pa.y + startOff.y }, { 0, 1 }, color };
+        v[2] = { { pb.x + endOff.x,   pb.y + endOff.y   }, { 1, 1 }, color };
+        v[3] = { { pb.x - endOff.x,   pb.y - endOff.y   }, { 1, 0 }, color };
+        ++m_LineCount;
+    }
+
+    // --- Bevel / Round corner-fillers --------------------------------------
+    // Заполняют OUTER gap между двумя per-segment quad'ами. INNER side имеет
+    // overlap (для alpha-blend visible — используй Miter если нужна clean alpha).
+    if (join == LineJoin::Bevel || join == LineJoin::Round) {
+        for (size_t i = 0; i < count; ++i) {
+            // Endpoint vertex'ы open polyline'а — без corner.
+            if (!closed && (i == 0 || i == count - 1)) continue;
+
+            const size_t prevSeg = (i == 0 ? segCount - 1 : i - 1);
+            const size_t nextSeg = i % segCount;
+            if (!segs[prevSeg].valid || !segs[nextSeg].valid) continue;
+
+            // Determine turn direction via 2D cross product (sign).
+            const float cr = segs[prevSeg].dir.x * segs[nextSeg].dir.y -
+                              segs[prevSeg].dir.y * segs[nextSeg].dir.x;
+            if (std::fabs(cr) < 1e-6f) continue;   // straight, no corner
+
+            // turnLeft (cr>0) → outer = right side (-n); turnRight (cr<0) → outer = left side (+n).
+            const float outerSign = cr > 0.0f ? -1.0f : 1.0f;
+
+            const Vec2 P  = pts[i];
+            const Vec2 nA = segs[prevSeg].normal;
+            const Vec2 nB = segs[nextSeg].normal;
+            const Vec2 A{ P.x + outerSign * nA.x * halfT, P.y + outerSign * nA.y * halfT };
+            const Vec2 B{ P.x + outerSign * nB.x * halfT, P.y + outerSign * nB.y * halfT };
+
+            if (join == LineJoin::Bevel) {
+                // Single bevel triangle (P, A, B) — emit как degenerate quad
+                // (v[3] = v[0] делает tri2 zero-area).
+                if (m_LineCount >= m_MaxLines) Flush();
+                Vertex2D* v = &m_VertCPU[m_LineCount * 4];
+                v[0] = { P, { 0, 0 }, color };
+                v[1] = { A, { 0, 1 }, color };
+                v[2] = { B, { 1, 1 }, color };
+                v[3] = { P, { 0, 0 }, color };
+                ++m_LineCount;
+                continue;
+            }
+
+            // Round — arc fan от A до B вокруг P, radius halfT.
+            const float angA = std::atan2(A.y - P.y, A.x - P.x);
+            const float angB = std::atan2(B.y - P.y, B.x - P.x);
+            float delta = angB - angA;
+            // Нормализовать в (-π, π] — берём short arc на outer side.
+            while (delta >  Pi) delta -= Tau;
+            while (delta < -Pi) delta += Tau;
+            const int rs = std::max(2, roundSegments);
+            const float step = delta / static_cast<float>(rs);
+            Vec2 prevPt = A;
+            for (int s = 1; s <= rs; ++s) {
+                const float a = angA + step * static_cast<float>(s);
+                const Vec2 curPt{ P.x + std::cos(a) * halfT, P.y + std::sin(a) * halfT };
+                if (m_LineCount >= m_MaxLines) Flush();
+                Vertex2D* v = &m_VertCPU[m_LineCount * 4];
+                v[0] = { P,      { 0, 0 }, color };
+                v[1] = { prevPt, { 0, 1 }, color };
+                v[2] = { curPt,  { 1, 1 }, color };
+                v[3] = { P,      { 0, 0 }, color };
+                ++m_LineCount;
+                prevPt = curPt;
+            }
+        }
+    }
 }
 
 void LineBatch::AddArrow(Vec2 from, Vec2 to, Fire2D::Color color, float thickness) {

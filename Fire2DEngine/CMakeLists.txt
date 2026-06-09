@@ -98,6 +98,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/Sprite.h
     include/Fire2D/Graphics/SpriteBatch.h
     include/Fire2D/Graphics/LineBatch.h
+    include/Fire2D/Graphics/LineJoin.h
     include/Fire2D/Graphics/Texture.h
     include/Fire2D/Graphics/RenderTexture.h
     include/Fire2D/Debug/Debug.h

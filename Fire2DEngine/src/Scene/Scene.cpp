@@ -135,7 +135,8 @@ void Scene::Render() {
         if (auto* lr = obj->GetComponent<LineRenderer>()) {
             if (lr->enabled && !lr->points.empty()) {
                 m_LineBatch.AddPolyline(lr->points.data(), lr->points.size(),
-                                         lr->color, lr->thickness, lr->closed);
+                                         lr->color, lr->thickness, lr->closed,
+                                         lr->join, lr->miterLimit, lr->roundSegments);
             }
         }
 
