@@ -39,6 +39,84 @@ Collider::~Collider() {
 }
 
 // ===========================================================================
+// CCD — TOI sweep + bounce loop (Continuous Collision Detection)
+// ===========================================================================
+
+void PhysicsWorld::IntegrateCCD(Rigidbody2D* rb, float dt) {
+    // Найти sibling collider (для halfSize + self-ignore во время sweep'а).
+    // Если у body нет collider'а, CCD некуда применять — fallback teleport.
+    Collider* self = nullptr;
+    for (Collider* c : m_Colliders) {
+        if (c->gameObject == rb->gameObject) { self = c; break; }
+    }
+    if (!self) {
+        const Vec2 pos = rb->gameObject->transform.position();
+        rb->gameObject->transform.SetPosition({
+            pos.x + rb->velocity.x * dt,
+            pos.y + rb->velocity.y * dt
+        });
+        return;
+    }
+
+    // halfSize фиксируется в начале (на основе initial bounds). Если body
+    // вращается во время CCD-итераций, halfSize стабилен — иначе bounds
+    // меняются и sweep становится несогласованным.
+    const Rect initialBounds = self->GetBounds();
+    const Vec2 halfSize = { initialBounds.width  * 0.5f,
+                             initialBounds.height * 0.5f };
+
+    float remaining = dt;
+    constexpr int kMaxIter = 4;
+    constexpr float kBackOff = 1e-4f;
+
+    for (int iter = 0; iter < kMaxIter && remaining > 1e-6f; ++iter) {
+        const Vec2 vel = rb->velocity;
+        const float speedSq = vel.x * vel.x + vel.y * vel.y;
+        if (speedSq < 1e-12f) break;
+
+        const Vec2 delta = { vel.x * remaining, vel.y * remaining };
+
+        // Sweep center — actual bounds center в данный момент (учитывает
+        // collider offset + промежуточные позиции от прошлой итерации).
+        const Rect curBounds = self->GetBounds();
+        const Vec2 sweepCenter = {
+            curBounds.x + curBounds.width  * 0.5f,
+            curBounds.y + curBounds.height * 0.5f
+        };
+
+        const CCDHit hit = SweepCCD(sweepCenter, halfSize, delta, self);
+
+        if (!hit.hit || hit.toi >= 1.0f) {
+            // No collision — full move.
+            const Vec2 pos = rb->gameObject->transform.position();
+            rb->gameObject->transform.SetPosition({
+                pos.x + delta.x, pos.y + delta.y
+            });
+            return;
+        }
+
+        // Advance до TOI с small back-off — иначе следующая итерация
+        // мгновенно re-collide'ит в той же точке (toi=0 floods iter limit).
+        const float advance = std::max(0.0f, hit.toi - kBackOff);
+        const Vec2 pos = rb->gameObject->transform.position();
+        rb->gameObject->transform.SetPosition({
+            pos.x + delta.x * advance,
+            pos.y + delta.y * advance
+        });
+
+        // Bounce velocity по surface normal (с restitution).
+        const float vDotN = vel.x * hit.normal.x + vel.y * hit.normal.y;
+        if (vDotN < 0.0f) {  // moving into surface
+            const float reaction = -(1.0f + rb->restitution) * vDotN;
+            rb->velocity.x += hit.normal.x * reaction;
+            rb->velocity.y += hit.normal.y * reaction;
+        }
+
+        remaining = remaining * (1.0f - hit.toi);
+    }
+}
+
+// ===========================================================================
 // Регистрация
 // ===========================================================================
 
@@ -132,6 +210,20 @@ void PhysicsWorld::Step(float dt) {
             rb->velocity.x *= factor;
             rb->velocity.y *= factor;
         }
+
+        // --- Position integrate: CCD path vs normal teleport ----------------
+        if (rb->useCCD) {
+            const float speed = std::sqrt(rb->velocity.x*rb->velocity.x +
+                                          rb->velocity.y*rb->velocity.y);
+            const bool ccdActive = speed >= rb->ccdMinSpeed && speed > 1e-6f;
+            if (ccdActive) {
+                IntegrateCCD(rb, dt);
+                rb->ClearAccumulators();
+                continue;
+            }
+        }
+
+        // Normal path — simple teleport.
         const Vec2 pos = rb->gameObject->transform.position();
         rb->gameObject->transform.SetPosition({
             pos.x + rb->velocity.x * dt,

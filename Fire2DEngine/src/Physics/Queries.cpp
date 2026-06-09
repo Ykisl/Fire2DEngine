@@ -245,6 +245,119 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABB(
         [ignore](Collider* c) { return c != ignore; }, hitTriggers);
 }
 
+// --- CCD: swept AABB-vs-AABB through Minkowski expansion --------------------
+
+namespace {
+
+// Slab-method TOI: точка A с delta vs AABB[B - hExp, B + hExp].
+// hExp = halfSize_A + halfSize_B (Minkowski sum, B становится точкой-в-AABB).
+// Возвращает TOI ∈ [0, 1] и сторону входа (axis + sign → surface normal
+// указывает ОТ surface В сторону движущегося тела).
+bool SweptPointVsAABB(Vec2 A, Vec2 delta,
+                       Vec2 boxMin, Vec2 boxMax,
+                       float& outToi, Vec2& outNormal)
+{
+    float tEnter = 0.0f;
+    float tExit  = 1.0f;
+    int   enterAxis = -1;
+    float enterSign = 0.0f;
+
+    const float a[2] = { A.x, A.y };
+    const float d[2] = { delta.x, delta.y };
+    const float mn[2] = { boxMin.x, boxMin.y };
+    const float mx[2] = { boxMax.x, boxMax.y };
+
+    for (int axis = 0; axis < 2; ++axis) {
+        if (std::fabs(d[axis]) < 1e-9f) {
+            // No motion на оси — должен уже быть внутри.
+            if (a[axis] < mn[axis] || a[axis] > mx[axis]) return false;
+            continue;
+        }
+        float t1 = (mn[axis] - a[axis]) / d[axis];
+        float t2 = (mx[axis] - a[axis]) / d[axis];
+        float entrySign = (d[axis] > 0.0f) ? -1.0f : 1.0f; // normal of entry face
+        if (t1 > t2) { std::swap(t1, t2); entrySign = -entrySign; }
+        if (t1 > tEnter) {
+            tEnter    = t1;
+            enterAxis = axis;
+            enterSign = entrySign;
+        }
+        if (t2 < tExit) tExit = t2;
+        if (tEnter > tExit) return false;
+    }
+
+    if (tEnter < 0.0f || tEnter > 1.0f) return false;
+
+    if (enterAxis < 0) {
+        // Уже внутри expanded box на t=0 (бывает если bullet родился внутри
+        // стены). Возвращаем zero-TOI с normal противоположной delta'е чтобы
+        // bounce оттолкнул.
+        outToi = 0.0f;
+        const float ml = std::sqrt(delta.x*delta.x + delta.y*delta.y);
+        outNormal = ml > 1e-6f ? Vec2{ -delta.x / ml, -delta.y / ml } : Vec2{ 0.0f, 1.0f };
+        return true;
+    }
+
+    outToi = tEnter;
+    outNormal = (enterAxis == 0) ? Vec2{ enterSign, 0.0f }
+                                  : Vec2{ 0.0f, enterSign };
+    return true;
+}
+
+} // namespace
+
+PhysicsWorld::CCDHit PhysicsWorld::SweepCCD(
+    Vec2 center, Vec2 halfSize, Vec2 delta,
+    Collider* ignore) const
+{
+    CCDHit best;
+
+    // Broadphase path AABB.
+    const Vec2 endCenter = { center.x + delta.x, center.y + delta.y };
+    const float minX = std::min(center.x - halfSize.x, endCenter.x - halfSize.x);
+    const float minY = std::min(center.y - halfSize.y, endCenter.y - halfSize.y);
+    const float maxX = std::max(center.x + halfSize.x, endCenter.x + halfSize.x);
+    const float maxY = std::max(center.y + halfSize.y, endCenter.y + halfSize.y);
+    const Rect pathAABB{ minX, minY, maxX - minX, maxY - minY };
+
+    // Не делаем RebuildGrid — Step phase 2 уже это сделал перед нашим
+    // вызовом (CCD путь идёт в Phase 1 как раз ПЕРЕД RebuildGrid). Чтобы
+    // CCD работал ДО Phase 2, итерируем m_Colliders напрямую с AABB фильтром.
+    for (Collider* c : m_Colliders) {
+        if (!c) continue;
+        if (c == ignore) continue;
+        if (c->isTrigger) continue;     // triggers ловятся обычным OnTrigger*
+        if (!c->gameObject || !c->gameObject->IsAlive()) continue;
+
+        const Rect b = c->GetBounds();
+        // Quick AABB-AABB reject против path.
+        if (b.x + b.width  < pathAABB.x) continue;
+        if (b.y + b.height < pathAABB.y) continue;
+        if (b.x > pathAABB.x + pathAABB.width)  continue;
+        if (b.y > pathAABB.y + pathAABB.height) continue;
+
+        // Minkowski expansion: B-AABB растёт на halfSize.
+        const Vec2 boxMin = { b.x - halfSize.x,
+                              b.y - halfSize.y };
+        const Vec2 boxMax = { b.x + b.width  + halfSize.x,
+                              b.y + b.height + halfSize.y };
+
+        float toi;
+        Vec2  normal;
+        if (!SweptPointVsAABB(center, delta, boxMin, boxMax, toi, normal)) continue;
+
+        if (toi < best.toi) {
+            best.toi      = toi;
+            best.collider = c;
+            best.normal   = normal;
+            best.point    = { center.x + delta.x * toi, center.y + delta.y * toi };
+            best.hit      = true;
+        }
+    }
+
+    return best;
+}
+
 // --- Глобальный доступ -----------------------------------------------------
 
 namespace {

@@ -130,6 +130,30 @@ public:
                                  const ColliderPredicate& pred,
                                  bool hitTriggers = false) const;
 
+    // --- CCD (Continuous Collision Detection) ------------------------------
+    // SweepCCD — **TOI sweep**, в отличие от SweepAABB (position-based
+    // depenetration). Возвращает earliest time-of-impact ∈ [0, 1] вдоль
+    // delta'ы и normal поверхности на TOI. Если miss — toi=1, hit=false.
+    //
+    // Используется PhysicsWorld'ом для bodies с Rigidbody2D::useCCD=true,
+    // защищает от tunneling'а на больших скоростях. Может также вызываться
+    // game-code'ом напрямую (для bullet'ов которые не нуждаются в физ-теле,
+    // например hitscan laser с visible travel).
+    //
+    // Алгоритм: для каждого candidate'а считает swept AABB-vs-AABB через
+    // slab method (Minkowski expansion). Non-AABB shapes (circle/polygon)
+    // аппроксимируются их Collider::GetBounds(). Триггеры пропускаются.
+    struct CCDHit {
+        Collider* collider = nullptr;
+        Vec2      normal   { 0.0f, 0.0f };  // surface normal at TOI (away from surface)
+        Vec2      point    { 0.0f, 0.0f };  // sweep center at TOI = center + delta*toi
+        float     toi      = 1.0f;          // ∈ [0, 1]
+        bool      hit      = false;
+    };
+
+    CCDHit SweepCCD(Vec2 center, Vec2 halfSize, Vec2 delta,
+                     Collider* ignore = nullptr) const;
+
     const std::vector<Collider*>& Colliders() const { return m_Colliders; }
 
     // --- Broadphase tuning -------------------------------------------------
@@ -141,6 +165,11 @@ public:
     std::size_t BroadphaseCellCount() const   { return m_Grid.CellCount(); }
 
 private:
+    // CCD path для Rigidbody2D с useCCD=true. Заменяет teleport `pos += vel*dt`
+    // на iterative TOI sweep с bounce'ом. Вызывается из Step Phase 1. Реализация
+    // в PhysicsWorld.cpp.
+    void IntegrateCCD(class Rigidbody2D* rb, float dt);
+
     // Пара коллайдеров в порядке возрастания указателя — чтобы (a,b) и (b,a)
     // считались одним контактом.
     struct PairKey {

@@ -52,6 +52,30 @@ public:
     // (transform.SetPosition или velocity), но gravity/forces не действуют.
     bool isKinematic = false;
 
+    // --- CCD ----------------------------------------------------------------
+    // useCCD = true — Continuous Collision Detection. Вместо teleport'а
+    // `pos += vel*dt` тело sweep'ится вдоль delta'ы и блокируется на первом
+    // hit'е (TOI), потом bounce'ается по restitution и продолжает оставшееся
+    // время. Защищает от tunneling'а: пуля летящая 100 м/с не пройдёт сквозь
+    // 0.5м стену между fixed-step'ами.
+    //
+    // Использовать для bullets / fast projectiles / тонких пластин. Цена:
+    // 4× iter + broadphase query на CCD-тело. НЕ для всех bodies (overkill,
+    // обычные тела двигаются медленнее halfSize'а за кадр — tunneling
+    // невозможен).
+    //
+    // CCD работает против static colliders (полно-honest TOI через slab
+    // method для AABB-AABB). Полигоны/circles аппроксимируются их
+    // GetBounds() — теряется точность на диагональных углах, но catches
+    // 95% случаев "пуля сквозь стену". Dynamic-dynamic CCD НЕ реализован —
+    // если CCD-body не задело static, дальше идёт обычный resolve pass
+    // (где он может встретить динамическое тело).
+    bool  useCCD       = false;
+    // Минимальная скорость, ниже которой CCD путь не активируется
+    // (slow bodies → normal integrate, дешевле). По умолчанию 0 — всегда
+    // sweep если useCCD=true.
+    float ccdMinSpeed  = 0.0f;
+
     // --- Apply forces -------------------------------------------------------
     // Аккумулируется до конца текущего FixedStep, потом velocity += force/mass*dt.
     void ApplyForce(Math::Vec2 force)   { m_AccumForce += force; }

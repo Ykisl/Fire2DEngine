@@ -148,9 +148,8 @@ public:
         auto* col = GetComponent<PolygonCollider>();
         if (!col) return;
         const auto wv = col->WorldVertices();
-        for (std::size_t i = 0; i < wv.size(); ++i) {
-            Debug::DrawLine(wv[i], wv[(i + 1) % wv.size()], m_Color, 0.06f);
-        }
+        // Closed polyline с Miter join — чистые углы вместо рваных сегментов.
+        Debug::DrawPolyline(wv.data(), wv.size(), m_Color, 0.06f, /*closed=*/true);
     }
 
 private:
@@ -158,6 +157,42 @@ private:
     int   m_Sides;
     float m_Radius;
     Color m_Color;
+};
+
+// Bullet — маленький быстрый CCD-body. Без CCD проскочил бы сквозь стену
+// между fixed-step'ами. С CCD sweep'ится по пути, bounce'ается на restitution.
+class Bullet : public GameObject {
+public:
+    Bullet(Vec2 pos, Vec2 vel, Color color)
+        : m_Pos(pos), m_Vel(vel), m_Color(color) {}
+
+    void OnInit() override {
+        transform.SetPosition(m_Pos);
+        auto* sr = AddComponent<SpriteRenderer>();
+        sr->texture = MakeCircleTex();
+        sr->size    = { 0.18f, 0.18f };  // тонкая пуля — без CCD точно бы tunnel'ила
+        sr->color   = m_Color;
+
+        auto* col = AddComponent<CircleCollider>(0.09f);
+        col->isTrigger = false;
+        col->friction  = 0.0f;
+
+        auto* rb = AddComponent<Rigidbody2D>();
+        rb->mass        = 0.05f;
+        rb->restitution = 0.95f;       // высокий bounce — пуля прыгает
+        rb->linearDrag  = 0.0f;        // никакого drag — летим вечно
+        rb->useGravity  = false;       // bullet'ы не падают
+        rb->velocity    = m_Vel;
+
+        // CCD: чтобы пуля на 80+ м/с не tunnel'ила.
+        rb->useCCD      = true;
+        rb->ccdMinSpeed = 20.0f;       // ниже — обычный teleport (дешевле)
+    }
+private:
+    Vec2  m_Pos;
+    Vec2  m_Vel;
+    Color m_Color;
+    std::shared_ptr<Graphics::Texture> m_Tex;
 };
 
 // Box body — динамический box, заметно вращается от off-center hits.
@@ -226,6 +261,14 @@ public:
             std::uniform_real_distribution<float> rCol(0.4f, 1.0f);
             const Color col{ rCol(m_Rng), rCol(m_Rng), rCol(m_Rng), 1.0f };
             GetScene()->Instantiate<Polygon>(mouseWorld, rSides(m_Rng), rR(m_Rng), col);
+        }
+        // B — выстрелить CCD-пулю из центра к курсору на 80 м/с.
+        // Без CCD пуля проскочила бы стену; с CCD bounce'ается.
+        if (Input::IsKeyPressed(Input::Key::B)) {
+            const Vec2 dir = mouseWorld.Normalized();
+            std::uniform_real_distribution<float> rCol(0.6f, 1.0f);
+            const Color col{ 1.0f, rCol(m_Rng), 0.2f, 1.0f };
+            GetScene()->Instantiate<Bullet>(Vec2{ 0.0f, 0.0f }, dir * 80.0f, col);
         }
         if (Input::IsKeyPressed(Input::Key::R)) {
             GetScene()->GetApplication()->LoadScene(MakePhysicsScene());
@@ -301,7 +344,7 @@ std::unique_ptr<Scene> Spawner::MakePhysicsScene() {
 
 class Game : public Application {
 public:
-    Game() : Application({ "Fire2D — Rigidbody2D + Polygon (LMB=ball, RMB=box, MMB=polygon, R=reset)", 1280, 720 }) {}
+    Game() : Application({ "Fire2D — Rigidbody2D (LMB=ball RMB=box MMB=polygon B=bullet R=reset)", 1280, 720 }) {}
     void OnInit() override { LoadScene(Spawner::MakePhysicsScene()); }
 };
 
