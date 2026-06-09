@@ -1,4 +1,5 @@
 #include "Fire2D/Audio/AudioEngine.h"
+#include "Fire2D/Audio/AudioBus.h"
 #include "Fire2D/Audio/AudioClip.h"
 #include "Fire2D/Core/Log.h"
 
@@ -90,6 +91,34 @@ void AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, float volume) {
     AddSource(src);
 }
 
+void AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, AudioBus* bus, float volume) {
+    if (!clip) return;
+    auto src = std::make_shared<OneShotSource>(clip, volume);
+    src->bus = bus;
+    AddSource(src);
+}
+
+void AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, std::string_view busName, float volume) {
+    PlayOneShot(std::move(clip), GetOrCreateBus(busName), volume);
+}
+
+AudioBus* AudioEngine::GetOrCreateBus(std::string_view name) {
+    std::lock_guard<std::mutex> lk(m_BusMutex);
+    auto it = m_Buses.find(std::string{ name });
+    if (it != m_Buses.end()) return it->second.get();
+    std::string key{ name };
+    auto bus = std::make_unique<AudioBus>(key);
+    AudioBus* raw = bus.get();
+    m_Buses.emplace(std::move(key), std::move(bus));
+    return raw;
+}
+
+AudioBus* AudioEngine::FindBus(std::string_view name) const {
+    std::lock_guard<std::mutex> lk(m_BusMutex);
+    auto it = m_Buses.find(std::string{ name });
+    return it != m_Buses.end() ? it->second.get() : nullptr;
+}
+
 void AudioEngine::OnData(float* output, uint32_t frames) {
     // Обнулим выход.
     std::memset(output, 0, sizeof(float) * frames * 2);
@@ -112,7 +141,8 @@ void AudioEngine::OnData(float* output, uint32_t frames) {
             uint32_t chunk = remaining > kChunk ? kChunk : remaining;
             uint32_t rendered = src->Render(tmp, chunk);
 
-            const float vol = src->volume * m_MasterVolume;
+            const float busVol = src->bus ? src->bus->volume : 1.0f;
+            const float vol    = src->volume * busVol * m_MasterVolume;
             for (uint32_t i = 0; i < rendered * 2; ++i)
                 output[outOffset * 2 + i] += tmp[i] * vol;
 
@@ -139,6 +169,18 @@ void         SetCurrent(AudioEngine* e) { s_Current = e; }
 
 void PlayOneShot(std::shared_ptr<AudioClip> clip, float volume) {
     if (s_Current) s_Current->PlayOneShot(std::move(clip), volume);
+}
+
+void Play(std::shared_ptr<AudioClip> clip, AudioBus* bus, float volume) {
+    if (s_Current) s_Current->PlayOneShot(std::move(clip), bus, volume);
+}
+
+void Play(std::shared_ptr<AudioClip> clip, std::string_view busName, float volume) {
+    if (s_Current) s_Current->PlayOneShot(std::move(clip), busName, volume);
+}
+
+AudioBus* GetBus(std::string_view name) {
+    return s_Current ? s_Current->GetOrCreateBus(name) : nullptr;
 }
 
 } // namespace Audio

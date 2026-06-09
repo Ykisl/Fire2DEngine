@@ -5,6 +5,8 @@
 
 namespace Fire2D {
 
+class AudioBus;
+
 // Базовый интерфейс источника звука. Реализация производит stereo float32
 // сэмплы (interleaved LR) по запросу AudioEngine'а из audio-thread'а.
 //
@@ -28,6 +30,11 @@ public:
 
     // Общая громкость (множитель). Применяется движком ПОСЛЕ Render.
     float volume = 1.0f;
+
+    // Опциональная привязка к mixer bus'у. nullptr = звук идёт только под
+    // master. Effective vol = source.volume × (bus ? bus->volume : 1) × master.
+    // Получить bus через Audio::GetBus("SFX") / AudioEngine::GetOrCreateBus.
+    AudioBus* bus = nullptr;
 };
 
 } // namespace Fire2D

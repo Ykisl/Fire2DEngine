@@ -198,6 +198,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/IO/Manifest/ManifestAssetType.h
     include/Fire2D/IO/Manifest/ManifestEntry.h
     include/Fire2D/IO/Manifest/ManifestHeader.h
+    include/Fire2D/Audio/AudioBus.h
     include/Fire2D/Audio/AudioEngine.h
     include/Fire2D/Audio/AudioSource.h
     include/Fire2D/Audio/AudioClip.h

@@ -4,6 +4,7 @@
 #include "Fire2D/Animation/SequenceImpl.h"
 #include "Fire2D/Animation/TweenImpl.h"
 #include "Fire2D/Animation/TweenManager.h"
+#include "Fire2D/Audio/AudioBus.h"
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Audio/AudioSource.h"
 #include "Fire2D/Scene/GameObject.h"
@@ -193,6 +194,21 @@ TweenHandle MasterVolume(float target, float duration) {
             lazy->captured = true;
         }
         eng->SetMasterVolume(lazy->value + (target - lazy->value) * t);
+    };
+    return TweenManager::Instance().Submit(std::move(impl));
+}
+
+TweenHandle BusVolume(AudioBus* bus, float target, float duration) {
+    // Bus lifetime = AudioEngine lifetime; capture raw pointer safe.
+    auto impl = MakeImpl(duration, nullptr);
+    auto lazy = MakeLazy<float>(*impl);
+    impl->apply = [bus, lazy, target](float t) {
+        if (!bus) return;
+        if (!lazy->captured) {
+            lazy->value    = bus->volume;
+            lazy->captured = true;
+        }
+        bus->volume = lazy->value + (target - lazy->value) * t;
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }

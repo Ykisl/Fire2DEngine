@@ -9,6 +9,7 @@
 #include <memory>
 
 namespace Fire2D {
+class AudioBus;
 class AudioSource;
 class GameObject;
 class Image;
@@ -80,6 +81,15 @@ FIRE2D_EXPORT TweenHandle Volume(std::shared_ptr<AudioSource> src,
 // Идиома: fade-to-silence на смерти / pause-menu / scene transition.
 //   Tween::MasterVolume(0.0f, 0.6f).OnComplete([]{ /* show game over */ });
 FIRE2D_EXPORT TweenHandle MasterVolume(float targetVolume, float duration);
+
+// BusVolume — fade конкретного mixer bus'а. Bus берётся pointer'ом (через
+// Audio::GetBus("Music")). nullptr — apply no-op. Bus живёт весь lifetime
+// engine'а, так что dangling-проблем нет.
+//
+// Идиома: pause-menu приглушает только music+sfx, оставляя UI на полной:
+//   Tween::BusVolume(Audio::GetBus("Music"), 0.2f, 0.4f);
+//   Tween::BusVolume(Audio::GetBus("SFX"),   0.3f, 0.4f);
+FIRE2D_EXPORT TweenHandle BusVolume(AudioBus* bus, float targetVolume, float duration);
 
 } // namespace Fire2D::Animation::Tween
 
