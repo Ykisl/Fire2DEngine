@@ -891,6 +891,36 @@ bottom-up buffer (например glReadPixels), используй `Fire2D::IO
 compat (старые .texture могут быть pre-flipped). Новые `.texture` от
 Fire2DTexc/Spritec этот flag НЕ ставят — pixel data всегда top-down.
 
+### UV convention для `Sprite::uvRect` / `Image.uvRect` / glyph UV
+
+**Top-down V — engine-wide для high-level sprite API.** `uvRect.y` означает
+**top edge** of cell в PNG-natural coords (row 0 = top). SpriteBatch и
+SDFTextBatch внутри переводят это в GL bottom-up через `gl.v = 1 - top_down.v`
+(чтобы скомпенсировать GLES3Device flip-on-upload).
+
+```cpp
+// Sprite atlas 96×96, cells 32×32 (3×3). Хочу bottom row, cell (0, 2):
+//   PNG pixel rect: (0, 64)..(32, 96)
+//   top-down V: y=64/96=2/3 (top edge of cell), height=32/96=1/3
+sprite.uvRect = { 0.0f, 2.0f/3.0f, 1.0f/3.0f, 1.0f/3.0f };
+```
+
+Соответствующие UV-writers:
+- `Tileset::DefineFromGrid(col, row, ...)` — `row * tw / h` (top-down) ✓
+- `Fire2DAtlasc` (sprite atlas baker) — `uvY = p.y * invH` ✓
+- `Fire2DFontc` (font glyph baker) — `v0 = p.y * invH` ✓
+- Procedural / user code — пишет напрямую в top-down ✓
+
+**Low-level `Mesh::Vertex2D.uv` — НЕ под этой конвенцией.** Raw mesh primitives
+(`Primitives::Quad`, custom mesh для PostFx) пишут UV в **GL-native bottom-up**:
+sprite-bottom vertex получает `uv.v = 0`, top → `uv.v = 1`. Это совпадает
+с shader sampling: `texture(_MainTex, uv)` после flip-on-upload даёт PNG-bottom
+при uv.v=0. Используется для fullscreen quad'ов с post-fx, RenderTexture
+sampling, custom geometry с прямым shader-доступом.
+
+Резюме: **high-level user-facing UV (Sprite/Image/Text) = top-down**;
+**low-level raw mesh UV (Primitives, custom Vertex2D) = bottom-up**.
+
 Fire2DTexc CLI:
 ```
 Fire2DTexc --input <png> --output <name.texture>

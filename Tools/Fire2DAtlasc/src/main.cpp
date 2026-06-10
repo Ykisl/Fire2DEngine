@@ -407,18 +407,13 @@ std::vector<uint8_t> SerializeFsaBlob(int atlasW, int atlasH,
         FsaSpriteEntry e{};
         e.nameOffset = intern(p.name);
         e.nameLen    = (uint16_t)p.name.size();
-        // Atlas pixel data — top-down (engine convention). Game-code UV
-        // convention — Unity-style "y=0 = bottom of sprite". GL RHI флипает
-        // atlas на upload → в GL memory atlas bottom-up. UV должно быть
-        // pre-inverted чтобы SpriteBatch (bl gets uvRect.Bottom() = uvRect.y)
-        // правильно показывал sprite-bottom внизу quad'а:
-        //   sprite bottom in CPU = row (p.y + p.h)        (top-down)
-        //   → after GL flip-on-upload = GL row (H - p.y - p.h)
-        //   → uv.t = (H - p.y - p.h) / H = 1 - (p.y+p.h)/H
-        e.uvX = float(p.x) * invW + insetU;
-        e.uvY = 1.0f - float(p.y + p.h) * invH + insetV;
-        e.uvW = float(p.w) * invW - 2.0f * insetU;
-        e.uvH = float(p.h) * invH - 2.0f * insetV;
+        // UV в **top-down V** convention (engine-wide): uvY = top edge of
+        // sprite cell (p.y из rect packer'а тоже top-down PNG coords).
+        // SpriteBatch конвертирует в GL bottom-up через gl.v = 1 - top_down.v.
+        e.uvX = float(p.x)       * invW + insetU;
+        e.uvY = float(p.y)       * invH + insetV;
+        e.uvW = float(p.w)       * invW - 2.0f * insetU;
+        e.uvH = float(p.h)       * invH - 2.0f * insetV;
         e.pixelW = (uint32_t)p.w;
         e.pixelH = (uint32_t)p.h;
         e.pivotX = p.pivotX;

@@ -218,18 +218,26 @@ void SpriteBatch::Draw(const Sprite& s) {
         pTL = project3D(tl);
     }
 
+    // uvRect интерпретируется в **top-down V** convention (engine-wide):
+    //   uvRect.y       = top edge of cell (где cellY=0 → top of PNG)
+    //   uvRect.y + h   = bottom edge of cell
+    //
+    // GL backend flip'ает rows на upload, поэтому GL native UV получается
+    // bottom-up: gl.v=0 → PNG visual bottom. Компенсируем здесь через
+    // gl.v = 1 - top_down.v. Sprite top vertex (high world Y) показывает
+    // top-of-cell (low top-down v = high gl.v).
     float u0 = s.uvRect.Left();
     float u1 = s.uvRect.Right();
-    float v0 = s.uvRect.Bottom();
-    float v1 = s.uvRect.Top();
+    float vTopGL = 1.0f - s.uvRect.y;                          // sprite top
+    float vBotGL = 1.0f - (s.uvRect.y + s.uvRect.height);      // sprite bottom
     if (s.flipX) std::swap(u0, u1);
-    if (s.flipY) std::swap(v0, v1);
+    if (s.flipY) std::swap(vTopGL, vBotGL);
 
     Vertex2D* v = &m_VertCPU[m_Count * 4];
-    v[0] = { pBL, { u0, v0 }, s.color };
-    v[1] = { pBR, { u1, v0 }, s.color };
-    v[2] = { pTR, { u1, v1 }, s.color };
-    v[3] = { pTL, { u0, v1 }, s.color };
+    v[0] = { pBL, { u0, vBotGL }, s.color };
+    v[1] = { pBR, { u1, vBotGL }, s.color };
+    v[2] = { pTR, { u1, vTopGL }, s.color };
+    v[3] = { pTL, { u0, vTopGL }, s.color };
     ++m_Count;
 }
 

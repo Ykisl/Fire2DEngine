@@ -484,9 +484,11 @@ int main(int argc, char** argv) {
         if (p.placed && g.sdfW > 0 && g.sdfH > 0) {
             fg.u0 = p.x          * invW;
             fg.u1 = (p.x+g.sdfW) * invW;
-            // flipY upload в рантайме → GL V coords: v0=bottom, v1=top
-            fg.v0 = 1.0f - (float)(p.y + g.sdfH) * invH;
-            fg.v1 = 1.0f - (float)(p.y)          * invH;
+            // UV в top-down V convention: v0 = top edge of glyph (p.y из
+            // rect packer'а — PNG row from top). SpriteBatch/SDFTextBatch
+            // сами переводят в GL bottom-up.
+            fg.v0 = (float)(p.y)          * invH;
+            fg.v1 = (float)(p.y + g.sdfH) * invH;
             fg.w  = (float)g.sdfW;
             fg.h  = (float)g.sdfH;
             fg.xoff = (float)g.xoff;
