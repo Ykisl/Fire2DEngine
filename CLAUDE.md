@@ -893,10 +893,21 @@ Fire2DTexc/Spritec этот flag НЕ ставят — pixel data всегда t
 
 ### UV convention для `Sprite::uvRect` / `Image.uvRect` / glyph UV
 
-**Top-down V — engine-wide для high-level sprite API.** `uvRect.y` означает
-**top edge** of cell в PNG-natural coords (row 0 = top). SpriteBatch и
-SDFTextBatch внутри переводят это в GL bottom-up через `gl.v = 1 - top_down.v`
-(чтобы скомпенсировать GLES3Device flip-on-upload).
+**Принцип: engine-wide UV всегда top-down. Flip — только на device boundary.**
+
+- Все UV-writers (Tileset, Fire2DAtlasc, Fire2DFontc, AtlasCooker, ручное
+  procedural) пишут в **top-down V** (PNG-natural, row 0 = top).
+- SpriteBatch / SDFTextBatch проверяют `device->IsYFlipped()` (cached в
+  `m_NeedsVFlip` на init) и применяют `gl.v = 1 - top_down.v` ТОЛЬКО когда
+  backend требует.
+- **GL/GLES backend** → flip-on-upload в RHI → `IsYFlipped()=true` → batch
+  компенсирует.
+- **Vulkan/D3D/Metal backend** → texture хранится top-down напрямую →
+  `IsYFlipped()=false` → batch передаёт `uvRect.y` без изменений.
+
+Это значит: porting engine на новый backend = установить `IsYFlipped()` в
+`false` (и убрать flip-on-upload из RHI). User-level code и asset pipeline
+не трогаются.
 
 ```cpp
 // Sprite atlas 96×96, cells 32×32 (3×3). Хочу bottom row, cell (0, 2):

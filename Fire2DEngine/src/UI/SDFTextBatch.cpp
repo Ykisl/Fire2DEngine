@@ -25,6 +25,7 @@ void SDFTextBatch::EnsureInitialized() {
         FIRE2D_ERROR("SDFTextBatch: no device / material");
         return;
     }
+    m_NeedsVFlip = device->IsYFlipped();
 
     {
         RHI::BufferDesc vb{};
@@ -119,19 +120,24 @@ void SDFTextBatch::Draw(const SDFTextQuad& q) {
         return Math::Vec2{ p.x + q.position.x, p.y + q.position.y };
     };
 
-    // uvRect в **top-down V** convention (engine-wide). Конвертируем в GL
-    // bottom-up через gl.v = 1 - top_down.v, чтобы glyph оrientation
-    // совпадала с PNG (glyph top → sprite top).
+    // uvRect в top-down V convention (engine-wide). m_NeedsVFlip компенсирует
+    // GL flip-on-upload; на Vulkan/D3D/Metal проходит напрямую.
     const float u0 = q.uvRect.x;
     const float u1 = q.uvRect.x + q.uvRect.width;
-    const float vTopGL = 1.0f - q.uvRect.y;                          // sprite top
-    const float vBotGL = 1.0f - (q.uvRect.y + q.uvRect.height);      // sprite bottom
+    float vTop, vBot;
+    if (m_NeedsVFlip) {
+        vTop = 1.0f - q.uvRect.y;
+        vBot = 1.0f - (q.uvRect.y + q.uvRect.height);
+    } else {
+        vTop = q.uvRect.y;
+        vBot = q.uvRect.y + q.uvRect.height;
+    }
 
     VertexSDFText* v = &m_VertCPU[m_Count * 4];
-    v[0] = { pos(bl, false), { u0, vBotGL }, q.color, q.weight };
-    v[1] = { pos(br, false), { u1, vBotGL }, q.color, q.weight };
-    v[2] = { pos(tr, true ), { u1, vTopGL }, q.color, q.weight };
-    v[3] = { pos(tl, true ), { u0, vTopGL }, q.color, q.weight };
+    v[0] = { pos(bl, false), { u0, vBot }, q.color, q.weight };
+    v[1] = { pos(br, false), { u1, vBot }, q.color, q.weight };
+    v[2] = { pos(tr, true ), { u1, vTop }, q.color, q.weight };
+    v[3] = { pos(tl, true ), { u0, vTop }, q.color, q.weight };
     ++m_Count;
 }
 

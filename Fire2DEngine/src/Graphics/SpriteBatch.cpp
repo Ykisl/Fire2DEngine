@@ -41,6 +41,12 @@ void SpriteBatch::EnsureInitialized() {
         return;
     }
 
+    // Cache device V-flip flag. Engine convention: uvRect.y в top-down V
+    // (PNG-natural). На GL/GLES backend'е texture pixels flip'аются на upload
+    // → нужна compensation `gl.v = 1 - top_down.v`. На Vulkan/D3D/Metal flip
+    // не происходит, uvRect.y передаётся в shader напрямую.
+    m_NeedsVFlip = device->IsYFlipped();
+
     // --- Материал по умолчанию ------------------------------------------
     // Грузим встроенный Sprite.shader (вкомпилирован в Fire2DEngine как
     // kShader_Sprite[]). RenderState (alpha-blend и т.п.) приходит из
@@ -222,22 +228,29 @@ void SpriteBatch::Draw(const Sprite& s) {
     //   uvRect.y       = top edge of cell (где cellY=0 → top of PNG)
     //   uvRect.y + h   = bottom edge of cell
     //
-    // GL backend flip'ает rows на upload, поэтому GL native UV получается
-    // bottom-up: gl.v=0 → PNG visual bottom. Компенсируем здесь через
-    // gl.v = 1 - top_down.v. Sprite top vertex (high world Y) показывает
-    // top-of-cell (low top-down v = high gl.v).
+    // m_NeedsVFlip (cached из device->IsYFlipped()):
+    //   - GL/GLES: true. Texture flip'нута на upload → GPU bottom-up.
+    //     Compensate: gl.v = 1 - top_down.v.
+    //   - Vulkan/D3D/Metal: false. GPU остаётся top-down, передаём uvRect.y
+    //     напрямую.
     float u0 = s.uvRect.Left();
     float u1 = s.uvRect.Right();
-    float vTopGL = 1.0f - s.uvRect.y;                          // sprite top
-    float vBotGL = 1.0f - (s.uvRect.y + s.uvRect.height);      // sprite bottom
+    float vTop, vBot;
+    if (m_NeedsVFlip) {
+        vTop = 1.0f - s.uvRect.y;                       // sprite top
+        vBot = 1.0f - (s.uvRect.y + s.uvRect.height);   // sprite bottom
+    } else {
+        vTop = s.uvRect.y;                              // sprite top
+        vBot = s.uvRect.y + s.uvRect.height;            // sprite bottom
+    }
     if (s.flipX) std::swap(u0, u1);
-    if (s.flipY) std::swap(vTopGL, vBotGL);
+    if (s.flipY) std::swap(vTop, vBot);
 
     Vertex2D* v = &m_VertCPU[m_Count * 4];
-    v[0] = { pBL, { u0, vBotGL }, s.color };
-    v[1] = { pBR, { u1, vBotGL }, s.color };
-    v[2] = { pTR, { u1, vTopGL }, s.color };
-    v[3] = { pTL, { u0, vTopGL }, s.color };
+    v[0] = { pBL, { u0, vBot }, s.color };
+    v[1] = { pBR, { u1, vBot }, s.color };
+    v[2] = { pTR, { u1, vTop }, s.color };
+    v[3] = { pTL, { u0, vTop }, s.color };
     ++m_Count;
 }
 

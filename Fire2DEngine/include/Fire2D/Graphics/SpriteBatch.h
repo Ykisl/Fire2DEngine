@@ -54,6 +54,9 @@ private:
     uint32_t m_Count = 0;
     bool     m_InBatch     = false;
     bool     m_Initialized = false;
+    // Cached на EnsureInitialized из device->IsYFlipped(). GL/GLES = true
+    // (нужен V-flip для compensation flip-on-upload), Vulkan/D3D/Metal = false.
+    bool     m_NeedsVFlip  = false;
 
     std::shared_ptr<Material>        m_Material;
     std::unique_ptr<RHI::IBuffer>    m_VB;

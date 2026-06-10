@@ -59,6 +59,7 @@ private:
     uint32_t                            m_Count       = 0;
     bool                                m_InBatch     = false;
     bool                                m_Initialized = false;
+    bool                                m_NeedsVFlip  = false; // см. SpriteBatch
 
     std::unique_ptr<RHI::IBuffer>            m_VB;
     std::unique_ptr<RHI::IBuffer>            m_IB;
