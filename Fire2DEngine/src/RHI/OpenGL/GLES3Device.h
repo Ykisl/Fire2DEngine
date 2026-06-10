@@ -20,6 +20,9 @@ public:
     bool         SupportsShaderFormat(ShaderFormat fmt) const override {
         return fmt == ShaderFormat::GLSL_ES_300;
     }
+    // GL native UV (0,0) сэмплит bottom-left pixel. Engine flip'ает rows
+    // на upload чтобы сохранить top-down convention для CPU-side pixel data.
+    TextureOrigin Origin() const override { return TextureOrigin::BottomLeft; }
 
     std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&)       override;
     std::unique_ptr<IBuffer>       CreateBuffer      (const BufferDesc&)       override;

@@ -3,6 +3,7 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/RHI/RHITypes.h"
+#include "Fire2D/RHI/TextureOrigin.h"
 #include "Fire2D/RHI/IShader.h"
 #include "Fire2D/RHI/IBuffer.h"
 #include "Fire2D/RHI/IPipeline.h"
@@ -27,6 +28,19 @@ public:
     virtual GraphicsAPI  API() const = 0;
     virtual ShaderFormat PreferredShaderFormat() const = 0;
     virtual bool         SupportsShaderFormat(ShaderFormat fmt) const = 0;
+
+    // Texture sampling origin convention для bound texture в shader'е (см.
+    // TextureOrigin.h). Затрагивает interop с native API'ями (custom GL
+    // passes, third-party UI, readback в PNG, editor previews) — caller
+    // должен компенсировать V-coord если semantics его API расходится.
+    //
+    // - GLES3 / WebGL2: BottomLeft
+    // - Vulkan / Metal / D3D / 3DS PICA200: TopLeft
+    virtual TextureOrigin Origin() const = 0;
+
+    // Convenience: true если origin = BottomLeft (Y-flipped относительно
+    // top-down engine convention pixel data).
+    bool IsYFlipped() const { return Origin() == TextureOrigin::BottomLeft; }
 
     // --- Resource creation ------------------------------------------------
     virtual std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&       desc) = 0;

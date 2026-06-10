@@ -231,6 +231,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Shading/ShaderBinary.h
     include/Fire2D/Shading/ShaderAsset.h
     include/Fire2D/RHI/RHITypes.h
+    include/Fire2D/RHI/TextureOrigin.h
     include/Fire2D/RHI/IShader.h
     include/Fire2D/RHI/IBuffer.h
     include/Fire2D/RHI/IPipeline.h
