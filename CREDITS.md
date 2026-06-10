@@ -2,7 +2,7 @@
 
 ## Author
 
-**Andrey Stennikov** (master@notfoundgames.com) - design, architecture, implementation.
+**Ykisl** - design, architecture, implementation.
 
 ## AI Assistance
 
