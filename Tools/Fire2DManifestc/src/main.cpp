@@ -3,6 +3,13 @@
 // Source format (line-based, простой парсер):
 //
 //   // комментарии
+//   // base — optional directive в начале файла (или где угодно; last-wins).
+//   //   "/"   → пути from assets root (default, backward-compat).
+//   //   "./"  → пути relative к manifest dir; финальный prefix вычисляется
+//   //          из манифеста pos'а под --assets-root.
+//   //   "any/sub/" → произвольный prefix, prepend'ится ко всем entries.
+//   base "./"
+//
 //   // <type> "<path>" [key=value ...]
 //   texture "Sprites/Player"      group=gameplay priority=10
 //   texture "Sprites/Enemy"       group=gameplay
@@ -14,7 +21,11 @@
 // Options: priority=<int>, group=<ident>, pixel_size=<float>
 //
 // Usage:
-//   Fire2DManifestc --input <file.manifest> --output <out.manifest> [-v]
+//   Fire2DManifestc --input <file.manifest> --output <out.fam>
+//                   [--assets-root <dir>] [-v]
+//
+// --assets-root requires for "./" base mode (нужно знать manifest pos relative
+// к assets root, чтобы вычислить prefix). Без него "./" degenerates в "/".
 
 #include "Fire2D/IO/Manifest/Manifest.h"
 #include "Fire2D/IO/Manifest/ManifestAssetType.h"
@@ -41,6 +52,7 @@ namespace {
 struct CliArgs {
     fs::path input;
     fs::path output;
+    fs::path assetsRoot;        // optional — нужен для "./" base mode
     bool     verbose = false;
 };
 
@@ -48,8 +60,8 @@ void PrintUsage() {
     std::cerr <<
         "Fire2DManifestc — compile .manifest text → F2DM binary\n\n"
         "Usage:\n"
-        "  Fire2DManifestc --input <file.manifest> --output <out.manifest>\n"
-        "                  [--verbose]\n";
+        "  Fire2DManifestc --input <file.manifest> --output <out.fam>\n"
+        "                  [--assets-root <dir>] [--verbose]\n";
 }
 
 bool ParseCli(int argc, char** argv, CliArgs& out) {
@@ -59,8 +71,9 @@ bool ParseCli(int argc, char** argv, CliArgs& out) {
             if (i + 1 >= argc) { std::cerr << "Missing value for " << what << "\n"; return nullptr; }
             return argv[++i];
         };
-        if      (a == "--input")  { auto v = next(a.data()); if (!v) return false; out.input = v; }
-        else if (a == "--output") { auto v = next(a.data()); if (!v) return false; out.output = v; }
+        if      (a == "--input")       { auto v = next(a.data()); if (!v) return false; out.input = v; }
+        else if (a == "--output")      { auto v = next(a.data()); if (!v) return false; out.output = v; }
+        else if (a == "--assets-root") { auto v = next(a.data()); if (!v) return false; out.assetsRoot = v; }
         else if (a == "--verbose" || a == "-v") { out.verbose = true; }
         else if (a == "--help"    || a == "-h") { PrintUsage(); return false; }
         else { std::cerr << "Unknown arg: " << a << "\n"; PrintUsage(); return false; }
@@ -177,13 +190,43 @@ bool ParseOption(const std::string& tok, StagedEntry& e, std::string& err) {
     return true;
 }
 
+// Резолвит `base "..."` literal в финальный prefix для prepend'а.
+// - "" / "/" → ""           (root-relative, no prefix)
+// - "./"     → manifestDir relative to assetsRoot + "/" (или "" если assetsRoot
+//                                                       не задан или равен manifestDir)
+// - any/    → use as-is (ensures trailing slash)
+std::string ResolveBase(const std::string& raw,
+                         const fs::path& manifestPath,
+                         const fs::path& assetsRoot)
+{
+    if (raw.empty() || raw == "/") return "";
+    if (raw == "./") {
+        if (assetsRoot.empty()) return "";  // degenerate: no root provided
+        std::error_code ec;
+        const fs::path manifestDir = manifestPath.parent_path();
+        const fs::path rel = fs::relative(manifestDir, assetsRoot, ec);
+        if (ec) return "";
+        std::string s = rel.generic_string();
+        if (s.empty() || s == ".") return "";
+        if (s.back() != '/') s += '/';
+        return s;
+    }
+    // Arbitrary prefix — ensure trailing /.
+    std::string s = raw;
+    if (s.back() != '/') s += '/';
+    return s;
+}
+
 bool ParseEntries(const std::string& source,
+                   const fs::path& manifestPath,
+                   const fs::path& assetsRoot,
                    std::vector<StagedEntry>& out,
                    std::string& err)
 {
     std::istringstream stream(source);
     std::string line;
     int lineNum = 0;
+    std::string basePrefix;   // resolved prefix; updates on `base` directive
     while (std::getline(stream, line)) {
         ++lineNum;
         const auto tokens = TokenizeLine(line);
@@ -191,6 +234,16 @@ bool ParseEntries(const std::string& source,
 
         // Optional manifest "name" {  / } wrapper'ы — игнорим, format flat.
         if (tokens[0] == "manifest" || tokens[0] == "{" || tokens[0] == "}") continue;
+
+        // `base "<path>"` директива — устанавливает prefix для последующих entries.
+        if (tokens[0] == "base") {
+            if (tokens.size() < 2) {
+                err = "line " + std::to_string(lineNum) + ": base needs a path";
+                return false;
+            }
+            basePrefix = ResolveBase(StripQuotes(tokens[1]), manifestPath, assetsRoot);
+            continue;
+        }
 
         if (tokens.size() < 2) {
             err = "line " + std::to_string(lineNum) +
@@ -205,11 +258,12 @@ bool ParseEntries(const std::string& source,
             err = "line " + std::to_string(lineNum) + ": unknown type: " + tokens[0];
             return false;
         }
-        e.path = StripQuotes(tokens[1]);
-        if (e.path.empty()) {
+        const std::string rawPath = StripQuotes(tokens[1]);
+        if (rawPath.empty()) {
             err = "line " + std::to_string(lineNum) + ": empty path";
             return false;
         }
+        e.path = basePrefix + rawPath;
 
         for (std::size_t i = 2; i < tokens.size(); ++i) {
             if (!ParseOption(tokens[i], e, err)) {
@@ -315,7 +369,7 @@ int main(int argc, char** argv) {
 
     std::vector<StagedEntry> entries;
     std::string err;
-    if (!ParseEntries(source, entries, err)) {
+    if (!ParseEntries(source, args.input, args.assetsRoot, entries, err)) {
         std::cerr << "Fire2DManifestc: parse error: " << err << "\n";
         return 1;
     }

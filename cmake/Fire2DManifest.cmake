@@ -2,9 +2,14 @@
 # Manifest, F2DM blob). Полностью аналогично fire2d_add_font для .font/.fnt.
 #
 # Usage:
-#   fire2d_add_manifest(TARGET     <exe-target>
-#                       ASSET      assets/main.manifest
-#                       OUTPUT_DIR <cooked-dir>)
+#   fire2d_add_manifest(TARGET       <exe-target>
+#                       ASSET        assets/main.manifest
+#                       OUTPUT_DIR   <cooked-dir>
+#                       [ASSETS_ROOT <dir>])
+#
+# ASSETS_ROOT (опционально) — корень assets для резолва `base "./"` директивы
+# в манифесте. Без него `base "./"` degenerates в no-prefix. Default не
+# подставляется (по умолчанию manifest entries берутся as-is = root-relative).
 #
 # Что происходит:
 #   - Custom command: Fire2DManifestc.exe assets/main.manifest → <cooked>/main.fam
@@ -16,7 +21,7 @@
 
 function(fire2d_add_manifest)
     set(options)
-    set(oneValueArgs TARGET ASSET OUTPUT_DIR)
+    set(oneValueArgs TARGET ASSET OUTPUT_DIR ASSETS_ROOT)
     set(multiValueArgs)
     cmake_parse_arguments(F2DM "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -45,11 +50,23 @@ function(fire2d_add_manifest)
     get_filename_component(_basename "${_asset}" NAME_WE)
     set(_out "${F2DM_OUTPUT_DIR}/${_basename}.fam")
 
+    # Build --assets-root arg conditionally.
+    set(_root_args)
+    if(F2DM_ASSETS_ROOT)
+        if(IS_ABSOLUTE "${F2DM_ASSETS_ROOT}")
+            set(_assets_root "${F2DM_ASSETS_ROOT}")
+        else()
+            set(_assets_root "${CMAKE_CURRENT_SOURCE_DIR}/${F2DM_ASSETS_ROOT}")
+        endif()
+        set(_root_args --assets-root "${_assets_root}")
+    endif()
+
     add_custom_command(
         OUTPUT  "${_out}"
         COMMAND $<TARGET_FILE:Fire2DManifestc>
                 --input  "${_asset}"
                 --output "${_out}"
+                ${_root_args}
         DEPENDS "${_asset}" Fire2DManifestc
         COMMENT "Fire2DManifestc: ${F2DM_ASSET} → ${_basename}.fam"
         VERBATIM
