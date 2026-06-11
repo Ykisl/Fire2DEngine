@@ -323,6 +323,13 @@ endif()
 # Fire2DPackc/Manifestc tools.
 target_link_libraries(Fire2DEngine PUBLIC Fire2DLz4)
 
+# DWM API (Windows only) - DwmGetCompositionTimingInfo используется GLES3Device
+# для VBLANK-anchored timing (см. GLES3Device::GetTime). Закрывает gap
+# OpenGL vs DXGI present timing без переписывания backend'а.
+if(WIN32 AND NOT EMSCRIPTEN)
+    target_link_libraries(Fire2DEngine PRIVATE dwmapi)
+endif()
+
 # -----------------------------------------------------------------------------
 # Built-in shaders. Компилируются Fire2DShaderc при билде и встраиваются как
 # C++ массивы байт в Fire2DEngine.lib — игре не нужно таскать .fgs.

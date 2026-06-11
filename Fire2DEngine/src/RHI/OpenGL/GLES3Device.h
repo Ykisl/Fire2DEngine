@@ -55,12 +55,27 @@ public:
     // GLuint program, и следующий BindVertexBuffer/SetUniform мог бы упасть.
     void NotifyPipelineDestroyed(GLES3Pipeline* p);
 
+    // ─── Frame timing (override default chrono::steady_clock) ─────────────
+    // На Windows используем DwmGetCompositionTimingInfo - VBLANK-anchored
+    // время от DWM композитора, hardware-accurate (тот же источник timing'а
+    // что использует DXGI). Это закрывает gap "OpenGL vs DirectX" present
+    // timing на Windows: dt становится exactly 1/refresh с sub-microsecond
+    // accuracy. На Linux/Mac/Web - fallback на base-class steady_clock.
+    double GetTime() const override;
+    bool   HasAccuratePresentTime() const override;
+
 private:
     bool   m_Initialized  = false;
     GLenum m_CurPrimitive = GL_TRIANGLES;
     GLenum m_IndexType    = GL_UNSIGNED_SHORT;
     GLuint m_CurProgram   = 0;
     GLES3Pipeline* m_CurPipeline = nullptr;
+
+    // DWM timing state (Windows only — на других платформах поля unused).
+    // Mutable потому что lazy-probe в const GetTime().
+    mutable bool    m_DwmProbed    = false;
+    mutable bool    m_DwmAvailable = false;
+    mutable int64_t m_QpcFrequency = 0;
 
     GLint UniformLoc(const char* name);
 

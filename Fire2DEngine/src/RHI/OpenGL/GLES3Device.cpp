@@ -6,9 +6,21 @@
 #include "RHI/OpenGL/GLES3RenderTarget.h"
 #include "Fire2D/Core/Log.h"
 
+#include <chrono>
 #include <cstring>
 #include <string>
 #include <vector>
+
+#ifdef _WIN32
+    #ifndef WIN32_LEAN_AND_MEAN
+        #define WIN32_LEAN_AND_MEAN
+    #endif
+    #ifndef NOMINMAX
+        #define NOMINMAX
+    #endif
+    #include <windows.h>
+    #include <dwmapi.h>
+#endif
 
 namespace Fire2D::RHI {
 
@@ -190,6 +202,74 @@ void GLES3Device::Shutdown() {
     // NotifyPipelineDestroyed на уже мёртвом device — крэш.
     m_CurPipeline = nullptr;
     m_CurProgram  = 0;
+}
+
+// ---------------------------------------------------------------------------
+// Frame timing
+//
+// На Windows используем DwmGetCompositionTimingInfo - это тот же VBLANK
+// timestamp source что DXGI использует внутри. Возвращает QPC момента
+// последнего VBLANK; преобразуем в секунды через QueryPerformanceFrequency.
+// dt между двумя кадрами становится точно равен N*(1/refresh) - hardware
+// anchored, без CPU clock jitter'а. Это закрывает gap "OpenGL не имеет
+// present timing API" на Windows без переписывания backend'а.
+//
+// На Linux/Mac/Web fallback на base-class implementation (steady_clock).
+// Будущие varианты:
+//   - Linux X11: glXGetSyncValuesOML (если NVIDIA proprietary driver) или
+//                presentation-time protocol (Wayland)
+//   - macOS: CVDisplayLink callback timestamp
+//   - Vulkan backend: VK_KHR_present_wait (правильное решение, не workaround)
+// ---------------------------------------------------------------------------
+
+double GLES3Device::GetTime() const {
+#ifdef _WIN32
+    if (!m_DwmProbed) {
+        m_DwmProbed = true;
+        LARGE_INTEGER freq;
+        if (QueryPerformanceFrequency(&freq) && freq.QuadPart > 0) {
+            m_QpcFrequency = freq.QuadPart;
+            DWM_TIMING_INFO probe = {};
+            probe.cbSize = sizeof(probe);
+            if (SUCCEEDED(DwmGetCompositionTimingInfo(NULL, &probe))) {
+                m_DwmAvailable = true;
+                FIRE2D_INFO("GLES3Device: DWM present timing available "
+                            "(VBLANK-anchored, sub-microsecond accuracy)");
+            }
+        }
+        if (!m_DwmAvailable) {
+            FIRE2D_INFO("GLES3Device: DWM unavailable, "
+                        "fallback to std::chrono::steady_clock");
+        }
+    }
+    if (m_DwmAvailable) {
+        DWM_TIMING_INFO info = {};
+        info.cbSize = sizeof(info);
+        if (SUCCEEDED(DwmGetCompositionTimingInfo(NULL, &info))) {
+            // qpcVBlank — QPC ticks момента последнего VBLANK. Деление на
+            // freq даёт секунды. Между двумя кадрами эта величина
+            // изменяется на ровно N*qpcRefreshPeriod.
+            return (double)info.qpcVBlank / (double)m_QpcFrequency;
+        }
+        // DWM может временно отказать (например при перезапуске composer'а
+        // или смене monitor mode) - на ходу fall through на chrono.
+    }
+#endif
+    return std::chrono::duration<double>(
+        std::chrono::steady_clock::now().time_since_epoch()
+    ).count();
+}
+
+bool GLES3Device::HasAccuratePresentTime() const {
+#ifdef _WIN32
+    // Probe lazy в GetTime; если ещё не probed - сделаем сейчас.
+    if (!m_DwmProbed) {
+        (void)GetTime(); // вызовет probe
+    }
+    return m_DwmAvailable;
+#else
+    return false;
+#endif
 }
 
 // ---------------------------------------------------------------------------
