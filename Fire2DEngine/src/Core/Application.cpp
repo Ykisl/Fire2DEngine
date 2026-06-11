@@ -145,13 +145,27 @@ void Application::ApplyPendingSceneSwap() {
 }
 
 void Application::Frame() {
-    // Frame cap (если targetFps > 0). Wait до целевого present-time ДО
-    // dt-measure: game-code увидит уже capped dt. Sleep большую часть,
-    // busy-wait последние ~1.5ms — Windows sleep_for имеет ±1ms погрешность.
-    // При hitch'е (debug pause, поток отвлёкся надолго) re-sync, не догоняя
-    // frame'а burst'ом.
+    // Frame pacing. Wait до целевого present-time ДО dt-measure: game-code
+    // увидит уже capped dt. Sleep большую часть, busy-wait последние ~1.5ms
+    // — Windows sleep_for имеет ±1ms погрешность. При hitch'е (debug pause,
+    // поток отвлёкся надолго) re-sync, не догоняя frame'а burst'ом.
+    //
+    // Интервал: явный targetFps cap, либо software-vsync fallback. vsync=true
+    // обязан ЗНАЧИТЬ vsync: драйвер может форсить swapInterval в 0 (NVIDIA/
+    // AMD панель "Vertical sync: Off") — без этого wait'а игра спамит тысячи
+    // present'ов через DWM: рваный present-pacing (визуальный статтер при
+    // корректной симуляции) и чёрные вспышки (композитор ловит back buffer
+    // до отрисовки). Когда драйверный vsync работает — swap уже отсинхронил
+    // нас к refresh'у, wait здесь ≈ 0, оверхеда нет.
+    double paceInterval = 0.0;
     if (m_TargetFps > 0) {
-        const double interval = 1.0 / (double)m_TargetFps;
+        paceInterval = 1.0 / (double)m_TargetFps;
+    } else if (m_Window && m_Window->IsVSync() && m_TargetInterval > 0.0) {
+        paceInterval = m_TargetInterval;
+    }
+
+    if (paceInterval > 0.0) {
+        const double interval = paceInterval;
         const double tNow = m_Device->GetTime();
         if (!m_FrameCapInit) {
             m_NextFramePoint = tNow;
