@@ -127,6 +127,16 @@ inline float MoveTowardsAngle(float current, float target, float maxDelta) {
 inline float SmoothDamp(float current, float target, float& currentVelocity,
                         float smoothTime, float maxSpeed, float dt)
 {
+    // dt <= 0 - no-op: нет времени - нет движения. Без guard'а ветка
+    // overshoot-clamp'а при current == target (объект сошёлся с целью)
+    // делила 0/0 → NaN в currentVelocity, который разъедал caller-state
+    // (camera follow: чёрные NaN-кадры + телепорт при "восстановлении").
+    // dt = 0 реален: VBLANK-staircase время при драйверном vsync-off
+    // отдаёт нулевые dt между refresh'ами.
+    if (dt <= 0.0f) {
+        return current;
+    }
+
     smoothTime = Max(0.0001f, smoothTime);
     const float omega = 2.0f / smoothTime;
     const float x  = omega * dt;
@@ -142,10 +152,12 @@ inline float SmoothDamp(float current, float target, float& currentVelocity,
     currentVelocity  = (currentVelocity - omega * temp) * ex;
     float output     = target + (change + temp) * ex;
 
-    // Не перескакивать через цель.
+    // Не перескакивать через цель. Velocity = 0 явно: формула Unity
+    // (output - origTo)/dt после присваивания всегда ноль, а деление
+    // на dt - лишний риск.
     if ((origTo - current > 0.0f) == (output > origTo)) {
         output          = origTo;
-        currentVelocity = (output - origTo) / dt;
+        currentVelocity = 0.0f;
     }
     return output;
 }

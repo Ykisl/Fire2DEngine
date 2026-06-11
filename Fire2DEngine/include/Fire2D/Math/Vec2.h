@@ -130,6 +130,12 @@ struct Vec2 {
     static Vec2 SmoothDamp(Vec2 current, Vec2 target, Vec2& currentVelocity,
                            float smoothTime, float maxSpeed, float dt)
     {
+        // dt <= 0 - no-op (см. Mathf::SmoothDamp: guard от NaN при
+        // VBLANK-staircase времени с нулевыми dt).
+        if (dt <= 0.0f) {
+            return current;
+        }
+
         if (smoothTime < 0.0001f) smoothTime = 0.0001f;
         const float omega = 2.0f / smoothTime;
         const float xx = omega * dt;
@@ -166,7 +172,7 @@ struct Vec2 {
             (origTo.y - current.y) * (output.y - origTo.y);
         if (dotOrig > 0.0f) {
             output = origTo;
-            currentVelocity = { (output.x - origTo.x)/dt, (output.y - origTo.y)/dt };
+            currentVelocity = { 0.0f, 0.0f };   // прибыли; без деления на dt
         }
         return output;
     }
