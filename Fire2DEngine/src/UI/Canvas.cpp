@@ -122,7 +122,7 @@ void Canvas::RenderNode(GameObject* node, GraphicContext& ctx) {
     if (!node || !node->IsAlive()) return;
 
     if (auto* rt = node->GetComponent<RectTransform>()) {
-        if (auto* g = node->FindComponent<Graphic>()) {
+        if (auto* g = node->GetComponent<Graphic>()) {
             g->Render(*rt, ctx);
         }
     }
@@ -156,7 +156,7 @@ GameObject* HitTestNode(GameObject* node, Math::Vec2 pt) {
     auto* rt = node->GetComponent<RectTransform>();
     if (!rt) return nullptr;
     if (!rt->GetRect().Contains(pt)) return nullptr;
-    if (!node->FindComponent<IPointerHandler>()) return nullptr;
+    if (!node->GetComponent<IPointerHandler>()) return nullptr;
     return node;
 }
 

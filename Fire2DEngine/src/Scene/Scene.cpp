@@ -2,6 +2,7 @@
 #include "Fire2D/Scene/SpriteRenderer.h"
 #include "Fire2D/Scene/LineRenderer.h"
 #include "Fire2D/Scene/ShapeRenderer.h"
+#include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Sprite.h"
 #include "Fire2D/Debug/Debug.h"
 #include "Fire2D/Core/Log.h"
@@ -63,19 +64,35 @@ void Scene::Update(float dt) {
 }
 
 void Scene::FixedUpdate(float dt) {
+    // Snapshot transforms ДО любых движений в этом fixed step'е — для render
+    // interpolation. После snapshot'а: prev_localPosition = localPosition (= state
+    // at step start). Любые OnFixedUpdate/Physics writes двигают только cur.
+    // На рендере lerp(prev, cur, alpha) даёт smooth motion даже при variance
+    // compute-dt vs display refresh.
+    for (auto& obj : m_Objects) {
+        if (!obj->IsAlive()) continue;
+        obj->transform.SnapshotForFixed();
+    }
+
     // Вызываем OnFixedUpdate только для объектов, которые уже прошли OnStart.
     // Новые объекты (в m_Pending) попадут в FixedUpdate со следующего кадра.
-    // Components::OnFixedUpdate — ДО GameObject::OnFixedUpdate (same convention
-    // как для OnUpdate/OnLateUpdate). Component'ы НЕ получают OnStart здесь:
-    // он триггерится в Update-phase когда компонент впервые видит OnUpdate;
-    // если объект только что Instantiate'нут, его компонент пропустит первый
-    // FixedUpdate (как и в Unity).
+    // Component'ы НЕ получают OnStart здесь: он триггерится в Update-phase
+    // когда компонент впервые видит OnUpdate; если объект только что
+    // Instantiate'нут, его компонент пропустит первый FixedUpdate (как и в Unity).
+    //
+    // **Порядок в Fixed-фазе ОБРАТНЫЙ Update/LateUpdate:** сначала GameObject
+    // script, потом Components. Это Unity-like "script sets velocity →
+    // physics-like component applies". Без этого KinematicBody2D::OnFixedUpdate
+    // (component) применил бы velocity которую Player::OnFixedUpdate (GameObject)
+    // ещё не задал в этом step'е — получили бы 1-frame lag по input'у и
+    // confusing visible velocity state (vel.y=-2 на полу вместо 0 после ground-stick
+    // обнуления).
     for (auto& obj : m_Objects) {
         if (!obj->IsAlive() || !obj->m_Started) continue;
+        obj->OnFixedUpdate(dt);  // script first (sets velocity / pending state)
         obj->ForEachComponent([dt](Component& c) {
-            if (c.m_Started) c.OnFixedUpdate(dt);
+            if (c.m_Started) c.OnFixedUpdate(dt);  // physics-like apply after
         });
-        obj->OnFixedUpdate(dt);
     }
     // Физика — после пользовательского OnFixedUpdate.
     // Integrate forces → narrowphase → resolve → OnTrigger*/OnCollision*.
@@ -100,7 +117,11 @@ void Scene::Render() {
     }
 
     // Фаза 1: автоматический SpriteBatch для всех SpriteRenderer-компонентов.
-    // Позиция/поворот/масштаб берутся из world-transform (учитывая иерархию).
+    // Позиция/поворот берутся из render-time INTERPOLATED transform — lerp
+    // между prev_localPosition (snapshot'нутым в начале последнего fixed step'а)
+    // и localPosition (текущим). Это даёт плавное движение на uniform vsync
+    // дисплее даже когда compute-dt варьирует ± 30%.
+    const float renderAlpha = Graphics::RenderAlpha();
     m_Batch.Begin();
     for (const auto& obj : m_Objects) {
         if (!obj->IsAlive()) continue;
@@ -108,14 +129,14 @@ void Scene::Render() {
         auto* sr = obj->GetComponent<SpriteRenderer>();
         if (!sr || !sr->enabled || !sr->texture) continue;
 
-        const Vec2 wpos = obj->transform.position();
+        const Vec2 wpos = obj->transform.RenderPosition(renderAlpha);
         const Vec2 wsc  = obj->transform.scale();
 
         Graphics::Sprite s;
         s.texture  = sr->texture;
         s.position = wpos;
         s.size     = { sr->size.x * wsc.x, sr->size.y * wsc.y };
-        s.rotation = obj->transform.rotation();
+        s.rotation = obj->transform.RenderRotation(renderAlpha);
         s.origin   = sr->origin;
         s.color    = sr->color;
         s.uvRect   = sr->uvRect;
@@ -166,8 +187,12 @@ void Scene::Clear() {
 }
 
 void Scene::FlushPending() {
-    for (auto& p : m_Pending)
+    for (auto& p : m_Pending) {
+        // Snap prev = cur для новых объектов — иначе первый рендер интерполировал
+        // бы из дефолта (0,0) к spawn-позиции (визуальный "вылет" из угла).
+        p->transform.SnapshotForFixed();
         m_Objects.push_back(std::move(p));
+    }
     m_Pending.clear();
 }
 

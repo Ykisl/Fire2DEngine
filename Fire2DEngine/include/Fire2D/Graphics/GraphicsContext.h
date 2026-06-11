@@ -34,4 +34,12 @@ FIRE2D_EXPORT void  SetFrameDeltaTime(float dt);
 FIRE2D_EXPORT float LastDeltaTime();
 FIRE2D_EXPORT float SmoothDeltaTime();
 
+// Render-time interpolation alpha ∈ [0, 1). Application::Frame() выставляет
+// перед render'ом: alpha = m_FixedAccum / m_FixedStep. SpriteBatch + Camera
+// follow используют для lerp(prev, cur, alpha) → плавное движение независимо
+// от variance compute-dt vs uniform vsync display rate. См. CLAUDE.md
+// "render interpolation".
+FIRE2D_EXPORT void  SetRenderAlpha(float alpha);
+FIRE2D_EXPORT float RenderAlpha();
+
 } // namespace Fire2D::Graphics

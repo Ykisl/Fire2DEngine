@@ -66,8 +66,11 @@ public:
     }
 
     // --- Фиксированный шаг --------------------------------------------------
-    void  SetFixedStep(float dt) { m_FixedStep = dt; }
-    float FixedStep() const      { return m_FixedStep; }
+    // Тонкая оболочка над Fire2D::Time::SetFixedDeltaTime / FixedDeltaTime.
+    // Сохранена для backward-compat; новый код может звать `Time::SetFixedDeltaTime`
+    // напрямую (короче и не требует ссылки на Application).
+    void  SetFixedStep(float dt);
+    float FixedStep() const;
 
     // --- Прочее -------------------------------------------------------------
     Window&             GetWindow() { return *m_Window; }
@@ -95,7 +98,7 @@ private:
     std::unique_ptr<Scene>              m_Scene;        // активная сцена
     std::unique_ptr<Scene>              m_PendingScene; // сцена, которая заменит активную в конце кадра
 
-    float  m_FixedStep  = 1.0f / 50.0f;
+    // m_FixedStep удалён — single source of truth теперь Time::FixedDeltaTime().
     float  m_FixedAccum = 0.0f;
     bool   m_Running    = true;
     bool   m_Rendering  = false;

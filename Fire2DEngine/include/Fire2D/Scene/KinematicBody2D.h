@@ -77,9 +77,13 @@ public:
     bool IsOnCeiling() const { return lastMove.ceiling;  }
     bool IsOnWall()    const { return lastMove.hitX;     }
 
-    // Component lifecycle.
+    // Component lifecycle. autoMove двигает body в OnFixedUpdate с фиксированным
+    // dt — это даёт детерминированное движение, совместимое с render-time
+    // interpolation (см. Transform::RenderPosition). Если хочется кастомный
+    // integration в OnUpdate / OnLateUpdate — autoMove = false и MoveAndCollide
+    // вручную.
     void OnStart() override;
-    void OnLateUpdate(float dt) override;
+    void OnFixedUpdate(float dt) override;
 };
 
 } // namespace Fire2D

@@ -4,6 +4,7 @@ set(FIRE2D_SOURCES
     src/Core/Application.cpp
     src/Core/AssetManager.cpp
     src/Core/Log.cpp
+    src/Core/Time.cpp
     src/Graphics/EngineConstants.cpp
     src/Graphics/Text/Font.cpp
     src/Graphics/GraphicsContext.cpp

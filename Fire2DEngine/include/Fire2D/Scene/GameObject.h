@@ -37,6 +37,15 @@ public:
     float localRotation = 0.0f;
     Vec2  localScale    = { 1.0f, 1.0f };
 
+    // Snapshot пред. fixed step'а (для render-time interpolation).
+    // Engine копирует cur -> prev в начале каждой Scene::FixedUpdate(step),
+    // затем OnFixedUpdate / физика двигают cur. На рендере SpriteBatch берёт
+    // RenderPosition/RenderRotation которые lerp'ят между prev и cur по alpha
+    // = m_FixedAccum / m_FixedStep ∈ [0, 1). Так motion на экране плавный
+    // независимо от variance compute-dt vs vsync-display-rate.
+    Vec2  prev_localPosition = { 0.0f, 0.0f };
+    float prev_localRotation = 0.0f;
+
     // Мировые координаты (Unity: transform.position/rotation/lossyScale).
     Vec2  position() const override;
     float rotation() const override;
@@ -46,6 +55,22 @@ public:
     // Автоматически конвертирует в local через обратный transform родителя.
     void SetPosition(Vec2 world) override;
     void SetRotation(float world) override;
+
+    // Render-time interpolated world position/rotation. Используется
+    // SpriteBatch'ем — на рендере выдаёт lerp(prev, cur, alpha). При
+    // alpha = 0 возвращает позицию пред. фиксированного шага, при alpha → 1
+    // → текущую. Walk родительской цепи рекурсивно (каждый уровень
+    // интерполируется независимо).
+    Vec2  RenderPosition(float alpha) const;
+    float RenderRotation(float alpha) const;
+
+    // Snapshot для следующего цикла интерполяции: prev = cur. Вызывается
+    // engine'ом в начале каждой Scene::FixedUpdate и в FlushPending для
+    // новых объектов (чтобы первый рендер не лерпил из (0,0) в spawn).
+    void SnapshotForFixed() {
+        prev_localPosition = localPosition;
+        prev_localRotation = localRotation;
+    }
 
 private:
     friend class GameObject;
@@ -86,22 +111,44 @@ public:
         return ptr;
     }
 
+    // Unity-style component lookup: dynamic_cast match, не typeid-exact.
+    //
+    // GetComponent<T>() — FirstOrNull: первый component на объекте который
+    //   dynamic_cast<T*> успешно. Ищет и подклассы тоже:
+    //     • GetComponent<BoxCollider>()  → найдёт BoxCollider
+    //     • GetComponent<Collider>()     → найдёт BoxCollider (родитель совпал!)
+    //     • GetComponent<Graphic>()      → найдёт Image или Text
+    //     • GetComponent<IPointerHandler>() → найдёт Button (через interface)
+    //
+    // GetComponents<T>() — std::vector<T*> ВСЕХ компонентов проходящих
+    //   dynamic_cast<T*>. Если на объекте Image + Text + Button, то
+    //   GetComponents<Graphic>() вернёт {Image, Text} (и не Button, у него нет
+    //   Graphic). Порядок implementation-defined (unordered_map).
+    //
+    // **Внимание:** typeid-exact lookup'а больше нет. Раньше `GetComponent<T>`
+    // искал по typeid → возвращал nullptr для абстрактных баз → silent bugs
+    // (например, KinematicBody2D::MoveAndCollide вызывал GetComponent<Collider>()
+    // → получал nullptr → не исключал свой коллайдер из SweepAABB → игрока
+    // launching'ало от собственного hitbox'а каждый кадр). Unity-style
+    // конструктивно невозможен такой класс багов.
+    //
+    // Cost: O(N) проходка по компонентам объекта + dynamic_cast (cheap для
+    // single inheritance, что у нас и есть). N обычно ≤10, так что O(N) ≈ O(1).
     template<typename T>
     T* GetComponent() const {
-        auto it = m_Components.find(std::type_index(typeid(T)));
-        if (it == m_Components.end()) return nullptr;
-        return static_cast<T*>(it->second.get());
-    }
-
-    // FindComponent ищет ЛЮБОЙ компонент, который dynamic_cast'ится к TBase.
-    // Отличается от GetComponent (точный typeid match): нужен для абстрактных
-    // баз вроде Graphic, под которые наследуются Image/Text.
-    template<typename TBase>
-    TBase* FindComponent() const {
         for (const auto& [tid, c] : m_Components) {
-            if (auto* p = dynamic_cast<TBase*>(c.get())) return p;
+            if (auto* p = dynamic_cast<T*>(c.get())) return p;
         }
         return nullptr;
+    }
+
+    template<typename T>
+    std::vector<T*> GetComponents() const {
+        std::vector<T*> result;
+        for (const auto& [tid, c] : m_Components) {
+            if (auto* p = dynamic_cast<T*>(c.get())) result.push_back(p);
+        }
+        return result;
     }
 
     // Итерация по всем компонентам объекта. Порядок — implementation-defined
@@ -230,6 +277,29 @@ inline void Transform::SetPosition(Vec2 world) {
 inline void Transform::SetRotation(float world) {
     if (!m_Owner || !m_Owner->m_Parent) { localRotation = world; return; }
     localRotation = world - m_Owner->m_Parent->transform.rotation();
+}
+
+inline Vec2 Transform::RenderPosition(float alpha) const {
+    const Vec2 localInterp = {
+        prev_localPosition.x + (localPosition.x - prev_localPosition.x) * alpha,
+        prev_localPosition.y + (localPosition.y - prev_localPosition.y) * alpha,
+    };
+    if (!m_Owner || !m_Owner->m_Parent) return localInterp;
+    const Transform& p = m_Owner->m_Parent->transform;
+    const Vec2  pp = p.RenderPosition(alpha);
+    const float pr = p.RenderRotation(alpha);
+    const Vec2  ps = p.scale();   // scale interpolation TODO (редко меняется in-frame)
+    const Vec2  scaled{ localInterp.x * ps.x, localInterp.y * ps.y };
+    const float c = std::cos(pr), s = std::sin(pr);
+    return { pp.x + c*scaled.x - s*scaled.y,
+             pp.y + s*scaled.x + c*scaled.y };
+}
+
+inline float Transform::RenderRotation(float alpha) const {
+    const float localInterp =
+        prev_localRotation + (localRotation - prev_localRotation) * alpha;
+    if (!m_Owner || !m_Owner->m_Parent) return localInterp;
+    return m_Owner->m_Parent->transform.RenderRotation(alpha) + localInterp;
 }
 
 } // namespace Fire2D

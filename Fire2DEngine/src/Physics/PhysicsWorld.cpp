@@ -104,6 +104,30 @@ void PhysicsWorld::IntegrateCCD(Rigidbody2D* rb, float dt) {
             pos.y + delta.y * advance
         });
 
+        // --- CCD collision events ----------------------------------------
+        // Эмитим OnCollisionEnter на обеих сторонах. Без этого CCD-bullet
+        // bounce'ался бы молча — Phase 4 narrowphase не находит overlap
+        // (мы стоим на TOI - backoff, ВНЕ обстракции) и Phase 5 events не
+        // выстреливают. Игра не могла бы реагировать на удар пули.
+        //
+        // Synthesize Contact: normal a→b convention (от self к obstacle).
+        // CCDHit.normal — от surface в сторону тела, инвертируем.
+        // penetration = 0 (мы остановились на TOI, никакого overlap'а).
+        Contact ctc;
+        ctc.a           = self;
+        ctc.b           = hit.collider;
+        ctc.normal      = { -hit.normal.x, -hit.normal.y };
+        ctc.point       = hit.point;
+        ctc.penetration = 0.0f;
+
+        auto* selfGO = self->gameObject;
+        auto* hitGO  = hit.collider ? hit.collider->gameObject : nullptr;
+        // Если user в OnCollisionEnter сделает Destroy() — IsAlive guard
+        // защищает второй dispatch + остаток iter loop'а ниже.
+        if (selfGO && selfGO->IsAlive()) selfGO->OnCollisionEnter(hit.collider, ctc);
+        if (hitGO  && hitGO->IsAlive())  hitGO->OnCollisionEnter(self, ctc);
+        if (!selfGO || !selfGO->IsAlive()) return;  // bullet self-destructed
+
         // Bounce velocity по surface normal (с restitution).
         const float vDotN = vel.x * hit.normal.x + vel.y * hit.normal.y;
         if (vDotN < 0.0f) {  // moving into surface
@@ -170,6 +194,14 @@ void PhysicsWorld::Step(float dt) {
         if (!(*it)->gameObject || !(*it)->gameObject->IsAlive()) it = m_Colliders.erase(it);
         else                                                       ++it;
     }
+
+    // --- Phase 0: Pre-integrate grid rebuild --------------------------------
+    // Нужен для SweepCCD в Phase 1: CCD-тела sweep'ятся ДО Phase 2 narrowphase'а,
+    // и без свежего grid'а пришлось бы делать O(N) проход по m_Colliders на
+    // каждый sweep iter — для bullets это получалось O(N²). Этот rebuild видит
+    // post-last-frame-resolve positions, что корректно для static obstacles
+    // (главный CCD use case) и приблизительно корректно для dynamic.
+    RebuildGrid();
 
     // --- Phase 1: Integrate forces для всех Rigidbody2D ---------------------
     // Один RB на GameObject; собираем уникальный set.

@@ -23,4 +23,10 @@ void  SetFrameDeltaTime(float dt) {
 float LastDeltaTime()   { return s_LastDt; }
 float SmoothDeltaTime() { return s_SmoothDt; }
 
+static float s_RenderAlpha = 0.0f;
+void  SetRenderAlpha(float a) {
+    s_RenderAlpha = a < 0.0f ? 0.0f : (a >= 1.0f ? 0.9999f : a);
+}
+float RenderAlpha() { return s_RenderAlpha; }
+
 } // namespace Fire2D::Graphics

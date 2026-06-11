@@ -100,13 +100,17 @@ public:
 
     // --- SweepAABB (kinematic move-and-collide) ----------------------------
     // Двигает AABB(center, halfSize) на delta и резолвит overlap'ы с solid
-    // collider'ами через iterative position-based depenetration. Returns
-    // final position + контактные флаги для game-кода.
+    // collider'ами через **axis-separated** position-based depenetration
+    // (X-фаза → Y-фаза). Returns final position + контактные флаги для game-кода.
     //
-    // Это **не TOI sweep** — порядок: двинули → нашли overlapping → push'нули
-    // out. Для медленных kinematic body (<halfSize * 4 за frame) этого
-    // достаточно. Для очень быстрых требуется sub-stepping в caller'е (или
-    // CCD в будущем — Phase J7).
+    // Это **не TOI sweep** — порядок: двинули по X → депенетрейшн → двинули
+    // по Y → депенетрейшн. Каждая фаза проецирует contact push на свою ось:
+    // X-фаза берёт X-компонент normal'а, Y-фаза — Y-компонент. Это
+    // конструктивно устраняет SAT corner-snag (когда min-overlap SAT выбирает
+    // "не ту" ось push'а при пересечении внешнего угла row'а тайлов).
+    //
+    // Для медленных kinematic body (<halfSize * 4 за frame) этого достаточно.
+    // Для очень быстрых требуется sub-stepping в caller'е (или CCD в будущем).
     //
     // ignore — пропустить этот collider (типично — sibling collider того
     // же GameObject'а, чтобы не push'аться от собственного коллайдера).
@@ -117,9 +121,9 @@ public:
         Vec2 position { 0.0f, 0.0f };  // final resolved center
         Vec2 normal   { 0.0f, 0.0f };  // surface normal (a→b inverted) primary contact
         bool hit      = false;
-        bool grounded = false;          // any contact normal.y > 0.7 (45° threshold)
-        bool ceiling  = false;
-        bool hitWall  = false;
+        bool grounded = false;          // Y-фаза push'нула вверх при delta.y < 0
+        bool ceiling  = false;          // Y-фаза push'нула вниз при delta.y > 0
+        bool hitWall  = false;          // X-фаза push'нула против direction of motion
     };
 
     SweepAABBHit SweepAABB(Vec2 center, Vec2 halfSize, Vec2 delta,

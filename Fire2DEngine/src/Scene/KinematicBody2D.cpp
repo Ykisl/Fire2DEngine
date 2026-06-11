@@ -40,6 +40,8 @@ KinematicBody2D::MoveResult KinematicBody2D::MoveAndCollide(Math::Vec2 delta) {
         // Path 2: против всех solid PolygonCollider/Box/Circle. Для slope-
         // heavy уровней без tilemap. Игнорируем sibling collider того же
         // GameObject'а — иначе body будет push'аться от своего же hitbox'а.
+        // GetComponent теперь Unity-style (dynamic_cast match) — находит
+        // BoxCollider/Circle/Polygon как Collider*.
         auto* selfCollider = gameObject->GetComponent<Collider>();
         const auto hit = world->SweepAABB(from, halfSize, delta,
                                           selfCollider, /*hitTriggers=*/false);
@@ -61,11 +63,10 @@ KinematicBody2D::MoveResult KinematicBody2D::MoveAndCollide(Math::Vec2 delta) {
     return r;
 }
 
-void KinematicBody2D::OnLateUpdate(float dt) {
+void KinematicBody2D::OnFixedUpdate(float dt) {
     if (!autoMove) return;
-    // Clamp big spikes — типично для платформера, чтобы при tab-out на 1 сек
-    // не телепортировались через стены.
-    if (dt > 0.05f) dt = 0.05f;
+    // dt здесь — m_FixedStep (детерминированный, обычно 1/60). Не клампим,
+    // потому что engine уже гарантирует разумную верхнюю границу.
     MoveAndCollide(velocity * dt);
     // Стандартная collision-response: на ударе обнуляем компоненту скорости.
     if (lastMove.hitX) velocity.x = 0.0f;

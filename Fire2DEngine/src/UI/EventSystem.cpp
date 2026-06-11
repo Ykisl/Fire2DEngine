@@ -41,11 +41,11 @@ void EventSystem::OnUpdate(float /*dt*/) {
     // --- Enter / Exit ---------------------------------------------------
     if (hovered != m_LastHover) {
         if (m_LastHover && m_LastHover->IsAlive()) {
-            if (auto* h = m_LastHover->FindComponent<IPointerHandler>())
+            if (auto* h = m_LastHover->GetComponent<IPointerHandler>())
                 h->OnPointerExit();
         }
         if (hovered) {
-            if (auto* h = hovered->FindComponent<IPointerHandler>())
+            if (auto* h = hovered->GetComponent<IPointerHandler>())
                 h->OnPointerEnter();
         }
         m_LastHover = hovered;
@@ -55,14 +55,14 @@ void EventSystem::OnUpdate(float /*dt*/) {
     if (Input::IsMousePressed(Input::MouseButton::Left)) {
         m_PressTarget = hovered;
         if (m_PressTarget) {
-            if (auto* h = m_PressTarget->FindComponent<IPointerHandler>())
+            if (auto* h = m_PressTarget->GetComponent<IPointerHandler>())
                 h->OnPointerDown();
         }
 
         // Эксклюзивный фокус: новый Selectable под кликом перехватывает
         // выделение. Если кликнули в пустоту — снимаем все выделения.
         Selectable* newSel = m_PressTarget
-            ? m_PressTarget->FindComponent<Selectable>()
+            ? m_PressTarget->GetComponent<Selectable>()
             : nullptr;
         SetSelected(newSel ? m_PressTarget : nullptr);
     }
@@ -70,7 +70,7 @@ void EventSystem::OnUpdate(float /*dt*/) {
     // --- Up / Click ----------------------------------------------------
     if (Input::IsMouseReleased(Input::MouseButton::Left)) {
         if (m_PressTarget && m_PressTarget->IsAlive()) {
-            if (auto* h = m_PressTarget->FindComponent<IPointerHandler>()) {
+            if (auto* h = m_PressTarget->GetComponent<IPointerHandler>()) {
                 h->OnPointerUp();
                 // Click fires только если up на том же target, что и down.
                 if (hovered == m_PressTarget) h->OnPointerClick();
@@ -91,13 +91,13 @@ void EventSystem::SetSelected(GameObject* go) {
     if (m_CurrentSelected == go) return;
 
     if (m_CurrentSelected && m_CurrentSelected->IsAlive()) {
-        if (auto* s = m_CurrentSelected->FindComponent<Selectable>()) {
+        if (auto* s = m_CurrentSelected->GetComponent<Selectable>()) {
             s->NotifySelectionChanged(false);
         }
     }
     m_CurrentSelected = go;
     if (m_CurrentSelected) {
-        if (auto* s = m_CurrentSelected->FindComponent<Selectable>()) {
+        if (auto* s = m_CurrentSelected->GetComponent<Selectable>()) {
             s->NotifySelectionChanged(true);
         }
     }

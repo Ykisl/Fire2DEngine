@@ -13,7 +13,7 @@ namespace {
 ILayoutElement* FindLayoutElementOnSelf(GameObject* go) {
     if (!go) return nullptr;
     if (auto* asGo = dynamic_cast<ILayoutElement*>(go)) return asGo;
-    return go->FindComponent<ILayoutElement>();
+    return go->GetComponent<ILayoutElement>();
 }
 
 } // namespace

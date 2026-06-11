@@ -2,6 +2,7 @@
 #include "Fire2D/Animation/TweenManager.h"
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Core/Log.h"
+#include "Fire2D/Core/Time.h"
 #include "Fire2D/Graphics/Camera2D.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Input/Input.h"
@@ -125,11 +126,20 @@ void Application::Frame() {
     Animation::TweenManager::Instance().Tick(dt);
 
     // Фиксированный шаг — вызывает OnFixedUpdate у объектов 0..N раз за кадр.
+    // Source of truth — Time::FixedDeltaTime() (Unity-style).
+    const float fixedStep = Time::FixedDeltaTime();
     m_FixedAccum += dt;
-    while (m_FixedAccum >= m_FixedStep) {
-        m_Scene->FixedUpdate(m_FixedStep);
-        m_FixedAccum -= m_FixedStep;
+    while (m_FixedAccum >= fixedStep) {
+        m_Scene->FixedUpdate(fixedStep);
+        m_FixedAccum -= fixedStep;
     }
+
+    // Render-time interpolation alpha — доля следующего fixed step'а,
+    // накопившаяся к моменту рендера. SpriteBatch и camera follow используют
+    // для lerp(prev, cur, alpha) → плавное движение независимо от variance
+    // compute-dt vs uniform vsync display rate (классическая Glenn Fiedler
+    // "Fix Your Timestep!" interpolation).
+    Graphics::SetRenderAlpha(m_FixedAccum / fixedStep);
 
     // Переменный шаг — вызывает OnUpdate у объектов один раз.
     m_Scene->Update(dt);
@@ -167,6 +177,9 @@ void Application::RenderOnly() {
 void Application::EmscriptenFrameThunk(void* self) {
     static_cast<Application*>(self)->Frame();
 }
+
+void  Application::SetFixedStep(float dt) { Time::SetFixedDeltaTime(dt); }
+float Application::FixedStep() const      { return Time::FixedDeltaTime(); }
 
 void Application::Run() {
     // 1. Пользовательский pre-init hook видит дефолтный WindowDesc и может

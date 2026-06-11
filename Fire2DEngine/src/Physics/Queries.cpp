@@ -6,6 +6,7 @@
 #include "Fire2D/Physics/CircleCollider.h"
 #include "Fire2D/Physics/Collider.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
+#include "Fire2D/Physics/PolygonCollider.h"
 #include "Fire2D/Scene/GameObject.h"
 #include "Physics/CollisionInternal.h"
 
@@ -133,21 +134,40 @@ std::vector<Collider*> PhysicsWorld::OverlapBox(Vec2 center, Vec2 size) const {
 }
 
 // --- SweepAABB (kinematic move-and-collide) ---------------------------------
+//
+// Axis-separated movement (X-фаза → Y-фаза) с проекцией push'а на движущуюся
+// ось. Это standard pattern Celeste / Hollow Knight / классических 2D-платформеров,
+// который formal'но устраняет SAT corner-snag: когда AABB пересекает внешний
+// угол row'а из тайлов, min-overlap SAT мог выбрать X-ось и push'нуть игрока
+// горизонтально назад (→ hitWall → velocity.x = 0 → "застрял на углу и упал").
+// Axis-separated невозможен на corner потому что каждая ось резолвится отдельно
+// и нет конкуренции "X-overlap vs Y-overlap" — push в X-фазе берёт только
+// X-компоненту contact'а, в Y-фазе — Y-компоненту. SAT-min-axis ambiguity
+// схлопывается потому что contact с |normal.x|≈0 даёт нулевой X-push
+// (Y-фаза подхватит). Слопы (PolygonCollider с diagonal normal) тоже работают
+// — diagonal contact в X-фазе пушит игрока на X-проекцию нормали (= игрок
+// поднимается по наклону горизонтально), в Y-фазе берётся Y-компонент.
+//
+// Flag semantics — теперь semantic, без angle-threshold magic:
+//   • hitWall  — X-фаза push'нула в направлении ПРОТИВ delta.x
+//   • grounded — Y-фаза push'нула вверх при delta.y < 0
+//   • ceiling  — Y-фаза push'нула вниз при delta.y > 0
 
 PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
     Vec2 center, Vec2 halfSize, Vec2 delta,
     const ColliderPredicate& pred, bool hitTriggers) const
 {
     SweepAABBHit out;
-    out.position = center + delta;
+    out.position = center;
 
     RebuildGrid();
 
-    // Broadphase: bounding box, охватывающий и старт и конец path + halfSize.
+    // Broadphase: bounding box, охватывающий старт + end-position + halfSize.
+    const Vec2 endPos { center.x + delta.x, center.y + delta.y };
     const Vec2 startMin = { center.x - halfSize.x, center.y - halfSize.y };
     const Vec2 startMax = { center.x + halfSize.x, center.y + halfSize.y };
-    const Vec2 endMin   = { out.position.x - halfSize.x, out.position.y - halfSize.y };
-    const Vec2 endMax   = { out.position.x + halfSize.x, out.position.y + halfSize.y };
+    const Vec2 endMin   = { endPos.x - halfSize.x, endPos.y - halfSize.y };
+    const Vec2 endMax   = { endPos.x + halfSize.x, endPos.y + halfSize.y };
 
     Rect pathAABB{
         std::min(startMin.x, endMin.x),
@@ -159,77 +179,94 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
     std::vector<Collider*> candidates;
     m_Grid.Query(pathAABB, candidates);
 
-    // Iterative position-based depenetration. Несколько проходов нужны когда
-    // push из одной коллизии вытаскивает в другую (corner / stacked solids).
-    constexpr int   kMaxIters         = 4;
-    constexpr float kPenetrationEps   = 0.0005f;
-    constexpr float kFloorThreshold   = 0.7f;    // cos(~45°)
+    constexpr int   kMaxIters       = 4;
+    constexpr float kPenetrationEps = 0.0005f;
 
     float bestPen = 0.0f;
     Vec2  bestNormal { 0.0f, 0.0f };
-    bool  anyContact = false;
 
-    for (int iter = 0; iter < kMaxIters; ++iter) {
-        bool pushed = false;
+    // Один проход для оси `axis` (0 = X, 1 = Y), уже после применения delta
+    // этой оси к out.position. Iter loop конвергирует push'и (push из одной
+    // коллизии может ввести в другую — corner / stacked solids).
+    auto runAxisPass = [&](int axis, float deltaAxis) {
+        for (int iter = 0; iter < kMaxIters; ++iter) {
+            bool pushed = false;
 
-        for (Collider* c : candidates) {
-            if (!c || !c->gameObject || !c->gameObject->IsAlive()) continue;
-            if (!hitTriggers && c->isTrigger) continue;
-            if (pred && !pred(c)) continue;
+            for (Collider* c : candidates) {
+                if (!c || !c->gameObject || !c->gameObject->IsAlive()) continue;
+                if (!hitTriggers && c->isTrigger) continue;
+                if (pred && !pred(c)) continue;
 
-            Contact contacts[detail::kMaxContactsPerPair];
-            const int n = detail::AABBVsColliderContact(out.position, halfSize, c, contacts);
-            if (n == 0) continue;
+                Contact contacts[detail::kMaxContactsPerPair];
+                const int n = detail::AABBVsColliderContact(out.position, halfSize, c, contacts);
+                if (n == 0) continue;
 
-            // === Manifold-level resolution === — на пару (self, c) выбираем
-            // ОДИН контакт с max penetration и push'аем по нему один раз.
-            // Узкое место предыдущей версии: face-on-face SAT возвращает 2
-            // контакта с одинаковыми normal+pen → push был сделан дважды
-            // (2× over-correction → джиттер игрока на полу каждый кадр).
-            int bestIdx = -1;
-            for (int i = 0; i < n; ++i) {
-                if (contacts[i].penetration <= kPenetrationEps) continue;
-                if (bestIdx < 0 || contacts[i].penetration > contacts[bestIdx].penetration) {
-                    bestIdx = i;
+                // Выбираем contact с max proj-depth на текущей оси. Это и есть
+                // ключ axis-separated: SAT выбрал normal с некоторым углом,
+                // но pushaем мы только axis-проекцию. Для axis-aligned Box
+                // (тайл) normal чисто по оси, proj = penetration. Для polygon
+                // (slope) normal диагональный, proj = penetration * |n.axis|.
+                int   bestIdx  = -1;
+                float bestProj = 0.0f;
+                for (int i = 0; i < n; ++i) {
+                    if (contacts[i].penetration <= kPenetrationEps) continue;
+                    const float nAxis = (axis == 0) ? contacts[i].normal.x
+                                                    : contacts[i].normal.y;
+                    const float proj = contacts[i].penetration * std::fabs(nAxis);
+                    if (proj <= kPenetrationEps) continue;
+                    if (proj > bestProj) { bestProj = proj; bestIdx = i; }
+                }
+                if (bestIdx < 0) continue;
+
+                const auto& ct = contacts[bestIdx];
+                const float nAxis = (axis == 0) ? ct.normal.x : ct.normal.y;
+                // Escape direction вдоль axis = -sign(nAxis), magnitude = proj.
+                // (Эквивалент: -nAxis * (proj / |nAxis|).)
+                const float pushAxis = (nAxis > 0.0f ? -1.0f : 1.0f) * bestProj;
+
+                if (!c->isTrigger) {
+                    if (axis == 0) out.position.x += pushAxis;
+                    else           out.position.y += pushAxis;
+                    pushed = true;
+                }
+
+                out.hit = true;
+
+                // Flags — semantic, без angle thresholds.
+                if (axis == 0) {
+                    // hitWall: push идёт против direction of motion. Без
+                    // движения по X "стенка" semantic'и не имеет — pure
+                    // depenetration не считается hit'ом.
+                    if (deltaAxis != 0.0f &&
+                        ((pushAxis > 0.0f) != (deltaAxis > 0.0f))) {
+                        out.hitWall = true;
+                    }
+                } else {
+                    // grounded/ceiling — true при ЛЮБОМ Y-push'е соответствующего
+                    // направления, независимо от delta.y. Иначе игрок стоящий
+                    // неподвижно на полу (delta.y = 0) не получил бы grounded,
+                    // что ломает game-code типа "if (grounded) allow jump".
+                    if (pushAxis > 0.0f) out.grounded = true;
+                    if (pushAxis < 0.0f) out.ceiling  = true;
+                }
+
+                // Primary normal — strongest по full penetration (caller info).
+                if (ct.penetration > bestPen) {
+                    bestPen    = ct.penetration;
+                    bestNormal = { -ct.normal.x, -ct.normal.y };
                 }
             }
-            if (bestIdx < 0) continue;
 
-            const auto& ct = contacts[bestIdx];
-            // Convention narrowphase'а: normal == a→b (от нашего AABB к b).
-            // Surface-normal pointing INTO body == -ct.normal.
-            // Чтобы push'нуться ИЗ b, двигаем center вдоль -ct.normal на pen.
-            if (!c->isTrigger) {
-                out.position.x -= ct.normal.x * ct.penetration;
-                out.position.y -= ct.normal.y * ct.penetration;
-                pushed = true;
-            }
-
-            anyContact = true;
-
-            // Surface normal для classification (поверхность → body).
-            const Vec2 sn { -ct.normal.x, -ct.normal.y };
-
-            // Primary normal — сильнейший по penetration (для report'а
-            // в hit.normal).
-            if (ct.penetration > bestPen) {
-                bestPen = ct.penetration;
-                bestNormal = sn;
-            }
-
-            // Аккумулируем classification flags от ВСЕХ контактов — если
-            // body стоит на полу И касается стены, оба флага true. Раньше
-            // эти флаги брались из primary normal'а единственного → wall с
-            // большим pen скрывал grounded.
-            if (sn.y >  kFloorThreshold) out.grounded = true;
-            if (sn.y < -kFloorThreshold) out.ceiling  = true;
-            if (std::fabs(sn.x) > kFloorThreshold) out.hitWall = true;
+            if (!pushed) break;
         }
+    };
 
-        if (!pushed) break;
-    }
+    out.position.x += delta.x;
+    runAxisPass(0, delta.x);
 
-    out.hit = anyContact;
+    out.position.y += delta.y;
+    runAxisPass(1, delta.y);
+
     out.normal = bestNormal;
     return out;
 }
@@ -245,7 +282,18 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABB(
         [ignore](Collider* c) { return c != ignore; }, hitTriggers);
 }
 
-// --- CCD: swept AABB-vs-AABB through Minkowski expansion --------------------
+// --- CCD: swept AABB через slab (Box obstacle) + bisection (non-Box) --------
+//
+// Box obstacle → slab method: точное analytical TOI через Minkowski-expanded
+// AABB и slabs test. Fastest path, used for tile grids.
+//
+// Circle / Polygon obstacle → bisection: ~10 iter binary search по t∈[0,1]
+// с static overlap test (CircleOBB / OBB-vs-Poly SAT) в midpoint. Универсально
+// и точно (precision ~ 2^-10 ≈ 1e-3), но дороже на ~10x чем slab. Нужно
+// чтобы тонкие пули не tunnel'или сквозь диагональные стенки polygon-террейна.
+// (Раньше polygon обстракцию аппроксимировали GetBounds — пуля видела
+// phantom-AABB вокруг ramp'а и могла "ударяться о воздух" или, наоборот,
+// проскакивать угол.)
 
 namespace {
 
@@ -304,6 +352,92 @@ bool SweptPointVsAABB(Vec2 A, Vec2 delta,
     return true;
 }
 
+// Static overlap test: axis-aligned AABB на (center, halfSize) vs collider c.
+// Используется bisection'ом — на каждом midpoint спрашиваем "overlap?" yes/no.
+bool OverlapAABBVsCollider(Vec2 center, Vec2 halfSize, Collider* c) {
+    detail::OBB ourOBB { center, halfSize, { 1.0f, 0.0f }, { 0.0f, 1.0f } };
+    if (auto* cb = dynamic_cast<CircleCollider*>(c)) {
+        return detail::CircleOBB(cb->WorldCenter(), cb->EffectiveRadius(), ourOBB);
+    }
+    if (auto* bb = dynamic_cast<BoxCollider*>(c)) {
+        return detail::OBBOBB(ourOBB, detail::MakeOBB(bb));
+    }
+    if (auto* pb = dynamic_cast<PolygonCollider*>(c)) {
+        // AABB vertices (axis-aligned — тривиально).
+        const Vec2 obbVerts[4] = {
+            { center.x - halfSize.x, center.y - halfSize.y },
+            { center.x + halfSize.x, center.y - halfSize.y },
+            { center.x + halfSize.x, center.y + halfSize.y },
+            { center.x - halfSize.x, center.y + halfSize.y }
+        };
+        detail::PolygonView viewA { obbVerts, 4 };
+        std::vector<Vec2> wvB = pb->WorldVertices();
+        detail::PolygonView viewB { wvB.data(), static_cast<int>(wvB.size()) };
+        Contact tmp[detail::kMaxContactsPerPair];
+        return detail::PolyPolyContact(viewA, viewB, tmp) > 0;
+    }
+    return false;
+}
+
+// Bisection TOI: для не-Box obstacle. center+delta*t — позиция тела на t.
+// Кладёт toi/normal в out*. Возвращает false если miss (overlap=false на t=1).
+bool SweptAABBVsColliderBisect(Vec2 center, Vec2 halfSize, Vec2 delta,
+                                Collider* c, float& outToi, Vec2& outNormal)
+{
+    auto overlapAt = [&](float t) {
+        return OverlapAABBVsCollider(
+            { center.x + delta.x * t, center.y + delta.y * t }, halfSize, c);
+    };
+
+    // Уже overlapping на t=0 — bullet родился внутри. toi=0 с anti-delta normal'ью.
+    if (overlapAt(0.0f)) {
+        outToi = 0.0f;
+        const float ml = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+        outNormal = ml > 1e-6f
+            ? Vec2{ -delta.x / ml, -delta.y / ml }
+            : Vec2{ 0.0f, 1.0f };
+        return true;
+    }
+    // Промах: на конце пути overlap'а нет.
+    if (!overlapAt(1.0f)) return false;
+
+    // Binary search earliest t ∈ (0,1] где overlap становится true.
+    float lo = 0.0f, hi = 1.0f;
+    constexpr int kBisectIters = 10;  // precision = 2^-10 ≈ 1e-3
+    for (int i = 0; i < kBisectIters; ++i) {
+        const float mid = (lo + hi) * 0.5f;
+        if (overlapAt(mid)) hi = mid;
+        else                lo = mid;
+    }
+    outToi = hi;
+
+    // Normal: запрашиваем narrowphase чуть глубже toi, чтобы SAT поймал
+    // clean contact (на самом TOI penetration ≈ 0 → SAT axis вычисляется
+    // на численном шуме). +1e-3 в delta-fraction'е достаточно.
+    const float tNorm = std::min(1.0f, hi + 1e-3f);
+    const Vec2  pNorm { center.x + delta.x * tNorm, center.y + delta.y * tNorm };
+    Contact contacts[detail::kMaxContactsPerPair];
+    const int n = detail::AABBVsColliderContact(pNorm, halfSize, c, contacts);
+
+    if (n > 0) {
+        // Pick deepest contact.
+        int best = 0;
+        for (int i = 1; i < n; ++i) {
+            if (contacts[i].penetration > contacts[best].penetration) best = i;
+        }
+        // Contact.normal = a→b (от body к obstacle). CCDHit.normal — от surface
+        // в сторону body = -contact.normal.
+        outNormal = { -contacts[best].normal.x, -contacts[best].normal.y };
+    } else {
+        // Degenerate (shouldn't happen at hi+ε with confirmed overlap). Fallback.
+        const float ml = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+        outNormal = ml > 1e-6f
+            ? Vec2{ -delta.x / ml, -delta.y / ml }
+            : Vec2{ 0.0f, 1.0f };
+    }
+    return true;
+}
+
 } // namespace
 
 PhysicsWorld::CCDHit PhysicsWorld::SweepCCD(
@@ -320,31 +454,37 @@ PhysicsWorld::CCDHit PhysicsWorld::SweepCCD(
     const float maxY = std::max(center.y + halfSize.y, endCenter.y + halfSize.y);
     const Rect pathAABB{ minX, minY, maxX - minX, maxY - minY };
 
-    // Не делаем RebuildGrid — Step phase 2 уже это сделал перед нашим
-    // вызовом (CCD путь идёт в Phase 1 как раз ПЕРЕД RebuildGrid). Чтобы
-    // CCD работал ДО Phase 2, итерируем m_Colliders напрямую с AABB фильтром.
-    for (Collider* c : m_Colliders) {
+    // Grid query вместо O(N) прохода m_Colliders. Step делает RebuildGrid
+    // в Phase 0 (до integrate), так что grid отражает post-last-frame
+    // positions — точно для static obstacles (главный CCD use case),
+    // приблизительно для dynamic.
+    std::vector<Collider*> candidates;
+    m_Grid.Query(pathAABB, candidates);
+
+    for (Collider* c : candidates) {
         if (!c) continue;
         if (c == ignore) continue;
         if (c->isTrigger) continue;     // triggers ловятся обычным OnTrigger*
         if (!c->gameObject || !c->gameObject->IsAlive()) continue;
 
-        const Rect b = c->GetBounds();
-        // Quick AABB-AABB reject против path.
-        if (b.x + b.width  < pathAABB.x) continue;
-        if (b.y + b.height < pathAABB.y) continue;
-        if (b.x > pathAABB.x + pathAABB.width)  continue;
-        if (b.y > pathAABB.y + pathAABB.height) continue;
-
-        // Minkowski expansion: B-AABB растёт на halfSize.
-        const Vec2 boxMin = { b.x - halfSize.x,
-                              b.y - halfSize.y };
-        const Vec2 boxMax = { b.x + b.width  + halfSize.x,
-                              b.y + b.height + halfSize.y };
-
         float toi;
         Vec2  normal;
-        if (!SweptPointVsAABB(center, delta, boxMin, boxMax, toi, normal)) continue;
+        bool  hit = false;
+
+        if (dynamic_cast<BoxCollider*>(c)) {
+            // Axis-aligned box obstacle — analytical slab method.
+            const Rect b = c->GetBounds();
+            const Vec2 boxMin = { b.x - halfSize.x,
+                                  b.y - halfSize.y };
+            const Vec2 boxMax = { b.x + b.width  + halfSize.x,
+                                  b.y + b.height + halfSize.y };
+            hit = SweptPointVsAABB(center, delta, boxMin, boxMax, toi, normal);
+        } else {
+            // Circle / Polygon obstacle — bisection TOI.
+            hit = SweptAABBVsColliderBisect(center, halfSize, delta, c, toi, normal);
+        }
+
+        if (!hit) continue;
 
         if (toi < best.toi) {
             best.toi      = toi;

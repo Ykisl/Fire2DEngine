@@ -5,8 +5,8 @@
 namespace Fire2D {
 
 // Unity-style интерфейс обработки указателя (мыши/touch). Любой Component
-// может его реализовать — EventSystem найдёт через GameObject::FindComponent
-// и будет звать по событиям.
+// может его реализовать — EventSystem найдёт через GameObject::GetComponent
+// (dynamic_cast match) и будет звать по событиям.
 //
 // Все методы — virtual + пустые по умолчанию: имплементировать только то,
 // что нужно (как IPointerClickHandler vs IPointerEnterHandler в Unity).
