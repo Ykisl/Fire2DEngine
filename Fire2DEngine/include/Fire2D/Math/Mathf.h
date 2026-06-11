@@ -19,6 +19,8 @@ inline constexpr float PI          = Fire2D::Math::Pi;
 inline constexpr float Deg2Rad     = Fire2D::Math::Deg2Rad;
 inline constexpr float Rad2Deg     = Fire2D::Math::Rad2Deg;
 inline constexpr float Epsilon     = 1e-6f;
+// Геометрический tolerance (world units) - см. Math/Constants.h.
+inline constexpr float GeometryEpsilon = Fire2D::Math::GeometryEpsilon;
 inline const     float Infinity    = std::numeric_limits<float>::infinity();
 inline const     float NegInfinity = -std::numeric_limits<float>::infinity();
 

@@ -10,4 +10,11 @@ inline constexpr float HalfPi  = Pi * 0.5f;
 inline constexpr float Deg2Rad = Pi / 180.0f;
 inline constexpr float Rad2Deg = 180.0f / Pi;
 
+// Геометрический epsilon движка - tolerance для collision/geometry сравнений
+// в world units (edge-touch, penetration threshold, degenerate-направления).
+// НЕ путать с Mathf::Epsilon (1e-6, float-precision сравнение чисел):
+// GeometryEpsilon крупнее, потому что выражает "0.1 мм мира - уже касание",
+// а не машинную точность float'а.
+inline constexpr float GeometryEpsilon = 1e-4f;
+
 } // namespace Fire2D::Math

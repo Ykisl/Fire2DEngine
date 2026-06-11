@@ -4,6 +4,7 @@
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
 #include "Fire2D/Physics/Collider.h"
+#include "Fire2D/Physics/Contact.h"
 #include "Fire2D/Physics/UniformGrid.h"
 #include "Fire2D/Scene/Component.h"
 #include "Fire2D/Scene/GameObject.h"
@@ -200,11 +201,6 @@ public:
     std::size_t BroadphaseCellCount() const   { return m_Grid.CellCount(); }
 
 private:
-    // CCD path для Rigidbody2D с useCCD=true. Заменяет teleport `pos += vel*dt`
-    // на iterative TOI sweep с bounce'ом. Вызывается из Step Phase 1. Реализация
-    // в PhysicsWorld.cpp.
-    void IntegrateCCD(class Rigidbody2D* rb, float dt);
-
     // Пара коллайдеров в порядке возрастания указателя — чтобы (a,b) и (b,a)
     // считались одним контактом.
     struct PairKey {
@@ -217,6 +213,29 @@ private:
     static PairKey MakePair(Collider* a, Collider* b) {
         return a < b ? PairKey{a, b} : PairKey{b, a};
     }
+
+    // Контакт одной пары (manifold-точка). Step собирает список и прокачивает
+    // через solver + events. До 2 точек на пару (face-on-face manifold).
+    struct PairContact {
+        PairKey key;
+        Contact contact;
+        bool    isTrigger;
+        bool    hasResolve;
+    };
+
+    // --- Фазы Step'а (по файлу на подсистему) -------------------------------
+    // Phase 1: integrate forces/velocity + CCD-ветка. Integrator.cpp.
+    void IntegrateBodies(float dt);
+    // CCD path для Rigidbody2D с useCCD=true. Заменяет teleport `pos += vel*dt`
+    // на iterative TOI sweep с bounce'ом. Вызывается из IntegrateBodies. Ccd.cpp.
+    void IntegrateCCD(class Rigidbody2D* rb, float dt);
+    // Phase 3: broadphase pairs → narrowphase manifolds. PhysicsWorld.cpp.
+    std::vector<PairContact> CollectContactPairs();
+    // Phase 4: Sequential Impulses resolve (warm start + position + velocity
+    // iterations) + warm-start cache update. ContactSolver.cpp.
+    void ResolveContacts(std::vector<PairContact>& pairs);
+    // Phase 5: OnTrigger*/OnCollision* Enter/Stay/Exit. ContactEvents.cpp.
+    void DispatchContactEvents(const std::vector<PairContact>& pairs);
 
     std::vector<Collider*> m_Colliders;
     // Composite colliders (ICompositeCollider, например TilemapCollider) -

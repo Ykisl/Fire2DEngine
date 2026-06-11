@@ -51,8 +51,17 @@ set(FIRE2D_SOURCES
     src/UI/Text/Text.cpp
     src/UI/Text/RichText.cpp
     src/Physics/PhysicsWorld.cpp
-    src/Physics/Narrowphase.cpp
+    src/Physics/Integrator.cpp
+    src/Physics/ContactSolver.cpp
+    src/Physics/ContactEvents.cpp
+    src/Physics/Ccd.cpp
+    src/Physics/NarrowphaseCircle.cpp
+    src/Physics/NarrowphasePolygon.cpp
+    src/Physics/NarrowphaseDispatch.cpp
+    src/Physics/RayPrimitives.cpp
     src/Physics/Queries.cpp
+    src/Physics/Sweep.cpp
+    src/Physics/PhysicsGlobals.cpp
     src/Physics/UniformGrid.cpp
     src/Physics/Body2D.cpp
     src/Physics/Rigidbody2D.cpp

@@ -55,6 +55,11 @@ std::shared_ptr<Graphics::Texture> MakeBoxTex() {
     return Graphics::Texture::FromPixels(px.data(), N, N, RHI::PixelFormat::RGBA8, Graphics::TextureOptions{});
 }
 
+// Единая плотность всех динамических тел (кг на м² мира). Mass = area *
+// density - крупный объект тяжелее, столкновения выглядят физично
+// (мелкий мяч не расталкивает большой ящик).
+constexpr float kDensity = 1.5f;
+
 // Стенка — static collider (без Rigidbody2D). Используется для bounds.
 class Wall : public GameObject {
 public:
@@ -94,7 +99,7 @@ public:
         col->friction  = 0.3f;     // среднее трение — круги катятся, но замедляются
 
         auto* rb = AddComponent<Rigidbody2D>();
-        rb->mass        = 1.0f;
+        rb->mass        = Pi * m_Radius * m_Radius * kDensity;   // area * density
         rb->restitution = 0.6f;     // меньше bounce — drama от вращения, не от прыжков
         rb->linearDrag  = 0.02f;
         rb->angularDrag = 0.05f;    // вращение тоже затухает
@@ -136,8 +141,8 @@ public:
         col->friction  = 0.5f;
 
         auto* rb = AddComponent<Rigidbody2D>();
-        // Area ≈ π·r² для regular polygon (close approx); плотность ~постоянная.
-        rb->mass        = m_Radius * m_Radius * Pi * 1.5f;
+        // Area ≈ π·r² для regular polygon (close approx).
+        rb->mass        = Pi * m_Radius * m_Radius * kDensity;
         rb->restitution = 0.25f;
         rb->linearDrag  = 0.03f;
         rb->angularDrag = 0.08f;
@@ -178,7 +183,7 @@ public:
         col->friction  = 0.0f;
 
         auto* rb = AddComponent<Rigidbody2D>();
-        rb->mass        = 0.05f;
+        rb->mass        = Pi * 0.09f * 0.09f * kDensity;   // area * density (~0.04)
         rb->restitution = 0.95f;       // высокий bounce — пуля прыгает
         rb->linearDrag  = 0.0f;        // никакого drag — летим вечно
         rb->useGravity  = false;       // bullet'ы не падают
@@ -215,7 +220,7 @@ public:
         col->friction  = 0.6f;     // выше чем у мячиков — для красивого stacking
 
         auto* rb = AddComponent<Rigidbody2D>();
-        rb->mass        = m_Size.x * m_Size.y * 2.0f;  // плотность ~постоянная
+        rb->mass        = m_Size.x * m_Size.y * kDensity;  // area * density
         rb->restitution = 0.2f;     // боксы не прыгают
         rb->linearDrag  = 0.05f;
         rb->angularDrag = 0.1f;

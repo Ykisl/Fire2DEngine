@@ -3,6 +3,7 @@
 #include "Fire2D/Graphics/Camera2D.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Sprite.h"
+#include "Physics/CapsuleResolve.h"
 #include "Physics/CollisionInternal.h"
 
 #include <algorithm>
@@ -89,7 +90,7 @@ Tilemap::MoveResult Tilemap::MoveAABB(Vec2 center, Vec2 halfSize, Vec2 delta) co
     const float hx      = halfSize.x;
     const float hy      = halfSize.y;
     const float ts_half = tileset->tileSize * 0.5f;
-    constexpr float EPS = 1e-4f;
+    constexpr float EPS = GeometryEpsilon;
 
     // --- X phase --------------------------------------------------------
     r.position.x += delta.x;
@@ -156,7 +157,7 @@ int Tilemap::CollectAABBContacts(Vec2 center, Vec2 halfSize,
                                   Contact* out, int maxOut) const {
     if (!tileset || maxOut <= 0) return 0;
     const float ts_half = tileset->tileSize * 0.5f;
-    constexpr float EPS = 1e-4f;
+    constexpr float EPS = GeometryEpsilon;
 
     const Rect aabb{ center.x - halfSize.x, center.y - halfSize.y,
                      halfSize.x * 2.0f, halfSize.y * 2.0f };
@@ -206,7 +207,7 @@ int Tilemap::CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
                                      Contact* out, int maxOut) const {
     if (!tileset || maxOut <= 0) return 0;
     const float ts_half = tileset->tileSize * 0.5f;
-    constexpr float EPS = 1e-4f;
+    constexpr float EPS = GeometryEpsilon;
     // Effective halfHeight: капсула короче своего радиуса ведёт себя как
     // капсула-круг радиуса radius (Unity semantics). Иначе query-AABB был бы
     // короче реальных cap-кругов - контакты пропускались бы (тело проседает
