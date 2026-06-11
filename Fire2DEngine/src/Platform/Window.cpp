@@ -8,6 +8,7 @@
     #define GLFW_EXPOSE_NATIVE_WIN32
     #include <GLFW/glfw3native.h>
     #include <windows.h>
+    #include <dwmapi.h>
 #endif
 
 namespace Fire2D {
@@ -136,7 +137,25 @@ Window::~Window() {
 }
 
 void Window::SwapBuffers() {
-    if (m_Handle) glfwSwapBuffers(m_Handle);
+    if (!m_Handle) {
+        return;
+    }
+
+    glfwSwapBuffers(m_Handle);
+
+#ifdef _WIN32
+    // Windowed OpenGL на Windows презентит через DWM (legacy blit path, не
+    // DXGI flip) - композитор показывает кадры неравномерно даже при
+    // идеальном sim/dt: кадр N висит два refresh'а, N+1 и N+2 влетают в
+    // один. Видимый микростаттер, нерешаемый на стороне игры. DwmFlush
+    // после swap'а синхронизирует цикл с composition pass'ом - канонический
+    // фикс (эмуляторы используют его именно для этого). Цена: +1 кадр
+    // latency. Fullscreen borderless получает independent flip - там DWM
+    // не на пути и flush не нужен.
+    if (m_VSync && !m_Fullscreen) {
+        DwmFlush();
+    }
+#endif
 }
 
 bool Window::PollEvents() {

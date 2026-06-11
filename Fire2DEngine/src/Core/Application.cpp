@@ -179,7 +179,17 @@ void Application::Frame() {
                     (int64_t)((sleepUntil - tNow) * 1'000'000.0));
                 std::this_thread::sleep_for(micros);
             }
-            while (m_Device->GetTime() < m_NextFramePoint) { /* spin */ }
+            // Spin с wall-clock предохранителем: если источник GetTime
+            // замёрз (compositor idle при fullscreen independent flip и
+            // т.п.) - выходим по реальному времени, а не виснем навсегда.
+            const auto spinDeadline = std::chrono::steady_clock::now() +
+                std::chrono::microseconds(
+                    (int64_t)((m_NextFramePoint - tNow) * 1'000'000.0) + 5000);
+            while (m_Device->GetTime() < m_NextFramePoint) {
+                if (std::chrono::steady_clock::now() >= spinDeadline) {
+                    break;
+                }
+            }
         } else {
             m_NextFramePoint = tNow; // отстали — resync, не догоняем burst'ом
         }

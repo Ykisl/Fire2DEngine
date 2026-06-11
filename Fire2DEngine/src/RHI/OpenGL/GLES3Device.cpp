@@ -249,12 +249,28 @@ double GLES3Device::GetTime() const {
             // qpcVBlank — QPC ticks момента последнего VBLANK. Деление на
             // freq даёт секунды. Между двумя кадрами эта величина
             // изменяется на ровно N*qpcRefreshPeriod.
-            //
+            const double tVblank = (double)info.qpcVBlank /
+                                    (double)m_QpcFrequency;
+
+            // Staleness check: при fullscreen independent flip композитору
+            // нечего собирать - DWM простаивает и qpcVBlank ЗАМЕРЗАЕТ.
+            // Замёрзший clock вешал pacing-spin в Application::Frame.
+            // qpcVBlank и QueryPerformanceCounter - одна timebase, поэтому
+            // сравнение и переключение бесшовные: метка старше ~50ms
+            // (длиннее любого refresh-интервала вплоть до 24Hz) → отдаём
+            // сырой QPC. dt теряет vblank-анкеровку, но в fullscreen её
+            // даёт сам driver-vsync блокировкой swap'а.
+            LARGE_INTEGER qpcNow;
+            QueryPerformanceCounter(&qpcNow);
+            const double tNow = (double)qpcNow.QuadPart /
+                                 (double)m_QpcFrequency;
+
+            const double t = (tNow - tVblank < 0.05) ? tVblank : tNow;
+
             // Monotonic guard: DWM обновляет структуру асинхронно с
-            // composer-thread'ом - при опросе чаще refresh'а (vsync off,
-            // тысячи кадров/с) изредка читается ревизия с qpcVBlank МЕНЬШЕ
-            // предыдущего. Время назад идти не может - возвращаем максимум.
-            const double t = (double)info.qpcVBlank / (double)m_QpcFrequency;
+            // composer-thread'ом - при опросе чаще refresh'а изредка
+            // читается ревизия с qpcVBlank МЕНЬШЕ предыдущего. Время назад
+            // идти не может - возвращаем максимум.
             if (t > m_LastDwmTime) {
                 m_LastDwmTime = t;
             }
