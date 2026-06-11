@@ -53,7 +53,11 @@ void Application::InitInfrastructure() {
     });
 
     FIRE2D_INFO("Fire2D Application initialized");
-    m_LastTime = glfwGetTime();
+    // RHI-provided time source — на backend'ах с accurate present timestamps
+    // (D3D11/Vulkan/GLX Linux) даёт display-anchored время, на fallback'ах
+    // (текущий GLES3 Windows) — std::chrono::steady_clock. См. IRenderDevice::
+    // GetTime / HasAccuratePresentTime для capability quering.
+    m_LastTime = m_Device->GetTime();
     m_InfraReady = true;
 }
 
@@ -101,7 +105,10 @@ void Application::Frame() {
     // (см. AssetManager::EndFrameKeepAlive).
     m_Assets.EndFrameKeepAlive();
 
-    double now = glfwGetTime();
+    // Timing через RHI (см. IRenderDevice::GetTime). Сейчас на GLES3 это
+    // wrapper над steady_clock — эквивалент glfwGetTime. Future backend'ы
+    // могут отдать display-anchored present timestamp.
+    double now = m_Device->GetTime();
     float dt = float(now - m_LastTime);
     m_LastTime = now;
     // Экспортируем raw dt как Time::DeltaTime() — Unity-equivalent для

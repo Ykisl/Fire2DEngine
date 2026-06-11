@@ -9,6 +9,8 @@
 #include "Fire2D/RHI/IPipeline.h"
 #include "Fire2D/RHI/ITexture.h"
 #include "Fire2D/RHI/IRenderTarget.h"
+
+#include <chrono>
 #include <memory>
 
 namespace Fire2D::RHI {
@@ -87,6 +89,30 @@ public:
     virtual void SetUniform4f  (const char* name, float x, float y, float z, float w) = 0;
     virtual void SetUniform1i  (const char* name, int32_t v) = 0;
     virtual void SetUniformMat4(const char* name, const float* col_major_16) = 0;
+
+    // --- Frame timing -----------------------------------------------------
+    // Monotonic time источник для frame pacing (Application::Frame использует
+    // для measure dt). По умолчанию — std::chrono::steady_clock (CPU
+    // high-res, эквивалентно glfwGetTime по качеству). Backend'ы с accurate
+    // present timestamp API переопределяют, возвращая display-anchored время
+    // последнего презентованного кадра:
+    //   - D3D11/12: IDXGISwapChain::GetFrameStatistics() → SyncQPCTime
+    //   - Vulkan: VK_KHR_present_wait + present ID
+    //   - GL on Linux: glXGetSyncValuesOML (UST/MSC)
+    //   - Metal: CADisplayLink callback timestamp
+    // На текущем GLES3 backend'е на Windows нет native API → fallback на
+    // steady_clock (тот же качества что glfwGetTime swap-to-swap).
+    virtual double GetTime() const {
+        return std::chrono::duration<double>(
+            std::chrono::steady_clock::now().time_since_epoch()
+        ).count();
+    }
+
+    // Capability hint: true если GetTime() возвращает display-anchored present
+    // timestamp (а не CPU clock). Application'у это позволяет skip'нуть
+    // compensated dt-snap когда backend сам отдаёт ground truth. На GLES3
+    // Windows — false; на будущем D3D11/Vulkan/GLX Linux — true.
+    virtual bool HasAccuratePresentTime() const { return false; }
 };
 
 FIRE2D_EXPORT std::unique_ptr<IRenderDevice> CreateDevice();
