@@ -4,6 +4,12 @@
 
 #include <GLFW/glfw3.h>
 
+#ifdef _WIN32
+    #define GLFW_EXPOSE_NATIVE_WIN32
+    #include <GLFW/glfw3native.h>
+    #include <windows.h>
+#endif
+
 namespace Fire2D {
 
 static int s_GlfwInitRefCount = 0;
@@ -16,6 +22,7 @@ static void GlfwErrorCallback(int code, const char* desc) {
 Window::Window(const WindowDesc& desc)
     : m_Width(desc.width), m_Height(desc.height),
       m_Fullscreen(desc.fullscreen), m_VSync(desc.vsync),
+      m_AllowMaximize(desc.allowMaximize),
       m_WindowedW(desc.width), m_WindowedH(desc.height) {
 
     if (s_GlfwInitRefCount == 0) {
@@ -62,6 +69,25 @@ Window::Window(const WindowDesc& desc)
     glfwSetFramebufferSizeCallback(m_Handle, &Window::FramebufferSizeCallback);
     // WM_PAINT во время модального resize на Windows.
     glfwSetWindowRefreshCallback(m_Handle, &Window::WindowRefreshCallback);
+    glfwSetWindowMaximizeCallback(m_Handle, &Window::WindowMaximizeCallback);
+
+#ifdef _WIN32
+    // Системное отключение кнопки maximize и связанных action'ов (double-click
+    // title bar, Win+↑) — снимаем WS_MAXIMIZEBOX из window style. Это бьётся
+    // с известным Windows DWM Multi-Plane-Overlay jitter'ом в maximized state.
+    if (!desc.allowMaximize) {
+        HWND hwnd = glfwGetWin32Window(m_Handle);
+        if (hwnd) {
+            LONG style = GetWindowLongW(hwnd, GWL_STYLE);
+            SetWindowLongW(hwnd, GWL_STYLE, style & ~WS_MAXIMIZEBOX);
+            // SetWindowPos с SWP_FRAMECHANGED перерисовывает non-client area
+            // (title bar) чтобы maximize button visually пропал/greyed-out.
+            SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+                         SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
+    }
+#endif
 
     // Input callbacks → Fire2D::Input::detail.
     glfwSetKeyCallback(m_Handle,
@@ -116,6 +142,12 @@ void Window::SwapBuffers() {
 bool Window::PollEvents() {
     if (!m_Handle) return false;
     glfwPollEvents();
+    // Polling fallback для non-Windows платформ (на Windows кнопка уже
+    // системно отключена через WS_MAXIMIZEBOX). Если каким-то API'шным
+    // путём окно maximize'нулось — restore'им.
+    if (!m_AllowMaximize && glfwGetWindowAttrib(m_Handle, GLFW_MAXIMIZED)) {
+        glfwRestoreWindow(m_Handle);
+    }
     return !glfwWindowShouldClose(m_Handle);
 }
 
@@ -187,6 +219,15 @@ void Window::WindowRefreshCallback(GLFWwindow* w) {
     self->m_Width  = (uint32_t)fbw;
     self->m_Height = (uint32_t)fbh;
     if (self->m_OnResize) self->m_OnResize(self->m_Width, self->m_Height);
+}
+
+void Window::WindowMaximizeCallback(GLFWwindow* w, int maximized) {
+    if (!maximized) return;
+    auto* self = static_cast<Window*>(glfwGetWindowUserPointer(w));
+    if (!self || self->m_AllowMaximize) return;
+    // Fast-path restore (на Windows кнопка уже системно отключена, но callback
+    // ловит programmatic glfwMaximizeWindow / Win+↑ если каким-то путём прошло).
+    glfwRestoreWindow(w);
 }
 
 } // namespace Fire2D

@@ -2,7 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Math/Vec2.h"
-#include "Fire2D/Scene/Component.h"
+#include "Fire2D/Physics/Body2D.h"
 
 namespace Fire2D {
 
@@ -38,11 +38,10 @@ class Collider;
 //   if (!body->IsOnFloor()) body->velocity.y -= 25.0f * dt;   // gravity
 //   if (body->IsOnFloor() && Input::IsKeyPressed(Key::Space)) body->velocity.y = 10.0f;
 //   // Body сам подвинется в OnLateUpdate и сбросит velocity.y/x на ударе.
-class FIRE2D_EXPORT KinematicBody2D : public Component {
+// `velocity`, `interpolation`, prev-snapshot для render-interp — наследуются
+// из Body2D.
+class FIRE2D_EXPORT KinematicBody2D : public Body2D {
 public:
-    // Текущая скорость в мировых единицах в секунду.
-    Math::Vec2 velocity { 0.0f, 0.0f };
-
     // Collision context. Priority:
     //   1. Если `tilemap` set → MoveAABB через Tilemap (быстрый AABB-grid).
     //   2. Иначе → PhysicsWorld::SweepAABB против всех solid colliders
@@ -79,10 +78,11 @@ public:
 
     // Component lifecycle. autoMove двигает body в OnFixedUpdate с фиксированным
     // dt — это даёт детерминированное движение, совместимое с render-time
-    // interpolation (см. Transform::RenderPosition). Если хочется кастомный
-    // integration в OnUpdate / OnLateUpdate — autoMove = false и MoveAndCollide
-    // вручную.
-    void OnStart() override;
+    // interpolation. Если хочется кастомный integration в OnUpdate / OnLateUpdate
+    // — autoMove = false и MoveAndCollide вручную.
+    //
+    // OnAttach + RenderPosition/RotationOverride унаследованы из Body2D.
+    void OnStart()  override;
     void OnFixedUpdate(float dt) override;
 };
 

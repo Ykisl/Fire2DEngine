@@ -219,6 +219,10 @@ void PhysicsWorld::Step(float dt) {
         }
     }
 
+    // Snapshot prev = current world ДО integrate'а каждого RB — для render-time
+    // interpolation. Body хранит prev приватно, RenderPositionOverride лерпит.
+    for (Rigidbody2D* rb : rigidbodies) rb->SnapshotPreStep();
+
     for (Rigidbody2D* rb : rigidbodies) {
         // Lazy inertia compute — пользователь либо задал явно, либо ждёт
         // auto-compute из sibling Circle/Box collider'а.

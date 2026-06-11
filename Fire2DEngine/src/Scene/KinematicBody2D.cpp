@@ -9,6 +9,8 @@
 
 namespace Fire2D {
 
+// OnAttach + RenderPosition/RotationOverride — унаследованы из Body2D.
+
 void KinematicBody2D::OnStart() {
     if (!gameObject) return;
     // Auto-resolve halfSize из sibling-collider'а. Box приоритетнее
@@ -64,6 +66,9 @@ KinematicBody2D::MoveResult KinematicBody2D::MoveAndCollide(Math::Vec2 delta) {
 }
 
 void KinematicBody2D::OnFixedUpdate(float dt) {
+    // Snapshot prev = current world РАНО (до движения этого step'а).
+    // Render будет лерпить между этой prev и cur (post-move).
+    SnapshotPreStep();
     if (!autoMove) return;
     // dt здесь — m_FixedStep (детерминированный, обычно 1/60). Не клампим,
     // потому что engine уже гарантирует разумную верхнюю границу.

@@ -114,6 +114,9 @@ public:
         m_Body = AddComponent<KinematicBody2D>();
         // tilemap НЕ ставим — пойдёт через SweepAABB.
         m_Body->halfSize = { kPlayerHX, kPlayerHY };
+        // Включаем render-time interpolation — body двигается в OnFixedUpdate
+        // на 60 Гц, без интерполяции на vsync slip'е было бы staircase.
+        m_Body->interpolation = BodyInterpolation::Interpolate;
     }
 
     void OnUpdate(float /*dt*/) override {
@@ -123,6 +126,26 @@ public:
         if (Input::IsKeyPressed(Input::Key::Space))  m_JumpPressed  = true;
         if (Input::IsKeyPressed(Input::Key::R))      m_ResetPressed = true;
         if (Input::IsKeyPressed(Input::Key::F))      g_DebugOverlay = !g_DebugOverlay;
+        // I — toggle render interpolation. None ↔ Interpolate без glitch'ей:
+        // body снапшотит prev в каждом OnFixedUpdate, так что на след. кадре
+        // после включения lerp уже корректный.
+        if (Input::IsKeyPressed(Input::Key::I) && m_Body) {
+            m_Body->interpolation = (m_Body->interpolation == BodyInterpolation::None)
+                ? BodyInterpolation::Interpolate
+                : BodyInterpolation::None;
+        }
+        // F11 — toggle exclusive fullscreen. DWM compositor обходится (no
+        // present-pacing variance) — главный честный тест для tile jitter'а.
+        if (Input::IsKeyPressed(Input::Key::F11)) {
+            if (auto* app = GetScene()->GetApplication()) {
+                auto& w = app->GetWindow();
+                w.SetFullscreen(!w.IsFullscreen());
+            }
+        }
+    }
+
+    BodyInterpolation InterpolationMode() const {
+        return m_Body ? m_Body->interpolation : BodyInterpolation::None;
     }
 
     void OnFixedUpdate(float dt) override {
@@ -148,10 +171,10 @@ public:
 
         if (m_ResetPressed || transform.position().y < -10.0f) {
             transform.SetPosition(m_Spawn);
-            // SnapshotForFixed() произойдёт автоматически в начале next-fixed-step;
-            // но чтобы текущий render не интерполировал из старой prev_localPosition
-            // в spawn'нутую (визуальный teleport через 1 step) — снапшотим сразу.
-            transform.prev_localPosition = transform.localPosition;
+            // Body's prev snapshot будет в начале следующего OnFixedUpdate
+            // (KinematicBody2D снапшотит свой m_PrevPos = transform.position()
+            // в начале каждого OnFixedUpdate'а). Поэтому небольшое визуальное
+            // lerp возможно на 1 кадре после reset'а — функционально незначимо.
             m_Body->velocity = { 0.0f, 0.0f };
             m_ResetPressed = false;
         }
@@ -160,11 +183,12 @@ public:
     void OnRender() override {
         if (!g_DebugOverlay) return;
 
-        // Render-time interpolated position — так же как SpriteBatch'ит спрайт.
-        // Без этого debug-бокс рисуется в "будущей" (cur) позиции, а спрайт в
-        // интерполированной → видимый offset = (cur-prev)*(1-alpha).
+        // Render-time position через GameObject::RenderPosition — это
+        // спрашивает components (KinematicBody2D) есть ли interpolation
+        // override. Получаем ту же позицию что SpriteBatch использует для
+        // спрайта — debug-бокс совпадает с рендерящимся sprite'ом.
         const float alpha = Graphics::RenderAlpha();
-        const Vec2  p = transform.RenderPosition(alpha);
+        const Vec2  p = RenderPosition(alpha);
 
         // Player AABB outline.
         const Color airborne = m_Body->IsOnFloor()
@@ -211,39 +235,28 @@ public:
         m_Cam = cam;
         if (m_Player) {
             const Vec2 t = m_Player->transform.position();
-            m_CurPos = m_PrevPos = { t.x, t.y + 1.0f };
-            m_Cam->position = m_CurPos;
+            m_Cam->position = { t.x, t.y + 1.0f };
         }
     }
 
-    void OnFixedUpdate(float dt) override {
-        if (!m_Player) return;
-        // SmoothDamp на фиксированном dt — детерминированно и без variance.
-        // prev = previous fixed-step's cur (для render interpolation).
-        m_PrevPos = m_CurPos;
-        const Vec2 target = { m_Player->transform.position().x,
-                              m_Player->transform.position().y + 1.0f };
-        m_CurPos = Vec2::SmoothDamp(m_CurPos, target, m_CamVel, 0.18f, dt);
-    }
-
-    void OnLateUpdate(float /*dt*/) override {
-        if (!m_Cam) return;
-        // Render-time interpolation между prev и cur fixed-step снапшотами.
-        // Эквивалентно тому, что engine делает для Transform-based positions —
-        // но Camera2D::position не Transform, поэтому интерполируем руками.
+    void OnLateUpdate(float dt) override {
+        if (!m_Player || !m_Cam) return;
+        // SmoothDamp в OnLateUpdate с variable dt — камера движется
+        // непрерывно в реальном времени. Target = render-позиция игрока
+        // (с учётом его interpolation override), чтобы camera и player
+        // координировались.
         const float alpha = Graphics::RenderAlpha();
-        m_Cam->position = {
-            m_PrevPos.x + (m_CurPos.x - m_PrevPos.x) * alpha,
-            m_PrevPos.y + (m_CurPos.y - m_PrevPos.y) * alpha
-        };
+        const Vec2  tgt   = m_Player->RenderPosition(alpha);
+        Vec2 cur = m_Cam->position;
+        cur.x = Mathf::SmoothDamp(cur.x, tgt.x,        m_CamVel.x, 0.15f, dt);
+        cur.y = Mathf::SmoothDamp(cur.y, tgt.y + 1.0f, m_CamVel.y, 0.15f, dt);
+        m_Cam->position = cur;
     }
 
 private:
-    Player* m_Player  = nullptr;
-    Camera* m_Cam     = nullptr;
-    Vec2    m_PrevPos { 0.0f, 0.0f };
-    Vec2    m_CurPos  { 0.0f, 0.0f };
-    Vec2    m_CamVel  { 0.0f, 0.0f };
+    Player* m_Player = nullptr;
+    Camera* m_Cam    = nullptr;
+    Vec2    m_CamVel { 0.0f, 0.0f };
 };
 
 class TelemetryOverlay : public GameObject {
@@ -286,10 +299,12 @@ public:
         const float lastAir = m_Player->LastAirSpeedX();
         char buf[384];
         std::snprintf(buf, sizeof(buf),
-            "fps avg=%5.1f min=%4.1f (worst %4.1fms, stutters/s=%d) | vel=(%6.2f,%6.2f) gnd=%d wall=%d | airborne vx=%5.2f | WASD+Space, R=reset, F=overlay",
+            "fps avg=%5.1f min=%4.1f (worst %4.1fms, stutters/s=%d) | vel=(%6.2f,%6.2f) gnd=%d wall=%d | interp=%s | WASD+Space R=reset F=overlay I=interp",
             m_DispAvgFps, m_DispMinFps, m_DispWorstMs, m_DispStutters,
             v.x, v.y, m_Player->Grounded() ? 1 : 0,
-            m_Player->WallHit() ? 1 : 0, lastAir);
+            m_Player->WallHit() ? 1 : 0,
+            m_Player->InterpolationMode() == BodyInterpolation::Interpolate ? "ON " : "off");
+        (void)lastAir;
         if (auto* app = GetScene()->GetApplication()) {
             app->GetWindow().SetTitle(buf);
         }
@@ -436,6 +451,12 @@ std::unique_ptr<Scene> MakeScene() {
 class Game : public Application {
 public:
     Game() : Application({ "Fire2D — KinematicDemo", 1280, 720 }) {}
+    void OnPreInit(WindowDesc& desc) override {
+        // Блокируем maximize — на Windows в этом состоянии DWM Multi-Plane
+        // Overlay code path вносит micro-jitter в frame pacing. Exclusive
+        // fullscreen (F11) и обычное windowed работают нормально.
+        desc.allowMaximize = false;
+    }
     void OnInit() override { LoadScene(MakeScene()); }
 };
 

@@ -9,6 +9,9 @@
 
 namespace Fire2D {
 
+// OnAttach, SnapshotPreStep, RenderPositionOverride, RenderRotationOverride —
+// унаследованы от Body2D, ничего здесь не нужно переопределять.
+
 void Rigidbody2D::ApplyImpulseAt(Math::Vec2 impulse, Math::Vec2 worldPoint) {
     if (isKinematic || mass <= 0.0f) return;
     velocity += impulse * (1.0f / mass);

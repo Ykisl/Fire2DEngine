@@ -2,7 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Math/Vec2.h"
-#include "Fire2D/Scene/Component.h"
+#include "Fire2D/Physics/Body2D.h"
 
 namespace Fire2D {
 
@@ -23,10 +23,12 @@ namespace Fire2D {
 // Inertia: по умолчанию `inertia = 0` — sentinel "auto-compute from
 // sibling collider" (CircleCollider: ½mr², BoxCollider: m(w²+h²)/12).
 // Переопредели вручную после создания тела для специальных случаев.
-class FIRE2D_EXPORT Rigidbody2D : public Component {
+//
+// `velocity`, `interpolation`, prev-snapshot для render-interp — наследуются
+// из Body2D.
+class FIRE2D_EXPORT Rigidbody2D : public Body2D {
 public:
     // --- Линейная динамика --------------------------------------------------
-    Math::Vec2 velocity   { 0.0f, 0.0f };
     float      mass       = 1.0f;       // > 0; для kinematic используй isKinematic
     float      linearDrag = 0.0f;       // velocity *= (1 - drag*dt) каждый шаг
 

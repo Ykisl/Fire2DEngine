@@ -64,16 +64,6 @@ void Scene::Update(float dt) {
 }
 
 void Scene::FixedUpdate(float dt) {
-    // Snapshot transforms ДО любых движений в этом fixed step'е — для render
-    // interpolation. После snapshot'а: prev_localPosition = localPosition (= state
-    // at step start). Любые OnFixedUpdate/Physics writes двигают только cur.
-    // На рендере lerp(prev, cur, alpha) даёт smooth motion даже при variance
-    // compute-dt vs display refresh.
-    for (auto& obj : m_Objects) {
-        if (!obj->IsAlive()) continue;
-        obj->transform.SnapshotForFixed();
-    }
-
     // Вызываем OnFixedUpdate только для объектов, которые уже прошли OnStart.
     // Новые объекты (в m_Pending) попадут в FixedUpdate со следующего кадра.
     // Component'ы НЕ получают OnStart здесь: он триггерится в Update-phase
@@ -117,10 +107,11 @@ void Scene::Render() {
     }
 
     // Фаза 1: автоматический SpriteBatch для всех SpriteRenderer-компонентов.
-    // Позиция/поворот берутся из render-time INTERPOLATED transform — lerp
-    // между prev_localPosition (snapshot'нутым в начале последнего fixed step'а)
-    // и localPosition (текущим). Это даёт плавное движение на uniform vsync
-    // дисплее даже когда compute-dt варьирует ± 30%.
+    // Позиция/поворот берутся через `obj->RenderPosition(alpha)` — GameObject
+    // сам спрашивает свои компоненты, есть ли override (типично от body
+    // component'ов с interpolation). Иначе → `transform.position()`.
+    // Scene::Render не знает про interpolation как механизм — это локально
+    // в body.
     const float renderAlpha = Graphics::RenderAlpha();
     m_Batch.Begin();
     for (const auto& obj : m_Objects) {
@@ -129,14 +120,14 @@ void Scene::Render() {
         auto* sr = obj->GetComponent<SpriteRenderer>();
         if (!sr || !sr->enabled || !sr->texture) continue;
 
-        const Vec2 wpos = obj->transform.RenderPosition(renderAlpha);
+        const Vec2 wpos = obj->RenderPosition(renderAlpha);
         const Vec2 wsc  = obj->transform.scale();
 
         Graphics::Sprite s;
         s.texture  = sr->texture;
         s.position = wpos;
         s.size     = { sr->size.x * wsc.x, sr->size.y * wsc.y };
-        s.rotation = obj->transform.RenderRotation(renderAlpha);
+        s.rotation = obj->RenderRotation(renderAlpha);
         s.origin   = sr->origin;
         s.color    = sr->color;
         s.uvRect   = sr->uvRect;
@@ -187,12 +178,7 @@ void Scene::Clear() {
 }
 
 void Scene::FlushPending() {
-    for (auto& p : m_Pending) {
-        // Snap prev = cur для новых объектов — иначе первый рендер интерполировал
-        // бы из дефолта (0,0) к spawn-позиции (визуальный "вылет" из угла).
-        p->transform.SnapshotForFixed();
-        m_Objects.push_back(std::move(p));
-    }
+    for (auto& p : m_Pending) m_Objects.push_back(std::move(p));
     m_Pending.clear();
 }
 

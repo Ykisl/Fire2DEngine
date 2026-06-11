@@ -18,6 +18,19 @@ struct WindowDesc {
     bool        vsync       = true;    // glfwSwapInterval(1) при true
     bool        resizable   = true;
     int         monitor     = 0;       // -1 = текущий primary monitor
+
+    // Allow maximize state (Win+↑ / title bar maximize button / double-click
+    // on title). Default true для backward compat. **Set false на Windows
+    // если важно frame pacing**: maximized windows проходят через специальный
+    // DWM code path (Multi-Plane Overlay) который имеет известные micro-jitter
+    // bug'и. Exclusive fullscreen / regular windowed работают нормально, и
+    // только "развёрнутое" состояние ломает frame timing.
+    //
+    // Когда false, на Windows кнопка maximize **системно отключается** через
+    // снятие WS_MAXIMIZEBOX (становится greyed-out, не реагирует на клик).
+    // Double-click on title bar и Win+↑ тоже не работают. На других платформах
+    // polling-fallback в PollEvents restore'ит если каким-то образом maximize'нулось.
+    bool        allowMaximize = true;
 };
 
 class FIRE2D_EXPORT Window {
@@ -69,6 +82,7 @@ private:
     uint32_t       m_Height      = 0;
     bool           m_Fullscreen  = false;
     bool           m_VSync       = true;
+    bool           m_AllowMaximize = true;
     // Сохраняем geometry windowed-режима — чтобы восстановить при
     // SetFullscreen(false) после SetFullscreen(true).
     int            m_WindowedX = 0, m_WindowedY = 0;
@@ -76,7 +90,8 @@ private:
     ResizeCallback m_OnResize;
 
     static void FramebufferSizeCallback(GLFWwindow* w, int width, int height);
-    static void WindowRefreshCallback(GLFWwindow* w);
+    static void WindowRefreshCallback  (GLFWwindow* w);
+    static void WindowMaximizeCallback (GLFWwindow* w, int maximized);
 };
 
 } // namespace Fire2D

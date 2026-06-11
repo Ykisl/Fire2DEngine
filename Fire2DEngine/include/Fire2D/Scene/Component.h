@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Math/Vec2.h"
 
 namespace Fire2D {
 
@@ -35,6 +36,19 @@ public:
     virtual void OnFixedUpdate(float dt) { (void)dt; }  // fixed step (физика)
     virtual void OnUpdate(float dt)      { (void)dt; }
     virtual void OnLateUpdate(float dt)  { (void)dt; }
+
+    // Render-time position/rotation override. Default: nothing (return false).
+    // Body-like components (Rigidbody2D, KinematicBody2D) переопределяют
+    // чтобы вернуть **интерполированную world позицию** на render'е (lerp
+    // между snapshot'нутым prev и cur). Если возвращают true — sprite batch
+    // использует `out` вместо `transform.position()`.
+    //
+    // GameObject::RenderPosition(alpha) walks components, возвращает первый
+    // override; если никто не override'нул → `transform.position()`.
+    // Это позволяет Scene::Render вообще не знать про interpolation —
+    // вся механика инкапсулирована в body component.
+    virtual bool RenderPositionOverride(float /*alpha*/, Math::Vec2& /*out*/) const { return false; }
+    virtual bool RenderRotationOverride(float /*alpha*/, float&     /*out*/) const { return false; }
 
 protected:
     Component() = default;
