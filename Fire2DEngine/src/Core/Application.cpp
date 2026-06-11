@@ -157,10 +157,18 @@ void Application::Frame() {
     // корректной симуляции) и чёрные вспышки (композитор ловит back buffer
     // до отрисовки). Когда драйверный vsync работает — swap уже отсинхронил
     // нас к refresh'у, wait здесь ≈ 0, оверхеда нет.
+    // Software-vsync - только для WINDOWED: компенсирует драйверный
+    // override при DWM-композиции. В fullscreen (independent flip) драйверный
+    // vsync блокирует swap честно, а наш wait поверх него ДЕРЁТСЯ с ним за
+    // фазу: GetTime в fullscreen - сырой QPC (vblank-staircase замёрз),
+    // m_NextFramePoint дрейфует против реальных vblank'ов, кадр периодически
+    // ест два периода - fps проседает к половине refresh'а.
     double paceInterval = 0.0;
     if (m_TargetFps > 0) {
         paceInterval = 1.0 / (double)m_TargetFps;
-    } else if (m_Window && m_Window->IsVSync() && m_TargetInterval > 0.0) {
+    } else if (m_Window && m_Window->IsVSync() && !m_Window->IsFullscreen() &&
+               m_TargetInterval > 0.0)
+    {
         paceInterval = m_TargetInterval;
     }
 
