@@ -271,7 +271,21 @@ void Application::Frame() {
             // sleep_for precision. Шире — рискуем snap'ать реальные frame
             // hiccup'ы (5-10ms), что нельзя — game должен видеть hitch и
             // среагировать.
-            if (std::abs(rawDt - snapped) < 0.002) {
+            //
+            // Исключение - fullscreen с РАБОЧИМ vsync'ом (запрошен + override
+            // не залатчен, кадры не обгоняют refresh): GetTime там - сырой
+            // QPC (DWM спит, vblank-staircase недоступен) со scheduler-шумом
+            // ±1-3ms, а реальное display-время квантовано vblank'ами.
+            // Отклонение - чисто шум измерения; снапаем до 45% интервала.
+            // Реальный hitch (>= 2 интервалов) остаётся честным n*interval.
+            double tol = 0.002;
+            if (m_Window && m_Window->IsFullscreen() && m_Window->IsVSync() &&
+                !m_VsyncOverrideLatch)
+            {
+                tol = m_TargetInterval * 0.45;
+            }
+
+            if (std::abs(rawDt - snapped) < tol) {
                 dt = (float)snapped;
             }
         }
