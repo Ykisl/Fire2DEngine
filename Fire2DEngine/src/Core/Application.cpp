@@ -220,16 +220,37 @@ void Application::Frame() {
                     (int64_t)((sleepUntil - tNow) * 1'000'000.0));
                 std::this_thread::sleep_for(micros);
             }
+
+            // Epsilon в spin-сравнении: vblank-staircase источники дают
+            // дискретные метки, а next-point копится НОМИНАЛЬНЫМ интервалом
+            // (1/refreshRate от GLFW int). Реальный период панели отличается
+            // на доли промилле - next дрейфует на микросекунды ПОЗЖЕ
+            // фактической метки, и строгое сравнение проскакивало бы на
+            // следующий vblank (каждый кадр = 2 периода, fps вдвое).
+            const double eps = std::min(0.0015, interval * 0.25);
+
             // Spin с wall-clock предохранителем: если источник GetTime
             // замёрз (compositor idle при fullscreen independent flip и
             // т.п.) - выходим по реальному времени, а не виснем навсегда.
             const auto spinDeadline = std::chrono::steady_clock::now() +
                 std::chrono::microseconds(
                     (int64_t)((m_NextFramePoint - tNow) * 1'000'000.0) + 5000);
-            while (m_Device->GetTime() < m_NextFramePoint) {
+            while (m_Device->GetTime() < m_NextFramePoint - eps) {
                 if (std::chrono::steady_clock::now() >= spinDeadline) {
                     break;
                 }
+            }
+
+            // Re-anchor к фактической метке выхода, если она легла рядом с
+            // целевой (верхняя полу-epsilon окрестность - staircase-jump;
+            // continuous-клок выходит ровно на target-eps и сюда не попадает,
+            // его сетка остаётся чисто номинальной). Без re-anchor'а дрейф
+            // номинал-vs-реальный период копится до целого vblank'а.
+            const double tExit = m_Device->GetTime();
+            if (tExit > m_NextFramePoint - eps * 0.5 &&
+                tExit < m_NextFramePoint + eps)
+            {
+                m_NextFramePoint = tExit;
             }
         } else {
             m_NextFramePoint = tNow; // отстали — resync, не догоняем burst'ом
