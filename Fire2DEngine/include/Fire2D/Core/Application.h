@@ -81,6 +81,12 @@ public:
     void SetTargetFps(int fps);
     int  TargetFps() const { return m_TargetFps; }
 
+    // Текущий pacing/dt-snap интервал (сек): explicit targetFps, иначе
+    // monitor refresh, иначе 0 (pacing и snap выключены). Полезно для
+    // диагностики: == 0 означает что refresh не определился и software-
+    // vsync fallback не работает.
+    double TargetInterval() const { return m_TargetInterval; }
+
     // --- Прочее -------------------------------------------------------------
     Window&             GetWindow() { return *m_Window; }
     RHI::IRenderDevice& GetDevice() { return *m_Device; }
