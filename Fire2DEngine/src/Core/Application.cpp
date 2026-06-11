@@ -10,6 +10,8 @@
 
 #include <GLFW/glfw3.h>
 
+#include <cmath>
+
 #ifdef __EMSCRIPTEN__
     #include <emscripten.h>
 #endif
@@ -128,7 +130,24 @@ void Application::Frame() {
     // Фиксированный шаг — вызывает OnFixedUpdate у объектов 0..N раз за кадр.
     // Source of truth — Time::FixedDeltaTime() (Unity-style).
     const float fixedStep = Time::FixedDeltaTime();
-    m_FixedAccum += dt;
+
+    // dt-snap: если измеренный dt близок к целому числу fixedStep'ов, кормим
+    // accumulator РОВНО этим числом. Стабилизирует leftover ≈ 0 при
+    // physics_rate == render_rate, убирая alpha-дрейф от того, что реальный
+    // monitor refresh не идеально совпадает с fixedStep (59.94 vs 60.000,
+    // ±vsync slip). Game logic (Scene::Update, tweens) видит исходный dt —
+    // snap'аем только то, что идёт в physics integrator.
+    // Tol 2ms: > typical vsync jitter (±0.5ms), < явный hitch (5ms+) который
+    // маскировать нельзя.
+    float accumDt = dt;
+    const float n = std::round(accumDt / fixedStep);
+    if (n > 0.0f && std::abs(accumDt - n * fixedStep) < 0.002f) {
+        accumDt = n * fixedStep;
+    }
+    // Экспортируем snapped dt как Time::SmoothDeltaTime для camera follow и
+    // прочей variable-dt анимации, чувствительной к vsync jitter'у.
+    Time::SetSmoothDeltaTime(accumDt);
+    m_FixedAccum += accumDt;
     while (m_FixedAccum >= fixedStep) {
         m_Scene->FixedUpdate(fixedStep);
         m_FixedAccum -= fixedStep;

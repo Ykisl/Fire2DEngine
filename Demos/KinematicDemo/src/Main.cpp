@@ -1,15 +1,26 @@
 // KinematicDemo — KinematicBody2D + BoxCollider тайлы (без Tilemap).
-// Стресс-тест corner case'а SweepAABB: уровень содержит row из 3 тайлов с
-// внешним углом справа, ступеньки вниз с серией углов, и стенку для проверки
-// hitWall. Раньше игрок при выходе с угла иногда терял velocity.x и падал
-// вертикально вниз ("застревал на углу"). С axis-separated SweepAABB этого
-// больше не должно происходить ни при каких subframe-phases.
+// Playground-уровень для теста KinematicBody2D + SweepAABB. Слева направо:
+//   (A) высокая mesa со ступенчатым подъёмом
+//   (B) длинная стартовая полоса с low-ceiling туннелем (пригнуть прыжок)
+//   (C) пропасть со степпинг-падами
+//   (D) средняя плаза + ступеньки вверх (альтернативный путь)
+//   (E) corner-snag стресс-тест (3-tile ledge с углом)
+//   (F) большая яма с lower-bridge + плавающие платформы
+//   (G) лестница вниз (preserved corner-stress)
+//   (H) нижний run + hitWall стенка
+//   (I) climb-back на верхнюю палубу
+//   (J) высокие платформы (хоп)
+//   (K) граничная стена справа
+// Stress-тесты (E/G/H) preserved — corner-snag в SweepAABB не должен
+// проявляться ни при каких subframe-phases.
 //
 // Управление:
 //   A/D или стрелки — движение
 //   Space            — прыжок
 //   R                — reset
 //   F                — toggle debug overlay (AABB игрока + tile bounds + текст)
+//   I                — toggle render interpolation
+//   F11              — toggle exclusive fullscreen
 
 #include <Fire2D/Fire2D.h>
 
@@ -239,12 +250,14 @@ public:
         }
     }
 
-    void OnLateUpdate(float dt) override {
+    void OnLateUpdate(float /*dt*/) override {
         if (!m_Player || !m_Cam) return;
-        // SmoothDamp в OnLateUpdate с variable dt — камера движется
-        // непрерывно в реальном времени. Target = render-позиция игрока
-        // (с учётом его interpolation override), чтобы camera и player
-        // координировались.
+        // SmoothDamp с raw dt вносит jitter в tile rendering: при variance
+        // 16-17ms dt → exponential smoother даёт чуть разный output каждый
+        // кадр, даже на идеально smooth player.RenderPosition. Time::
+        // SmoothDeltaTime() — snapped dt (см. Application::Frame), который
+        // снимает ±0.5ms vsync slip.
+        const float dt    = Time::SmoothDeltaTime();
         const float alpha = Graphics::RenderAlpha();
         const Vec2  tgt   = m_Player->RenderPosition(alpha);
         Vec2 cur = m_Cam->position;
@@ -382,6 +395,14 @@ class KinematicScene : public Scene {
 public:
     void OnLoad() override {
         clearColor = { 0.10f, 0.12f, 0.16f, 1.0f };
+        // 60 Гц physics — matches 60Hz vsync. Per render frame ровно 1 tick,
+        // accumulator leftover ≈ 0, alpha ≈ 0 → lerp(prev, cur, 0) = prev.
+        // Каждый кадр показывает позицию после одного tick'а — equal motion
+        // per render frame, идеально плавно. Выше 60 Гц на 60-Гц мониторе
+        // даёт нецелое число tick'ов на кадр (1-2-3 swing из-за dt jitter),
+        // alpha начинает прыгать, и interpolation вытаскивает наружу
+        // parabolic-error от gravity + sub-pixel шум collision-snap'а.
+        // (Имеет смысл поднимать только если render rate ≥ physics rate.)
         Time::SetFixedDeltaTime(1.0f / 60.0f);
 
         m_TileTex = MakeTileTex();
@@ -391,46 +412,81 @@ public:
             const Vec2 c{ (gx + 0.5f) * kTile, (gy + 0.5f) * kTile };
             Instantiate<Tile>(c, m_TileTex);
         };
+        auto row = [&](int x0, int x1, int y) {
+            for (int x = x0; x <= x1; ++x) place(x, y);
+        };
+        auto col = [&](int x, int y0, int y1) {
+            for (int y = y0; y <= y1; ++y) place(x, y);
+        };
+        auto rect = [&](int x0, int x1, int y0, int y1) {
+            for (int x = x0; x <= x1; ++x)
+                for (int y = y0; y <= y1; ++y) place(x, y);
+        };
 
-        // --- (A) Длинная стартовая платформа -----------------------------
-        for (int x = -12; x <= -2; ++x) place(x, -1);
+        // Прыжок (v0=12, g=28): max-height ≈ 2.57 тайла, distance ≈ 6 тайлов.
+        // Все вертикальные хопы ≤ 2 тайла, горизонтальные пропасти ≤ 4 тайла.
 
-        // --- (B) Цель теста: 3-tile row с внешним углом справа --------------
+        // === (A) Far-left mesa: высокий блок + ступенчатый подъём =========
+        rect(-40, -36, -1, 4);
+        place(-35, 0);
+        place(-34, 1);
+        place(-33, 2);
+        place(-32, 3);  // с (gy=3, top y=4) прыжок на mesa-top (y=5)
+
+        // === (B) Main ground (левая половина) ============================
+        row(-35, -15, -1);
+        // Low-ceiling tunnel — duck-jump head room (1 тайл просвета).
+        row(-26, -20, 2);
+
+        // === (C) Stepping pads через пропасть -14..-10 ===================
+        place(-14, 0);
+        place(-12, 0);
+        place(-10, 0);
+
+        // === (D) Mid plaza ================================================
+        row(-9, -3, -1);
+        // Rising step climb (alternate route up).
+        place(-2, 0);
+        place(-1, 1);
+        place(0, 2);
+
+        // === (E) Corner-snag stress test (preserved) =====================
         // Игрок разгоняется по этой row'е, на правом конце "падает с угла".
-        // Это самый частый сценарий corner-snag'а: gravity creep + uneven
-        // X-overlap на subframe phase давал velocity.x = 0.
-        for (int x = 0; x <= 2; ++x) place(x, -1);
+        // Самый частый corner-snag сценарий: gravity creep + uneven X-overlap
+        // на subframe phase давал velocity.x = 0 в старом SweepAABB.
+        row(0, 2, -1);
 
-        // --- (C) Пропасть, потом приземление ниже ------------------------
-        for (int x = 6; x <= 14; ++x) place(x, -3);
+        // === (F) Pit + lower bridge + плавающие платформы ================
+        row(6, 14, -3);
+        row(4, 6, 3);    // высокая платформа над ямой (доступна с ledge-jump)
+        row(9, 11, 1);   // средняя над bridge
 
-        // --- (D) Ступеньки вниз: серия одно-tile площадок -----------------
-        // Каждая ступенька — это ещё один внешний угол. Если corner-snag
-        // фрагится — здесь он точно повторится в одной из ступенек.
+        // === (G) Лестница вниз (preserved — corner-stress на каждой ступени)
         for (int s = 0; s < 4; ++s) {
             const int x = 17 + s * 2;
             const int y = -4 - s;
             place(x, y);
             place(x + 1, y);
         }
-        for (int x = 25; x <= 32; ++x) place(x, -8);
 
-        // --- (E) Стенка для проверки hitWall ------------------------------
-        for (int y = -7; y <= -3; ++y) place(32, y);
+        // === (H) Нижний run + hitWall стенка (preserved) =================
+        row(25, 50, -8);
+        col(40, -7, -3);  // стенка для проверки hitWall + ceiling-блок
 
-        // --- (F) Низкий потолок (для ceiling-проверки) --------------------
-        for (int x = -12; x <= -8; ++x) place(x, 2);
+        // === (I) Climb-back-up от нижнего run обратно наверх =============
+        place(43, -7);
+        place(45, -5);
+        place(47, -3);
+        row(48, 60, -1);  // upper-right deck
 
-        // --- Лестница вверх (для проверки что hitWall корректно стопает X) -
-        for (int s = 0; s < 4; ++s) {
-            const int x = -1 - s;
-            const int y = -1 + s;
-            place(x, y);
-        }
+        // === (J) Высокие платформы справа ================================
+        row(53, 56, 3);
+        row(58, 60, 5);
 
-        // Игрок: спавн над стартовой платформой. Чуть в стороне от section
-        // (F) low-ceiling (gx=[-12..-8], gy=2 → AABB.bottom=2) — иначе
-        // player.AABB.top=2.5 пересекался бы с потолком на спавне.
+        // === (K) Граничная стена справа (чтобы игрок не уходил в пустоту)
+        col(61, -7, 6);
+
+        // Игрок: спавн над mid plaza, безопасно вдали от low-ceiling.
         auto* player = Instantiate<Player>(Vec2{ -6.0f, 2.0f });
         Instantiate<CameraRig>(player);
         Instantiate<TelemetryOverlay>(player);

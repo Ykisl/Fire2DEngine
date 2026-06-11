@@ -23,4 +23,16 @@ namespace Fire2D::Time {
 FIRE2D_EXPORT void  SetFixedDeltaTime(float dt);
 FIRE2D_EXPORT float FixedDeltaTime();
 
+// Snap'нутый/стабилизированный dt текущего кадра (Unity-equivalent
+// `Time.smoothDeltaTime`). Application::Frame устанавливает это значение после
+// dt-snap'а (округление к ближайшему целому числу fixedStep'ов при попадании в
+// snap-tolerance). Используется кодом который чувствителен к dt jitter'у —
+// camera follow с SmoothDamp, parallax, любая variable-dt анимация которая не
+// должна "дрожать" от vsync slip'а.
+//
+// Game-логика (физика, input, gameplay) обычно использует raw dt из OnUpdate.
+// SmoothDeltaTime для VISUAL smoothing, не для simulation.
+FIRE2D_EXPORT void  SetSmoothDeltaTime(float dt);
+FIRE2D_EXPORT float SmoothDeltaTime();
+
 } // namespace Fire2D::Time
