@@ -126,6 +126,16 @@ private:
     double m_NextFramePoint = 0.0;
     bool   m_FrameCapInit   = false;
 
+    // Детект драйверного vsync-override (панель NVIDIA/AMD "Vsync Off").
+    // В windowed software-vsync активен всегда (DWM-путь); в fullscreen
+    // драйверу доверяем, но если vsync запрошен, а wall-clock интервалы
+    // между кадрами стабильно короче половины refresh'а - swap не блокирует
+    // → латчим software pacing до смены оконного режима.
+    double m_LastFrameWall      = 0.0;
+    int    m_FastFrameStreak    = 0;
+    bool   m_VsyncOverrideLatch = false;
+    bool   m_WasFullscreen      = false;
+
     // ─── Refresh-anchored dt snap ──────────────────────────────────────────
     // На OpenGL нет portable present timing API (как DXGI на D3D / Metal /
     // VK_GOOGLE_display_timing). std::chrono::steady_clock измеряет CPU time

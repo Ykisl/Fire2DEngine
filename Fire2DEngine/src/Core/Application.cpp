@@ -157,17 +157,50 @@ void Application::Frame() {
     // корректной симуляции) и чёрные вспышки (композитор ловит back buffer
     // до отрисовки). Когда драйверный vsync работает — swap уже отсинхронил
     // нас к refresh'у, wait здесь ≈ 0, оверхеда нет.
-    // Software-vsync - только для WINDOWED: компенсирует драйверный
-    // override при DWM-композиции. В fullscreen (independent flip) драйверный
-    // vsync блокирует swap честно, а наш wait поверх него ДЕРЁТСЯ с ним за
-    // фазу: GetTime в fullscreen - сырой QPC (vblank-staircase замёрз),
-    // m_NextFramePoint дрейфует против реальных vblank'ов, кадр периодически
-    // ест два периода - fps проседает к половине refresh'а.
+    // --- Детект драйверного vsync-override ---------------------------------
+    // Wall-clock интервал между входами в Frame() (независим от GetTime и
+    // его staircase'ов). vsync запрошен + 32 кадра подряд быстрее половины
+    // refresh-интервала → драйвер игнорирует swap interval → латчим
+    // software pacing. Сброс латча при смене оконного режима (fullscreen
+    // toggle меняет presentation path).
+    const double wallNow = std::chrono::duration<double>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (m_Window) {
+        const bool fs = m_Window->IsFullscreen();
+        if (fs != m_WasFullscreen) {
+            m_WasFullscreen      = fs;
+            m_VsyncOverrideLatch = false;
+            m_FastFrameStreak    = 0;
+        }
+
+        if (!m_VsyncOverrideLatch && m_Window->IsVSync() &&
+            m_TargetInterval > 0.0 && m_LastFrameWall > 0.0)
+        {
+            const double wallDt = wallNow - m_LastFrameWall;
+            if (wallDt < m_TargetInterval * 0.5) {
+                if (++m_FastFrameStreak >= 32) {
+                    m_VsyncOverrideLatch = true;
+                    FIRE2D_WARN("vsync requested but frames outpace refresh "
+                                "(driver override?) - software pacing on");
+                }
+            } else {
+                m_FastFrameStreak = 0;
+            }
+        }
+    }
+    m_LastFrameWall = wallNow;
+
+    // Software-vsync политика:
+    //   windowed  - всегда (компенсация DWM blit-пути, фазируется к
+    //               vblank-staircase'у GetTime - не дерётся с драйвером);
+    //   fullscreen - только при латче override'а: рабочий драйверный vsync
+    //               в independent flip сам держит refresh, а второй wait
+    //               поверх него дрейфовал бы по фазе и резал fps вдвое.
     double paceInterval = 0.0;
     if (m_TargetFps > 0) {
         paceInterval = 1.0 / (double)m_TargetFps;
-    } else if (m_Window && m_Window->IsVSync() && !m_Window->IsFullscreen() &&
-               m_TargetInterval > 0.0)
+    } else if (m_Window && m_Window->IsVSync() && m_TargetInterval > 0.0 &&
+               (!m_Window->IsFullscreen() || m_VsyncOverrideLatch))
     {
         paceInterval = m_TargetInterval;
     }
