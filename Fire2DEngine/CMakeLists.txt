@@ -29,6 +29,7 @@ set(FIRE2D_SOURCES
     src/Audio/MidiTrack.cpp
     src/Tilemap/Tileset.cpp
     src/Tilemap/Tilemap.cpp
+    src/Tilemap/TilemapCollider.cpp
     src/Scene/Scene.cpp
     src/Scene/Animator.cpp
     src/Scene/KinematicBody2D.cpp
@@ -158,7 +159,9 @@ set(FIRE2D_HEADERS
     include/Fire2D/Physics/Collider.h
     include/Fire2D/Physics/CircleCollider.h
     include/Fire2D/Physics/BoxCollider.h
+    include/Fire2D/Physics/CapsuleCollider.h
     include/Fire2D/Physics/PolygonCollider.h
+    include/Fire2D/Physics/ICompositeCollider.h
     include/Fire2D/Physics/PhysicsWorld.h
     include/Fire2D/Physics/UniformGrid.h
     include/Fire2D/Physics/Contact.h
@@ -217,6 +220,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Tilemap/TileBehavior.h
     include/Fire2D/Tilemap/Tileset.h
     include/Fire2D/Tilemap/Tilemap.h
+    include/Fire2D/Tilemap/TilemapCollider.h
     include/Fire2D/Particles/ColorOverLifetime.h
     include/Fire2D/Particles/EmissionModule.h
     include/Fire2D/Particles/Particle.h

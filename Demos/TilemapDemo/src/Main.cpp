@@ -113,6 +113,15 @@ public:
     Vec2     spawnPos{ 3.0f, 5.0f };
     int      lastTx   = -9999, lastTy = -9999;
 
+    // Collision shape toggle. C key переключает между AABB и Capsule -
+    // видно как capsule плавно соскальзывает с углов тайлов где AABB
+    // блокировался.
+    bool     useCapsule = true;   // C key переключает на AABB и обратно
+    static constexpr float kBodyHalf  = 0.45f; // AABB half-size
+    // Capsule под размер спрайта (0.9×0.9): 0.5 wide × 0.9 tall.
+    static constexpr float kCapRadius = 0.25f;
+    static constexpr float kCapHalfHt = 0.45f;
+
     // Jump buffer — кнопка "помнится" кратковременно (игрок нажал до приземления).
     // Coyote time — grounded "помнится" после того как сошёл с края.
     // Оба паттерна — канонические для платформеров (Celeste, Hollow Knight, Mario).
@@ -165,6 +174,12 @@ public:
         // Clamp dt чтобы при spike'ах (freeze) не тунелить сквозь стены.
         if (dt > 0.05f) dt = 0.05f;
 
+        // Shape toggle (C key).
+        if (IsKeyPressed(Key::C)) {
+            useCapsule = !useCapsule;
+            std::printf("[Player] shape = %s\n", useCapsule ? "Capsule" : "AABB");
+        }
+
         // --- управление ---
         float ax = 0.0f;
         if (IsKeyDown(Key::A)) ax -= 1.0f;
@@ -205,19 +220,57 @@ public:
         velocity.y -= g * dt;
         if (velocity.y < -30.0f) velocity.y = -30.0f;
 
-        // --- movement + solid-tile collision (движковый helper) ---
-        auto res = map->MoveAABB(transform.position(), { 0.45f, 0.45f }, delta);
+        // --- movement через единый PhysicsWorld путь -------------------------
+        // Тайлы видны физмиру через TilemapCollider (добавлен в сцене).
+        // Physics::SweepCapsule/SweepAABB работают против ВСЕХ solid
+        // colliders - и тайлов, и обычных Box/Circle/Polygon.
+        // (Прямые map->MoveAABB/MoveCapsule тоже работают - convenience API.)
+        PhysicsWorld::SweepAABBHit res;
+        if (useCapsule) {
+            res = Physics::SweepCapsule(transform.position(), kCapRadius, kCapHalfHt, delta);
+        } else {
+            res = Physics::SweepAABB(transform.position(), { kBodyHalf, kBodyHalf }, delta);
+        }
         transform.SetPosition(res.position);
-        if (res.hitX) velocity.x = 0;
-        if (res.hitY) velocity.y = 0;
+        if (res.hitWall) velocity.x = 0;
+        if (res.grounded || res.ceiling) velocity.y = 0;
         grounded = res.grounded;
 
         // --- Debug visualization --------------------------------------------
         // Hitbox игрока (зелёный — grounded, красный — в воздухе).
-        const Color boxCol = grounded ? Color{ 0.3f, 1.0f, 0.3f, 0.9f }
-                                      : Color{ 1.0f, 0.3f, 0.3f, 0.9f };
-        Debug::DrawBox({ res.position.x - 0.45f, res.position.y - 0.45f, 0.9f, 0.9f },
-                       boxCol, 0.04f);
+        const Color shapeCol = grounded ? Color{ 0.3f, 1.0f, 0.3f, 0.9f }
+                                        : Color{ 1.0f, 0.3f, 0.3f, 0.9f };
+        if (useCapsule) {
+            // Pill outline как ОДНА closed polyline:
+            // bot semicircle (right→left) → left side up → top semicircle
+            // (left→right) → right side down → close.
+            // Это надёжнее чем DrawCircle×2 + DrawLine×2 (отдельные вызовы
+            // могут триггерить промежуточные Flush в LineBatch).
+            const Color cyan = grounded ? Color{ 0.2f, 1.0f, 1.0f, 1.0f }
+                                        : Color{ 1.0f, 0.5f, 1.0f, 1.0f };
+            const Vec2 pos = res.position;
+            const float bH = (kCapHalfHt > kCapRadius) ? kCapHalfHt - kCapRadius : 0.0f;
+            constexpr int kArcSegs = 12;
+            std::vector<Vec2> pts;
+            pts.reserve(2 * kArcSegs + 4);
+            // Top semicircle: start at right side top of body, go ccw to left.
+            for (int i = 0; i <= kArcSegs; ++i) {
+                const float a = (float)i / (float)kArcSegs * Pi; // 0 → π
+                pts.push_back({ pos.x + std::cos(a) * kCapRadius,
+                                pos.y + bH + std::sin(a) * kCapRadius });
+            }
+            // Bot semicircle: from left side bottom (angle π) ccw to right (2π).
+            for (int i = 0; i <= kArcSegs; ++i) {
+                const float a = Pi + (float)i / (float)kArcSegs * Pi;
+                pts.push_back({ pos.x + std::cos(a) * kCapRadius,
+                                pos.y - bH + std::sin(a) * kCapRadius });
+            }
+            Debug::DrawPolyline(pts.data(), pts.size(), cyan, 0.06f, /*closed=*/true);
+        } else {
+            Debug::DrawBox({ res.position.x - kBodyHalf, res.position.y - kBodyHalf,
+                             kBodyHalf * 2.0f, kBodyHalf * 2.0f },
+                           shapeCol, 0.04f);
+        }
         // Вектор скорости.
         if (velocity.x != 0.0f || velocity.y != 0.0f) {
             Debug::DrawArrow(res.position,
@@ -294,6 +347,9 @@ public:
 
         // Tilemap — уровень 20×10 (ground по низу, монеты, шипы, пружина).
         auto* map = Instantiate<Tilemap>(ts);
+        // Solid-тайлы видны PhysicsWorld'у (Physics::SweepCapsule/SweepAABB,
+        // KinematicBody2D) через TilemapCollider - Unity-style.
+        map->AddComponent<TilemapCollider>();
         // row 0 = верх в LoadFromGrid
         map->LoadFromGrid({
             // 0             5             10             15             19

@@ -690,6 +690,84 @@ int AABBVsColliderContact(Vec2 center, Vec2 halfSize, Collider* b,
     return n;
 }
 
+int CapsuleVsColliderContact(Vec2 center, float radius, float halfHeight,
+                              Collider* b,
+                              Contact out[kMaxCapsuleContacts])
+{
+    if (!b) return 0;
+
+    // Effective halfHeight (Unity semantics): капсула короче радиуса = круг.
+    const float effHH     = (halfHeight > radius) ? halfHeight : radius;
+    const float bodyHalfY = effHH - radius;
+
+    auto* cb = dynamic_cast<CircleCollider*>(b);
+    auto* bb = dynamic_cast<BoxCollider*>(b);
+    auto* pb = dynamic_cast<PolygonCollider*>(b);
+    if (!cb && !bb && !pb) return 0;
+
+    int n = 0;
+
+    // 1. Body OBB (axis-aligned), если есть вертикальная секция.
+    if (bodyHalfY > 1e-6f) {
+        OBB bodyOBB;
+        bodyOBB.center   = center;
+        bodyOBB.halfSize = { radius, bodyHalfY };
+        bodyOBB.axisX    = { 1.0f, 0.0f };
+        bodyOBB.axisY    = { 0.0f, 1.0f };
+
+        Contact tmp[kMaxContactsPerPair];
+        int k = 0;
+        if (cb) {
+            // normal a→b: a = наш body OBB, b = circle → circleIsA=false.
+            k = CircleOBBContact(cb->WorldCenter(), cb->EffectiveRadius(),
+                                 bodyOBB, tmp, /*circleIsA=*/false);
+        } else if (bb) {
+            k = OBBOBBContact(bodyOBB, MakeOBB(bb), tmp);
+        } else {
+            Vec2 obbVerts[4];
+            {
+                const Vec2 hx{ bodyOBB.halfSize.x, 0.0f };
+                const Vec2 hy{ 0.0f, bodyOBB.halfSize.y };
+                obbVerts[0] = { center.x - hx.x - hy.x, center.y - hx.y - hy.y };
+                obbVerts[1] = { center.x + hx.x - hy.x, center.y + hx.y - hy.y };
+                obbVerts[2] = { center.x + hx.x + hy.x, center.y + hx.y + hy.y };
+                obbVerts[3] = { center.x - hx.x + hy.x, center.y - hx.y + hy.y };
+            }
+            PolygonView viewA{ obbVerts, 4 };
+            std::vector<Vec2> wvB = pb->WorldVertices();
+            PolygonView viewB{ wvB.data(), (int)wvB.size() };
+            k = PolyPolyContact(viewA, viewB, tmp);
+        }
+        for (int i = 0; i < k && n < kMaxCapsuleContacts; ++i) out[n++] = tmp[i];
+    }
+
+    // 2-3. Cap circles. При bodyHalfY == 0 оба совпадают - тестируем один.
+    const int capCount = (bodyHalfY > 1e-6f) ? 2 : 1;
+    for (int ci = 0; ci < capCount; ++ci) {
+        const float capSign = (ci == 0) ? -1.0f : 1.0f;
+        const Vec2 capC { center.x, center.y + capSign * bodyHalfY };
+
+        Contact tmp[kMaxContactsPerPair];
+        int k = 0;
+        if (cb) {
+            // a = наш cap circle → передаём его первым, circleIsA здесь
+            // неприменим (Circle-Circle): CircleCircleContact даёт normal a→b.
+            k = CircleCircleContact(capC, radius,
+                                    cb->WorldCenter(), cb->EffectiveRadius(), tmp);
+        } else if (bb) {
+            k = CircleOBBContact(capC, radius, MakeOBB(bb), tmp, /*circleIsA=*/true);
+        } else {
+            std::vector<Vec2> wvB = pb->WorldVertices();
+            PolygonView viewB{ wvB.data(), (int)wvB.size() };
+            k = CirclePolyContact(capC, radius, viewB, tmp, /*circleIsA=*/true);
+        }
+        for (int i = 0; i < k && n < kMaxCapsuleContacts; ++i) out[n++] = tmp[i];
+    }
+
+    for (int i = 0; i < n; ++i) { out[i].a = nullptr; out[i].b = b; }
+    return n;
+}
+
 // --- Raycast primitives ---
 
 float RayCircle(Vec2 origin, Vec2 dir, Vec2 c, float r) {

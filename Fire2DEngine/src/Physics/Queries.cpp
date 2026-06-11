@@ -5,6 +5,7 @@
 #include "Fire2D/Physics/BoxCollider.h"
 #include "Fire2D/Physics/CircleCollider.h"
 #include "Fire2D/Physics/Collider.h"
+#include "Fire2D/Physics/ICompositeCollider.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
 #include "Fire2D/Physics/PolygonCollider.h"
 #include "Fire2D/Scene/GameObject.h"
@@ -178,9 +179,16 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
 
     std::vector<Collider*> candidates;
     m_Grid.Query(pathAABB, candidates);
+    // Composite colliders не в grid'е - добавляем по bounds-пересечению.
+    for (Collider* c : m_CompositeColliders) {
+        if (c->GetBounds().Intersects(pathAABB)) candidates.push_back(c);
+    }
 
     constexpr int   kMaxIters       = 4;
     constexpr float kPenetrationEps = 0.0005f;
+    // Composite colliders (tile grid) дают по контакту на пересечённый
+    // примитив - буфер шире, чем kMaxContactsPerPair у обычных пар.
+    constexpr int   kMaxSweepContacts = 32;
 
     float bestPen = 0.0f;
     Vec2  bestNormal { 0.0f, 0.0f };
@@ -197,8 +205,16 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
                 if (!hitTriggers && c->isTrigger) continue;
                 if (pred && !pred(c)) continue;
 
-                Contact contacts[detail::kMaxContactsPerPair];
-                const int n = detail::AABBVsColliderContact(out.position, halfSize, c, contacts);
+                Contact contacts[kMaxSweepContacts];
+                int n;
+                if (auto* comp = dynamic_cast<const ICompositeCollider*>(c)) {
+                    // Composite (TilemapCollider): per-tile контакты,
+                    // internal-edge filtered.
+                    n = comp->ContactsVsAABB(out.position, halfSize,
+                                             contacts, kMaxSweepContacts);
+                } else {
+                    n = detail::AABBVsColliderContact(out.position, halfSize, c, contacts);
+                }
                 if (n == 0) continue;
 
                 // Выбираем contact с max proj-depth на текущей оси. Это и есть
@@ -279,6 +295,80 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABB(
         return SweepAABBWhere(center, halfSize, delta, nullptr, hitTriggers);
     }
     return SweepAABBWhere(center, halfSize, delta,
+        [ignore](Collider* c) { return c != ignore; }, hitTriggers);
+}
+
+// --- SweepCapsule (kinematic move-and-collide, vertical capsule) -------------
+//
+// Resolve-семантика общая с Tilemap::MoveCapsule - см.
+// detail::ResolveCapsuleMove (CollisionInternal.h). Здесь только сбор
+// контактов: composite colliders (TilemapCollider) через ContactsVsCapsule,
+// обычные Box/Circle/Polygon через CapsuleVsColliderContact.
+
+PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsuleWhere(
+    Vec2 center, float radius, float halfHeight, Vec2 delta,
+    const ColliderPredicate& pred, bool hitTriggers) const
+{
+    RebuildGrid();
+
+    // Broadphase: путь capsule AABB (start + end).
+    const float effHH = (halfHeight > radius) ? halfHeight : radius;
+    const Vec2 endPos { center.x + delta.x, center.y + delta.y };
+    const float minX = std::min(center.x, endPos.x) - radius;
+    const float minY = std::min(center.y, endPos.y) - effHH;
+    const float maxX = std::max(center.x, endPos.x) + radius;
+    const float maxY = std::max(center.y, endPos.y) + effHH;
+    const Rect pathAABB{ minX, minY, maxX - minX, maxY - minY };
+
+    std::vector<Collider*> candidates;
+    m_Grid.Query(pathAABB, candidates);
+    // Composite colliders не в grid'е (огромный bounds размазался бы на
+    // тысячи cells) - добавляем по bounds-пересечению.
+    for (Collider* c : m_CompositeColliders) {
+        if (c->GetBounds().Intersects(pathAABB)) candidates.push_back(c);
+    }
+
+    auto res = detail::ResolveCapsuleMove(center, radius, halfHeight, delta,
+        [&](Vec2 pos, Contact* out, int maxOut) {
+            int n = 0;
+            for (Collider* c : candidates) {
+                if (!c || !c->gameObject || !c->gameObject->IsAlive()) continue;
+                if (!hitTriggers && c->isTrigger) continue;
+                if (pred && !pred(c)) continue;
+                if (n >= maxOut) break;
+
+                if (auto* comp = dynamic_cast<const ICompositeCollider*>(c)) {
+                    n += comp->ContactsVsCapsule(pos, radius, halfHeight,
+                                                 out + n, maxOut - n);
+                } else {
+                    Contact tmp[detail::kMaxCapsuleContacts];
+                    const int k = detail::CapsuleVsColliderContact(
+                        pos, radius, halfHeight, c, tmp);
+                    for (int i = 0; i < k && n < maxOut; ++i) out[n++] = tmp[i];
+                }
+            }
+            return n;
+        });
+
+    SweepAABBHit out;
+    out.position = res.position;
+    out.normal   = res.normal;
+    out.hit      = res.hit;
+    out.grounded = res.grounded;
+    out.ceiling  = res.ceiling;
+    out.hitWall  = res.hitX;
+    return out;
+}
+
+PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsule(
+    Vec2 center, float radius, float halfHeight, Vec2 delta,
+    Collider* ignore, bool hitTriggers) const
+{
+    if (!ignore) {
+        return SweepCapsuleWhere(center, radius, halfHeight, delta,
+                                  nullptr, hitTriggers);
+    }
+    return SweepCapsuleWhere(center, radius, halfHeight, delta,
         [ignore](Collider* c) { return c != ignore; }, hitTriggers);
 }
 
@@ -536,6 +626,18 @@ PhysicsWorld::SweepAABBHit SweepAABB(Vec2 center, Vec2 halfSize, Vec2 delta,
         return r;
     }
     return s_Current->SweepAABB(center, halfSize, delta, ignore, hitTriggers);
+}
+
+PhysicsWorld::SweepAABBHit SweepCapsule(Vec2 center, float radius, float halfHeight,
+                                         Vec2 delta,
+                                         Collider* ignore, bool hitTriggers) {
+    if (!s_Current) {
+        PhysicsWorld::SweepAABBHit r;
+        r.position = center + delta;
+        return r;
+    }
+    return s_Current->SweepCapsule(center, radius, halfHeight, delta,
+                                    ignore, hitTriggers);
 }
 
 } // namespace Physics

@@ -1,0 +1,45 @@
+#pragma once
+
+#include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Math/Vec2.h"
+#include "Fire2D/Physics/Contact.h"
+
+namespace Fire2D {
+
+// ICompositeCollider - коллайдер, представляющий МНОЖЕСТВО примитивов
+// (tile grid, chunked terrain, heightmap). PhysicsWorld не знает его
+// внутренностей - composite сам генерит контакты против движущихся шейпов.
+//
+// Реализуется ВМЕСТЕ с Collider (multiple inheritance):
+//   class TilemapCollider : public Collider, public ICompositeCollider {...};
+// Sweep-queries в PhysicsWorld проверяют dynamic_cast<ICompositeCollider*>
+// и зовут Contacts* вместо стандартного narrowphase-dispatch'а по типу.
+//
+// Это инверсия зависимости: Physics-модуль НЕ include'ит Tilemap - tile-grid
+// контактная геометрия живёт в Tilemap-модуле, который знает оба мира.
+class FIRE2D_EXPORT ICompositeCollider {
+public:
+    virtual ~ICompositeCollider() = default;
+
+    // Контакты против движущегося AABB (center, halfSize). Пишет до maxOut
+    // контактов в out, возвращает их количество.
+    //
+    // Convention как у narrowphase: normal a→b (от движущегося шейпа К
+    // surface), penetration > 0 = глубина overlap'а. out[i].a = nullptr
+    // (синтетический движущийся шейп), out[i].b - сам composite collider.
+    //
+    // Реализация ОБЯЗАНА фильтровать internal edges (стыки соседних
+    // примитивов не должны давать фантомных normals поперёк непрерывной
+    // поверхности) - caller'ы полагаются на чистые контакты.
+    virtual int ContactsVsAABB(Math::Vec2 center, Math::Vec2 halfSize,
+                                Contact* out, int maxOut) const = 0;
+
+    // Контакты против vertical capsule (radius + halfHeight, см.
+    // CapsuleCollider). Те же conventions. Помимо internal-edge фильтра,
+    // реализация выполняет deep-embedding escape (центр cap'а внутри
+    // примитива → контакт к ближайшей открытой грани).
+    virtual int ContactsVsCapsule(Math::Vec2 center, float radius, float halfHeight,
+                                   Contact* out, int maxOut) const = 0;
+};
+
+} // namespace Fire2D

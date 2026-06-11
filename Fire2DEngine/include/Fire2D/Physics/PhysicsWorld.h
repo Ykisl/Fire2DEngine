@@ -134,6 +134,37 @@ public:
                                  const ColliderPredicate& pred,
                                  bool hitTriggers = false) const;
 
+    // --- SweepCapsule (kinematic move-and-collide, vertical capsule) --------
+    // Аналог SweepAABB для вертикальной capsule (radius + halfHeight, см.
+    // CapsuleCollider). Скруглённые концы решают classic "AABB цепляется за
+    // угол тайла": подошва soft-slide'ит по уступам.
+    //
+    // Resolve-семантика отличается от SweepAABB (axis-projected push):
+    // капсула использует max-pen push вдоль contact normal'а с
+    // floor-вертикализацией - steep-Y contact (|ny| >= cos45°) push'ится
+    // чисто вертикально, что позволяет стабильно стоять на краю уступа
+    // (без вертикализации скруглённая подошва дрожит и сползает).
+    //
+    // Flags:
+    //   grounded - был floor-push (вверх)
+    //   ceiling  - был ceiling-push (вниз)
+    //   hitWall  - горизонтальный push НА УРОВНЕ body-секции капсулы
+    //              (контакты скруглённой подошвы/макушки НЕ считаются стеной
+    //              - velocity.x не зануляется во время corner climb)
+    //
+    // Контакты против ICompositeCollider (TilemapCollider) идут через
+    // ContactsVsCapsule (internal-edge filtered); против обычных
+    // Box/Circle/Polygon - синтез capsule = body OBB + 2 cap circles.
+    SweepAABBHit SweepCapsule(Vec2 center, float radius, float halfHeight,
+                               Vec2 delta,
+                               Collider* ignore = nullptr,
+                               bool hitTriggers = false) const;
+
+    SweepAABBHit SweepCapsuleWhere(Vec2 center, float radius, float halfHeight,
+                                    Vec2 delta,
+                                    const ColliderPredicate& pred,
+                                    bool hitTriggers = false) const;
+
     // --- CCD (Continuous Collision Detection) ------------------------------
     // SweepCCD — **TOI sweep**, в отличие от SweepAABB (position-based
     // depenetration). Возвращает earliest time-of-impact ∈ [0, 1] вдоль
@@ -188,6 +219,12 @@ private:
     }
 
     std::vector<Collider*> m_Colliders;
+    // Composite colliders (ICompositeCollider, например TilemapCollider) -
+    // подмножество m_Colliders. НЕ вставляются в broadphase grid (их огромный
+    // bounds размазался бы на тысячи cells и ломал auto cell size) - query
+    // paths добавляют их по bounds-пересечению. Narrowphase пар Step'а их
+    // тоже не видит (rigidbody-vs-tilemap resolve - в backlog).
+    std::vector<Collider*> m_CompositeColliders;
     std::set<PairKey>      m_LastContacts;
 
     // Warm-start cache: previous-frame accumulated jn/jt per pair (summed
@@ -235,6 +272,11 @@ FIRE2D_EXPORT std::vector<Collider*> OverlapBox   (Vec2 center, Vec2 size);
 // PhysicsWorld::SweepAABB. nullptr-current → no-op (delta применяется).
 FIRE2D_EXPORT PhysicsWorld::SweepAABBHit SweepAABB(
     Vec2 center, Vec2 halfSize, Vec2 delta,
+    Collider* ignore = nullptr, bool hitTriggers = false);
+
+// Vertical capsule вариант. См. PhysicsWorld::SweepCapsule.
+FIRE2D_EXPORT PhysicsWorld::SweepAABBHit SweepCapsule(
+    Vec2 center, float radius, float halfHeight, Vec2 delta,
     Collider* ignore = nullptr, bool hitTriggers = false);
 
 // --- Template-версии с фильтром по типу (Unity-style) ----------------------

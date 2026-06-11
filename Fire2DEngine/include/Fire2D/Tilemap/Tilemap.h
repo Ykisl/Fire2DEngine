@@ -2,6 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/SpriteBatch.h"
+#include "Fire2D/Physics/Contact.h"
 #include "Fire2D/Scene/GameObject.h"
 #include "Fire2D/Tilemap/Tileset.h"
 
@@ -79,6 +80,52 @@ public:
     //   if (r.hitY) velocity.y = 0;
     //   grounded = r.grounded;
     MoveResult MoveAABB(Vec2 center, Vec2 halfSize, Vec2 delta) const;
+
+    // Кинематичное движение вертикальной capsule. Решает classic AABB-corner-
+    // catch проблему: скруглённые концы плавно соскальзывают с углов тайлов,
+    // позволяя heroу проходить по uneven terrain без блокировок на 1-px
+    // уступах.
+    //
+    // Геометрия: body = прямоугольник 2*radius × 2*(halfHeight - radius)
+    // плюс две полусферы radius'а сверху/снизу. Если halfHeight <= radius -
+    // вырождается в круг радиуса halfHeight.
+    //
+    // Resolve: axis-by-axis (X, then Y) как у MoveAABB, но при контакте
+    // с углом тайла применяется diagonal push вдоль contact normal'а - это
+    // и есть corner slide. Walls/floors остаются axis-aligned (predictable).
+    //
+    // hitX/hitY semantics: hitX true только если body-rect упёрся в wall
+    // (X-aligned contact). Corner climb через cap не выставляет hitX -
+    // game-code видит "продолжаем двигаться по X" и не зануляет velocity.x.
+    // grounded ставится если контактный normal направлен вверх (от любого
+    // sub-shape).
+    MoveResult MoveCapsule(Vec2 center, float radius, float halfHeight, Vec2 delta) const;
+
+    // --- Contact generation (для PhysicsWorld-интеграции) -------------------
+    // Per-tile contact manifolds против движущихся шейпов. Используются
+    // TilemapCollider'ом (ICompositeCollider) и внутренне MoveCapsule.
+    //
+    // Conventions narrowphase: normal a→b (ОТ шейпа К тайлу), penetration > 0.
+    // out[i].a / out[i].b НЕ заполняются (нет Collider'ов на этом уровне) -
+    // их проставляет caller (TilemapCollider).
+    //
+    // Оба генератора фильтруют internal edges (стыки solid-соседей не дают
+    // фантомных diagonal/cross-axis normals) - см. реализацию.
+    //
+    // AABB: per-tile MTV по меньшей оси penetration с neighbor-фильтром оси.
+    int CollectAABBContacts(Vec2 center, Vec2 halfSize,
+                             Contact* out, int maxOut) const;
+
+    // Capsule (vertical): body rect + 2 cap circles per tile, internal-edge
+    // filter для corner contacts, deep-embedding escape (центр cap'а внутри
+    // тайла → контакт к ближайшей открытой грани, приоритет UP).
+    int CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
+                                Contact* out, int maxOut) const;
+
+    // Объединённый world-AABB занятых chunk'ов (broadphase bounds для
+    // TilemapCollider). Грубый - по границам chunk'ов, не тайлов. Пустая
+    // карта → нулевой Rect.
+    Rect ComputeUsedBounds() const;
 
     // --- События из игрового кода ----------------------------------------
     // Вызывай эти методы когда твой объект входит/выходит/остаётся в клетке —

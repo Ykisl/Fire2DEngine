@@ -6,7 +6,6 @@
 
 namespace Fire2D {
 
-class Tilemap;
 class Collider;
 
 // KinematicBody2D — game-code-driven body с collision-response. Аналог
@@ -15,7 +14,7 @@ class Collider;
 // Что **делает**:
 //   - Хранит velocity (Vec2).
 //   - `MoveAndCollide(delta)` — двигает по delta, резолвит collision против
-//     tilemap'а (если указан), возвращает `MoveResult`.
+//     solid-коллайдеров PhysicsWorld'а, возвращает `MoveResult`.
 //   - `OnLateUpdate` авто-вызывает `MoveAndCollide(velocity * dt)` если
 //     `autoMove == true` (default).
 //
@@ -26,32 +25,42 @@ class Collider;
 //   - Ground-stick / coyote / jump-buffer / friction — все эти штуки
 //     платформер-specific, пишутся в game-коде.
 //
-// Halfsize auto-detect: на `OnStart` смотрит sibling `BoxCollider` →
-// halfSize. `CircleCollider` → halfSize = {radius, radius}. Иначе fallback
-// {0.5, 0.5}. Можно override'ить вручную после `AddComponent`.
+// **Единый collision-путь — PhysicsWorld.** Body не знает про Tilemap:
+// тайлы участвуют через `TilemapCollider` (добавь его на Tilemap GameObject),
+// polygon-террейн — через PolygonCollider, и т.д. Sweep сам диспатчит:
+//   - CapsuleCollider / CircleCollider shape → PhysicsWorld::SweepCapsule
+//     (скруглённая подошва: corner-climb, стабильное стояние на краю уступа)
+//   - BoxCollider / legacy halfSize → PhysicsWorld::SweepAABB
 //
-// Пример (platformer-овский player):
+// Collider auto-detect: на `OnStart` смотрит sibling Collider (любого типа).
+// Можно присвоить `shape` явно ДО OnStart (в OnInit) - auto-detect
+// skip'ается. Если ни ручного assign'а, ни sibling'а - fallback на legacy
+// `halfSize` AABB. `Collider::offset` учитывается (sweep идёт вокруг
+// transform.position() + shape->offset).
+//
+// Пример (platformer-овский player с capsule):
+//   // В сцене: map->AddComponent<TilemapCollider>();
+//   auto* col = AddComponent<CapsuleCollider>();
+//   col->radius = 0.3f; col->halfHeight = 0.5f;
 //   auto* body = AddComponent<KinematicBody2D>();
-//   body->tilemap = level->GetTilemap();
+//   // body->shape auto-detects col на OnStart.
 //   // В OnUpdate:
 //   body->velocity.x = Input::AxisX() * runSpeed;
 //   if (!body->IsOnFloor()) body->velocity.y -= 25.0f * dt;   // gravity
 //   if (body->IsOnFloor() && Input::IsKeyPressed(Key::Space)) body->velocity.y = 10.0f;
-//   // Body сам подвинется в OnLateUpdate и сбросит velocity.y/x на ударе.
-// `velocity`, `interpolation`, prev-snapshot для render-interp — наследуются
+//
+// `velocity`, `interpolation`, prev-snapshot для render-interp - наследуются
 // из Body2D.
 class FIRE2D_EXPORT KinematicBody2D : public Body2D {
 public:
-    // Collision context. Priority:
-    //   1. Если `tilemap` set → MoveAABB через Tilemap (быстрый AABB-grid).
-    //   2. Иначе → PhysicsWorld::SweepAABB против всех solid colliders
-    //      (PolygonCollider chain'ы, Box/Circle, etc). Для slope-heavy игр
-    //      без classic tile-grid.
-    //   3. Если ни tilemap, ни Physics::Current() — just translate.
-    Tilemap* tilemap = nullptr;
+    // Collider shape для collision. Если null - auto-detects sibling Collider
+    // на OnStart. Можно присвоить явно (в OnInit) чтобы override auto-detect.
+    // Поддерживается Box/Circle/Capsule (см. class comment).
+    Collider* shape = nullptr;
 
-    // AABB half-size для collision. По умолч. {0.5, 0.5}; на `OnStart`
-    // подтягивается из sibling BoxCollider/CircleCollider если есть.
+    // Legacy AABB half-size. Используется только если `shape == nullptr`
+    // после OnStart (нет sibling collider'а и ничего не assigned). Default
+    // {0.5, 0.5}; можно set руками если нужен sweep без collider component'а.
     Math::Vec2 halfSize { 0.5f, 0.5f };
 
     // Авто-интеграция в `OnLateUpdate`. False — caller вызывает

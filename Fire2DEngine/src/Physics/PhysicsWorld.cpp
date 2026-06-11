@@ -10,6 +10,7 @@
 #include "Fire2D/Physics/CircleCollider.h"
 #include "Fire2D/Physics/Collider.h"
 #include "Fire2D/Physics/Contact.h"
+#include "Fire2D/Physics/ICompositeCollider.h"
 #include "Fire2D/Physics/Rigidbody2D.h"
 #include "Fire2D/Scene/GameObject.h"
 #include "Fire2D/Scene/Scene.h"
@@ -148,11 +149,19 @@ void PhysicsWorld::Register(Collider* c) {
     if (!c) return;
     if (std::find(m_Colliders.begin(), m_Colliders.end(), c) != m_Colliders.end()) return;
     m_Colliders.push_back(c);
+    // Composite (tile grid и т.п.) - в отдельный список для query paths,
+    // grid broadphase их пропускает (см. m_CompositeColliders комментарий).
+    if (dynamic_cast<ICompositeCollider*>(c)) {
+        m_CompositeColliders.push_back(c);
+    }
 }
 
 void PhysicsWorld::Unregister(Collider* c) {
     m_Colliders.erase(std::remove(m_Colliders.begin(), m_Colliders.end(), c),
                       m_Colliders.end());
+    m_CompositeColliders.erase(
+        std::remove(m_CompositeColliders.begin(), m_CompositeColliders.end(), c),
+        m_CompositeColliders.end());
 
     // Удалить все пары, в которых участвовал c — иначе OnTriggerExit/
     // OnCollisionExit выстрелит с dangling-указателем.
@@ -180,6 +189,11 @@ void PhysicsWorld::RebuildGrid() const {
 
     m_Grid.Clear();
     for (std::size_t i = 0; i < m_Colliders.size(); ++i) {
+        // Composite (tile grid) пропускаем: огромный bounds размазался бы на
+        // тысячи cells + исказил бы auto cell size. Query paths добавляют их
+        // отдельно через m_CompositeColliders.
+        if (std::find(m_CompositeColliders.begin(), m_CompositeColliders.end(),
+                      m_Colliders[i]) != m_CompositeColliders.end()) continue;
         m_Grid.Insert(m_Colliders[i], m_Bounds[i]);
     }
 }

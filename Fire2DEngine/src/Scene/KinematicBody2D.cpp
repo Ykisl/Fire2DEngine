@@ -1,11 +1,11 @@
 #include "Fire2D/Scene/KinematicBody2D.h"
 
 #include "Fire2D/Physics/BoxCollider.h"
+#include "Fire2D/Physics/CapsuleCollider.h"
 #include "Fire2D/Physics/CircleCollider.h"
 #include "Fire2D/Physics/Collider.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
 #include "Fire2D/Scene/GameObject.h"
-#include "Fire2D/Tilemap/Tilemap.h"
 
 namespace Fire2D {
 
@@ -13,12 +13,10 @@ namespace Fire2D {
 
 void KinematicBody2D::OnStart() {
     if (!gameObject) return;
-    // Auto-resolve halfSize из sibling-collider'а. Box приоритетнее
-    // (AABB прямо), circle — bounding box на (radius, radius).
-    if (auto* box = gameObject->GetComponent<BoxCollider>()) {
-        halfSize = box->WorldHalfSize();
-    } else if (auto* circle = gameObject->GetComponent<CircleCollider>()) {
-        halfSize = { circle->radius, circle->radius };
+    // Auto-resolve shape если не задан явно. Берём ЛЮБОЙ sibling Collider
+    // (Box/Circle/Capsule/Polygon) - dispatch по типу в MoveAndCollide.
+    if (!shape) {
+        shape = gameObject->GetComponent<Collider>();
     }
     // Initial lastMove.position для query'ев до первого Move.
     lastMove.position = gameObject->transform.position();
@@ -27,38 +25,52 @@ void KinematicBody2D::OnStart() {
 KinematicBody2D::MoveResult KinematicBody2D::MoveAndCollide(Math::Vec2 delta) {
     if (!gameObject) return lastMove;
 
-    const Math::Vec2 from = gameObject->transform.position();
-
     MoveResult r;
-    if (tilemap) {
-        // Path 1: AABB-grid через Tilemap (быстрый, без полигонов).
-        const auto tr = tilemap->MoveAABB(from, halfSize, delta);
-        r.position = tr.position;
-        r.hitX     = tr.hitX;
-        r.hitY     = tr.hitY;
-        r.grounded = tr.grounded;
-        r.ceiling  = tr.ceiling;
-    } else if (auto* world = Physics::Current()) {
-        // Path 2: против всех solid PolygonCollider/Box/Circle. Для slope-
-        // heavy уровней без tilemap. Игнорируем sibling collider того же
-        // GameObject'а — иначе body будет push'аться от своего же hitbox'а.
-        // GetComponent теперь Unity-style (dynamic_cast match) — находит
-        // BoxCollider/Circle/Polygon как Collider*.
-        auto* selfCollider = gameObject->GetComponent<Collider>();
-        const auto hit = world->SweepAABB(from, halfSize, delta,
-                                          selfCollider, /*hitTriggers=*/false);
-        r.position = hit.position;
-        // У SweepAABB normal — surface normal в сторону body. grounded/etc
-        // уже расчитаны по angle thresholds.
-        r.grounded = hit.grounded;
-        r.ceiling  = hit.ceiling;
-        r.hitX     = hit.hitWall;
-        // hitY: вертикальная collision если поверхность горизонтальная.
-        r.hitY     = hit.grounded || hit.ceiling;
-    } else {
-        // Path 3: нет ни tilemap, ни world — простая трансляция.
-        r.position = from + delta;
+    auto* world = Physics::Current();
+    if (!world) {
+        // Нет физмира - простая трансляция.
+        r.position = gameObject->transform.position() + delta;
+        gameObject->transform.SetPosition(r.position);
+        lastMove = r;
+        return r;
     }
+
+    // Sweep идёт вокруг shape-центра (transform + Collider::offset) - иначе
+    // движение и trigger/overlap-проверки PhysicsWorld'а (WorldCenter)
+    // расходились бы на offset.
+    const Math::Vec2 shapeOffset = shape ? shape->offset : Math::Vec2{ 0.0f, 0.0f };
+    const Math::Vec2 from = gameObject->transform.position() + shapeOffset;
+
+    // Self-ignore: не push'аться от собственного hitbox'а.
+    auto* selfCollider = shape ? shape : gameObject->GetComponent<Collider>();
+
+    PhysicsWorld::SweepAABBHit hit;
+    if (auto* cap = dynamic_cast<CapsuleCollider*>(shape)) {
+        hit = world->SweepCapsule(from, cap->WorldRadius(),
+                                   cap->WorldHalfHeight(), delta,
+                                   selfCollider, /*hitTriggers=*/false);
+    } else if (auto* circle = dynamic_cast<CircleCollider*>(shape)) {
+        // Circle = capsule-круг (halfHeight == radius).
+        const float rad = circle->EffectiveRadius();
+        hit = world->SweepCapsule(from, rad, rad, delta,
+                                   selfCollider, /*hitTriggers=*/false);
+    } else {
+        Math::Vec2 hs = halfSize;
+        if (auto* box = dynamic_cast<BoxCollider*>(shape)) {
+            hs = box->WorldHalfSize();
+        } else if (shape) {
+            const Rect b = shape->GetBounds();
+            hs = { b.width * 0.5f, b.height * 0.5f };
+        }
+        hit = world->SweepAABB(from, hs, delta,
+                               selfCollider, /*hitTriggers=*/false);
+    }
+
+    r.position = hit.position - shapeOffset;
+    r.grounded = hit.grounded;
+    r.ceiling  = hit.ceiling;
+    r.hitX     = hit.hitWall;
+    r.hitY     = hit.grounded || hit.ceiling;
 
     gameObject->transform.SetPosition(r.position);
     lastMove = r;

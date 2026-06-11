@@ -432,11 +432,30 @@ Rect bounds = cam->VisibleWorldBounds();
 ```cpp
 AddComponent<CircleCollider>(0.5f);                 // radius
 AddComponent<BoxCollider>(Vec2{1, 2});              // AABB (без поворота в v1)
+AddComponent<CapsuleCollider>(0.25f, 0.6f);         // radius, halfHeight (vertical pill)
 
 auto* col = AddComponent<CircleCollider>(0.3f);
 col->isTrigger = true;
 col->offset    = { 0, -0.1f };                      // локальный offset от transform
 ```
+
+**CapsuleCollider** - вертикальная "таблетка" для platformer-персонажей.
+Скруглённые концы решают "AABB цепляется за угол тайла". halfHeight включает
+caps; halfHeight <= radius → ведёт себя как круг радиуса radius (Unity
+semantics). v1: только vertical orientation, без rotation.
+
+**TilemapCollider** - представляет solid-тайлы Tilemap'а в PhysicsWorld
+(Unity TilemapCollider2D). Добавляется НА сам Tilemap:
+```cpp
+auto* map = Instantiate<Tilemap>(ts);
+map->AddComponent<TilemapCollider>();
+// Теперь тайлы видны Physics::SweepAABB/SweepCapsule и KinematicBody2D.
+// Raycast пока тайлы НЕ видит (grid-DDA в backlog).
+```
+Внутри: `ICompositeCollider` интерфейс (Physics-модуль не знает про Tilemap),
+per-tile contact manifolds с internal-edge filtering (Box2D "ghost
+collisions" фикс - стыки соседних тайлов не дают фантомных диагональных
+push'ей).
 
 **Collider base:**
 ```cpp
@@ -645,26 +664,55 @@ if (hit.hit) {
 caller'у нужен sub-stepping (бить delta на chunks по halfSize).
 
 Поддерживает все типы коллайдеров: BoxCollider (OBB-OBB SAT), CircleCollider
-(circle-OBB), PolygonCollider (poly-poly SAT с Sutherland-Hodgman clip).
+(circle-OBB), PolygonCollider (poly-poly SAT с Sutherland-Hodgman clip),
+TilemapCollider (per-tile контакты, internal-edge filtered).
 Триггеры по умолчанию пропускаются (`hitTriggers = false`).
+
+### SweepCapsule — kinematic capsule против physics colliders
+
+Vertical-capsule вариант SweepAABB - для platformer-персонажей со скруглённой
+подошвой (corner-climb, стабильное стояние на краю уступа):
+
+```cpp
+auto hit = Physics::SweepCapsule(center, radius, halfHeight, delta);
+transform.SetPosition(hit.position);
+if (hit.hitWall)                 velocity.x = 0;
+if (hit.grounded || hit.ceiling) velocity.y = 0;
+```
+
+Resolve-семантика (общая с `Tilemap::MoveCapsule`, отлажена численно):
+- **Sub-stepping**: |delta| нарезается на шаги <= 0.9*radius (до 8) -
+  защита от push-through тонких стен на высокой скорости.
+- **Floor-вертикализация**: steep-Y contact (|ny| >= cos45°) push'ится чисто
+  вертикально с точной corner-сепарацией - стоять на краю уступа можно пока
+  свисание <= radius*cos45°, без дрожи и сползания.
+- **Phase-scoped flags**: hitWall только из X-фазы, grounded/ceiling только
+  из Y-фазы (X-graze угла mid-jump не убивает прыжок).
+- **hitWall** = push почти чисто горизонтальный (face contact любого
+  sub-shape). Диагональные exposed-corner контакты = corner climb, не стена.
+- **Jam-detection**: тело зажато (тоннель уже капсулы) - без вибрации.
+- **Ground probe**: стоящее тело остаётся grounded даже при нулевой
+  пенетрации (Unity isGrounded parity, без ground-stick'а в game-code).
 
 ### KinematicBody2D — game-driven body для player'а / NPC
 
 Аналог Godot CharacterBody2D / Unity Rigidbody2D{Kinematic}. Тебя двигает
 game-code (velocity), engine делает только collision-resolve.
 
-**Два режима collision'а:**
-- `tilemap` set → AABB-grid через `Tilemap::MoveAABB` (быстрый, для классических
-  tile-based уровней без склонов).
-- `tilemap = nullptr` → авто-fallback на `PhysicsWorld::SweepAABB` против всех
-  solid colliders (PolygonCollider chain'ы для slope-террейна, Box/Circle).
-  Sibling collider того же GameObject'а игнорируется (иначе body push'ался бы
-  от собственного hitbox'а).
+**Единый collision-путь - PhysicsWorld.** Body не знает про Tilemap: тайлы
+участвуют через `TilemapCollider` на Tilemap GameObject'е, polygon-террейн -
+через PolygonCollider. Dispatch по типу sibling shape'а:
+- `CapsuleCollider` / `CircleCollider` → `PhysicsWorld::SweepCapsule`
+- `BoxCollider` / legacy `halfSize` → `PhysicsWorld::SweepAABB`
+
+Sibling collider того же GameObject'а игнорируется (иначе body push'ался бы
+от собственного hitbox'а). `Collider::offset` учитывается.
 
 ```cpp
+// В сцене: map->AddComponent<TilemapCollider>();
+auto* col  = AddComponent<CapsuleCollider>(0.3f, 0.5f);
 auto* body = AddComponent<KinematicBody2D>();
-body->tilemap = level->GetTilemap();   // collision-context
-// halfSize авто из sibling BoxCollider; иначе {0.5, 0.5} или задай руками.
+// body->shape авто-detect'ится из sibling Collider'а на OnStart.
 
 // В OnUpdate (game-code) — velocity:
 body->velocity.x = Input::AxisX() * runSpeed;
@@ -672,7 +720,7 @@ if (!body->IsOnFloor()) body->velocity.y -= 25.0f * dt;       // gravity by hand
 if (body->IsOnFloor() && Input::IsKeyPressed(Key::Space)) {
     body->velocity.y = 10.0f;                                  // jump by hand
 }
-// Body сам делает MoveAndCollide(velocity*dt) в OnLateUpdate.
+// Body сам делает MoveAndCollide(velocity*dt) в OnFixedUpdate.
 // На столкновении X/Y velocity.X/Y зануляется.
 
 // Query:
@@ -687,18 +735,18 @@ auto& m = body->lastMove;  // полный MoveResult
 - Не делает Velocity Verlet. Default = простой Euler. Хочешь точный jump
   apex на любом FPS — `body->autoMove = false` и вызови `MoveAndCollide`
   с `delta.y = v.y*dt - 0.5*g*dt*dt` сам.
-- Не делает ground-stick / jump-buffer / coyote / friction — всё это
-  platformer-specific тюнинг, см. "Типичные ловушки".
+- Не делает jump-buffer / coyote / friction — всё это platformer-specific
+  тюнинг, см. "Типичные ловушки". (Ground-stick для capsule-пути больше не
+  нужен - ground probe в SweepCapsule держит grounded стабильно.)
 
 **Что body делает:**
 - Хранит velocity (Vec2).
-- `MoveAndCollide(delta)` → `Tilemap::MoveAABB` (если tilemap set) →
+- `MoveAndCollide(delta)` → `PhysicsWorld::SweepCapsule/SweepAABB` →
   resolve → пишет в transform.position. Возвращает `MoveResult` с
   hitX/Y/grounded/ceiling.
-- `OnLateUpdate` авто-вызывает `MoveAndCollide(velocity * dt)` если
+- `OnFixedUpdate` авто-вызывает `MoveAndCollide(velocity * dt)` если
   `autoMove = true` (default). На ударе обнуляет соответствующую
   компоненту velocity.
-- dt-clamp до 0.05с (не телепортироваться при tab-out).
 
 Single-step API для нестандартных integration-схем:
 ```cpp
@@ -707,6 +755,9 @@ body->autoMove = false;   // отключить auto
 const Vec2 delta = { vx*dt, vy*dt - 0.5f*g*dt*dt };   // Velocity Verlet
 auto r = body->MoveAndCollide(delta);
 ```
+
+Прямые `Tilemap::MoveAABB` / `Tilemap::MoveCapsule` остаются как convenience
+API (без PhysicsWorld, tile-grid only) - тот же resolve-код под капотом.
 
 ---
 
@@ -1829,12 +1880,17 @@ bool        IsSolid(int x, int y) const;
 Vec2 GridToWorld(int x, int y) const;    // центр клетки
 void WorldToGrid(Vec2 world, int& x, int& y) const;  // floor
 
-// Коллизии (не через PhysicsWorld — миллион колайдеров бессмысленно)
+// Коллизии: per-tile queries + contact generation. В PhysicsWorld тайлы
+// участвуют через TilemapCollider (per-tile manifolds, НЕ миллион колайдеров).
 std::vector<std::pair<int,int>> OverlapSolidTiles(Rect worldRect) const;
+int CollectAABBContacts   (Vec2 c, Vec2 halfSize, Contact* out, int maxOut) const;
+int CollectCapsuleContacts(Vec2 c, float radius, float halfHeight, Contact* out, int maxOut) const;
+Rect ComputeUsedBounds() const;             // AABB занятых chunks (broadphase)
 
-// Kinematic movement + collision resolve (сильно упрощает платформер-код)
+// Kinematic movement + collision resolve (convenience, без PhysicsWorld)
 struct MoveResult { Vec2 position; bool hitX, hitY, grounded, ceiling; };
-MoveResult MoveAABB(Vec2 center, Vec2 halfSize, Vec2 delta) const;
+MoveResult MoveAABB   (Vec2 center, Vec2 halfSize, Vec2 delta) const;
+MoveResult MoveCapsule(Vec2 center, float radius, float halfHeight, Vec2 delta) const;
 
 // События игра вызывает вручную при смене клетки
 void NotifyEnter/Stay/Exit(int x, int y, GameObject* other);
@@ -2225,7 +2281,8 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - **AssetManager**: weak-ref кэш текстур/AudioClip/SoundFont, Assets:: глобальный доступ
 - **Физика**: Collider/CircleCollider/BoxCollider, PhysicsWorld (uniform-grid broadphase, auto cell size), `OnTrigger*`, `Raycast/RaycastAll`, `Raycast<T>/RaycastAll<T>`, `OverlapCircle/Box`, `RaycastHit::As<T>()`, `RaycastWhere` (с предикатом)
 - **Audio**: AudioEngine на miniaudio, AudioClip (WAV/OGG/MP3/FLAC/procedural), OneShotSource, SoundFont на TinySoundFont (live NoteOn/NoteOff), MidiTrack на TinyMidiLoader
-- **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB` — kinematic movement с axis-by-axis resolve и edge-touch epsilon
+- **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` — kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** — представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds)
+- **CapsuleCollider + SweepCapsule**: vertical pill для platformer-персонажей — corner-climb, стабильное стояние на краю уступа (floor-вертикализация), sub-stepping против tunneling'а, jam-detection, ground probe (Unity isGrounded parity). KinematicBody2D авто-dispatch'ит shape → SweepCapsule/SweepAABB, единый PhysicsWorld путь (tilemap поле удалено)
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnPreRender (фоны) / OnRender (эффекты) / OnDestroy / OnTrigger*
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий
 - **Input latch**: `IsKeyPressed/Released` через event-latch (не state-diff) — не теряет fast-tap на низком FPS
@@ -2248,5 +2305,7 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - `Scene::LoadFromFile` — парсер JSON/binary (сейчас заглушка)
 - Box2D (когда нужна полная физика)
 - Audio: streaming music, 3D-spatial, effects (reverb/filter), шины/ducking, sample-accurate MIDI dispatch
-- Tilemap: slopes, rotated/animated tiles, Tiled JSON loader, `KinematicBody2D` компонент
+- Tilemap: slopes, rotated/animated tiles, Tiled JSON loader
+- Raycast против TilemapCollider (grid-DDA) — тайлы пока невидимы для Raycast/RaycastAll
+- Rigidbody2D vs TilemapCollider resolve (Step narrowphase не видит composite) — динамические тела не сталкиваются с тайлами
 - Шейдеры (мелочи): SubShader fallback по device caps, Material parameter blocks (для inspector'а), shader compile cache по hash, `.hlsli` deps в CMake build dependency graph
