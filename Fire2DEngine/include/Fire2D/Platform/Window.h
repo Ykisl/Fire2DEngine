@@ -31,6 +31,13 @@ struct WindowDesc {
     // Double-click on title bar и Win+↑ тоже не работают. На других платформах
     // polling-fallback в PollEvents restore'ит если каким-то образом maximize'нулось.
     bool        allowMaximize = true;
+
+    // Manual frame cap. 0 = unlimited (vsync-driven если vsync=true). Полезно
+    // когда vsync недостаточен или отключён: dev-тест на низком FPS (jitter
+    // visibility), headless benchmark, мобильная battery preservation.
+    // Обычно при targetFps > 0 vsync ставят false — иначе эффективный FPS =
+    // min(refreshRate, targetFps), и vsync ждёт уже после targetFps wait'а.
+    int         targetFps = 0;
 };
 
 class FIRE2D_EXPORT Window {

@@ -10,7 +10,10 @@
 
 #include <GLFW/glfw3.h>
 
+#include <chrono>
 #include <cmath>
+#include <string>
+#include <thread>
 
 #ifdef __EMSCRIPTEN__
     #include <emscripten.h>
@@ -57,8 +60,52 @@ void Application::InitInfrastructure() {
     // (D3D11/Vulkan/GLX Linux) даёт display-anchored время, на fallback'ах
     // (текущий GLES3 Windows) — std::chrono::steady_clock. См. IRenderDevice::
     // GetTime / HasAccuratePresentTime для capability quering.
-    m_LastTime = m_Device->GetTime();
+    m_AppStartTime    = m_Device->GetTime();
+    m_TotalDtReturned = 0.0;
+
+    // Frame cap из WindowDesc (0 = unlimited). Runtime через SetTargetFps.
+    m_TargetFps    = m_PendingDesc.targetFps > 0 ? m_PendingDesc.targetFps : 0;
+    m_FrameCapInit = false;
+
+    // Detect refresh rate монитора для dt-snap. GLFW даёт primary monitor по
+    // умолчанию; если monitor specified в desc - возьмём его. Refresh = 0
+    // (некоторые Linux/VRR setups) → snap disabled, raw dt forwarded.
+    int  monitorIdx = m_PendingDesc.monitor;
+    int  monCount   = 0;
+    GLFWmonitor** mons = glfwGetMonitors(&monCount);
+    GLFWmonitor* mon = nullptr;
+    if (monitorIdx >= 0 && monitorIdx < monCount) mon = mons[monitorIdx];
+    if (!mon) mon = glfwGetPrimaryMonitor();
+    if (mon) {
+        if (const GLFWvidmode* mode = glfwGetVideoMode(mon)) {
+            if (mode->refreshRate > 0) {
+                m_RefreshRate = (double)mode->refreshRate;
+            }
+        }
+    }
+    UpdateTargetInterval();
+    if (m_TargetInterval > 0.0) {
+        FIRE2D_INFO((std::string("dt-snap: anchored to ") +
+                     std::to_string((int)std::round(1.0 / m_TargetInterval)) +
+                     "Hz (interval " +
+                     std::to_string(m_TargetInterval * 1000.0) + "ms)").c_str());
+    } else {
+        FIRE2D_INFO("dt-snap: disabled (no refresh detected / no targetFps)");
+    }
+
     m_InfraReady = true;
+}
+
+void Application::UpdateTargetInterval() {
+    // Priority: explicit targetFps > monitor refresh. Если ни того ни другого
+    // нет — snap полностью отключён, raw dt forward'ится.
+    if (m_TargetFps > 0) {
+        m_TargetInterval = 1.0 / (double)m_TargetFps;
+    } else if (m_RefreshRate > 0.0) {
+        m_TargetInterval = 1.0 / m_RefreshRate;
+    } else {
+        m_TargetInterval = 0.0;
+    }
 }
 
 Application::~Application() {
@@ -98,6 +145,32 @@ void Application::ApplyPendingSceneSwap() {
 }
 
 void Application::Frame() {
+    // Frame cap (если targetFps > 0). Wait до целевого present-time ДО
+    // dt-measure: game-code увидит уже capped dt. Sleep большую часть,
+    // busy-wait последние ~1.5ms — Windows sleep_for имеет ±1ms погрешность.
+    // При hitch'е (debug pause, поток отвлёкся надолго) re-sync, не догоняя
+    // frame'а burst'ом.
+    if (m_TargetFps > 0) {
+        const double interval = 1.0 / (double)m_TargetFps;
+        const double tNow = m_Device->GetTime();
+        if (!m_FrameCapInit) {
+            m_NextFramePoint = tNow;
+            m_FrameCapInit = true;
+        }
+        m_NextFramePoint += interval;
+        if (tNow < m_NextFramePoint) {
+            const double sleepUntil = m_NextFramePoint - 0.0015;
+            if (sleepUntil > tNow) {
+                const auto micros = std::chrono::microseconds(
+                    (int64_t)((sleepUntil - tNow) * 1'000'000.0));
+                std::this_thread::sleep_for(micros);
+            }
+            while (m_Device->GetTime() < m_NextFramePoint) { /* spin */ }
+        } else {
+            m_NextFramePoint = tNow; // отстали — resync, не догоняем burst'ом
+        }
+    }
+
     // Очистить strong-refs на ассеты, загруженные в ПРЕДЫДУЩЕМ кадре.
     // Логика: всё что было загружено через Assets::LoadX в кадре N, живо
     // как минимум до начала кадра N+1 — у game-code'а full frame чтобы
@@ -105,14 +178,34 @@ void Application::Frame() {
     // (см. AssetManager::EndFrameKeepAlive).
     m_Assets.EndFrameKeepAlive();
 
-    // Timing через RHI (см. IRenderDevice::GetTime). Сейчас на GLES3 это
-    // wrapper над steady_clock — эквивалент glfwGetTime. Future backend'ы
-    // могут отдать display-anchored present timestamp.
-    double now = m_Device->GetTime();
-    float dt = float(now - m_LastTime);
-    m_LastTime = now;
-    // Экспортируем raw dt как Time::DeltaTime() — Unity-equivalent для
-    // game-code'а, который хочет читать dt без передачи через параметр.
+    // ─── DT measurement + refresh-rate-anchored snap ──────────────────────
+    // OpenGL не даёт VBLANK-anchored timing (как DXGI на D3D / Metal /
+    // VK_GOOGLE_display_timing), поэтому raw CPU-clock dt jитерится ±1-2ms.
+    // Делаем то что Unity на D3D получает бесплатно: snap к ближайшему
+    // N*(1/refreshRate) если в tolerance. Drift копится в rawDt =
+    // realElapsed - totalReturned, поэтому сумма всех dt сходится к
+    // wall-clock — таймеры/cooldown'ы не плывут (5s timer срабатывает ровно
+    // через 5s wall-clock). Frame drop (33ms кадр) snap'ается к 2*interval
+    // — корректно как двойной шаг, не сбрасывает carry.
+    const double tNow       = m_Device->GetTime();
+    const double realElapsed = tNow - m_AppStartTime;
+    const double rawDt      = realElapsed - m_TotalDtReturned;
+    float dt = (float)rawDt;
+    if (m_TargetInterval > 0.0) {
+        const double n = std::round(rawDt / m_TargetInterval);
+        if (n > 0.0) {
+            const double snapped = n * m_TargetInterval;
+            // Tolerance 2ms покрывает typical vsync slip (±0.5-1ms) и нашу
+            // sleep_for precision. Шире — рискуем snap'ать реальные frame
+            // hiccup'ы (5-10ms), что нельзя — game должен видеть hitch и
+            // среагировать.
+            if (std::abs(rawDt - snapped) < 0.002) {
+                dt = (float)snapped;
+            }
+        }
+    }
+    m_TotalDtReturned += (double)dt;
+    // Экспортируем dt как Time::DeltaTime() — Unity-equivalent для game-code'а.
     Time::SetDeltaTime(dt);
     // Передаём dt в GraphicsContext, чтобы Shader::Bind мог заполнить
     // u_DeltaTime в EngineConstants UBO.
@@ -209,6 +302,12 @@ void Application::EmscriptenFrameThunk(void* self) {
 
 void  Application::SetFixedStep(float dt) { Time::SetFixedDeltaTime(dt); }
 float Application::FixedStep() const      { return Time::FixedDeltaTime(); }
+
+void Application::SetTargetFps(int fps) {
+    m_TargetFps    = fps > 0 ? fps : 0;
+    m_FrameCapInit = false; // reset accumulator, следующий Frame() re-init
+    UpdateTargetInterval(); // dt-snap re-anchor (priority: targetFps > refresh)
+}
 
 void Application::Run() {
     // 1. Пользовательский pre-init hook видит дефолтный WindowDesc и может

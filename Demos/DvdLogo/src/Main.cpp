@@ -84,6 +84,9 @@ constexpr int kPaletteSize = sizeof(kPalette) / sizeof(kPalette[0]);
 
 } // namespace
 
+// Простой dt-driven OnUpdate — Unity-style `position += velocity * dt`.
+// Без interpolation, без Body2D. Тест Time::DeltaTime после refresh-anchored
+// snap'а: должен быть стабильно равен 1/refreshRate на vsync, motion smooth.
 class DvdLogo : public GameObject {
 public:
     void OnStart() override {
@@ -151,7 +154,17 @@ private:
 
 class DvdDemo : public Application {
 public:
-    DvdDemo() : Application(WindowDesc{ "Fire2D — DVD Logo", 1280, 720 }) {}
+    DvdDemo() : Application(WindowDesc{ "Fire2D - DVD Logo @60Hz", 1280, 720 }) {}
+    void OnPreInit(WindowDesc& desc) override {
+        // VSync ON, без targetFps — production-default. Engine detect'ит
+        // refresh rate монитора через GLFW и snap'ает dt к 1/refresh. На
+        // 60Hz моник = 16.667ms/frame, на 144Hz = 6.94ms/frame. Vsync
+        // alignment гарантирует что frames present at exact VBLANK — без
+        // tearing и display-jitter'а (которые vsync=off даёт даже при
+        // идеальном logic-timing).
+        desc.vsync     = true;
+        desc.targetFps = 0;
+    }
     void OnInit() override {
         GetScene().clearColor = { 0.0f, 0.0f, 0.0f, 1.0f };
         Instantiate<DvdLogo>();

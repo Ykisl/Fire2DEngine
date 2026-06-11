@@ -72,6 +72,15 @@ public:
     void  SetFixedStep(float dt);
     float FixedStep() const;
 
+    // --- Frame pacing -------------------------------------------------------
+    // Target FPS cap. 0 = unlimited (по умолч.; vsync-driven если vsync=true).
+    // Sleep + busy-wait в начале каждого Frame() до целевого present-time.
+    // dt замеряется ПОСЛЕ wait'а, так что game-code видит уже capped dt.
+    // При hitch'е (debug pause, breakpoint) - re-sync, не догоняем frame
+    // burst'ом.
+    void SetTargetFps(int fps);
+    int  TargetFps() const { return m_TargetFps; }
+
     // --- Прочее -------------------------------------------------------------
     Window&             GetWindow() { return *m_Window; }
     RHI::IRenderDevice& GetDevice() { return *m_Device; }
@@ -98,11 +107,43 @@ private:
     std::unique_ptr<Scene>              m_Scene;        // активная сцена
     std::unique_ptr<Scene>              m_PendingScene; // сцена, которая заменит активную в конце кадра
 
+    // Пересчёт m_TargetInterval после изменения m_TargetFps / refresh detection.
+    void UpdateTargetInterval();
+
     // m_FixedStep удалён — single source of truth теперь Time::FixedDeltaTime().
     float  m_FixedAccum = 0.0f;
     bool   m_Running    = true;
     bool   m_Rendering  = false;
-    double m_LastTime   = 0.0;
+
+    // Frame cap state (см. SetTargetFps).
+    int    m_TargetFps      = 0;
+    double m_NextFramePoint = 0.0;
+    bool   m_FrameCapInit   = false;
+
+    // ─── Refresh-anchored dt snap ──────────────────────────────────────────
+    // На OpenGL нет portable present timing API (как DXGI на D3D / Metal /
+    // VK_GOOGLE_display_timing). std::chrono::steady_clock измеряет CPU time
+    // которое jитерится ±1-2ms от OS scheduler'а и driver buffering'а — это
+    // даёт visible micro-jitter в dt-driven motion (player.pos += vel * dt в
+    // OnUpdate, camera follow, parallax). DXGI же даёт VBLANK-anchored dt
+    // exactly 1/refresh — поэтому Unity на D3D backend'е такой ровный.
+    //
+    // Workaround: знаем refresh rate монитора (через GLFW), snap'аем raw dt
+    // к ближайшему N*targetInterval если в пределах tolerance. CARRY drift
+    // через rawDt = realElapsed - totalReturned — это гарантирует что сумма
+    // возвращённых dt сходится к реальному wall-clock. **Таймеры не плывут:**
+    // 5-секундный cooldown через accum += dt сработает ровно через 5 секунд,
+    // даже если отдельные кадры были snap'нуты.
+    //
+    // При frame drop (раз в 100 кадров 33ms вместо 16.67ms) snap к 2x targetInterval
+    // даёт точно 33.33ms — frame drop корректно представлен как двойной шаг.
+    //
+    // При VRR / некорректно detected refresh — snap не применяется (n=0 либо
+    // tolerance overflow), raw dt возвращается как есть.
+    double m_RefreshRate     = 0.0;  // Hz, detected из GLFW при InitInfrastructure
+    double m_TargetInterval  = 0.0;  // 1/refreshRate; 0 = snap отключён
+    double m_AppStartTime    = 0.0;  // m_Device->GetTime() в InitInfrastructure
+    double m_TotalDtReturned = 0.0;  // сумма всех возвращённых dt с старта
 };
 
 } // namespace Fire2D

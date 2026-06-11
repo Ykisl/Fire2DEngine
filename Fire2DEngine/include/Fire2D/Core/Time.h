@@ -23,13 +23,24 @@ namespace Fire2D::Time {
 FIRE2D_EXPORT void  SetFixedDeltaTime(float dt);
 FIRE2D_EXPORT float FixedDeltaTime();
 
-// Raw per-frame dt текущего кадра в секундах (Unity-equivalent
-// `Time.deltaTime`). Application::Frame устанавливает это значение в начале
-// каждого кадра. Это RAW dt без snap/smoothing — то, что вернул glfwGetTime
-// между прошлым и текущим кадрами. Используется в Scene::Update/OnUpdate и
-// game logic, где нужно настоящее прошедшее время.
+// Per-frame dt текущего кадра в секундах (Unity-equivalent `Time.deltaTime`).
+// Application::Frame устанавливает это значение в начале каждого кадра.
 //
-// Для visual smoothing (camera, parallax, UI anim) бери SmoothDeltaTime().
+// **NB:** на OpenGL backend'е dt **snap'ается** к ближайшему N*(1/refresh) если
+// в tolerance ±2ms. Это компенсирует отсутствие в OpenGL VBLANK-anchored
+// present timing API (которое есть у DXGI/Metal/VK_GOOGLE_display_timing и
+// делает Unity на D3D таким ровным). Carry drift копится в realElapsed -
+// sum(dt), поэтому **сумма dt всегда сходится к реальному wall-clock — 5s
+// timer срабатывает ровно через 5s**. Frame drop корректно представлен как
+// N*interval (например 33.33ms = 2 пропущенных кадра на 60Hz).
+//
+// Snap отключается если: targetFps=0 И refresh не detect'ился (Linux VRR),
+// или N=0 (frame быстрее одного refresh interval'а), или drift > 2ms (real
+// hitch — game должен его увидеть).
+//
+// Если ВСЁ ЖЕ нужен strictly raw CPU-clock dt без snap'а — используй
+// GetDevice().GetTime() и считай сам. SmoothDeltaTime() — для дополнительного
+// EMA-сглаживания поверх snap'нутого dt.
 FIRE2D_EXPORT void  SetDeltaTime(float dt);
 FIRE2D_EXPORT float DeltaTime();
 
