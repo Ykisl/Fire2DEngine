@@ -50,9 +50,14 @@ class Collider;
 //   if (body->IsOnFloor() && Input::IsKeyPressed(Key::Space)) body->velocity.y = 10.0f;
 //
 // `velocity`, `interpolation`, prev-snapshot для render-interp - наследуются
-// из Body2D.
+// из Body2D. Default interpolation = Interpolate (в отличие от Rigidbody2D):
+// kinematic body двигается в OnFixedUpdate, и без render-lerp'а спрайт
+// видимо дрожит на display rate некратном fixed rate. Отключение:
+// `body->interpolation = BodyInterpolation::None;`.
 class FIRE2D_EXPORT KinematicBody2D : public Body2D {
 public:
+    KinematicBody2D() { interpolation = BodyInterpolation::Interpolate; }
+
     // Collider shape для collision. Если null - auto-detects sibling Collider
     // на OnStart. Можно присвоить явно (в OnInit) чтобы override auto-detect.
     // Поддерживается Box/Circle/Capsule (см. class comment).

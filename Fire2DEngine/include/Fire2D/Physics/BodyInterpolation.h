@@ -9,15 +9,19 @@ namespace Fire2D {
 //     при variable display rate возможна "ступенька" между fixed step'ами).
 //     Default для Rigidbody2D (как в Unity).
 //
-//   • Interpolate — engine хранит prev/cur позицию на fixed-step boundary,
-//     render лерпит между ними по accumulator alpha → плавное движение
-//     даже когда compute-dt варьирует. Цена: 1-step input lag (~16мс при
-//     60Hz fixed). Default для KinematicBody2D (типичный use case —
-//     player platformer хочет smooth motion).
+//   • Interpolate — body хранит prev-snapshot позиции на fixed-step boundary
+//     (`Body2D::SnapshotPreStep`), render лерпит prev→current по accumulator
+//     alpha → плавное движение даже когда display rate не кратен fixed rate.
+//     Цена: 1 fixed-step input lag (~20мс при 50Hz fixed). Default для
+//     KinematicBody2D (типичный use case — platformer-персонаж хочет
+//     smooth motion).
 //
-// Под капотом обе настройки выставляют `gameObject->transform.interpolated`
-// в OnAttach. Если меняешь enum в runtime — также обнови
-// `transform.interpolated` руками (или вызови SetInterpolation на body).
+// Механизм: `Body2D::RenderPositionOverride/RenderRotationOverride`
+// (virtuals из Component) возвращают lerp(prev, current, alpha) когда mode ==
+// Interpolate. `GameObject::RenderPosition(alpha)` собирает результат через
+// polymorphic dispatch, Scene::Render подаёт его в SpriteBatch. Поле
+// `Body2D::interpolation` можно переключать в любой момент — оно читается
+// каждый рендер, без дополнительной регистрации.
 enum class BodyInterpolation {
     None,
     Interpolate,
