@@ -18,6 +18,7 @@ endif()
 option(FIRE2D_SHARED  "Build Fire2DEngine as a shared library (native only)" OFF)
 option(FIRE2D_BUILD_SANDBOX "Build the Sandbox test application" ON)
 option(FIRE2D_BUILD_DEMOS   "Build demo applications"             ON)
+option(FIRE2D_BUILD_TESTS   "Build engine test executables"       ON)
 
 if(EMSCRIPTEN)
     set(FIRE2D_PLATFORM_WEB ON)
@@ -68,6 +69,10 @@ add_subdirectory(Fire2DEngine)
 
 if(FIRE2D_BUILD_SANDBOX)
     add_subdirectory(Sandbox)
+endif()
+
+if(FIRE2D_BUILD_TESTS AND NOT EMSCRIPTEN)
+    add_subdirectory(Tests/PhysicsTests)
 endif()
 
 if(FIRE2D_BUILD_DEMOS)

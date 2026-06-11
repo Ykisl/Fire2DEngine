@@ -50,6 +50,10 @@ Fire2D/
 │   ├── PostFxDemo/         # RenderTexture + MSAA + post-fx (WAVE/GRAYSCALE/VIGNETTE)
 │   └── UiDemo/             # Canvas/RectTransform/Image — HP-бар, corner icon, центр-logo
 │                           # (CanvasScaler автоматом подстраивает разрешение)
+├── Tests/
+│   └── PhysicsTests/       # headless регрессионные тесты kinematic-коллизий
+│                           # (SweepCapsule/SweepAABB/TilemapCollider, 24 checks)
+│                           # exit code = failures; гонять после правок физики
 ├── Sandbox/src/Main.cpp    # пустая стартовая точка
 └── build/                  # артефакты
 ```
