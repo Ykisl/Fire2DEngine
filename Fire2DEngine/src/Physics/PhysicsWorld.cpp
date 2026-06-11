@@ -557,8 +557,15 @@ void PhysicsWorld::Step(float dt) {
             const Vec2 rv{ vB.x - vA.x, vB.y - vA.y };
 
             // --- Normal: incremental impulse + accumulated clamp ≥ 0 ---
+            // restitutionBias = -e*vn0 >= 0 - это TARGET separating velocity
+            // (Box2D convention). Solver сходится к vn_final = +bias (тела
+            // расходятся со скоростью e*|vn0|). Знак критичен: `vn + bias`
+            // сводил бы к vn = -bias (продолжающееся сближение), которое
+            // clamp jnAcc >= 0 превращал в неупругий контакт - restitution
+            // не работала вообще (мяч e=0.8 не отскакивал, vy застревал на
+            // фиксированной точке -e*g*dt/(1-e) вместо bounce'а).
             const float vn = rv.x * r.n.x + rv.y * r.n.y;
-            float lambdaN = -(vn + r.restitutionBias) / r.kn;
+            float lambdaN = -(vn - r.restitutionBias) / r.kn;
             const float newJnAcc = std::max(0.0f, r.jnAcc + lambdaN);
             lambdaN = newJnAcc - r.jnAcc;
             r.jnAcc = newJnAcc;

@@ -89,16 +89,24 @@ std::vector<Collider*> PhysicsWorld::OverlapCircle(Vec2 center, float radius) co
                            radius * 2.0f,     radius * 2.0f };
     std::vector<Collider*> candidates;
     m_Grid.Query(queryAABB, candidates);
+    // Composite colliders (tile grid) не в grid'е - по bounds-пересечению.
+    for (Collider* c : m_CompositeColliders) {
+        if (c->GetBounds().Intersects(queryAABB)) candidates.push_back(c);
+    }
 
     std::vector<Collider*> result;
     result.reserve(candidates.size());
     for (Collider* c : candidates) {
         if (!c->gameObject || !c->gameObject->IsAlive()) continue;
-        if (auto* cc = dynamic_cast<CircleCollider*>(c)) {
-            if (detail::CircleCircle(center, radius, cc->WorldCenter(), cc->EffectiveRadius()))
+        // Circle = вырожденная capsule (halfHeight == radius). Contact-base
+        // dispatch покрывает все типы: Circle/Box/Polygon/Composite.
+        if (auto* comp = dynamic_cast<const ICompositeCollider*>(c)) {
+            Contact tmp[4];
+            if (comp->ContactsVsCapsule(center, radius, radius, tmp, 4) > 0)
                 result.push_back(c);
-        } else if (auto* bc = dynamic_cast<BoxCollider*>(c)) {
-            if (detail::CircleOBB(center, radius, detail::MakeOBB(bc)))
+        } else {
+            Contact tmp[detail::kMaxCapsuleContacts];
+            if (detail::CapsuleVsColliderContact(center, radius, radius, c, tmp) > 0)
                 result.push_back(c);
         }
     }
@@ -108,26 +116,26 @@ std::vector<Collider*> PhysicsWorld::OverlapCircle(Vec2 center, float radius) co
 std::vector<Collider*> PhysicsWorld::OverlapBox(Vec2 center, Vec2 size) const {
     RebuildGrid();
     const Rect queryBox{ center.x - size.x*0.5f, center.y - size.y*0.5f, size.x, size.y };
+    const Vec2 halfSize{ size.x * 0.5f, size.y * 0.5f };
 
     std::vector<Collider*> candidates;
     m_Grid.Query(queryBox, candidates);
+    for (Collider* c : m_CompositeColliders) {
+        if (c->GetBounds().Intersects(queryBox)) candidates.push_back(c);
+    }
 
     std::vector<Collider*> result;
     result.reserve(candidates.size());
     for (Collider* c : candidates) {
         if (!c->gameObject || !c->gameObject->IsAlive()) continue;
-        if (auto* cc = dynamic_cast<CircleCollider*>(c)) {
-            float px = cc->WorldCenter().x;
-            if (px < queryBox.Left())  px = queryBox.Left();
-            else if (px > queryBox.Right()) px = queryBox.Right();
-            float py = cc->WorldCenter().y;
-            if (py < queryBox.Bottom()) py = queryBox.Bottom();
-            else if (py > queryBox.Top()) py = queryBox.Top();
-            const float dx = cc->WorldCenter().x - px, dy = cc->WorldCenter().y - py;
-            const float r  = cc->EffectiveRadius();
-            if (dx*dx + dy*dy <= r*r) result.push_back(c);
-        } else if (auto* bc = dynamic_cast<BoxCollider*>(c)) {
-            if (detail::OBBRect(detail::MakeOBB(bc), queryBox))
+        // Contact-base dispatch: Circle/Box/Polygon/Composite единым путём.
+        if (auto* comp = dynamic_cast<const ICompositeCollider*>(c)) {
+            Contact tmp[4];
+            if (comp->ContactsVsAABB(center, halfSize, tmp, 4) > 0)
+                result.push_back(c);
+        } else {
+            Contact tmp[detail::kMaxContactsPerPair];
+            if (detail::AABBVsColliderContact(center, halfSize, c, tmp) > 0)
                 result.push_back(c);
         }
     }
@@ -309,6 +317,7 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsuleWhere(
     Vec2 center, float radius, float halfHeight, Vec2 delta,
     const ColliderPredicate& pred, bool hitTriggers) const
 {
+    (void)hitTriggers;   // reserved (см. комментарий в collect-лямбде)
     RebuildGrid();
 
     // Broadphase: путь capsule AABB (start + end).
@@ -333,7 +342,11 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsuleWhere(
             int n = 0;
             for (Collider* c : candidates) {
                 if (!c || !c->gameObject || !c->gameObject->IsAlive()) continue;
-                if (!hitTriggers && c->isTrigger) continue;
+                // Триггеры НИКОГДА не входят в resolve - контакт от триггера
+                // физически оттолкнул бы тело (ResolveCapsuleMove не различает
+                // push/no-push контакты). hitTriggers-параметр reserved для
+                // будущего "report but don't push" режима.
+                if (c->isTrigger) continue;
                 if (pred && !pred(c)) continue;
                 if (n >= maxOut) break;
 
