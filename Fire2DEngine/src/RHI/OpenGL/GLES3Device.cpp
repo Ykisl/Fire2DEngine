@@ -249,10 +249,24 @@ double GLES3Device::GetTime() const {
             // qpcVBlank — QPC ticks момента последнего VBLANK. Деление на
             // freq даёт секунды. Между двумя кадрами эта величина
             // изменяется на ровно N*qpcRefreshPeriod.
-            return (double)info.qpcVBlank / (double)m_QpcFrequency;
+            //
+            // Monotonic guard: DWM обновляет структуру асинхронно с
+            // composer-thread'ом - при опросе чаще refresh'а (vsync off,
+            // тысячи кадров/с) изредка читается ревизия с qpcVBlank МЕНЬШЕ
+            // предыдущего. Время назад идти не может - возвращаем максимум.
+            const double t = (double)info.qpcVBlank / (double)m_QpcFrequency;
+            if (t > m_LastDwmTime) {
+                m_LastDwmTime = t;
+            }
+            return m_LastDwmTime;
         }
         // DWM может временно отказать (например при перезапуске composer'а
         // или смене monitor mode) - на ходу fall through на chrono.
+        // ВАЖНО: chrono - другая timebase; смешивать значения нельзя.
+        // m_DwmAvailable выключаем насовсем, Application::rawDt-clamp
+        // съест разовый скачок.
+        m_DwmAvailable = false;
+        FIRE2D_WARN("GLES3Device: DWM timing lost, switching to steady_clock");
     }
 #endif
     return std::chrono::duration<double>(

@@ -189,7 +189,14 @@ void Application::Frame() {
     // — корректно как двойной шаг, не сбрасывает carry.
     const double tNow       = m_Device->GetTime();
     const double realElapsed = tNow - m_AppStartTime;
-    const double rawDt      = realElapsed - m_TotalDtReturned;
+    // rawDt может выйти ОТРИЦАТЕЛЬНЫМ: VBLANK-anchored GetTime - ступенчатая
+    // функция (обновляется раз в refresh), и при vsync-off (кадры чаще
+    // refresh'а) snap ниже дотягивает dt до полного интервала - totalReturned
+    // обгоняет ступеньку, промежуточные кадры видят rawDt < 0. Отрицательный
+    // dt в game-коде ломает таймеры (max(0, t - dt) НАДУВАЕТ их из нуля:
+    // в Buddy это давало самопроизвольный прыжок каждый второй refresh).
+    // Клампим до 0 - carry самовыправится на следующей ступеньке.
+    const double rawDt = std::max(0.0, realElapsed - m_TotalDtReturned);
     float dt = (float)rawDt;
     if (m_TargetInterval > 0.0) {
         const double n = std::round(rawDt / m_TargetInterval);

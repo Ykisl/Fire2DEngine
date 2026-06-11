@@ -76,6 +76,7 @@ private:
     mutable bool    m_DwmProbed    = false;
     mutable bool    m_DwmAvailable = false;
     mutable int64_t m_QpcFrequency = 0;
+    mutable double  m_LastDwmTime  = 0.0;   // monotonic guard для qpcVBlank
 
     GLint UniformLoc(const char* name);
 
