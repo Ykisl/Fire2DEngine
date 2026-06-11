@@ -23,6 +23,16 @@ namespace Fire2D::Time {
 FIRE2D_EXPORT void  SetFixedDeltaTime(float dt);
 FIRE2D_EXPORT float FixedDeltaTime();
 
+// Raw per-frame dt текущего кадра в секундах (Unity-equivalent
+// `Time.deltaTime`). Application::Frame устанавливает это значение в начале
+// каждого кадра. Это RAW dt без snap/smoothing — то, что вернул glfwGetTime
+// между прошлым и текущим кадрами. Используется в Scene::Update/OnUpdate и
+// game logic, где нужно настоящее прошедшее время.
+//
+// Для visual smoothing (camera, parallax, UI anim) бери SmoothDeltaTime().
+FIRE2D_EXPORT void  SetDeltaTime(float dt);
+FIRE2D_EXPORT float DeltaTime();
+
 // Snap'нутый/стабилизированный dt текущего кадра (Unity-equivalent
 // `Time.smoothDeltaTime`). Application::Frame устанавливает это значение после
 // dt-snap'а (округление к ближайшему целому числу fixedStep'ов при попадании в

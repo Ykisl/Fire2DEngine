@@ -104,6 +104,9 @@ void Application::Frame() {
     double now = glfwGetTime();
     float dt = float(now - m_LastTime);
     m_LastTime = now;
+    // Экспортируем raw dt как Time::DeltaTime() — Unity-equivalent для
+    // game-code'а, который хочет читать dt без передачи через параметр.
+    Time::SetDeltaTime(dt);
     // Передаём dt в GraphicsContext, чтобы Shader::Bind мог заполнить
     // u_DeltaTime в EngineConstants UBO.
     Graphics::SetFrameDeltaTime(dt);

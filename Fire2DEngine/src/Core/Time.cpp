@@ -10,10 +10,17 @@ static float s_FixedDt = 1.0f / 50.0f;
 // чтобы первое чтение до первого Frame'а возвращало разумное значение.
 static float s_SmoothDt = 1.0f / 50.0f;
 
+// Raw per-frame dt (Application::Frame в начале кадра). Init = FixedDt по той
+// же причине — безопасный fallback до первого Frame'а.
+static float s_Dt = 1.0f / 50.0f;
+
 void  SetFixedDeltaTime(float dt) { if (dt > 0.0f) s_FixedDt = dt; }
 float FixedDeltaTime()            { return s_FixedDt; }
 
 void  SetSmoothDeltaTime(float dt) { if (dt > 0.0f) s_SmoothDt = dt; }
 float SmoothDeltaTime()            { return s_SmoothDt; }
+
+void  SetDeltaTime(float dt) { if (dt >= 0.0f) s_Dt = dt; }
+float DeltaTime()            { return s_Dt; }
 
 } // namespace Fire2D::Time
