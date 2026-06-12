@@ -207,8 +207,21 @@ void Application::Frame() {
     m_PacingActiveDiag = (paceInterval > 0.0);
 
     if (paceInterval > 0.0) {
+        // Pacing на НЕПРЕРЫВНОМ wall-clock'е (steady_clock), не на device
+        // GetTime: vblank-staircase источник дискретен и флапает живой/
+        // спящий вместе с DWM (fullscreen + оверлеи) - пейсинг на нём давал
+        // vblank-skip'ы и рваный fps (полевой лог: 88-116 при 165Hz).
+        // Software-vsync'у нужна только стабильная номинальная сетка -
+        // wall-clock даёт её всегда; continuous-клок не может ни замёрзнуть
+        // (предохранители не нужны), ни проскочить vblank (нет дискретных
+        // меток - epsilon/re-anchor эквилибристика не нужна).
+        const auto wallSec = [] {
+            return std::chrono::duration<double>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+        };
+
         const double interval = paceInterval;
-        const double tNow = m_Device->GetTime();
+        const double tNow = wallSec();
         if (!m_FrameCapInit) {
             m_NextFramePoint = tNow;
             m_FrameCapInit = true;
@@ -222,37 +235,7 @@ void Application::Frame() {
                 std::this_thread::sleep_for(micros);
             }
 
-            // Epsilon в spin-сравнении: vblank-staircase источники дают
-            // дискретные метки, а next-point копится НОМИНАЛЬНЫМ интервалом
-            // (1/refreshRate от GLFW int). Реальный период панели отличается
-            // на доли промилле - next дрейфует на микросекунды ПОЗЖЕ
-            // фактической метки, и строгое сравнение проскакивало бы на
-            // следующий vblank (каждый кадр = 2 периода, fps вдвое).
-            const double eps = std::min(0.0015, interval * 0.25);
-
-            // Spin с wall-clock предохранителем: если источник GetTime
-            // замёрз (compositor idle при fullscreen independent flip и
-            // т.п.) - выходим по реальному времени, а не виснем навсегда.
-            const auto spinDeadline = std::chrono::steady_clock::now() +
-                std::chrono::microseconds(
-                    (int64_t)((m_NextFramePoint - tNow) * 1'000'000.0) + 5000);
-            while (m_Device->GetTime() < m_NextFramePoint - eps) {
-                if (std::chrono::steady_clock::now() >= spinDeadline) {
-                    break;
-                }
-            }
-
-            // Re-anchor к фактической метке выхода, если она легла рядом с
-            // целевой (верхняя полу-epsilon окрестность - staircase-jump;
-            // continuous-клок выходит ровно на target-eps и сюда не попадает,
-            // его сетка остаётся чисто номинальной). Без re-anchor'а дрейф
-            // номинал-vs-реальный период копится до целого vblank'а.
-            const double tExit = m_Device->GetTime();
-            if (tExit > m_NextFramePoint - eps * 0.5 &&
-                tExit < m_NextFramePoint + eps)
-            {
-                m_NextFramePoint = tExit;
-            }
+            while (wallSec() < m_NextFramePoint) { /* spin */ }
         } else {
             m_NextFramePoint = tNow; // отстали — resync, не догоняем burst'ом
         }

@@ -79,6 +79,8 @@ private:
     mutable int64_t m_QpcFrequency = 0;
     mutable double  m_LastDwmTime  = 0.0;   // monotonic guard для qpcVBlank
     mutable bool    m_DwmTimeLive  = false; // последний GetTime: vblank vs QPC
+    mutable double  m_FreshVblank  = 0.0;   // последняя живая vblank-метка
+    mutable double  m_FreshQpc     = 0.0;   // QPC в момент той метки
 
     GLint UniformLoc(const char* name);
 

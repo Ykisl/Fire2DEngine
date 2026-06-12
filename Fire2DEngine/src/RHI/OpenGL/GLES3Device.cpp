@@ -266,7 +266,23 @@ double GLES3Device::GetTime() const {
                                  (double)m_QpcFrequency;
 
             m_DwmTimeLive = (tNow - tVblank < 0.05);
-            const double t = m_DwmTimeLive ? tVblank : tNow;
+
+            double t;
+            if (m_DwmTimeLive) {
+                t = tVblank;
+                m_FreshVblank = tVblank;
+                m_FreshQpc    = tNow;
+            } else {
+                // Композитор спит (fullscreen independent flip; может
+                // флапать - оверлеи будят DWM). Продолжаем vblank-таймлайн
+                // экстраполяцией QPC-дельтой от последней живой метки:
+                // время непрерывно, без 50ms-скачков вперёд и замороженных
+                // плато (полевой лог: zero-dt 4-26% + dt-выбросы 50-76ms
+                // ровно на флапах dwmLive).
+                t = (m_FreshQpc > 0.0)
+                    ? m_FreshVblank + (tNow - m_FreshQpc)
+                    : tNow;
+            }
 
             // Monotonic guard: DWM обновляет структуру асинхронно с
             // composer-thread'ом - при опросе чаще refresh'а изредка
