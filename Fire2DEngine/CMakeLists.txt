@@ -339,8 +339,10 @@ target_link_libraries(Fire2DEngine PUBLIC Fire2DLz4)
 # DWM API (Windows only) - DwmGetCompositionTimingInfo используется GLES3Device
 # для VBLANK-anchored timing (см. GLES3Device::GetTime). Закрывает gap
 # OpenGL vs DXGI present timing без переписывания backend'а.
+# winmm - timeBeginPeriod(1): точность sleep_for для frame pacing'а
+# (см. Application::InitInfrastructure).
 if(WIN32 AND NOT EMSCRIPTEN)
-    target_link_libraries(Fire2DEngine PRIVATE dwmapi)
+    target_link_libraries(Fire2DEngine PRIVATE dwmapi winmm)
 endif()
 
 # -----------------------------------------------------------------------------

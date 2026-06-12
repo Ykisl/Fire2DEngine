@@ -19,6 +19,11 @@
     #include <emscripten.h>
 #endif
 
+#ifdef _WIN32
+    #include <windows.h>
+    #include <timeapi.h>
+#endif
+
 namespace Fire2D {
 
 Application::Application(const WindowDesc& desc)
@@ -30,6 +35,16 @@ Application::Application(const WindowDesc& desc)
 
 void Application::InitInfrastructure() {
     if (m_InfraReady) return;
+
+#ifdef _WIN32
+    // timeBeginPeriod(1) - стандарт для игр: без него sleep_for будит поток
+    // с гранулярностью таймера ОС (15.6ms default; Win11 - per-process,
+    // чужие процессы разрешение НЕ поднимают). Frame pacing спит ~4.5ms на
+    // кадр - просыпание через 15-31ms давало стопы и fps ~120 при цели 165
+    // (полевой лог: max dt 30-36ms при swapMax 3-6ms). Парный timeEndPeriod
+    // - в деструкторе.
+    timeBeginPeriod(1);
+#endif
 
     m_Window = std::make_unique<Window>(m_PendingDesc);
     m_Device = RHI::CreateDevice();
@@ -120,6 +135,12 @@ Application::~Application() {
     Graphics::SetMainCamera(nullptr);
     Graphics::SetCurrentDevice(nullptr);
     if (m_Device) m_Device->Shutdown();
+
+#ifdef _WIN32
+    if (m_InfraReady) {
+        timeEndPeriod(1);   // парный к timeBeginPeriod в InitInfrastructure
+    }
+#endif
 }
 
 void Application::LoadScene(std::unique_ptr<Scene> scene) {
