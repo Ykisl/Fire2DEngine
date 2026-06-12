@@ -2,6 +2,8 @@
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Input/Input.h"
 
+#include <chrono>
+
 #include <GLFW/glfw3.h>
 
 #ifdef _WIN32
@@ -141,6 +143,10 @@ void Window::SwapBuffers() {
         return;
     }
 
+    // Wall-время present-пути (swap + опц. DwmFlush) - для полевой
+    // телеметрии: атрибуция кадровых стопов (driver block vs game code).
+    const auto t0 = std::chrono::steady_clock::now();
+
     glfwSwapBuffers(m_Handle);
 
 #ifdef _WIN32
@@ -156,6 +162,9 @@ void Window::SwapBuffers() {
         DwmFlush();
     }
 #endif
+
+    m_LastSwapSec = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - t0).count();
 }
 
 bool Window::PollEvents() {

@@ -265,7 +265,16 @@ double GLES3Device::GetTime() const {
             const double tNow = (double)qpcNow.QuadPart /
                                  (double)m_QpcFrequency;
 
-            m_DwmTimeLive = (tNow - tVblank < 0.05);
+            // "Живость" метки - в периодах самой панели (DWM отдаёт
+            // qpcRefreshPeriod), не абсолютным порогом: полуспящий DWM
+            // (fullscreen + оверлеи) обновляет метку раз в 30-70ms, и при
+            // пороге 50ms метка возрастом 40ms считалась живой - возврат
+            // её СТАРОГО времени замораживал шкалу через monotonic guard
+            // (полевой лог: zero-dt плато 12-43% за окно).
+            const double refreshPeriod = (info.qpcRefreshPeriod > 0)
+                ? (double)info.qpcRefreshPeriod / (double)m_QpcFrequency
+                : 0.010;
+            m_DwmTimeLive = (tNow - tVblank) < refreshPeriod * 1.25;
 
             double t;
             if (m_DwmTimeLive) {

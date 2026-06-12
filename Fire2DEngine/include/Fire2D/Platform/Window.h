@@ -60,6 +60,11 @@ public:
     bool        IsVSync()      const { return m_VSync; }
     GLFWwindow* Native()       const { return m_Handle; }
 
+    // Wall-время последнего SwapBuffers (swap + опц. DwmFlush), сек.
+    // Полевая телеметрия: атрибуция кадровых стопов - блокирует present-путь
+    // драйвера или game-код.
+    double LastSwapSeconds() const { return m_LastSwapSec; }
+
     // Runtime mutation. Используется для in-game settings menu: пользователь
     // меняет resolution / fullscreen / vsync / title на лету.
     //
@@ -94,6 +99,7 @@ private:
     // SetFullscreen(false) после SetFullscreen(true).
     int            m_WindowedX = 0, m_WindowedY = 0;
     uint32_t       m_WindowedW = 0, m_WindowedH = 0;
+    double         m_LastSwapSec = 0.0;
     ResizeCallback m_OnResize;
 
     static void FramebufferSizeCallback(GLFWwindow* w, int width, int height);
