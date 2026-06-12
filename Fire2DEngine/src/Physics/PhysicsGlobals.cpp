@@ -49,14 +49,14 @@ PhysicsWorld::SweepAABBHit SweepAABB(Vec2 center, Vec2 halfSize, Vec2 delta,
 PhysicsWorld::SweepAABBHit SweepCapsule(Vec2 center, float radius, float halfHeight,
                                          Vec2 delta,
                                          Collider* ignore, bool hitTriggers,
-                                         float groundSnap) {
+                                         float groundSnap, float maxFloorAngle) {
     if (!s_Current) {
         PhysicsWorld::SweepAABBHit r;
         r.position = center + delta;
         return r;
     }
     return s_Current->SweepCapsule(center, radius, halfHeight, delta,
-                                    ignore, hitTriggers, groundSnap);
+                                    ignore, hitTriggers, groundSnap, maxFloorAngle);
 }
 
 } // namespace Physics

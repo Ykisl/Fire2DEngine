@@ -121,6 +121,11 @@ public:
     struct SweepAABBHit {
         Vec2 position { 0.0f, 0.0f };  // final resolved center
         Vec2 normal   { 0.0f, 0.0f };  // surface normal (a→b inverted) primary contact
+        // Нормаль ОПОРЫ (поверхность→тело), валидна при grounded. Для
+        // capsule-пути - настоящая нормаль склона/угла ДО floor-вертикализации
+        // (наклон спрайта, проекция velocity на пол). Для AABB-пути всегда
+        // (0,1) - AABB-контакты осевые.
+        Vec2 floorNormal { 0.0f, 1.0f };
         bool hit      = false;
         bool grounded = false;          // Y-фаза push'нула вверх при delta.y < 0
         bool ceiling  = false;          // Y-фаза push'нула вниз при delta.y > 0
@@ -160,17 +165,25 @@ public:
     // с поверхности при нисходящем delta прилипает к полу в пределах snap
     // вниз (спуск по склону без отрыва). Включать только когда тело было
     // grounded (KinematicBody2D делает это автоматически).
+    //
+    // maxFloorAngle - максимальный угол поверхности от горизонтали (рад),
+    // который считается ПОЛОМ (Godot floor_max_angle / Unity slopeLimit).
+    // Default 45°: 45°-склоны - пол (стоится, grounded), круче - тело
+    // сползает (no grounded, no floor-вертикализация). Результат содержит
+    // floorNormal - нормаль опоры при grounded.
     SweepAABBHit SweepCapsule(Vec2 center, float radius, float halfHeight,
                                Vec2 delta,
                                Collider* ignore = nullptr,
                                bool hitTriggers = false,
-                               float groundSnap = 0.0f) const;
+                               float groundSnap = 0.0f,
+                               float maxFloorAngle = 0.78539816f) const;
 
     SweepAABBHit SweepCapsuleWhere(Vec2 center, float radius, float halfHeight,
                                     Vec2 delta,
                                     const ColliderPredicate& pred,
                                     bool hitTriggers = false,
-                                    float groundSnap = 0.0f) const;
+                                    float groundSnap = 0.0f,
+                                    float maxFloorAngle = 0.78539816f) const;
 
     // --- CCD (Continuous Collision Detection) ------------------------------
     // SweepCCD — **TOI sweep**, в отличие от SweepAABB (position-based
@@ -303,7 +316,7 @@ FIRE2D_EXPORT PhysicsWorld::SweepAABBHit SweepAABB(
 FIRE2D_EXPORT PhysicsWorld::SweepAABBHit SweepCapsule(
     Vec2 center, float radius, float halfHeight, Vec2 delta,
     Collider* ignore = nullptr, bool hitTriggers = false,
-    float groundSnap = 0.0f);
+    float groundSnap = 0.0f, float maxFloorAngle = 0.78539816f);
 
 // --- Template-версии с фильтром по типу (Unity-style) ----------------------
 //

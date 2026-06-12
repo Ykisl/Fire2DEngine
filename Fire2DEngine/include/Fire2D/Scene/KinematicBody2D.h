@@ -84,9 +84,21 @@ public:
     // увеличь, иначе спуск с плато на склон будет с коротким отрывом.
     float floorSnapLength = 0.4f;
 
+    // Максимальный угол поверхности от горизонтали (радианы), который
+    // считается ПОЛОМ - Godot floor_max_angle / Unity slopeLimit. Default
+    // 45°: tile-slope'ы 45° и 22.5° - пол (стоится, IsOnFloor). Поверхности
+    // круче - тело сползает: no grounded (gravity game-кода продолжает
+    // действовать), no floor-вертикализация. Применяется только для
+    // Capsule/Circle shape (SweepCapsule путь); AABB-контакты осевые.
+    float maxFloorAngle = 0.78539816f;
+
     // Результат последнего `MoveAndCollide`. Используй `IsOnFloor` etc.
     struct MoveResult {
         Math::Vec2 position { 0.0f, 0.0f };
+        // Нормаль опоры (поверхность→тело), валидна при grounded. Для
+        // склонов/углов - настоящая (не вертикализованная): наклон спрайта,
+        // проекция velocity на пол. На AABB-пути всегда (0,1).
+        Math::Vec2 floorNormal { 0.0f, 1.0f };
         bool hitX     = false;
         bool hitY     = false;
         bool grounded = false;   // удар Y снизу (нормаль пола, "стою на чём-то")
@@ -101,6 +113,13 @@ public:
     bool IsOnFloor()   const { return lastMove.grounded; }
     bool IsOnCeiling() const { return lastMove.ceiling;  }
     bool IsOnWall()    const { return lastMove.hitX;     }
+
+    // Нормаль пола из последнего Move (валидна при IsOnFloor).
+    Math::Vec2 GetFloorNormal() const { return lastMove.floorNormal; }
+
+    // Угол пола от горизонтали в радианах (0 = ровный пол, ~0.785 = 45°).
+    // Валиден при IsOnFloor.
+    float GetFloorAngle() const;
 
     // Component lifecycle. autoMove двигает body в OnFixedUpdate с фиксированным
     // dt — это даёт детерминированное движение, совместимое с render-time

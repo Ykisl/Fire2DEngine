@@ -2,6 +2,7 @@
 // SweepCapsule (max-pen resolve с floor-вертикализацией, см. CapsuleResolve.h).
 // Оба видят composite colliders (TilemapCollider) через ICompositeCollider.
 
+#include "Fire2D/Math/Common.h"
 #include "Fire2D/Physics/Collider.h"
 #include "Fire2D/Physics/ICompositeCollider.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
@@ -144,7 +145,10 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
                     // направления, независимо от delta.y. Иначе игрок стоящий
                     // неподвижно на полу (delta.y = 0) не получил бы grounded,
                     // что ломает game-code типа "if (grounded) allow jump".
-                    if (pushAxis > 0.0f) out.grounded = true;
+                    if (pushAxis > 0.0f) {
+                        out.grounded    = true;
+                        out.floorNormal = { -ct.normal.x, -ct.normal.y };
+                    }
                     if (pushAxis < 0.0f) out.ceiling  = true;
                 }
 
@@ -189,10 +193,18 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABB(
 
 PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsuleWhere(
     Vec2 center, float radius, float halfHeight, Vec2 delta,
-    const ColliderPredicate& pred, bool hitTriggers, float groundSnap) const
+    const ColliderPredicate& pred, bool hitTriggers, float groundSnap,
+    float maxFloorAngle) const
 {
     (void)hitTriggers;   // reserved (см. комментарий в collect-лямбде)
     RebuildGrid();
+
+    // Угол → cos-порог floor-классификации. Анти-флап допуск +0.01 рад
+    // (~0.57°) В УГЛОВОМ пространстве: поверхность ровно на границе
+    // (float-шум normalize'а, классика - ровно-45° склон при default'е)
+    // гарантированно пол. Допуск в cos-пространстве (cos(a) - const) был бы
+    // нелинеен: у нуля admitted-угол раздувался до +6.8°.
+    const float floorNy = Clamp(std::cos(maxFloorAngle + 0.01f), 0.05f, 0.999f);
 
     // Broadphase: путь capsule AABB (start + end).
     const float effHH = (halfHeight > radius) ? halfHeight : radius;
@@ -235,28 +247,31 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsuleWhere(
                 }
             }
             return n;
-        }, groundSnap);
+        }, groundSnap, floorNy);
 
     SweepAABBHit out;
-    out.position = res.position;
-    out.normal   = res.normal;
-    out.hit      = res.hit;
-    out.grounded = res.grounded;
-    out.ceiling  = res.ceiling;
-    out.hitWall  = res.hitX;
+    out.position    = res.position;
+    out.normal      = res.normal;
+    out.floorNormal = res.floorNormal;
+    out.hit         = res.hit;
+    out.grounded    = res.grounded;
+    out.ceiling     = res.ceiling;
+    out.hitWall     = res.hitX;
     return out;
 }
 
 PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsule(
     Vec2 center, float radius, float halfHeight, Vec2 delta,
-    Collider* ignore, bool hitTriggers, float groundSnap) const
+    Collider* ignore, bool hitTriggers, float groundSnap,
+    float maxFloorAngle) const
 {
     if (!ignore) {
         return SweepCapsuleWhere(center, radius, halfHeight, delta,
-                                  nullptr, hitTriggers, groundSnap);
+                                  nullptr, hitTriggers, groundSnap, maxFloorAngle);
     }
     return SweepCapsuleWhere(center, radius, halfHeight, delta,
-        [ignore](Collider* c) { return c != ignore; }, hitTriggers, groundSnap);
+        [ignore](Collider* c) { return c != ignore; }, hitTriggers, groundSnap,
+        maxFloorAngle);
 }
 
 } // namespace Fire2D

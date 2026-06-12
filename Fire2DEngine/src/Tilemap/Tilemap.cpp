@@ -785,7 +785,7 @@ Rect Tilemap::ComputeUsedBounds() const {
 }
 
 Tilemap::MoveResult Tilemap::MoveCapsule(Vec2 center, float radius, float halfHeight, Vec2 delta,
-                                          float groundSnap) const {
+                                          float groundSnap, float maxFloorAngle) const {
     MoveResult r;
     r.position = center;
     if (!tileset) {
@@ -794,19 +794,24 @@ Tilemap::MoveResult Tilemap::MoveCapsule(Vec2 center, float radius, float halfHe
         return r;
     }
 
+    // Угол → cos-порог floor-классификации (см. SweepCapsuleWhere - та же
+    // конверсия с anti-флап допуском +0.01 рад в угловом пространстве).
+    const float floorNy = Clamp(std::cos(maxFloorAngle + 0.01f), 0.05f, 0.999f);
+
     // Resolve-семантика (sub-stepping, floor-вертикализация, phase-scoped
     // flags, jam-detection, ground probe) - общая с PhysicsWorld::SweepCapsule,
     // живёт в detail::ResolveCapsuleMove. Здесь только источник контактов.
     const auto res = detail::ResolveCapsuleMove(center, radius, halfHeight, delta,
         [this, radius, halfHeight](Vec2 pos, Contact* out, int maxOut) {
             return CollectCapsuleContacts(pos, radius, halfHeight, out, maxOut);
-        }, groundSnap);
+        }, groundSnap, floorNy);
 
-    r.position = res.position;
-    r.hitX     = res.hitX;
-    r.hitY     = res.hitY;
-    r.grounded = res.grounded;
-    r.ceiling  = res.ceiling;
+    r.position    = res.position;
+    r.hitX        = res.hitX;
+    r.hitY        = res.hitY;
+    r.grounded    = res.grounded;
+    r.ceiling     = res.ceiling;
+    r.floorNormal = res.floorNormal;
     return r;
 }
 

@@ -1,11 +1,14 @@
 #include "Fire2D/Scene/KinematicBody2D.h"
 
+#include "Fire2D/Math/Common.h"
 #include "Fire2D/Physics/BoxCollider.h"
 #include "Fire2D/Physics/CapsuleCollider.h"
 #include "Fire2D/Physics/CircleCollider.h"
 #include "Fire2D/Physics/Collider.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
 #include "Fire2D/Scene/GameObject.h"
+
+#include <cmath>
 
 namespace Fire2D {
 
@@ -52,12 +55,14 @@ KinematicBody2D::MoveResult KinematicBody2D::MoveAndCollide(Math::Vec2 delta) {
     if (auto* cap = dynamic_cast<CapsuleCollider*>(shape)) {
         hit = world->SweepCapsule(from, cap->WorldRadius(),
                                    cap->WorldHalfHeight(), delta,
-                                   selfCollider, /*hitTriggers=*/false, snap);
+                                   selfCollider, /*hitTriggers=*/false, snap,
+                                   maxFloorAngle);
     } else if (auto* circle = dynamic_cast<CircleCollider*>(shape)) {
         // Circle = capsule-круг (halfHeight == radius).
         const float rad = circle->EffectiveRadius();
         hit = world->SweepCapsule(from, rad, rad, delta,
-                                   selfCollider, /*hitTriggers=*/false, snap);
+                                   selfCollider, /*hitTriggers=*/false, snap,
+                                   maxFloorAngle);
     } else {
         Math::Vec2 hs = halfSize;
         if (auto* box = dynamic_cast<BoxCollider*>(shape)) {
@@ -70,15 +75,23 @@ KinematicBody2D::MoveResult KinematicBody2D::MoveAndCollide(Math::Vec2 delta) {
                                selfCollider, /*hitTriggers=*/false);
     }
 
-    r.position = hit.position - shapeOffset;
-    r.grounded = hit.grounded;
-    r.ceiling  = hit.ceiling;
-    r.hitX     = hit.hitWall;
-    r.hitY     = hit.grounded || hit.ceiling;
+    r.position    = hit.position - shapeOffset;
+    r.floorNormal = hit.floorNormal;
+    r.grounded    = hit.grounded;
+    r.ceiling     = hit.ceiling;
+    r.hitX        = hit.hitWall;
+    r.hitY        = hit.grounded || hit.ceiling;
 
     gameObject->transform.SetPosition(r.position);
     lastMove = r;
     return r;
+}
+
+float KinematicBody2D::GetFloorAngle() const {
+    // Угол между нормалью пола и up-вектором: acos(ny). floorNormal -
+    // единичная (нормали контактов нормализованы генераторами).
+    const float ny = Math::Clamp(lastMove.floorNormal.y, -1.0f, 1.0f);
+    return std::acos(ny);
 }
 
 void KinematicBody2D::OnFixedUpdate(float dt) {

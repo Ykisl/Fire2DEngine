@@ -710,4 +710,139 @@ void RunSlopeTests() {
         CHECK(maxStepX < 2.5f * dt + 0.02f, "no lateral snap leak crossing the junction");
         CHECK(pos.x > 4.2f, "crossed the junction and climbed the 45");
     }
+
+    std::printf("=== Slope S22: floorNormal reports surface normal ===\n");
+    {
+        // Стоим на разных поверхностях основной карты (лестница 45):
+        // ровный пол -> (0,1); 45-склон (5,1) -> (-0.707, 0.707).
+        auto stand = [&](Vec2 start, float snapLen) {
+            Vec2 pos = start;
+            Vec2 vel{ 0, 0 };
+            bool grounded = false;
+            Vec2 fn{ 0, 0 };
+            for (int i = 0; i < 90; ++i) {
+                if (!grounded) vel.y -= 25.0f * dt;
+                else           vel.y = 0.0f;
+                auto hit = world.SweepCapsule(pos, R, HH, { 0.0f, vel.y * dt },
+                                              nullptr, false,
+                                              grounded ? snapLen : 0.0f);
+                pos = hit.position;
+                if (hit.grounded) { vel.y = 0; fn = hit.floorNormal; }
+                grounded = hit.grounded;
+            }
+            return fn;
+        };
+        const Vec2 flat = stand({ 2.0f, 1.0f + HH + 0.01f }, 0.2f);
+        CHECK(std::fabs(flat.x) < 0.05f && flat.y > 0.95f,
+              "flat floor normal ~ (0, 1)");
+        const Vec2 sl45 = stand({ 5.5f, 1.5f + HH + 0.01f }, 0.2f);
+        CHECK(std::fabs(sl45.x + 0.7071f) < 0.05f && std::fabs(sl45.y - 0.7071f) < 0.05f,
+              "45-slope floor normal ~ (-0.707, 0.707)");
+    }
+
+    std::printf("=== Slope S23: maxFloorAngle - slide on too-steep slope ===\n");
+    {
+        // 45-склон с maxFloorAngle = 30°: НЕ пол - тело сползает вниз без
+        // grounded. Тот же склон с default 45° - стоится (S1). 22.5-склон
+        // (26.6°) с теми же 30° - пол, стоится.
+        const float maxAngle30 = 30.0f * 3.14159265f / 180.0f;
+        {
+            Vec2 pos{ 5.5f, 1.5f + HH + 0.01f };
+            Vec2 vel{ 0, 0 };
+            bool grounded = false;
+            int groundedFrames = 0;
+            const Vec2 start = pos;
+            for (int i = 0; i < 120; ++i) {
+                if (!grounded) vel.y -= 25.0f * dt;
+                else           vel.y = 0.0f;
+                auto hit = world.SweepCapsule(pos, R, HH, { 0.0f, vel.y * dt },
+                                              nullptr, false, 0.0f, maxAngle30);
+                pos = hit.position;
+                if (hit.grounded) vel.y = 0;
+                grounded = hit.grounded;
+                // Считаем grounded только НА склоне (выше стоячей высоты
+                // ровного пола) - съехав вниз, тело легально встаёт на пол.
+                if (grounded && pos.y > 1.0f + HH + 0.05f) groundedFrames++;
+            }
+            CHECK(groundedFrames <= 3, "45-slope too steep for 30-degree limit");
+            CHECK(pos.x < start.x - 0.5f && pos.y < start.y - 0.4f,
+                  "body slid down the too-steep slope");
+        }
+        {
+            // 22.5 карта из S8: стоим на Low-склоне с лимитом 30°.
+            Tilemap map22(ts);
+            map22.LoadFromGrid({
+                {0,0,0,0,0,0,1},
+                {0,0,0,4,5,1,1},
+                {1,1,1,1,1,1,1},
+            });
+            PhysicsWorld world22;
+            TilemapCollider tmc22;
+            tmc22.tilemap    = &map22;
+            tmc22.gameObject = &map22;
+            world22.Register(&tmc22);
+
+            Vec2 pos{ 3.5f, 1.25f + HH + 0.01f };
+            Vec2 vel{ 0, 0 };
+            bool grounded = false;
+            int groundedFrames = 0;
+            float drift = 0.0f;
+            const float startX = pos.x;
+            for (int i = 0; i < 120; ++i) {
+                if (!grounded) vel.y -= 25.0f * dt;
+                else           vel.y = 0.0f;
+                auto hit = world22.SweepCapsule(pos, R, HH, { 0.0f, vel.y * dt },
+                                                nullptr, false,
+                                                grounded ? 0.4f : 0.0f, maxAngle30);
+                pos = hit.position;
+                if (hit.grounded) vel.y = 0;
+                grounded = hit.grounded;
+                if (i > 40 && grounded) groundedFrames++;
+                drift = std::fabs(pos.x - startX);
+            }
+            CHECK(groundedFrames > 70, "22.5-slope is floor under 30-degree limit");
+            CHECK(drift < 0.01f, "no slide on 22.5 under 30-degree limit");
+        }
+    }
+
+    std::printf("=== Slope S24: wedged in too-steep V-valley - supported = grounded ===\n");
+    {
+        // V-яма из двух 45-склонов с лимитом 30°: оба контакта круче лимита,
+        // но тело ОПЁРТО (спуск полностью заблокирован). Без wedged-support
+        // правила grounded не ставился никогда: неубегаемая яма (прыжок
+        // невозможен) + velocity расходилась до tunneling'а сквозь тайлы.
+        //   y=1: . L R .    L=(1,1) upLeft, R=(2,1) upRight (V-долина)
+        //   y=0: B B B B
+        Tilemap mapV(ts);
+        mapV.LoadFromGrid({
+            {0,3,2,0},
+            {1,1,1,1},
+        });
+        PhysicsWorld worldV;
+        TilemapCollider tmcV;
+        tmcV.tilemap    = &mapV;
+        tmcV.gameObject = &mapV;
+        worldV.Register(&tmcV);
+
+        const float maxAngle30 = 30.0f * 3.14159265f / 180.0f;
+        Vec2 pos{ 2.0f, 2.4f };
+        Vec2 vel{ 0, 0 };
+        bool grounded = false;
+        int groundedFrames = 0;
+        float minVy = 0.0f;
+        for (int i = 0; i < 240; ++i) {
+            if (!grounded) vel.y -= 25.0f * dt;
+            else           vel.y = 0.0f;
+            auto hit = worldV.SweepCapsule(pos, R, HH, { 0.0f, vel.y * dt },
+                                           nullptr, false, 0.0f, maxAngle30);
+            pos = hit.position;
+            if (hit.grounded) vel.y = 0;
+            grounded = hit.grounded;
+            if (i > 60 && grounded) groundedFrames++;
+            minVy = std::min(minVy, vel.y);
+        }
+        CHECK(groundedFrames > 150, "wedged body reports grounded (escapable pit)");
+        CHECK(minVy > -5.0f, "velocity does not diverge while wedged");
+        CHECK(pos.y > 1.5f, "body did not tunnel through the valley");
+    }
 }

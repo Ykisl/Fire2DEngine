@@ -708,6 +708,17 @@ Resolve-семантика (общая с `Tilemap::MoveCapsule`, отлажен
   groundSnap + Y-resolve; не нашли пол - позиция откатывается точно.
   Держит тело на поверхности при спуске со склонов/перегибов без отрыва.
   Caller включает только когда тело УЖЕ было grounded (см. KinematicBody2D).
+- **maxFloorAngle** (последний параметр, радианы, default 45° - Godot
+  floor_max_angle / Unity slopeLimit): максимальный угол поверхности,
+  считающейся ПОЛОМ. Круче - no grounded, no вертикализация: тело
+  естественно сползает.
+- **Wedged support**: тело, зажатое в V-яме из too-steep поверхностей
+  (спуск полностью заблокирован контактами), всё равно grounded
+  (floorNormal = (0,1)) - яма escapable (прыжок работает), velocity
+  game-кода не расходится.
+- **floorNormal** в результате: настоящая нормаль опоры (склона/угла, ДО
+  вертикализации), валидна при grounded - наклон спрайта, проекция
+  velocity на пол. На SweepAABB-пути всегда (0,1).
 
 ### KinematicBody2D — game-driven body для player'а / NPC
 
@@ -743,6 +754,14 @@ if (body->IsOnFloor())  { /* стою на чём-то */ }
 if (body->IsOnWall())   { /* упёрся в стену */ }
 if (body->IsOnCeiling()){ /* головой потолок */ }
 auto& m = body->lastMove;  // полный MoveResult
+
+// Пол под ногами (валидно при IsOnFloor):
+Vec2  n     = body->GetFloorNormal();   // нормаль опоры (склон - настоящая)
+float angle = body->GetFloorAngle();    // от горизонтали, рад (0.785 = 45°)
+// Наклон спрайта по склону: sr->transform.SetRotation(-Mathf::Atan2(n.x, n.y));
+
+// Лимит угла пола (Godot floor_max_angle / Unity slopeLimit):
+body->maxFloorAngle = 30.0f * Deg2Rad;  // круче 30° - не пол, тело сползает
 ```
 
 **Что body НЕ делает** (намеренно, это game logic):
@@ -1918,7 +1937,8 @@ Rect ComputeUsedBounds() const;             // AABB занятых chunks (broad
 struct MoveResult { Vec2 position; bool hitX, hitY, grounded, ceiling; };
 MoveResult MoveAABB   (Vec2 center, Vec2 halfSize, Vec2 delta) const;   // box-only, slopes НЕ видит
 MoveResult MoveCapsule(Vec2 center, float radius, float halfHeight, Vec2 delta,
-                       float groundSnap = 0.0f) const;                  // slopes + floor snap
+                       float groundSnap = 0.0f,
+                       float maxFloorAngle = 0.785f) const;             // slopes + snap + slope limit
 
 // События игра вызывает вручную при смене клетки
 void NotifyEnter/Stay/Exit(int x, int y, GameObject* other);
@@ -2352,7 +2372,7 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - **AssetManager**: weak-ref кэш текстур/AudioClip/SoundFont, Assets:: глобальный доступ
 - **Физика**: Collider/CircleCollider/BoxCollider, PhysicsWorld (uniform-grid broadphase, auto cell size), `OnTrigger*`, `Raycast/RaycastAll`, `Raycast<T>/RaycastAll<T>`, `OverlapCircle/Box`, `RaycastHit::As<T>()`, `RaycastWhere` (с предикатом)
 - **Audio**: AudioEngine на miniaudio, AudioClip (WAV/OGG/MP3/FLAC/procedural), OneShotSource, SoundFont на TinySoundFont (live NoteOn/NoteOff), MidiTrack на TinyMidiLoader
-- **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` — kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** — представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`)
+- **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` — kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** — представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`). **Floor normal + maxFloorAngle**: `GetFloorNormal()/GetFloorAngle()` (настоящая нормаль опоры), `maxFloorAngle` (Godot floor_max_angle - круче лимита тело сползает)
 - **CapsuleCollider + SweepCapsule**: vertical pill для platformer-персонажей — corner-climb, стабильное стояние на краю уступа (floor-вертикализация), sub-stepping против tunneling'а, jam-detection, ground probe (Unity isGrounded parity). KinematicBody2D авто-dispatch'ит shape → SweepCapsule/SweepAABB, единый PhysicsWorld путь (tilemap поле удалено)
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnPreRender (фоны) / OnRender (эффекты) / OnDestroy / OnTrigger*
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий

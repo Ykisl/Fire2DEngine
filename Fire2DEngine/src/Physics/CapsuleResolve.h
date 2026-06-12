@@ -44,8 +44,10 @@ namespace Fire2D::detail {
 // ---------------------------------------------------------------------------
 
 struct CapsuleMoveResult {
-    Math::Vec2 position { 0.0f, 0.0f };
-    Math::Vec2 normal   { 0.0f, 0.0f };   // primary (deepest) contact, surface→body
+    Math::Vec2 position    { 0.0f, 0.0f };
+    Math::Vec2 normal      { 0.0f, 0.0f };  // primary (deepest) contact, surface→body
+    Math::Vec2 floorNormal { 0.0f, 1.0f };  // нормаль опоры (surface→body, ДО
+                                            // вертикализации). Валидна при grounded.
     bool hit      = false;
     bool hitX     = false;
     bool hitY     = false;
@@ -59,17 +61,22 @@ struct CapsuleMoveResult {
 // Если пола в пределах snap нет (сошли с обрыва) - позиция не меняется.
 // Caller включает только когда тело БЫЛО на полу (иначе прыжки липли бы
 // к платформам при пролёте).
+//
+// floorNy - cos-порог "это пол" (классификация contact normal'а): контакты
+// с push-up Y-компонентой >= floorNy вертикализуются + дают grounded;
+// круче - raw diagonal push, тело сползает (no grounded, no verticalize).
+// Caller'ы конвертируют maxFloorAngle (рад) с anti-флап допуском в угловом
+// пространстве: Clamp(cos(angle + 0.01f), 0.05f, 0.999f). Параметры без
+// default'ов намеренно - оба значения policy-решения публичного API.
 template<typename CollectFn>
 CapsuleMoveResult ResolveCapsuleMove(Math::Vec2 center, float radius, float halfHeight,
                                       Math::Vec2 delta, CollectFn&& collect,
-                                      float groundSnap = 0.0f)
+                                      float groundSnap,
+                                      float floorNy)
 {
     using Math::Vec2;
     constexpr float kEps     = Math::GeometryEpsilon;
-    // Порог "это пол": ~cos(45.6°). Чуть НИЖЕ cos(45°)=0.7071..., чтобы
-    // ровно-45° склоны (normal.y = 0.70710678 с float-шумом normalize'а)
-    // гарантированно классифицировались полом, без флапа на границе.
-    constexpr float kFloorNy = 0.70f;
+    const float kFloorNy = floorNy;
     constexpr int   kMaxContacts = 32;
     constexpr int   kMaxIters    = 4;
     constexpr int   kMaxSubsteps = 8;
@@ -115,6 +122,10 @@ CapsuleMoveResult ResolveCapsuleMove(Math::Vec2 center, float radius, float half
         float pushX = -ct.normal.x;
         float pushY = -ct.normal.y;
         float depth = ct.penetration;
+        // Raw normal до вертикализации - настоящая нормаль поверхности
+        // (для floorNormal: game-код наклоняет спрайт, проецирует velocity).
+        const float rawX = pushX;
+        const float rawY = pushY;
 
         // Floor / ceiling вертикализация. Вертикальная дистанция сепарации
         // оценивается ДВУМЯ способами и берётся min - каждая оценка точна
@@ -176,8 +187,14 @@ CapsuleMoveResult ResolveCapsuleMove(Math::Vec2 center, float radius, float half
         } else {
             // Флаги тоже только при правильной стороне контакта (graze
             // головы об склон не делает тело grounded).
-            if      (pushY >=  kFloorNy && sideOk) { r.grounded = true; r.hitY = true; }
-            else if (pushY <= -kFloorNy && sideOk) { r.ceiling  = true; r.hitY = true; }
+            if (pushY >= kFloorNy && sideOk) {
+                r.grounded    = true;
+                r.hitY        = true;
+                r.floorNormal = { rawX, rawY };
+            } else if (pushY <= -kFloorNy && sideOk) {
+                r.ceiling = true;
+                r.hitY    = true;
+            }
         }
         return true;
     };
@@ -199,10 +216,23 @@ CapsuleMoveResult ResolveCapsuleMove(Math::Vec2 center, float radius, float half
             if (!resolveOnce(0)) break;
         }
         // Y phase
+        const float yBefore = r.position.y;
         r.position.y += subDelta.y;
         lastPush = { 0.0f, 0.0f };
         for (int i = 0; i < kMaxIters; ++i) {
             if (!resolveOnce(1)) break;
+        }
+        // Wedged support: спуск ПОЛНОСТЬЮ заблокирован контактами (позиция
+        // вернулась к до-deltaY уровню) = тело опёрто, даже если ни один
+        // контакт не floor-grade. V-яма из двух too-steep склонов: без
+        // этого тело вечно стояло без grounded - неубегаемая яма (прыжок
+        // невозможен) + velocity game-кода расходилась до tunneling'а.
+        // Достижимо ТОЛЬКО push'ами: без контактов позиция остаётся ниже.
+        if (!r.grounded && subDelta.y < -kEps &&
+            r.position.y >= yBefore - kEps) {
+            r.grounded    = true;
+            r.hitY        = true;
+            r.floorNormal = { 0.0f, 1.0f };   // net-опора вертикальна
         }
     }
 
@@ -218,12 +248,40 @@ CapsuleMoveResult ResolveCapsuleMove(Math::Vec2 center, float radius, float half
         Contact contacts[kMaxContacts];
         const int n = collect({ r.position.x, r.position.y - probe },
                               contacts, kMaxContacts);
+        // Max-pen выбор (как resolveOnce): первый-попавшийся брал marginal
+        // контакт пола у подножия склона (порядок обхода тайлов), и
+        // floorNormal врала (0,1) телу, реально стоящему на склоне.
+        int   bestIdx = -1;
+        float topPen  = kEps;
         for (int i = 0; i < n; ++i) {
             if (-contacts[i].normal.y >= kFloorNy &&
-                contacts[i].penetration > kEps &&
+                contacts[i].penetration > topPen &&
                 contacts[i].point.y <= r.position.y + kEps) {
-                r.grounded = true;
-                break;
+                topPen  = contacts[i].penetration;
+                bestIdx = i;
+            }
+        }
+        if (bestIdx >= 0) {
+            r.grounded    = true;
+            r.floorNormal = { -contacts[bestIdx].normal.x,
+                              -contacts[bestIdx].normal.y };
+        } else {
+            // Wedged-пара: два too-steep контакта с ПРОТИВОПОЛОЖНЫМИ
+            // X-push'ами ниже центра = опора (V-яма круче лимита).
+            // Без этого кадры delta.y==0 (после зануления vel game-кодом)
+            // флапали grounded 1/0: Y-фазное wedged-правило требует спуска.
+            bool pushL = false, pushR = false;
+            for (int i = 0; i < n; ++i) {
+                if (contacts[i].penetration <= kEps) continue;
+                if (contacts[i].point.y > r.position.y + kEps) continue;
+                if (-contacts[i].normal.y <= kEps) continue;   // push не вверх
+                const float px = -contacts[i].normal.x;
+                if (px >  kEps) pushR = true;
+                if (px < -kEps) pushL = true;
+            }
+            if (pushL && pushR) {
+                r.grounded    = true;
+                r.floorNormal = { 0.0f, 1.0f };
             }
         }
     };

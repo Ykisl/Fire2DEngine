@@ -63,6 +63,10 @@ public:
     // Результат MoveAABB: куда передвинулся AABB, и о какие оси/стороны ударился.
     struct MoveResult {
         Vec2 position;           // новый центр AABB после resolve
+        // Нормаль опоры (поверхность→тело, до вертикализации), валидна при
+        // grounded. MoveCapsule отдаёт настоящую нормаль склона/угла;
+        // MoveAABB - всегда (0,1) (осевые контакты).
+        Vec2 floorNormal { 0.0f, 1.0f };
         bool hitX      = false;  // бортанулся по X (стена)
         bool hitY      = false;  // бортанулся по Y (пол/потолок)
         bool grounded  = false;  // hit снизу (приземление)
@@ -99,9 +103,11 @@ public:
     // game-code видит "продолжаем двигаться по X" и не зануляет velocity.x.
     // grounded ставится если контактный normal направлен вверх (от любого
     // sub-shape).
-    // groundSnap > 0 - floor snap при спуске (см. PhysicsWorld::SweepCapsule).
+    // groundSnap > 0 - floor snap при спуске; maxFloorAngle - макс. угол
+    // поверхности-пола в радианах (см. PhysicsWorld::SweepCapsule).
     MoveResult MoveCapsule(Vec2 center, float radius, float halfHeight, Vec2 delta,
-                           float groundSnap = 0.0f) const;
+                           float groundSnap = 0.0f,
+                           float maxFloorAngle = 0.78539816f) const;
 
     // --- Contact generation (для PhysicsWorld-интеграции) -------------------
     // Per-tile contact manifolds против движущихся шейпов. Используются
