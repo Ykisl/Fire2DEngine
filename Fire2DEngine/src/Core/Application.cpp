@@ -204,6 +204,7 @@ void Application::Frame() {
     {
         paceInterval = m_TargetInterval;
     }
+    m_PacingActiveDiag = (paceInterval > 0.0);
 
     if (paceInterval > 0.0) {
         const double interval = paceInterval;

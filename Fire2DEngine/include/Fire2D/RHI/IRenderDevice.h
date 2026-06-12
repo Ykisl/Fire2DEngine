@@ -113,6 +113,13 @@ public:
     // compensated dt-snap когда backend сам отдаёт ground truth. На GLES3
     // Windows — false; на будущем D3D11/Vulkan/GLX Linux — true.
     virtual bool HasAccuratePresentTime() const { return false; }
+
+    // Диагностика: true если ПОСЛЕДНИЙ вызов GetTime() вернул display-
+    // anchored метку (vblank fresh), false - CPU-clock fallback (compositor
+    // idle / API недоступен). В отличие от HasAccuratePresentTime (статичная
+    // capability) - живой статус, может флапать в runtime (fullscreen
+    // independent flip усыпляет DWM). Для полевой телеметрии.
+    virtual bool IsPresentTimeLive() const { return false; }
 };
 
 FIRE2D_EXPORT std::unique_ptr<IRenderDevice> CreateDevice();

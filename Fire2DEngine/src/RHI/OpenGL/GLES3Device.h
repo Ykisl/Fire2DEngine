@@ -63,6 +63,7 @@ public:
     // accuracy. На Linux/Mac/Web - fallback на base-class steady_clock.
     double GetTime() const override;
     bool   HasAccuratePresentTime() const override;
+    bool   IsPresentTimeLive() const override { return m_DwmTimeLive; }
 
 private:
     bool   m_Initialized  = false;
@@ -77,6 +78,7 @@ private:
     mutable bool    m_DwmAvailable = false;
     mutable int64_t m_QpcFrequency = 0;
     mutable double  m_LastDwmTime  = 0.0;   // monotonic guard для qpcVBlank
+    mutable bool    m_DwmTimeLive  = false; // последний GetTime: vblank vs QPC
 
     GLint UniformLoc(const char* name);
 

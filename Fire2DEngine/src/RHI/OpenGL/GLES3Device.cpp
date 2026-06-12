@@ -265,7 +265,8 @@ double GLES3Device::GetTime() const {
             const double tNow = (double)qpcNow.QuadPart /
                                  (double)m_QpcFrequency;
 
-            const double t = (tNow - tVblank < 0.05) ? tVblank : tNow;
+            m_DwmTimeLive = (tNow - tVblank < 0.05);
+            const double t = m_DwmTimeLive ? tVblank : tNow;
 
             // Monotonic guard: DWM обновляет структуру асинхронно с
             // composer-thread'ом - при опросе чаще refresh'а изредка
@@ -282,6 +283,7 @@ double GLES3Device::GetTime() const {
         // m_DwmAvailable выключаем насовсем, Application::rawDt-clamp
         // съест разовый скачок.
         m_DwmAvailable = false;
+        m_DwmTimeLive  = false;
         FIRE2D_WARN("GLES3Device: DWM timing lost, switching to steady_clock");
     }
 #endif

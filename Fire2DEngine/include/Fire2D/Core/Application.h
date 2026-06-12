@@ -87,6 +87,12 @@ public:
     // vsync fallback не работает.
     double TargetInterval() const { return m_TargetInterval; }
 
+    // Диагностика frame pacing'а (полевая телеметрия):
+    //   SoftPacingActive  - применялся ли software-wait в последнем Frame()
+    //   VsyncOverrideLatched - задетекчен драйверный форс vsync-off
+    bool SoftPacingActive()     const { return m_PacingActiveDiag; }
+    bool VsyncOverrideLatched() const { return m_VsyncOverrideLatch; }
+
     // --- Прочее -------------------------------------------------------------
     Window&             GetWindow() { return *m_Window; }
     RHI::IRenderDevice& GetDevice() { return *m_Device; }
@@ -135,6 +141,7 @@ private:
     int    m_FastFrameStreak    = 0;
     bool   m_VsyncOverrideLatch = false;
     bool   m_WasFullscreen      = false;
+    bool   m_PacingActiveDiag   = false;   // телеметрия: pacing в посл. Frame
 
     // ─── Refresh-anchored dt snap ──────────────────────────────────────────
     // На OpenGL нет portable present timing API (как DXGI на D3D / Metal /
