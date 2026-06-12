@@ -128,6 +128,11 @@ struct ParsedDecl {
 
     int                  padding         = 2;
     int                  maxSize         = 2048;
+    // Half-texel inset UV (защита от bleeding при Linear-фильтрации).
+    // Для pixel-art (Nearest + padding >= 1) выключать: inset сжимает
+    // выборку 32px-арта до 31 texel'а - крайние ряды пикселей рисуются
+    // полуширины ("персонаж обрезан снизу на полпикселя").
+    bool                 insetUv         = true;
     float                defaultPivotX   = 0.5f;
     float                defaultPivotY   = 0.5f;
     std::vector<Sprite>  sprites;        // explicit
@@ -197,6 +202,10 @@ bool ParseDecl(const std::string& src, ParsedDecl& out, std::string& err) {
         } else if (key == "max_size") {
             if (i + 1 >= tokens.size()) { err = "max_size needs value"; return false; }
             out.maxSize = std::stoi(tokens[i + 1]);
+            i += 2;
+        } else if (key == "inset") {
+            if (i + 1 >= tokens.size()) { err = "inset needs true/false"; return false; }
+            out.insetUv = (tokens[i + 1] != "false" && tokens[i + 1] != "0");
             i += 2;
         } else if (key == "source") {
             if (i + 1 >= tokens.size()) { err = "source needs value"; return false; }
@@ -384,12 +393,15 @@ std::vector<uint8_t> SerializeTextureBlob(int w, int h, const std::vector<uint8_
 std::vector<uint8_t> SerializeFsaBlob(int atlasW, int atlasH,
                                        const std::vector<PackedAtlas::Placement>& placements,
                                        const std::string& textureUri,
-                                       int padding) {
-    // Half-texel inset чтобы избежать texel-bleeding между sprites.
+                                       int padding, bool insetUv) {
+    // Half-texel inset чтобы избежать texel-bleeding между sprites при
+    // Linear-фильтрации. Для pixel-art (Nearest + padding) выключается
+    // директивой `inset false` - inset сжимает выборку 32px-арта до 31
+    // texel'а, крайние ряды пикселей рисуются полуширины.
     const float invW = 1.0f / float(atlasW);
     const float invH = 1.0f / float(atlasH);
-    const float insetU = 0.5f * invW;
-    const float insetV = 0.5f * invH;
+    const float insetU = insetUv ? 0.5f * invW : 0.0f;
+    const float insetV = insetUv ? 0.5f * invH : 0.0f;
 
     // String pool: texturePath + все sprite names.
     std::vector<char> pool;
@@ -549,7 +561,7 @@ int main(int argc, char** argv) {
     const auto texBlob = SerializeTextureBlob(atlas.width, atlas.height, atlas.pixels);
     const auto fsaBlob = SerializeFsaBlob(atlas.width, atlas.height,
                                             atlas.placements, args.textureUri,
-                                            decl.padding);
+                                            decl.padding, decl.insetUv);
 
     if (!WriteFile(args.outTexture, texBlob.data(), texBlob.size())) {
         std::cerr << "Cannot write " << args.outTexture << "\n"; return 1;
