@@ -249,17 +249,31 @@ void Application::Frame() {
         }
         m_NextFramePoint += interval;
         if (tNow < m_NextFramePoint) {
-            const double sleepUntil = m_NextFramePoint - 0.0015;
+            // Адаптивный sleep-margin: гранулярность sleep_for платформо-
+            // зависима (Win11 per-process timer, MinGW winpthreads поверх
+            // Sleep, ...) - фиксированные 1.5ms перебирались на ~2ms у
+            // полевого тестера (cadence 7.8ms вместо 6.06 - fps 128/165).
+            // Мерим фактический overshoot и расширяем busy-wait зону под
+            // реальную точность системы; медленный decay возвращает margin
+            // когда система точна.
+            const double sleepUntil = m_NextFramePoint - m_SleepMargin;
             if (sleepUntil > tNow) {
                 const auto micros = std::chrono::microseconds(
                     (int64_t)((sleepUntil - tNow) * 1'000'000.0));
                 std::this_thread::sleep_for(micros);
+
+                const double overshoot = wallSec() - sleepUntil;
+                if (overshoot > m_SleepMargin * 0.8) {
+                    m_SleepMargin = std::min(overshoot * 1.5, interval * 0.8);
+                }
             }
 
             while (wallSec() < m_NextFramePoint) { /* spin */ }
         } else {
             m_NextFramePoint = tNow; // отстали — resync, не догоняем burst'ом
         }
+
+        m_SleepMargin = std::max(0.0015, m_SleepMargin * 0.998);
     }
 
     // Очистить strong-refs на ассеты, загруженные в ПРЕДЫДУЩЕМ кадре.
@@ -354,9 +368,15 @@ void Application::Frame() {
     // snap'аем только то, что идёт в physics integrator.
     // Tol 2ms: > typical vsync jitter (±0.5ms), < явный hitch (5ms+) который
     // маскировать нельзя.
+    // Tolerance 0.5ms (не 2ms!): vblank-кратные dt чужого refresh'а попадали
+    // в 2ms-окно fixed-сетки - 3 vblank'а 165Hz = 18.18ms снапались к 20ms,
+    // аккумулятор получал фантомные +1.8ms на такой кадр и физика бежала
+    // быстрее (полевой лог: fixedHz 51.5-51.9 вместо 50.0). На 144Hz
+    // обратное: 20.83ms резалось до 20. Честный match render==fixed rate
+    // (50fps дисплей) сидит в ±0.5ms.
     float accumDt = dt;
     const float n = std::round(accumDt / fixedStep);
-    if (n > 0.0f && std::abs(accumDt - n * fixedStep) < 0.002f) {
+    if (n > 0.0f && std::abs(accumDt - n * fixedStep) < 0.0005f) {
         accumDt = n * fixedStep;
     }
     // Экспортируем snapped dt как Time::SmoothDeltaTime для camera follow и

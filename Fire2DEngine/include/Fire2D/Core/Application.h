@@ -131,6 +131,7 @@ private:
     int    m_TargetFps      = 0;
     double m_NextFramePoint = 0.0;
     bool   m_FrameCapInit   = false;
+    double m_SleepMargin    = 0.0015;   // адаптивная busy-wait зона pacing'а
 
     // Детект драйверного vsync-override (панель NVIDIA/AMD "Vsync Off").
     // В windowed software-vsync активен всегда (DWM-путь); в fullscreen

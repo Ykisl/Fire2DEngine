@@ -274,10 +274,18 @@ double GLES3Device::GetTime() const {
             const double refreshPeriod = (info.qpcRefreshPeriod > 0)
                 ? (double)info.qpcRefreshPeriod / (double)m_QpcFrequency
                 : 0.010;
-            m_DwmTimeLive = (tNow - tVblank) < refreshPeriod * 1.25;
+            const double age = tNow - tVblank;
+            m_DwmTimeLive = age < refreshPeriod * 1.25;   // телеметрия
 
+            // Анкероваться к метке - только когда она ОЧЕНЬ свежая
+            // (< 0.25 периода): метка всегда в прошлом, и re-anchor после
+            // экстраполяции шагает НАЗАД на её возраст - monotonic guard
+            // замораживал шкалу на этот шаг (полевой лог: zero-dt 10-18%
+            // на каждом флапе extrapolated->live полуспящего DWM). Свежая
+            // метка = шаг назад < 1.5ms, гасится незаметно; старая - сидим
+            // на непрерывной экстраполяции.
             double t;
-            if (m_DwmTimeLive) {
+            if (age < refreshPeriod * 0.25) {
                 t = tVblank;
                 m_FreshVblank = tVblank;
                 m_FreshQpc    = tNow;
