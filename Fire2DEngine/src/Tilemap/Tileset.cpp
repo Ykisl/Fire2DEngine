@@ -9,10 +9,12 @@ void Tileset::Define(TileId id, TileDef def) {
 void Tileset::DefineFromGrid(TileId id, int col, int row, int tileSizePx,
                              bool solid,
                              std::shared_ptr<TileBehavior> behavior,
-                             uint32_t customFlags)
+                             uint32_t customFlags,
+                             TileShape shape)
 {
     TileDef def;
     def.solid        = solid;
+    def.shape        = shape;
     def.customFlags  = customFlags;
     def.behavior     = std::move(behavior);
 

@@ -45,14 +45,15 @@ Fire2D/
 │   │                       # физика (Collider+Raycast) + AssetManager + смена сцен
 │   ├── AudioDemo/          # beep + SF2 live synth + MIDI playback
 │   ├── TilemapDemo/        # мини-платформер: WASD+Space, Tilemap,
-│   │                       # TileBehavior (шипы/пружины/монеты), MoveAABB
+│   │                       # TileBehavior (шипы/пружины/монеты), slope-горка,
+│   │                       # Physics::SweepCapsule/SweepAABB + TilemapCollider
 │   ├── ShaderDemo/         # HLSL .shader pipeline (sprite + outline + keywords)
 │   ├── PostFxDemo/         # RenderTexture + MSAA + post-fx (WAVE/GRAYSCALE/VIGNETTE)
 │   └── UiDemo/             # Canvas/RectTransform/Image — HP-бар, corner icon, центр-logo
 │                           # (CanvasScaler автоматом подстраивает разрешение)
 ├── Tests/
 │   └── PhysicsTests/       # headless регрессионные тесты kinematic-коллизий
-│                           # (SweepCapsule/SweepAABB/TilemapCollider, 24 checks)
+│                           # (SweepCapsule/SweepAABB/TilemapCollider/slopes, 74 checks)
 │                           # exit code = failures; гонять после правок физики
 ├── Sandbox/src/Main.cpp    # пустая стартовая точка
 └── build/                  # артефакты
@@ -435,7 +436,8 @@ Rect bounds = cam->VisibleWorldBounds();
 
 ```cpp
 AddComponent<CircleCollider>(0.5f);                 // radius
-AddComponent<BoxCollider>(Vec2{1, 2});              // AABB (без поворота в v1)
+AddComponent<BoxCollider>(Vec2{1, 2});              // OBB - transform.rotation учитывается
+                                                    // (наклонные платформы/скалы)
 AddComponent<CapsuleCollider>(0.25f, 0.6f);         // radius, halfHeight (vertical pill)
 
 auto* col = AddComponent<CircleCollider>(0.3f);
@@ -678,7 +680,11 @@ Vertical-capsule вариант SweepAABB - для platformer-персонаже
 подошвой (corner-climb, стабильное стояние на краю уступа):
 
 ```cpp
-auto hit = Physics::SweepCapsule(center, radius, halfHeight, delta);
+// Последний параметр groundSnap (после ignore/hitTriggers, default 0) -
+// floor snap при спуске.
+auto hit = Physics::SweepCapsule(center, radius, halfHeight, delta,
+                                 /*ignore=*/nullptr, /*hitTriggers=*/false,
+                                 /*groundSnap=*/0.4f);
 transform.SetPosition(hit.position);
 if (hit.hitWall)                 velocity.x = 0;
 if (hit.grounded || hit.ceiling) velocity.y = 0;
@@ -697,6 +703,11 @@ Resolve-семантика (общая с `Tilemap::MoveCapsule`, отлажен
 - **Jam-detection**: тело зажато (тоннель уже капсулы) - без вибрации.
 - **Ground probe**: стоящее тело остаётся grounded даже при нулевой
   пенетрации (Unity isGrounded parity, без ground-stick'а в game-code).
+- **Floor snap** (`groundSnap > 0`, аналог Godot floor_snap_length): если
+  после move тело не grounded и не движется вверх - телепорт вниз на
+  groundSnap + Y-resolve; не нашли пол - позиция откатывается точно.
+  Держит тело на поверхности при спуске со склонов/перегибов без отрыва.
+  Caller включает только когда тело УЖЕ было grounded (см. KinematicBody2D).
 
 ### KinematicBody2D — game-driven body для player'а / NPC
 
@@ -751,6 +762,12 @@ auto& m = body->lastMove;  // полный MoveResult
 - `OnFixedUpdate` авто-вызывает `MoveAndCollide(velocity * dt)` если
   `autoMove = true` (default). На ударе обнуляет соответствующую
   компоненту velocity.
+- **Floor snap**: поле `floorSnapLength` (default 0.4). Передаётся в
+  SweepCapsule как groundSnap только когда `lastMove.grounded` - идущее
+  по склонам тело не отрывается на перегибах (вершина склона, плато,
+  смена угла), а прыжок и сход с обрыва snap НЕ ловит. 0 = выключить.
+  Default 0.4 рассчитан на radius 0.3 + скорость ~7 на 60 FPS; крупнее
+  или быстрее тело - увеличь.
 
 Single-step API для нестандартных integration-схем:
 ```cpp
@@ -1851,6 +1868,12 @@ ts->DefineFromGrid(TILE_SPIKE,  1, 0, 16, false,
 ts->DefineFromGrid(TILE_COIN,   2, 0, 16, false,
                     std::make_shared<CoinBehavior>());
 
+// Slope-тайлы: последний параметр TileShape (см. подсекцию Slopes ниже)
+ts->DefineFromGrid(TILE_SLOPE_R, 4, 0, 16, true, nullptr, 0,
+                    TileShape::SlopeUpRight);   // ◢
+ts->DefineFromGrid(TILE_SLOPE_L, 5, 0, 16, true, nullptr, 0,
+                    TileShape::SlopeUpLeft);    // ◣
+
 // Tilemap — GameObject, не Component (нужен OnPreRender)
 auto* map = Instantiate<Tilemap>(ts);
 map->LoadFromGrid({ {1,1,1}, {1,0,2} });  // row 0 = верх
@@ -1893,8 +1916,9 @@ Rect ComputeUsedBounds() const;             // AABB занятых chunks (broad
 
 // Kinematic movement + collision resolve (convenience, без PhysicsWorld)
 struct MoveResult { Vec2 position; bool hitX, hitY, grounded, ceiling; };
-MoveResult MoveAABB   (Vec2 center, Vec2 halfSize, Vec2 delta) const;
-MoveResult MoveCapsule(Vec2 center, float radius, float halfHeight, Vec2 delta) const;
+MoveResult MoveAABB   (Vec2 center, Vec2 halfSize, Vec2 delta) const;   // box-only, slopes НЕ видит
+MoveResult MoveCapsule(Vec2 center, float radius, float halfHeight, Vec2 delta,
+                       float groundSnap = 0.0f) const;                  // slopes + floor snap
 
 // События игра вызывает вручную при смене клетки
 void NotifyEnter/Stay/Exit(int x, int y, GameObject* other);
@@ -1922,6 +1946,49 @@ void OnUpdate(float dt) override {
 }
 ```
 
+### Slopes (TileShape)
+
+Solid-тайл может быть склоном - `TileDef::shape` / последний параметр
+`DefineFromGrid`. Enum `TileShape` ([Tilemap/TileShape.h](Fire2DEngine/include/Fire2D/Tilemap/TileShape.h)):
+
+| Shape | Поверхность (local 0..1) | Вид |
+|---|---|---|
+| `Box` | весь тайл solid | ■ |
+| `SlopeUpRight` | 45°, низ-лево → верх-право | ◢ |
+| `SlopeUpLeft` | 45°, верх-лево → низ-право | ◣ |
+| `SlopeUpRightLow/High` | 22.5° двух-тайловая пара (0→0.5, 0.5→1) | подъём вправо |
+| `SlopeUpLeftLow/High` | зеркало (Low у правого края) | подъём влево |
+
+Тайл solid НИЖЕ линии от (0,hL) до (1,hR) в локальных координатах.
+`TileShape_SurfaceHeights(shape, hL, hR)` отдаёт высоты краёв.
+
+**Как это работает**: slope-тайлы эмитят контакты прямо в
+`CollectCapsuleContacts`/`CollectAABBContacts` - capsule получает контакты
+с наклонной нормалью (resolve вертикализует их floor-вертикализацией),
+AABB получает вертикальные контакты (pen = вертикальная глубина deepest
+угла под поверхностью). Никакой отдельной slope-логики в Sweep/Body нет -
+весь существующий путь (TilemapCollider → SweepCapsule/SweepAABB →
+KinematicBody2D) работает со склонами автоматически.
+
+**Surface-aware internal-edge filtering**: вертикальные грани box-тайлов
+рядом со склоном фильтруются по `NeighborSurfaceY` - стык склона с плато
+не даёт фантомной стены/подскока, стык двух 22.5°-тайлов непрерывен.
+
+**Спуск без отрыва** - floor snap: `KinematicBody2D::floorSnapLength`
+(default 0.4) или параметр `groundSnap` в `SweepCapsule`/`MoveCapsule`.
+Без него тело на спуске с плато на склон коротко "летит".
+
+Рецепт платформера со склонами - ничего нового:
+```cpp
+map->AddComponent<TilemapCollider>();
+auto* col  = player->AddComponent<CapsuleCollider>(0.3f, 0.5f);
+auto* body = player->AddComponent<KinematicBody2D>();   // snap уже включён
+```
+
+v1 ограничения slopes: только floor-склоны (solid ниже поверхности,
+ceiling-склонов нет), фиксированные углы 45°/22.5°, `MoveAABB` (legacy
+direct API) склоны не видит - используй MoveCapsule или PhysicsWorld-путь.
+
 ### Атлас-совет
 
 `DefineFromGrid` автоматически применяет **half-texel inset** к UV — защита от
@@ -1931,7 +1998,7 @@ texel-bleeding при движении камеры. Никаких артефа
 
 ### Ограничения v1
 
-- Только axis-aligned AABB-коллизии (slopes, rotated tiles — TODO)
+- Slopes: только floor-склоны, углы 45°/22.5° (произвольные углы, ceiling-склоны, rotated tiles - TODO)
 - Нет Tiled JSON loader (только CSV и LoadFromGrid)
 - `OnTileUpdate` обходит все занятые клетки — дорого на большой карте (отсекается через `WantsTick()`)
 
@@ -2285,7 +2352,7 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - **AssetManager**: weak-ref кэш текстур/AudioClip/SoundFont, Assets:: глобальный доступ
 - **Физика**: Collider/CircleCollider/BoxCollider, PhysicsWorld (uniform-grid broadphase, auto cell size), `OnTrigger*`, `Raycast/RaycastAll`, `Raycast<T>/RaycastAll<T>`, `OverlapCircle/Box`, `RaycastHit::As<T>()`, `RaycastWhere` (с предикатом)
 - **Audio**: AudioEngine на miniaudio, AudioClip (WAV/OGG/MP3/FLAC/procedural), OneShotSource, SoundFont на TinySoundFont (live NoteOn/NoteOff), MidiTrack на TinyMidiLoader
-- **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` — kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** — представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds)
+- **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` — kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** — представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`)
 - **CapsuleCollider + SweepCapsule**: vertical pill для platformer-персонажей — corner-climb, стабильное стояние на краю уступа (floor-вертикализация), sub-stepping против tunneling'а, jam-detection, ground probe (Unity isGrounded parity). KinematicBody2D авто-dispatch'ит shape → SweepCapsule/SweepAABB, единый PhysicsWorld путь (tilemap поле удалено)
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnPreRender (фоны) / OnRender (эффекты) / OnDestroy / OnTrigger*
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий
@@ -2309,7 +2376,7 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - `Scene::LoadFromFile` — парсер JSON/binary (сейчас заглушка)
 - Box2D (когда нужна полная физика)
 - Audio: streaming music, 3D-spatial, effects (reverb/filter), шины/ducking, sample-accurate MIDI dispatch
-- Tilemap: slopes, rotated/animated tiles, Tiled JSON loader
+- Tilemap: ceiling-склоны / произвольные углы (floor-slopes 45°/22.5° есть), rotated/animated tiles, Tiled JSON loader
 - Raycast против TilemapCollider (grid-DDA) — тайлы пока невидимы для Raycast/RaycastAll
 - Rigidbody2D vs TilemapCollider resolve (Step narrowphase не видит composite) — динамические тела не сталкиваются с тайлами
 - Шейдеры (мелочи): SubShader fallback по device caps, Material parameter blocks (для inspector'а), shader compile cache по hash, `.hlsli` deps в CMake build dependency graph

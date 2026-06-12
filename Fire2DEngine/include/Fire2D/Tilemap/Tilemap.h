@@ -99,7 +99,9 @@ public:
     // game-code видит "продолжаем двигаться по X" и не зануляет velocity.x.
     // grounded ставится если контактный normal направлен вверх (от любого
     // sub-shape).
-    MoveResult MoveCapsule(Vec2 center, float radius, float halfHeight, Vec2 delta) const;
+    // groundSnap > 0 - floor snap при спуске (см. PhysicsWorld::SweepCapsule).
+    MoveResult MoveCapsule(Vec2 center, float radius, float halfHeight, Vec2 delta,
+                           float groundSnap = 0.0f) const;
 
     // --- Contact generation (для PhysicsWorld-интеграции) -------------------
     // Per-tile contact manifolds против движущихся шейпов. Используются
@@ -150,6 +152,24 @@ public:
 
 private:
     static constexpr int kChunkSize = 32;
+
+    // Высота solid-поверхности соседа на общей вертикальной грани (world Y);
+    // -FLT_MAX если сосед не solid. Для surface-aware internal-edge фильтра
+    // (стыки box|slope). См. Collect*Contacts.
+    float NeighborSurfaceY(int tx, int ty, int side) const;
+
+    // Закрывает ли сосед (tx, ty+sy) горизонтальную Y-грань тайла (tx, ty).
+    // Сосед СВЕРХУ (sy=+1) закрывает любым solid'ом (нижний край склона -
+    // full-width solid). Сосед СНИЗУ закрывает только box'ом: верх склона -
+    // одна точка вершины, грань фактически открыта (потолок "пещеры" под
+    // box-тайлом над склоном обязан давать контакты).
+    bool NeighborCoversYFace(int tx, int ty, int sy) const;
+
+    // Покрыт ли конец slope-поверхности (corner PE на грани side) соседом:
+    // поверхность соседа на стыке выше конца, ЛИБО на той же высоте и НЕ
+    // спускается прочь (box/восходящий склон). Пик двух склонов (оба
+    // спускаются от стыка) - exposed, corner contact обязателен.
+    bool SlopeEndCovered(int tx, int ty, int side, float endY, float hEnd) const;
 
     struct ChunkCoord {
         int cx, cy;

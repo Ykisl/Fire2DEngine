@@ -189,7 +189,7 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABB(
 
 PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsuleWhere(
     Vec2 center, float radius, float halfHeight, Vec2 delta,
-    const ColliderPredicate& pred, bool hitTriggers) const
+    const ColliderPredicate& pred, bool hitTriggers, float groundSnap) const
 {
     (void)hitTriggers;   // reserved (см. комментарий в collect-лямбде)
     RebuildGrid();
@@ -198,7 +198,7 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsuleWhere(
     const float effHH = (halfHeight > radius) ? halfHeight : radius;
     const Vec2 endPos { center.x + delta.x, center.y + delta.y };
     const float minX = std::min(center.x, endPos.x) - radius;
-    const float minY = std::min(center.y, endPos.y) - effHH;
+    const float minY = std::min(center.y, endPos.y) - effHH - groundSnap;
     const float maxX = std::max(center.x, endPos.x) + radius;
     const float maxY = std::max(center.y, endPos.y) + effHH;
     const Rect pathAABB{ minX, minY, maxX - minX, maxY - minY };
@@ -235,7 +235,7 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsuleWhere(
                 }
             }
             return n;
-        });
+        }, groundSnap);
 
     SweepAABBHit out;
     out.position = res.position;
@@ -249,14 +249,14 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsuleWhere(
 
 PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsule(
     Vec2 center, float radius, float halfHeight, Vec2 delta,
-    Collider* ignore, bool hitTriggers) const
+    Collider* ignore, bool hitTriggers, float groundSnap) const
 {
     if (!ignore) {
         return SweepCapsuleWhere(center, radius, halfHeight, delta,
-                                  nullptr, hitTriggers);
+                                  nullptr, hitTriggers, groundSnap);
     }
     return SweepCapsuleWhere(center, radius, halfHeight, delta,
-        [ignore](Collider* c) { return c != ignore; }, hitTriggers);
+        [ignore](Collider* c) { return c != ignore; }, hitTriggers, groundSnap);
 }
 
 } // namespace Fire2D

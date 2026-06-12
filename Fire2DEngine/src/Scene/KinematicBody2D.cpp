@@ -44,16 +44,20 @@ KinematicBody2D::MoveResult KinematicBody2D::MoveAndCollide(Math::Vec2 delta) {
     // Self-ignore: не push'аться от собственного hitbox'а.
     auto* selfCollider = shape ? shape : gameObject->GetComponent<Collider>();
 
+    // Floor snap активен только если тело было на полу в прошлом Move -
+    // иначе прыжки/падения липли бы к платформам при пролёте мимо.
+    const float snap = lastMove.grounded ? floorSnapLength : 0.0f;
+
     PhysicsWorld::SweepAABBHit hit;
     if (auto* cap = dynamic_cast<CapsuleCollider*>(shape)) {
         hit = world->SweepCapsule(from, cap->WorldRadius(),
                                    cap->WorldHalfHeight(), delta,
-                                   selfCollider, /*hitTriggers=*/false);
+                                   selfCollider, /*hitTriggers=*/false, snap);
     } else if (auto* circle = dynamic_cast<CircleCollider*>(shape)) {
         // Circle = capsule-круг (halfHeight == radius).
         const float rad = circle->EffectiveRadius();
         hit = world->SweepCapsule(from, rad, rad, delta,
-                                   selfCollider, /*hitTriggers=*/false);
+                                   selfCollider, /*hitTriggers=*/false, snap);
     } else {
         Math::Vec2 hs = halfSize;
         if (auto* box = dynamic_cast<BoxCollider*>(shape)) {

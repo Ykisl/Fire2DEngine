@@ -25,6 +25,7 @@ int main(int, char**) {
     RunRigidbodyTests();
     RunQueryTests();
     RunEdgeCaseTests();
+    RunSlopeTests();
 
     std::printf("\n%s: %d failures\n",
                 TestUtil::g_Failures ? "RESULT" : "ALL PASS",

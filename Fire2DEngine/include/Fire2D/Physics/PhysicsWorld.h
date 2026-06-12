@@ -156,15 +156,21 @@ public:
     // Контакты против ICompositeCollider (TilemapCollider) идут через
     // ContactsVsCapsule (internal-edge filtered); против обычных
     // Box/Circle/Polygon - синтез capsule = body OBB + 2 cap circles.
+    // groundSnap > 0 - floor snap (Godot floor_snap_length): тело сошедшее
+    // с поверхности при нисходящем delta прилипает к полу в пределах snap
+    // вниз (спуск по склону без отрыва). Включать только когда тело было
+    // grounded (KinematicBody2D делает это автоматически).
     SweepAABBHit SweepCapsule(Vec2 center, float radius, float halfHeight,
                                Vec2 delta,
                                Collider* ignore = nullptr,
-                               bool hitTriggers = false) const;
+                               bool hitTriggers = false,
+                               float groundSnap = 0.0f) const;
 
     SweepAABBHit SweepCapsuleWhere(Vec2 center, float radius, float halfHeight,
                                     Vec2 delta,
                                     const ColliderPredicate& pred,
-                                    bool hitTriggers = false) const;
+                                    bool hitTriggers = false,
+                                    float groundSnap = 0.0f) const;
 
     // --- CCD (Continuous Collision Detection) ------------------------------
     // SweepCCD — **TOI sweep**, в отличие от SweepAABB (position-based
@@ -296,7 +302,8 @@ FIRE2D_EXPORT PhysicsWorld::SweepAABBHit SweepAABB(
 // Vertical capsule вариант. См. PhysicsWorld::SweepCapsule.
 FIRE2D_EXPORT PhysicsWorld::SweepAABBHit SweepCapsule(
     Vec2 center, float radius, float halfHeight, Vec2 delta,
-    Collider* ignore = nullptr, bool hitTriggers = false);
+    Collider* ignore = nullptr, bool hitTriggers = false,
+    float groundSnap = 0.0f);
 
 // --- Template-версии с фильтром по типу (Unity-style) ----------------------
 //

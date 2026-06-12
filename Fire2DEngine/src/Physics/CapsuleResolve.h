@@ -53,13 +53,23 @@ struct CapsuleMoveResult {
     bool ceiling  = false;
 };
 
+// groundSnap > 0 включает floor snap (Godot floor_snap_length): если после
+// Y-фазы тело не grounded при нисходящем delta, пробуем "прилипнуть" к полу
+// в пределах snap-дистанции вниз (спуск по склону без отрыва/дрожи grounded).
+// Если пола в пределах snap нет (сошли с обрыва) - позиция не меняется.
+// Caller включает только когда тело БЫЛО на полу (иначе прыжки липли бы
+// к платформам при пролёте).
 template<typename CollectFn>
 CapsuleMoveResult ResolveCapsuleMove(Math::Vec2 center, float radius, float halfHeight,
-                                      Math::Vec2 delta, CollectFn&& collect)
+                                      Math::Vec2 delta, CollectFn&& collect,
+                                      float groundSnap = 0.0f)
 {
     using Math::Vec2;
     constexpr float kEps     = Math::GeometryEpsilon;
-    constexpr float kFloorNy = 0.70710678f;   // cos(45°)
+    // Порог "это пол": ~cos(45.6°). Чуть НИЖЕ cos(45°)=0.7071..., чтобы
+    // ровно-45° склоны (normal.y = 0.70710678 с float-шумом normalize'а)
+    // гарантированно классифицировались полом, без флапа на границе.
+    constexpr float kFloorNy = 0.70f;
     constexpr int   kMaxContacts = 32;
     constexpr int   kMaxIters    = 4;
     constexpr int   kMaxSubsteps = 8;
@@ -73,17 +83,31 @@ CapsuleMoveResult ResolveCapsuleMove(Math::Vec2 center, float radius, float half
     float bestPen = 0.0f;
 
     // Одна итерация резолва. axis: 0 = X-фаза, 1 = Y-фаза (флаги phase-scoped).
+    // floorOnly - режим snap-пробы: учитываются ТОЛЬКО контакты, дающие
+    // чисто вертикальный push вверх (пол). Snap - строго вертикальная
+    // операция (Godot floor_snap): в snap-окне может лежать вертикальная
+    // грань (стык Low|45), которой реальное тело не касалось - её боковой
+    // push телепортировал ходока на 0.9R вперёд за кадр.
     Vec2 lastPush { 0.0f, 0.0f };
-    auto resolveOnce = [&](int axis) -> bool {
+    auto resolveOnce = [&](int axis, bool floorOnly = false) -> bool {
         Contact contacts[kMaxContacts];
         const int n = collect(r.position, contacts, kMaxContacts);
         int   bestIdx = -1;
         float topPen  = kEps;
         for (int i = 0; i < n; ++i) {
-            if (contacts[i].penetration > topPen) {
-                topPen  = contacts[i].penetration;
-                bestIdx = i;
+            if (contacts[i].penetration <= topPen) continue;
+            if (floorOnly) {
+                // Пол: push вверх, либо axis-pure (0,1), либо steep-Y
+                // с контактом ниже центра (вертикализуемый).
+                const float px = -contacts[i].normal.x;
+                const float py = -contacts[i].normal.y;
+                const bool pureUp  = py > 0.0f && std::fabs(px) <= kEps;
+                const bool steepUp = py >= kFloorNy &&
+                                     contacts[i].point.y <= r.position.y + kEps;
+                if (!pureUp && !steepUp) continue;
             }
+            topPen  = contacts[i].penetration;
+            bestIdx = i;
         }
         if (bestIdx < 0) return false;
 
@@ -92,25 +116,40 @@ CapsuleMoveResult ResolveCapsuleMove(Math::Vec2 center, float radius, float half
         float pushY = -ct.normal.y;
         float depth = ct.penetration;
 
-        // Floor / ceiling вертикализация с точной corner-сепарацией.
-        if (std::fabs(pushY) >= kFloorNy && std::fabs(pushX) > kEps) {
+        // Floor / ceiling вертикализация. Вертикальная дистанция сепарации
+        // оценивается ДВУМЯ способами и берётся min - каждая оценка точна
+        // для своего типа контакта, и обе - верхние границы для чужого:
+        //   exact  = sqrt(r² - dx²) - dyc по corner-точке: точна для CORNER
+        //     contact (фиксированная точка); для plane-контакта over-push'ит
+        //     (точка контакта скользит по плоскости).
+        //   linear = depth/|ny|: точна для PLANE contact (поверхность склона,
+        //     face); для глубокого corner over-push'ит (до 41% радиуса при
+        //     landing на край уступа).
+        // min недотолкнёт в худшем случае - следующая итерация дотолкает.
+        // Гейт по стороне контакта: floor-контакт обязан быть НИЖЕ центра
+        // капсулы, ceiling - ВЫШЕ. Floor-grade normal с точкой у ГОЛОВЫ
+        // (graze поверхности склона головой с открытой стороны) - не пол:
+        // без гейта он вертикализовался вверх и ставил grounded телу,
+        // висящему в воздухе под плавающим склоном.
+        const bool sideOk = (pushY >= 0.0f)
+            ? (ct.point.y <= r.position.y + kEps)
+            : (ct.point.y >= r.position.y - kEps);
+        if (std::fabs(pushY) >= kFloorNy && std::fabs(pushX) > kEps && sideOk) {
             const bool floor = pushY > 0.0f;
+            const float linear = depth / std::fabs(pushY);
+            float best = linear;
             // Реконструкция cap-центра, контактировавшего с corner-точкой.
             const float capCy = r.position.y + (floor ? -bodyHalfY : bodyHalfY);
             const float dxc   = r.position.x - ct.point.x;
             const float underSq = radius * radius - dxc * dxc;
-            bool exact = false;
             if (underSq > kEps * kEps) {
                 const float targetDyc = std::sqrt(underSq);
                 const float curDyc    = floor ? (capCy - ct.point.y)
                                               : (ct.point.y - capCy);
-                const float push = targetDyc - curDyc;
-                if (push > 0.0f) {
-                    depth = push;
-                    exact = true;
-                }
+                const float exact = targetDyc - curDyc;
+                if (exact > 0.0f && exact < best) best = exact;
             }
-            if (!exact) depth = depth / std::fabs(pushY);   // fallback линеаризация
+            depth = best;
             pushX = 0.0f;
             pushY = floor ? 1.0f : -1.0f;
         }
@@ -135,8 +174,10 @@ CapsuleMoveResult ResolveCapsuleMove(Math::Vec2 center, float radius, float half
             // push'а (диагональный exposed corner = corner climb, не стена).
             if (std::fabs(pushX) >= 0.95f) r.hitX = true;
         } else {
-            if (pushY >= kFloorNy)       { r.grounded = true; r.hitY = true; }
-            else if (pushY <= -kFloorNy) { r.ceiling  = true; r.hitY = true; }
+            // Флаги тоже только при правильной стороне контакта (graze
+            // головы об склон не делает тело grounded).
+            if      (pushY >=  kFloorNy && sideOk) { r.grounded = true; r.hitY = true; }
+            else if (pushY <= -kFloorNy && sideOk) { r.ceiling  = true; r.hitY = true; }
         }
         return true;
     };
@@ -167,18 +208,55 @@ CapsuleMoveResult ResolveCapsuleMove(Math::Vec2 center, float radius, float half
 
     // Ground probe: стоящее тело (delta вниз или ноль) с нулевой пенетрацией
     // после идеального resolve всё равно grounded - проверка узкого окна вниз.
-    if (!r.grounded && delta.y <= 0.0f) {
+    // Контакт обязан быть НИЖЕ центра (graze головы - не пол).
+    // ВАЖНО: probe идёт ДО snap'а - тело, уже стоящее на поверхности
+    // (pen суб-epsilon), не должно snap'аться: телепорт на snap-глубину
+    // может найти ДРУГУЮ, более низкую опору (rect-на-плато при стойке
+    // cap-на-углу) и warp'нуть тело вниз с grounded=true.
+    auto probeGround = [&]() {
         const float probe = std::max(0.005f, radius * 0.05f);
         Contact contacts[kMaxContacts];
         const int n = collect({ r.position.x, r.position.y - probe },
                               contacts, kMaxContacts);
         for (int i = 0; i < n; ++i) {
             if (-contacts[i].normal.y >= kFloorNy &&
-                contacts[i].penetration > kEps) {
+                contacts[i].penetration > kEps &&
+                contacts[i].point.y <= r.position.y + kEps) {
                 r.grounded = true;
                 break;
             }
         }
+    };
+    if (!r.grounded && delta.y <= 0.0f) probeGround();
+
+    // Floor snap: тело сошло с поверхности (спуск по склону: движение
+    // горизонтальное, поверхность ушла вниз) - телепорт вниз на snap +
+    // floorOnly Y-resolve поднимет на поверхность (контакты-не-полы в
+    // snap-окне игнорируются - снап строго вертикальный). Если пола не
+    // нашлось (обрыв) - откат ВСЕГО результата (не только позиции: пробные
+    // контакты иначе протекали бы в hit/hitY/ceiling/normal).
+    if (groundSnap > 0.0f && !r.grounded && delta.y <= 0.0f) {
+        const CapsuleMoveResult savedR   = r;
+        const float             savedPen = bestPen;
+        r.position.y -= groundSnap;
+        lastPush = { 0.0f, 0.0f };
+        for (int i = 0; i < kMaxIters; ++i) {
+            if (!resolveOnce(1, /*floorOnly=*/true)) break;
+        }
+        // Валидация: floorOnly игнорирует не-полы, поэтому конвергенция
+        // могла "встать" внутрь углового/бокового контакта (стык со
+        // спуском 0.5: подъём по поверхности упирает cap в exposed-угол).
+        // Остаточная пенетрация выше slop'а = места для тела тут нет -
+        // откат, тело честно падает до настоящей опоры.
+        if (r.grounded) {
+            constexpr float kSnapSlop = 0.05f;
+            Contact contacts[kMaxContacts];
+            const int n = collect(r.position, contacts, kMaxContacts);
+            for (int i = 0; i < n; ++i) {
+                if (contacts[i].penetration > kSnapSlop) { r.grounded = false; break; }
+            }
+        }
+        if (!r.grounded) { r = savedR; bestPen = savedPen; }
     }
 
     return r;

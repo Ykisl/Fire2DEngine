@@ -7,6 +7,7 @@
 #include "Physics/CollisionInternal.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <climits>
 #include <cmath>
 #include <fstream>
@@ -145,13 +146,117 @@ Tilemap::MoveResult Tilemap::MoveAABB(Vec2 center, Vec2 halfSize, Vec2 delta) co
 //    Y-грань → горизонтальный; оба → контакт пропускается (face contacts
 //    придут от самих соседей).
 //
-// b) Deep embedding (центр cap'а внутри тайла - shape switch налету, спавн в
+// b) Surface-aware фильтр вертикальных граней против slope-соседей: грань
+//    box-тайла, примыкающая к склону, закрыта соседской solid-областью НИЖЕ
+//    высоты склона на стыке. Без этого тело, поднимающееся по склону к
+//    плато, ловило бы side-face contact от плато ("стена на вершине склона")
+//    и стопорилось. Для box-соседа фильтр эквивалентен старому IsSolid
+//    (вся грань закрыта).
+//
+// c) Deep embedding (центр cap'а внутри тайла - shape switch налету, спавн в
 //    стене). Контакт к ближайшей грани, ЗА КОТОРОЙ НЕТ соседнего solid тайла
 //    (push в закрытую грань бессмыслен - давал пинг-понг между соседями +
 //    проваливание). Приоритет UP при равенстве.
 //
+// d) Slope-тайлы (TileShape::Slope*): контакт против наклонной поверхности -
+//    half-plane (X-clamped к тайлу) с plane normal. Края сегмента: corner
+//    contacts только если поверхность НЕ продолжается соседом (включая
+//    диагонального соседа на нижней/верхней границе - подножие/вершина).
+//    Floor-вертикализация в resolve сделает стояние на склоне стабильным.
+//
 // Floor-вертикализация (steep-Y contact → push чисто вверх) НЕ здесь - это
 // resolve-политика, живёт в caller'ах (MoveCapsule / PhysicsWorld::SweepCapsule).
+
+namespace {
+
+// Геометрия наклонной поверхности slope-тайла в world.
+struct SlopeGeom {
+    Vec2  p0, p1;    // концы поверхности: p0 = левый край тайла, p1 = правый
+    Vec2  n;         // unit plane normal (направлена вверх, наружу solid)
+    Vec2  d;         // unit direction p0→p1
+    float len;       // длина сегмента
+};
+
+SlopeGeom MakeSlopeGeom(Vec2 tc, float tsz, TileShape shape) {
+    float hL, hR;
+    TileShape_SurfaceHeights(shape, hL, hR);
+    const float halfT  = tsz * 0.5f;
+    const float left   = tc.x - halfT;
+    const float right  = tc.x + halfT;
+    const float bottom = tc.y - halfT;
+    SlopeGeom g;
+    g.p0 = { left,  bottom + hL * tsz };
+    g.p1 = { right, bottom + hR * tsz };
+    Vec2 dir{ g.p1.x - g.p0.x, g.p1.y - g.p0.y };
+    g.len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
+    g.d   = { dir.x / g.len, dir.y / g.len };
+    g.n   = { -g.d.y, g.d.x };   // perp CCW: для слоупов всегда вверх
+    return g;
+}
+
+} // namespace
+
+// Высота solid-поверхности соседнего тайла на ОБЩЕЙ вертикальной грани
+// (world Y). side = сторона тайла (tx,ty), за которой сосед: +1 = справа.
+// Не-solid сосед → -FLT_MAX (грань полностью открыта). Box-сосед → его top
+// (грань полностью закрыта). Slope-сосед → высота его поверхности на стыке.
+float Tilemap::NeighborSurfaceY(int tx, int ty, int side) const {
+    const TileDef* d = DefAt(tx + side, ty);
+    if (!d || !d->solid) return -FLT_MAX;
+    float hL, hR;
+    TileShape_SurfaceHeights(d->shape, hL, hR);
+    // Сосед справа (side=+1) граничит своим ЛЕВЫМ краем; слева - правым.
+    const float h = (side > 0) ? hL : hR;
+    const float tsz = tileset ? tileset->tileSize : 1.0f;
+    const Vec2 nc = GridToWorld(tx + side, ty);
+    return (nc.y - tsz * 0.5f) + h * tsz;
+}
+
+bool Tilemap::NeighborCoversYFace(int tx, int ty, int sy) const {
+    const TileDef* d = DefAt(tx, ty + sy);
+    if (!d || !d->solid) return false;
+    // Сосед сверху: его нижний край - full-width solid у ЛЮБОЙ формы.
+    if (sy > 0) return true;
+    // Сосед снизу: склон касается грани только точкой вершины - открыто.
+    return !TileShape_IsSlope(d->shape);
+}
+
+bool Tilemap::SlopeEndCovered(int tx, int ty, int side, float endY, float hEnd) const {
+    constexpr float EPS = GeometryEpsilon;
+    const float nsy = NeighborSurfaceY(tx, ty, side);
+    if (nsy > endY + EPS) return true;          // конец закопан под соседом
+    if (nsy >= endY - EPS) {
+        // Стык на одной высоте: покрыт если сосед продолжает flat/вверх.
+        // Спускающийся прочь склон (пик ▲) оставляет вершину exposed -
+        // ни один из сегментов не покрывает точку, corner contact обязан
+        // прийти отсюда.
+        const TileDef* nb = DefAt(tx + side, ty);
+        if (nb && TileShape_IsSlope(nb->shape)) {
+            float nhL, nhR;
+            TileShape_SurfaceHeights(nb->shape, nhL, nhR);
+            const float hNear = (side > 0) ? nhL : nhR;
+            const float hFar  = (side > 0) ? nhR : nhL;
+            return hFar >= hNear - EPS;
+        }
+        return true;                            // box top - flat continuation
+    }
+    // Диагональные продолжения: подножие (hEnd=0) продолжается полом
+    // снизу-сбоку - но только если поверхность диагонального соседа
+    // ДОХОДИТ до угла (его ближняя грань высотой 1; склон, спускающийся
+    // прочь, оставляет угол exposed). Вершина (hEnd=1) - стеной
+    // сверху-сбоку: низ ЛЮБОГО solid'а full-width, высота не нужна.
+    if (hEnd <= EPS) {
+        const TileDef* dnb = DefAt(tx + side, ty - 1);
+        if (dnb && dnb->solid) {
+            float dhL, dhR;
+            TileShape_SurfaceHeights(dnb->shape, dhL, dhR);
+            const float dhNear = (side > 0) ? dhL : dhR;
+            if (dhNear >= 1.0f - EPS) return true;
+        }
+    }
+    if (hEnd >= 1.0f - EPS && IsSolid(tx + side, ty + 1)) return true;
+    return false;
+}
 
 int Tilemap::CollectAABBContacts(Vec2 center, Vec2 halfSize,
                                   Contact* out, int maxOut) const {
@@ -161,23 +266,102 @@ int Tilemap::CollectAABBContacts(Vec2 center, Vec2 halfSize,
 
     const Rect aabb{ center.x - halfSize.x, center.y - halfSize.y,
                      halfSize.x * 2.0f, halfSize.y * 2.0f };
+    const float tsz = tileset->tileSize;
     int n = 0;
     for (auto [tx, ty] : OverlapSolidTiles(aabb)) {
         if (n >= maxOut) break;
         const Vec2 tc = GridToWorld(tx, ty);
+
+        // --- Slope-тайл: ОДИН контакт по минимальной оси -------------------
+        // Оси-кандидаты: вертикальный "пол" (pen = глубина деепест-угла под
+        // поверхностью), вертикальные грани (стены, height-aware фильтр) и
+        // bottom-грань (потолок). Минимальная пенетрация = настоящий MTV:
+        // подъём по склону выбирает floor (диагональная нормаль душила бы
+        // X-фазу axis-separated резолвера - "мягкая стена"), упор в заднюю
+        // грань - wall (раньше тело молча телепортировалось на вершину:
+        // floor-pen в высоту обрыва была единственным контактом), подлёт
+        // снизу под плавающий склон - ceiling. v1: склоны <= 45°.
+        const TileDef* def = DefAt(tx, ty);
+        if (def && TileShape_IsSlope(def->shape)) {
+            const SlopeGeom g = MakeSlopeGeom(tc, tsz, def->shape);
+            const float tileLeft   = tc.x - ts_half;
+            const float tileRight  = tc.x + ts_half;
+            const float tileBottom = tc.y - ts_half;
+            // X-overlap с тайлом (за пределами тайла - территория соседа).
+            if (center.x + halfSize.x <= tileLeft + EPS ||
+                center.x - halfSize.x >= tileRight - EPS) continue;
+            float hL, hR;
+            TileShape_SurfaceHeights(def->shape, hL, hR);
+
+            // (1) Floor-ось: деепест угол по plane-нормали, X-clamped в тайл.
+            Vec2 corner{ center.x - (g.n.x >= 0 ? halfSize.x : -halfSize.x),
+                         center.y - halfSize.y };
+            corner.x = Clamp(corner.x, tileLeft, tileRight);
+            const float slopeK = (g.p1.y - g.p0.y) / (g.p1.x - g.p0.x);
+            const float surfY  = g.p0.y + (corner.x - g.p0.x) * slopeK;
+            const float vpen   = surfY - corner.y;
+            if (vpen <= EPS) continue;   // целиком над поверхностью - мимо
+            float   bestPen = vpen;
+            Vec2    bestN   { 0.0f, -1.0f };          // a→b: вниз к тайлу
+            Vec2    bestPt  { corner.x, surfY };
+
+            const float dx = center.x - tc.x;
+            const float dy = center.y - tc.y;
+
+            // (2) Вертикальные грани (высота hSide; exposed выше соседской
+            // поверхности на стыке). hSide == 0 (подножие) - грань
+            // вырождается в угол, но горизонтальная сепарация в эту сторону
+            // всё равно валидна для клина: без неё миллиметровый graze
+            // носика в воздухе давал вертикальный телепорт по floor-оси
+            // (vpen меряет от низа тела далеко под тайлом). Гейт "низ тела
+            // ниже faceTop" для hSide=0 пропускает только straddle угла.
+            for (int side = -1; side <= 1; side += 2) {
+                const float hSide = (side < 0) ? hL : hR;
+                if ((dx >= 0.0f) != (side > 0)) continue;  // тело не с той стороны
+                const float faceTop = tileBottom + hSide * tsz;
+                if (center.y - halfSize.y >= faceTop - EPS) continue;  // выше грани
+                if (NeighborSurfaceY(tx, ty, side) >= faceTop - EPS) continue;
+                const float pen_x = (halfSize.x + ts_half) - std::fabs(dx);
+                if (pen_x <= EPS || pen_x >= bestPen) continue;
+                bestPen = pen_x;
+                bestN   = { (float)-side, 0.0f };
+                bestPt  = { (side > 0) ? tileRight : tileLeft,
+                            Clamp(center.y, tileBottom, faceTop) };
+            }
+
+            // (3) Bottom-грань (потолок) - тело снизу, грань открыта.
+            if (dy < 0.0f && !NeighborCoversYFace(tx, ty, -1)) {
+                const float pen_y = (halfSize.y + ts_half) - std::fabs(dy);
+                if (pen_y > EPS && pen_y < bestPen) {
+                    bestPen = pen_y;
+                    bestN   = { 0.0f, 1.0f };
+                    bestPt  = { Clamp(center.x, tileLeft, tileRight), tileBottom };
+                }
+            }
+
+            Contact& ct = out[n++];
+            ct.a = nullptr; ct.b = nullptr;
+            ct.normal      = bestN;
+            ct.penetration = bestPen;
+            ct.point       = bestPt;
+            continue;
+        }
+
         const float dx = center.x - tc.x;
         const float dy = center.y - tc.y;
         const float pen_x = (halfSize.x + ts_half) - std::fabs(dx);
         const float pen_y = (halfSize.y + ts_half) - std::fabs(dy);
         if (pen_x <= EPS || pen_y <= EPS) continue;   // edge-touch
 
-        // MTV по меньшей оси + neighbor-фильтр: если за гранью выбранной оси
-        // сидит solid сосед (внутренняя грань), берём другую ось; если и там
-        // сосед - контакт полностью internal, skip.
+        // MTV по меньшей оси + neighbor-фильтр: грань закрыта соседом -
+        // берём другую ось; обе закрыты - контакт полностью internal, skip.
+        // X-грань: surface-aware (slope-сосед закрывает только НИЖЕ своей
+        // поверхности на стыке; box-сосед - всю грань).
         const int sx = (dx >= 0.0f) ? 1 : -1;   // сторона шейпа от тайла по X
         const int sy = (dy >= 0.0f) ? 1 : -1;
-        const bool openX = !IsSolid(tx + sx, ty);
-        const bool openY = !IsSolid(tx, ty + sy);
+        const float cpY   = Clamp(center.y, tc.y - ts_half, tc.y + ts_half);
+        const bool openX = cpY > NeighborSurfaceY(tx, ty, sx) + EPS;
+        const bool openY = !NeighborCoversYFace(tx, ty, sy);
 
         bool useX = pen_x <= pen_y;
         if ( useX && !openX && openY) useX = false;
@@ -191,8 +375,7 @@ int Tilemap::CollectAABBContacts(Vec2 center, Vec2 halfSize,
             ct.penetration = pen_x;
             // normal a→b: от шейпа К тайлу = против стороны sx.
             ct.normal = { (float)-sx, 0.0f };
-            ct.point  = { tc.x + (float)sx * ts_half,
-                          Clamp(center.y, tc.y - ts_half, tc.y + ts_half) };
+            ct.point  = { tc.x + (float)sx * ts_half, cpY };
         } else {
             ct.penetration = pen_y;
             ct.normal = { 0.0f, (float)-sy };
@@ -223,31 +406,228 @@ int Tilemap::CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
 
     const Rect aabb{ center.x - radius, center.y - effHH,
                      radius * 2.0f, effHH * 2.0f };
+    const float tsz = tileset->tileSize;
     int n = 0;
     for (auto [tx, ty] : OverlapSolidTiles(aabb)) {
         const Vec2 tc = GridToWorld(tx, ty);
+        const TileDef* def = DefAt(tx, ty);
+
+        // --- Slope-тайл -----------------------------------------------------
+        // Solid-область = клин { tileLeft<=x<=tileRight, tileBottom<=y<=surf(x) }.
+        // Каждый генератор обязан мерить пенетрацию против ОГРАНИЧЕННОГО клина:
+        // unbounded half-plane pen для тела сбоку/снизу от тайла давал фантомы
+        // больше radius, которые всегда выигрывали max-pen selection в resolve
+        // и катапультировали тело на вершину (вместо стены/потолка).
+        if (def && TileShape_IsSlope(def->shape)) {
+            const SlopeGeom g = MakeSlopeGeom(tc, tsz, def->shape);
+            const float tileLeft   = tc.x - ts_half;
+            const float tileRight  = tc.x + ts_half;
+            const float tileBottom = tc.y - ts_half;
+            float hL, hR;
+            TileShape_SurfaceHeights(def->shape, hL, hR);
+            const bool bottomOpen = !NeighborCoversYFace(tx, ty, -1);
+
+            // Caps vs наклонная поверхность (сегмент p0..p1).
+            for (int capSign = -1; capSign <= 1 && n < maxOut; capSign += 2) {
+                const Vec2 C{ center.x, center.y + (float)capSign * bodyHalfY };
+                const float t = (C.x - g.p0.x) * g.d.x + (C.y - g.p0.y) * g.d.y;
+
+                if (t < 0.0f || t > g.len) {
+                    // Край сегмента. Corner contact только если конец
+                    // exposed: сосед не продолжает поверхность (по высоте
+                    // на стыке; пик двух склонов - exposed).
+                    const bool leftEnd = (t < 0.0f);
+                    const int  sxe = leftEnd ? -1 : 1;
+                    const float hE = leftEnd ? hL : hR;
+                    const Vec2 PE = leftEnd ? g.p0 : g.p1;
+                    if (SlopeEndCovered(tx, ty, sxe, PE.y, hE)) continue;
+
+                    const float dxc = C.x - PE.x;
+                    const float dyc = C.y - PE.y;
+                    const float dist_sq = dxc * dxc + dyc * dyc;
+                    if (rThreshSq <= 0.0f || dist_sq >= rThreshSq) continue;
+                    const float dist = std::sqrt(dist_sq);
+                    Contact& ct = out[n++];
+                    ct.a = nullptr; ct.b = nullptr;
+                    if (dist > EPS) {
+                        ct.normal = { -dxc / dist, -dyc / dist };
+                    } else {
+                        ct.normal = { -g.n.x, -g.n.y };
+                    }
+                    ct.penetration = radius - dist;
+                    ct.point       = PE;
+                } else {
+                    // Surface contact: signed distance до плоскости склона.
+                    // sd < 0 (центр под плоскостью, анти-tunnel push наверх)
+                    // легален ТОЛЬКО когда центр реально внутри клина: X в
+                    // тайле и Y не ниже дна. Без гейта тело сбоку/снизу
+                    // ловило pen > radius от продолженной плоскости.
+                    const float sd = (C.x - g.p0.x) * g.n.x + (C.y - g.p0.y) * g.n.y;
+                    if (sd >= rThresh) continue;
+                    if (sd < 0.0f &&
+                        (C.x < tileLeft  - EPS || C.x > tileRight + EPS ||
+                         C.y < tileBottom - EPS)) continue;
+                    Contact& ct = out[n++];
+                    ct.a = nullptr; ct.b = nullptr;
+                    ct.normal      = { -g.n.x, -g.n.y };
+                    ct.penetration = radius - sd;
+                    ct.point       = { C.x - g.n.x * sd, C.y - g.n.y * sd };
+                }
+            }
+
+            // Body rect vs slope plane. Контакт легален только когда:
+            //   а) деепест-угол rect'а лежит ВНУТРИ тайла по обеим осям
+            //      (угол за пределами = rect висит над плато у вершины,
+            //      plane-pen там фантомна), и
+            //   б) plane-pen - МИНИМАЛЬНАЯ ось сепарации: rect, вошедший
+            //      через side/bottom грань, имеет меньшую осевую пенетрацию
+            //      там (X-overlap 0.05 при plane-pen 0.2 у полублока High -
+            //      вертикализация плана поднимала тело НАД гранью вместо
+            //      wall-stop'а); такие случаи обслуживают face-генераторы.
+            if (bodyHalfY > EPS && n < maxOut) {
+                const Vec2 corner{ center.x - (g.n.x >= 0 ? radius : -radius),
+                                   center.y - (g.n.y >= 0 ? bodyHalfY : -bodyHalfY) };
+                if (corner.x >= tileLeft   - EPS && corner.x <= tileRight + EPS &&
+                    corner.y >= tileBottom - EPS && corner.y <= tileBottom + tsz + EPS) {
+                    const float surfProj = g.p0.x * g.n.x + g.p0.y * g.n.y;
+                    const float pen = surfProj - (corner.x * g.n.x + corner.y * g.n.y);
+                    const float penX = (radius + ts_half) - std::fabs(center.x - tc.x);
+                    const float penB = (bodyHalfY + ts_half) - std::fabs(center.y - tc.y);
+                    if (pen > EPS && pen <= penX + EPS && pen <= penB + EPS) {
+                        Contact& ct = out[n++];
+                        ct.a = nullptr; ct.b = nullptr;
+                        ct.normal      = { -g.n.x, -g.n.y };
+                        ct.penetration = pen;
+                        ct.point = corner;
+                    }
+                }
+            }
+
+            // Вертикальные грани (обе стороны, высота hSide). Exposed-часть
+            // грани - выше поверхности соседа на стыке (height-aware: сосед-
+            // склон закрывает грань лишь до своей высоты; раньше ЛЮБОЙ solid
+            // сосед гасил всю грань - дыра в пол-тайла на стыке Low|45 и
+            // прохождение сквозь low-side грань standalone High-полублока).
+            for (int side = -1; side <= 1 && n < maxOut; side += 2) {
+                const float hSide = (side < 0) ? hL : hR;
+                if (hSide <= EPS) {
+                    // Подножие (нулевая грань): клин остаётся - "носик".
+                    // Тонкий носик может проткнуть СЕРЕДИНУ капсулы: caps
+                    // выше/ниже угла, body-rect plane-контакт за гейтами,
+                    // боковой грани нет - тело проходило насквозь без
+                    // единого контакта. Если rect straddl'ит угол по Y -
+                    // горизонтальное выталкивание наружу.
+                    if (bodyHalfY > EPS && n < maxOut &&
+                        !SlopeEndCovered(tx, ty, side, tileBottom, 0.0f) &&
+                        center.y - bodyHalfY < tileBottom - EPS &&
+                        center.y + bodyHalfY > tileBottom + EPS) {
+                        const float footX = (side > 0) ? tileRight : tileLeft;
+                        const float pen = (side < 0)
+                            ? (center.x + radius) - footX
+                            : footX - (center.x - radius);
+                        if (pen > EPS) {
+                            Contact& ct = out[n++];
+                            ct.a = nullptr; ct.b = nullptr;
+                            ct.normal      = { (side > 0) ? -1.0f : 1.0f, 0.0f };
+                            ct.penetration = pen;
+                            ct.point       = { footX, tileBottom };
+                        }
+                    }
+                    continue;
+                }
+                const float faceX   = (side > 0) ? tileRight : tileLeft;
+                const float faceTop = tileBottom + hSide * tsz;
+                const float nsy     = NeighborSurfaceY(tx, ty, side);
+                if (nsy >= faceTop - EPS) continue;          // закрыта целиком
+                const float faceBottom = std::max(tileBottom, nsy);
+                for (int capSign = -1; capSign <= 1 && n < maxOut; capSign += 2) {
+                    const float capCy = center.y + (float)capSign * bodyHalfY;
+                    // Тело снаружи от грани (со стороны соседа).
+                    const float dxc = center.x - faceX;
+                    if ((side > 0) != (dxc > 0.0f)) continue;
+                    const float qy = Clamp(capCy, faceBottom, faceTop);
+                    if (qy == capCy) {
+                        // Перпендикулярный face contact.
+                        const float adx = std::fabs(dxc);
+                        if (adx >= rThresh) continue;
+                        Contact& ct = out[n++];
+                        ct.a = nullptr; ct.b = nullptr;
+                        ct.normal      = { (side > 0) ? -1.0f : 1.0f, 0.0f };
+                        ct.penetration = radius - adx;
+                        ct.point       = { faceX, qy };
+                    } else if (capCy < faceBottom && faceBottom <= tileBottom + EPS &&
+                               bottomOpen) {
+                        // Нижний угол грани (реальный угол тайла, дно
+                        // открыто) - radial corner contact. Без него
+                        // диагональный подлёт снизу-сбоку клипался в угол.
+                        const float dyc = capCy - tileBottom;
+                        const float dsq = dxc * dxc + dyc * dyc;
+                        if (rThreshSq <= 0.0f || dsq >= rThreshSq) continue;
+                        const float dist = std::sqrt(dsq);
+                        if (dist <= EPS) continue;
+                        Contact& ct = out[n++];
+                        ct.a = nullptr; ct.b = nullptr;
+                        ct.normal      = { -dxc / dist, -dyc / dist };
+                        ct.penetration = radius - dist;
+                        ct.point       = { faceX, tileBottom };
+                    }
+                    // Выше faceTop - вершина поверхности, corner-end
+                    // surface-ветки отвечает за неё.
+                }
+            }
+
+            // Bottom грань (exposed - плавающий склон; сосед-склон снизу
+            // касается лишь вершиной - грань открыта).
+            if (bottomOpen && n < maxOut) {
+                for (int capSign = -1; capSign <= 1 && n < maxOut; capSign += 2) {
+                    const float capCy = center.y + (float)capSign * bodyHalfY;
+                    if (capCy >= tileBottom) continue;   // тело не снизу
+                    const float qx = Clamp(center.x, tileLeft, tileRight);
+                    if (qx != center.x) continue;        // угол - side-face ветка
+                    const float ady = tileBottom - capCy;
+                    if (ady >= rThresh) continue;
+                    Contact& ct = out[n++];
+                    ct.a = nullptr; ct.b = nullptr;
+                    ct.normal      = { 0.0f, 1.0f };     // a→b: вверх к тайлу
+                    ct.penetration = radius - ady;
+                    ct.point       = { qx, tileBottom };
+                }
+            }
+            continue;   // slope обработан - box-ветки не нужны
+        }
 
         // 1. Body rect contact - axis-aligned MTV по меньшей оси.
+        // X-грань - surface-aware: закрыта slope-соседом ниже его поверхности
+        // на стыке (иначе "стена на вершине склона" стопорила бы подъём).
         if (bodyHalfY > EPS && n < maxOut) {
             const float dx = center.x - tc.x;
             const float dy = center.y - tc.y;
             const float pen_x = (radius    + ts_half) - std::fabs(dx);
             const float pen_y = (bodyHalfY + ts_half) - std::fabs(dy);
             if (pen_x > EPS && pen_y > EPS) {
-                Contact& ct = out[n++];
-                ct.a = nullptr; ct.b = nullptr;
-                if (pen_x <= pen_y) {
-                    const int sx = (dx >= 0.0f) ? 1 : -1;
-                    ct.penetration = pen_x;
-                    ct.normal = { (float)-sx, 0.0f };
-                    ct.point  = { tc.x + (float)sx * ts_half,
-                                  Clamp(center.y, tc.y - ts_half, tc.y + ts_half) };
-                } else {
-                    const int sy = (dy >= 0.0f) ? 1 : -1;
-                    ct.penetration = pen_y;
-                    ct.normal = { 0.0f, (float)-sy };
-                    ct.point  = { Clamp(center.x, tc.x - ts_half, tc.x + ts_half),
-                                  tc.y + (float)sy * ts_half };
+                const int sx = (dx >= 0.0f) ? 1 : -1;
+                const int sy = (dy >= 0.0f) ? 1 : -1;
+                const float cpY = Clamp(center.y, tc.y - ts_half, tc.y + ts_half);
+                const bool openX = cpY > NeighborSurfaceY(tx, ty, sx) + EPS;
+                const bool openY = !NeighborCoversYFace(tx, ty, sy);
+
+                bool useX = pen_x <= pen_y;
+                if ( useX && !openX && openY) useX = false;
+                if (!useX && !openY && openX) useX = true;
+
+                if (openX || openY) {
+                    Contact& ct = out[n++];
+                    ct.a = nullptr; ct.b = nullptr;
+                    if (useX) {
+                        ct.penetration = pen_x;
+                        ct.normal = { (float)-sx, 0.0f };
+                        ct.point  = { tc.x + (float)sx * ts_half, cpY };
+                    } else {
+                        ct.penetration = pen_y;
+                        ct.normal = { 0.0f, (float)-sy };
+                        ct.point  = { Clamp(center.x, tc.x - ts_half, tc.x + ts_half),
+                                      tc.y + (float)sy * ts_half };
+                    }
                 }
             }
         }
@@ -271,20 +651,44 @@ int Tilemap::CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
                 nx = dxc / dist;
                 ny = dyc / dist;
 
-                // --- Internal-edge filter (corner contacts only) --------
-                // Corner = closest point на ОБЕИХ гранях (и X, и Y).
+                // --- Internal-edge filter ---------------------------------
                 const bool onXFace = std::fabs(std::fabs(qx - tc.x) - ts_half) < EPS;
                 const bool onYFace = std::fabs(std::fabs(qy - tc.y) - ts_half) < EPS;
                 if (onXFace && onYFace && std::fabs(nx) > EPS && std::fabs(ny) > EPS) {
+                    // Corner = closest point на ОБЕИХ гранях (и X, и Y).
+                    // X-покрытие угла - height-aware: сосед закрывает угол
+                    // только если его поверхность на стыке доходит до qy
+                    // (raw IsSolid считал угол internal при соседе-склоне
+                    // с низким краем - тело беззвучно тонуло в угол).
                     const int sideX = (qx > tc.x) ? 1 : -1;
                     const int sideY = (qy > tc.y) ? 1 : -1;
-                    const bool solidX = IsSolid(tx + sideX, ty);
-                    const bool solidY = IsSolid(tx, ty + sideY);
-                    if (solidX && solidY) {
+                    const TileDef* nbX = DefAt(tx + sideX, ty);
+                    const bool nbXSlope = nbX && nbX->solid &&
+                                          TileShape_IsSlope(nbX->shape);
+                    const float nsy = NeighborSurfaceY(tx, ty, sideX);
+                    const bool coveredX = qy <= nsy + EPS;
+                    const bool solidY = NeighborCoversYFace(tx, ty, sideY);
+                    const float tileTop = tc.y + ts_half;
+                    if (nbXSlope && qy > tc.y && nsy >= tileTop - EPS) {
+                        // Вершина склона стыкуется с top'ом тайла -
+                        // поверхность продолжается вниз по склону; контакт
+                        // по соседской плоскости (плавный переход через
+                        // вершину). Вертикальный face дал бы "пол на уровне
+                        // tile-top" телу над склоном - вечный подброс.
+                        const SlopeGeom ng = MakeSlopeGeom(
+                            GridToWorld(tx + sideX, ty), tsz, nbX->shape);
+                        const Vec2 C{ center.x, capCy };
+                        const float sd = (C.x - ng.p0.x) * ng.n.x
+                                       + (C.y - ng.p0.y) * ng.n.y;
+                        if (sd >= rThresh) continue;
+                        depth = radius - sd;
+                        nx = ng.n.x;
+                        ny = ng.n.y;
+                    } else if (coveredX && solidY) {
                         continue; // полностью internal corner - skip
-                    } else if (solidX) {
-                        // Поверхность продолжается горизонтально → face
-                        // contact по Y (vertical face pen).
+                    } else if (coveredX) {
+                        // Поверхность продолжается сбоку на высоте угла →
+                        // face contact по Y.
                         const float vert = (radius + ts_half) - std::fabs(capCy - tc.y);
                         if (vert <= EPS) continue;
                         depth = vert;
@@ -300,6 +704,14 @@ int Tilemap::CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
                         ny = 0.0f;
                     }
                     // оба пустые - честный exposed corner, normal как есть
+                } else if (onXFace && !onYFace) {
+                    // Горизонтальный face contact - surface-aware фильтр:
+                    // точка закрыта slope-соседом ниже его поверхности на
+                    // стыке (иначе "стена на вершине склона"). Box-сосед
+                    // закрывает всю грань - его собственная внешняя грань
+                    // даст контакт сама.
+                    const int sideX = (qx > tc.x) ? 1 : -1;
+                    if (qy <= NeighborSurfaceY(tx, ty, sideX) + EPS) continue;
                 }
             } else {
                 // Deep embedding: центр cap'а внутри тайла. Кандидаты -
@@ -315,7 +727,7 @@ int Tilemap::CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
                 // Порядок = приоритет при равных дистанциях (первый wins).
                 Cand cands[4];
                 const Cand candTop { ts_half - dyy,  0.0f,  1.0f, !IsSolid(tx, ty + 1) };
-                const Cand candBot { dyy + ts_half,  0.0f, -1.0f, !IsSolid(tx, ty - 1) };
+                const Cand candBot { dyy + ts_half,  0.0f, -1.0f, !NeighborCoversYFace(tx, ty, -1) };
                 const Cand candL   { dxx + ts_half, -1.0f,  0.0f, !IsSolid(tx - 1, ty) };
                 const Cand candR   { ts_half - dxx,  1.0f,  0.0f, !IsSolid(tx + 1, ty) };
                 if (isTopCap) {
@@ -372,7 +784,8 @@ Rect Tilemap::ComputeUsedBounds() const {
     return { x0, y0, x1 - x0, y1 - y0 };
 }
 
-Tilemap::MoveResult Tilemap::MoveCapsule(Vec2 center, float radius, float halfHeight, Vec2 delta) const {
+Tilemap::MoveResult Tilemap::MoveCapsule(Vec2 center, float radius, float halfHeight, Vec2 delta,
+                                          float groundSnap) const {
     MoveResult r;
     r.position = center;
     if (!tileset) {
@@ -387,7 +800,7 @@ Tilemap::MoveResult Tilemap::MoveCapsule(Vec2 center, float radius, float halfHe
     const auto res = detail::ResolveCapsuleMove(center, radius, halfHeight, delta,
         [this, radius, halfHeight](Vec2 pos, Contact* out, int maxOut) {
             return CollectCapsuleContacts(pos, radius, halfHeight, out, maxOut);
-        });
+        }, groundSnap);
 
     r.position = res.position;
     r.hitX     = res.hitX;

@@ -72,6 +72,18 @@ public:
     // `MoveAndCollide` сам (например, для Velocity Verlet или fixed step).
     bool autoMove = true;
 
+    // Floor snap (Godot floor_snap_length): когда тело БЫЛО на полу и
+    // движется вниз/горизонтально, оно прилипает к поверхности в пределах
+    // этой дистанции - спуск по склонам без отрыва и мерцания IsOnFloor.
+    // Применяется только для Capsule/Circle shape (SweepCapsule путь).
+    // 0 = выключено.
+    //
+    // Дефолт 0.4: при сходе с угла плато на 45°-склон вертикальный зазор в
+    // момент отрыва ~ radius*cos45 (свисание с угла) + vx*dt - для radius
+    // 0.3 и скорости 7 на 60 FPS это ~0.33. Если тело крупнее/быстрее -
+    // увеличь, иначе спуск с плато на склон будет с коротким отрывом.
+    float floorSnapLength = 0.4f;
+
     // Результат последнего `MoveAndCollide`. Используй `IsOnFloor` etc.
     struct MoveResult {
         Math::Vec2 position { 0.0f, 0.0f };

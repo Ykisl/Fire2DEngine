@@ -20,16 +20,18 @@
 using namespace Fire2D;
 using namespace Fire2D::Math;
 
-// --- Procedural atlas 4×1 ---------------------------------------------------
-// Собираем один атлас 64×16 с четырьмя 16×16-тайлами:
+// --- Procedural atlas 6×1 ---------------------------------------------------
+// Собираем один атлас 96×16 с шестью 16×16-тайлами:
 //   col 0 — серая земля/стена (solid)
 //   col 1 — красные шипы
 //   col 2 — жёлтая пружина
 //   col 3 — оранжевая монета
+//   col 4 — склон вверх-вправо (серый треугольник ◢)
+//   col 5 — склон вверх-влево  (серый треугольник ◣)
 
 static std::shared_ptr<Graphics::Texture> MakeDemoAtlas() {
     constexpr int T  = 16;                // размер тайла px
-    constexpr int W  = T * 4;
+    constexpr int W  = T * 6;
     constexpr int H  = T;
     std::vector<uint32_t> px(W * H, 0u);
 
@@ -69,6 +71,18 @@ static std::shared_ptr<Graphics::Texture> MakeDemoAtlas() {
                 put(3*T + x, y, rgba(255, 180, 40, 255));
         }
 
+    // 4: slope up-right ◢ — solid ниже диагонали (top-down пиксели: row 0
+    // верх; solid пиксель если "высота" 1-y/T <= x/T).
+    for (int y = 0; y < T; ++y)
+        for (int x = 0; x < T; ++x)
+            if ((T - 1 - y) <= x)
+                put(4*T + x, y, rgba(120, 120, 130, 255));
+    // 5: slope up-left ◣
+    for (int y = 0; y < T; ++y)
+        for (int x = 0; x < T; ++x)
+            if ((T - 1 - y) <= (T - 1 - x))
+                put(5*T + x, y, rgba(120, 120, 130, 255));
+
     Graphics::TextureOptions opts;
     opts.minFilter = RHI::TextureFilter::Nearest;
     opts.magFilter = RHI::TextureFilter::Nearest;
@@ -78,10 +92,12 @@ static std::shared_ptr<Graphics::Texture> MakeDemoAtlas() {
 }
 
 // --- TileId (пользовательские) ---------------------------------------------
-constexpr TileId TILE_GROUND = 1;
-constexpr TileId TILE_SPIKE  = 2;
-constexpr TileId TILE_SPRING = 3;
-constexpr TileId TILE_COIN   = 4;
+constexpr TileId TILE_GROUND  = 1;
+constexpr TileId TILE_SPIKE   = 2;
+constexpr TileId TILE_SPRING  = 3;
+constexpr TileId TILE_COIN    = 4;
+constexpr TileId TILE_SLOPE_R = 5;   // 45° вверх-вправо ◢
+constexpr TileId TILE_SLOPE_L = 6;   // 45° вверх-влево  ◣
 
 // --- Forward-declare Player для behavior'ов --------------------------------
 class Player;
@@ -227,7 +243,11 @@ public:
         // (Прямые map->MoveAABB/MoveCapsule тоже работают - convenience API.)
         PhysicsWorld::SweepAABBHit res;
         if (useCapsule) {
-            res = Physics::SweepCapsule(transform.position(), kCapRadius, kCapHalfHt, delta);
+            // groundSnap только когда тело УЖЕ стояло (KinematicBody2D
+            // semantics) - спуск со склона без отрыва, прыжок snap не ловит.
+            const float snap = grounded ? 0.4f : 0.0f;
+            res = Physics::SweepCapsule(transform.position(), kCapRadius, kCapHalfHt, delta,
+                                        /*ignore=*/nullptr, /*hitTriggers=*/false, snap);
         } else {
             res = Physics::SweepAABB(transform.position(), { kBodyHalf, kBodyHalf }, delta);
         }
@@ -344,6 +364,12 @@ public:
                             std::make_shared<SpringBehavior>());
         ts->DefineFromGrid(TILE_COIN,   3, 0, 16, /*solid=*/false,
                             std::make_shared<CoinBehavior>());
+        // Склоны: collision-форма через TileShape (capsule/AABB плавно
+        // поднимаются и спускаются, см. горку справа от шипов).
+        ts->DefineFromGrid(TILE_SLOPE_R, 4, 0, 16, /*solid=*/true, nullptr, 0,
+                            TileShape::SlopeUpRight);
+        ts->DefineFromGrid(TILE_SLOPE_L, 5, 0, 16, /*solid=*/true, nullptr, 0,
+                            TileShape::SlopeUpLeft);
 
         // Tilemap — уровень 20×10 (ground по низу, монеты, шипы, пружина).
         auto* map = Instantiate<Tilemap>(ts);
@@ -361,7 +387,7 @@ public:
             {1,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0, 0,1,1,0,1},  // y=4  платформа2
             {1,0,0,0,0, 0,0,0,0,0, 0,0,0,0,0, 0,0,0,0,1},  // y=3
             {1,0,0,0,0, 3,0,0,0,0, 0,0,0,0,0, 0,0,3,0,1},  // y=2  пружины
-            {1,0,0,0,0, 1,0,0,0,0, 0,2,2,0,0, 0,0,1,0,1},  // y=1  шипы+стенки
+            {1,0,0,0,0, 1,0,0,0,0, 0,2,2,5,1, 1,6,1,0,1},  // y=1  шипы+горка из склонов
             {1,1,1,1,1, 1,1,1,1,1, 1,1,1,1,1, 1,1,1,1,1},  // y=0  пол
         });
 

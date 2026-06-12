@@ -4,6 +4,7 @@
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Tilemap/TileBehavior.h"
+#include "Fire2D/Tilemap/TileShape.h"
 
 #include <cstdint>
 #include <memory>
@@ -21,6 +22,9 @@ using TileId = uint16_t;
 struct FIRE2D_EXPORT TileDef {
     Rect uvRect      { 0.0f, 0.0f, 1.0f, 1.0f };   // UV в атласе tileset->atlas
     bool solid       = false;                       // учитывается в IsSolid/OverlapSolidTiles
+    // Collision-форма solid-тайла (Box / Slope*). Влияет только на contact
+    // generation (Collect*Contacts → Sweep*/MoveCapsule); рендер не трогает.
+    TileShape shape  = TileShape::Box;
     uint32_t customFlags = 0;
     std::shared_ptr<TileBehavior> behavior;         // nullptr — нет логики
 };
@@ -40,7 +44,8 @@ public:
     void DefineFromGrid(TileId id, int col, int row, int tileSizePx,
                         bool solid = false,
                         std::shared_ptr<TileBehavior> behavior = nullptr,
-                        uint32_t customFlags = 0);
+                        uint32_t customFlags = 0,
+                        TileShape shape = TileShape::Box);
 
     // Получить def. nullptr если id не зарегистрирован.
     const TileDef* Get(TileId id) const;
