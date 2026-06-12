@@ -194,6 +194,71 @@ SlopeGeom MakeSlopeGeom(Vec2 tc, float tsz, TileShape shape) {
     return g;
 }
 
+// Solid-область тайла как выпуклый CCW-полигон (box = квадрат, slope =
+// клин 3-4 вершины). Для raycast'а.
+int BuildTileSolidVerts(Vec2 tc, float tsz, TileShape shape, Vec2* out) {
+    float hL, hR;
+    TileShape_SurfaceHeights(shape, hL, hR);
+    const float half = tsz * 0.5f;
+    const float L = tc.x - half, R = tc.x + half, B = tc.y - half;
+    constexpr float EPS = GeometryEpsilon;
+    int n = 0;
+    out[n++] = { L, B };
+    out[n++] = { R, B };
+    if (hR > EPS) out[n++] = { R, B + hR * tsz };
+    if (hL > EPS) out[n++] = { L, B + hL * tsz };
+    return n;
+}
+
+// Ray vs выпуклый CCW-полигон: min positive t по ВХОДНЫМ edge-пересечениям.
+// Возвращает t (или -1 если мимо/дальше maxT); outN - outward нормаль
+// edge'а попадания (для CCW Y-up: правый перпендикуляр направления edge'а).
+//
+// Только front-facing edges (dot(n, dir) < 0): луч может только ВХОДИТЬ в
+// solid. Back-face фильтр заодно решает старт ровно на поверхности (проба
+// вверх от стоящего на склоне тела не ловит ложный t=0 от своей же грани).
+//
+// При равных t (луч точно через вершину - два edge'а) выигрывает кандидат,
+// совпадающий с preferN (нормаль грани, через которую DDA вошёл в клетку):
+// без подсказки 45°-луч в угол стены отдавал normal закопанной нижней
+// грани вместо лицевой. Без preferN - сильнее противонаправленный лучу.
+float RayConvex(Vec2 origin, Vec2 dir, const Vec2* v, int n, float maxT,
+                Vec2& outN, const Vec2* preferN = nullptr) {
+    float bestT = -1.0f;
+    constexpr float kTieEps = 1e-6f;
+    auto score = [&](Vec2 cn) {
+        float s = -(cn.x * dir.x + cn.y * dir.y);          // больше = лучше
+        if (preferN && cn.x * preferN->x + cn.y * preferN->y > 0.9f) s += 10.0f;
+        return s;
+    };
+    for (int i = 0; i < n; ++i) {
+        const Vec2 v0 = v[i];
+        const Vec2 v1 = v[(i + 1) % n];
+        const Vec2 e{ v1.x - v0.x, v1.y - v0.y };
+        const float det = dir.x * (-e.y) - dir.y * (-e.x);
+        if (std::fabs(det) < 1e-8f) continue;   // параллельно edge'у
+        const float len = std::sqrt(e.x * e.x + e.y * e.y);
+        if (len <= 1e-8f) continue;
+        const Vec2 cn{ e.y / len, -e.x / len };
+        if (cn.x * dir.x + cn.y * dir.y >= 0.0f) continue;  // back-facing
+        const float invDet = 1.0f / det;
+        const float rx = v0.x - origin.x;
+        const float ry = v0.y - origin.y;
+        const float t = (rx * (-e.y) - ry * (-e.x)) * invDet;
+        const float s = (dir.x * ry - dir.y * rx) * invDet;
+        if (t < 0.0f || t > maxT) continue;
+        if (s < 0.0f || s > 1.0f) continue;
+        if (bestT < 0.0f || t < bestT - kTieEps) {
+            bestT = t;
+            outN  = cn;
+        } else if (t <= bestT + kTieEps && score(cn) > score(outN)) {
+            bestT = std::min(bestT, t);
+            outN  = cn;
+        }
+    }
+    return bestT;
+}
+
 } // namespace
 
 // Высота solid-поверхности соседнего тайла на ОБЩЕЙ вертикальной грани
@@ -782,6 +847,143 @@ Rect Tilemap::ComputeUsedBounds() const {
     const float x1 = origin.x + (float)((maxCx + 1) * kChunkSize) * ts;
     const float y1 = origin.y + (float)((maxCy + 1) * kChunkSize) * ts;
     return { x0, y0, x1 - x0, y1 - y0 };
+}
+
+Tilemap::RayHit Tilemap::RaycastGrid(Vec2 origin, Vec2 dir, float maxDistance) const {
+    RayHit out;
+    if (!tileset || maxDistance <= 0.0f) return out;
+    const float tsz = tileset->tileSize;
+    constexpr float EPS = GeometryEpsilon;
+
+    // Клип луча об bounds занятых chunk'ов (slab-тест). Это одновременно:
+    // (а) early-out для лучей мимо карты, (б) конечный бюджет шагов при
+    // maxDistance = infinity (default Physics::Raycast! (int)(inf) - UB,
+    // на GCC давал maxSteps=4 - карта "исчезала" дальше 4 клеток),
+    // (в) защита от multi-billion-cell обхода при огромных дистанциях.
+    const Rect bounds = ComputeUsedBounds();
+    if (bounds.width <= 0.0f || bounds.height <= 0.0f) return out;
+    float tEnter = 0.0f;
+    float tExit  = maxDistance;
+    {
+        const float o[2]  = { origin.x, origin.y };
+        const float d[2]  = { dir.x, dir.y };
+        const float lo[2] = { bounds.Left(),  bounds.Bottom() };
+        const float hi[2] = { bounds.Right(), bounds.Top() };
+        for (int i = 0; i < 2; ++i) {
+            if (std::fabs(d[i]) < 1e-8f) {
+                if (o[i] < lo[i] || o[i] > hi[i]) return out;   // мимо слэба
+            } else {
+                const float inv = 1.0f / d[i];
+                float t1 = (lo[i] - o[i]) * inv;
+                float t2 = (hi[i] - o[i]) * inv;
+                if (t1 > t2) std::swap(t1, t2);
+                if (t1 > tEnter) tEnter = t1;
+                if (t2 < tExit)  tExit  = t2;
+            }
+        }
+        if (tEnter > tExit) return out;   // луч не задевает карту
+    }
+    const float tCap = std::min(maxDistance, tExit + tsz * 0.5f);
+
+    int gx, gy;
+    WorldToGrid(origin, gx, gy);
+
+    // Старт внутри solid-области (под поверхностью) - hit на t=0. Точка
+    // РОВНО на поверхности (floor snap ставит контакт точно на склон) -
+    // blocked только если луч смотрит ВНУТРЬ solid'а: иначе headroom/LOS
+    // пробы вверх от стоящего на склоне тела ловили ложный hit (на box'е
+    // такая точка floor'ится в пустую клетку выше - поведение совпало).
+    if (const TileDef* d0 = DefAt(gx, gy); d0 && d0->solid) {
+        const Vec2 tc = GridToWorld(gx, gy);
+        float hL, hR;
+        TileShape_SurfaceHeights(d0->shape, hL, hR);
+        const float L = tc.x - tsz * 0.5f;
+        const float B = tc.y - tsz * 0.5f;
+        const float surfY = B + (hL + (hR - hL) * ((origin.x - L) / tsz)) * tsz;
+        bool inside = false;
+        if (origin.y < surfY - EPS) {
+            inside = true;
+        } else if (origin.y <= surfY + EPS) {
+            const SlopeGeom g = MakeSlopeGeom(tc, tsz, d0->shape);
+            inside = (dir.x * g.n.x + dir.y * g.n.y) < -EPS;   // в поверхность
+        }
+        if (inside) {
+            out.hit      = true;
+            out.distance = 0.0f;
+            out.point    = origin;
+            out.normal   = { -dir.x, -dir.y };
+            out.tx = gx; out.ty = gy;
+            return out;
+        }
+    }
+
+    // Amanatides-Woo DDA. tMax* - t до следующей грани сетки по оси,
+    // tDelta* - t на пересечение полной клетки. Старт телепортируется к
+    // входу в bounds (минус клетка запаса) - длинный полёт по пустоте до
+    // карты не итерируется.
+    const float tStart = std::max(0.0f, tEnter - tsz);
+    if (tStart > 0.0f) {
+        WorldToGrid({ origin.x + dir.x * tStart, origin.y + dir.y * tStart },
+                    gx, gy);
+    }
+    const int stepX = (dir.x > EPS) ? 1 : ((dir.x < -EPS) ? -1 : 0);
+    const int stepY = (dir.y > EPS) ? 1 : ((dir.y < -EPS) ? -1 : 0);
+    if (stepX == 0 && stepY == 0) return out;
+    const Vec2 tc0 = GridToWorld(gx, gy);
+    float tMaxX = FLT_MAX, tDeltaX = FLT_MAX;
+    float tMaxY = FLT_MAX, tDeltaY = FLT_MAX;
+    if (stepX != 0) {
+        const float edgeX = tc0.x + (float)stepX * tsz * 0.5f;
+        tMaxX   = (edgeX - origin.x) / dir.x;
+        tDeltaX = tsz / std::fabs(dir.x);
+    }
+    if (stepY != 0) {
+        const float edgeY = tc0.y + (float)stepY * tsz * 0.5f;
+        tMaxY   = (edgeY - origin.y) / dir.y;
+        tDeltaY = tsz / std::fabs(dir.y);
+    }
+
+    // Бюджет шагов от КЛИПНУТОЙ длины (конечная всегда: tCap <= tExit+tsz/2,
+    // tExit ограничен bounds'ами карты).
+    const int maxSteps = (int)((tCap - tStart) / tsz + 2.0f) * 2 + 4;
+    Vec2 entryN{ 0.0f, 0.0f };          // нормаль грани входа в клетку
+    bool hasEntryN = false;
+    for (int step = 0; step < maxSteps; ++step) {
+        // Точный тест solid-клетки (включая стартовую: origin может быть
+        // НАД поверхностью её клина, а луч - попадать в клин).
+        if (const TileDef* d = DefAt(gx, gy); d && d->solid) {
+            Vec2 verts[4];
+            const int nv = BuildTileSolidVerts(GridToWorld(gx, gy), tsz,
+                                               d->shape, verts);
+            Vec2 n{ 0.0f, 1.0f };
+            const float t = RayConvex(origin, dir, verts, nv, tCap, n,
+                                      hasEntryN ? &entryN : nullptr);
+            if (t >= 0.0f && t <= maxDistance) {
+                out.hit      = true;
+                out.distance = (t > 0.0f) ? t : 0.0f;   // без -0.0 в логах
+                out.point    = { origin.x + dir.x * t, origin.y + dir.y * t };
+                out.normal   = n;
+                out.tx = gx; out.ty = gy;
+                return out;
+            }
+        }
+        // Шаг в следующую клетку вдоль луча. Запоминаем нормаль пересечённой
+        // грани сетки - тай-брейк подсказка для corner-попаданий.
+        if (tMaxX < tMaxY) {
+            if (tMaxX > tCap) break;
+            gx += stepX;
+            tMaxX += tDeltaX;
+            entryN = { (float)-stepX, 0.0f };
+            hasEntryN = true;
+        } else {
+            if (tMaxY > tCap) break;
+            gy += stepY;
+            tMaxY += tDeltaY;
+            entryN = { 0.0f, (float)-stepY };
+            hasEntryN = true;
+        }
+    }
+    return out;
 }
 
 Tilemap::MoveResult Tilemap::MoveCapsule(Vec2 center, float radius, float halfHeight, Vec2 delta,

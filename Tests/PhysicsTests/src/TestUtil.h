@@ -39,3 +39,4 @@ void RunRigidbodyTests();      // dynamics solver: gravity/restitution/friction/
 void RunQueryTests();          // Raycast/RaycastAll/Overlap (включая composite)
 void RunEdgeCaseTests();       // negative coords, moved tilemap, offset, determinism
 void RunSlopeTests();          // TileShape slopes: стояние/ходьба/стыки/22.5°
+void RunRaycastTilemapTests(); // Raycast против tile grid (grid-DDA + клинья)

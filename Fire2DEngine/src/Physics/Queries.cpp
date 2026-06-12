@@ -34,6 +34,26 @@ RaycastHit PhysicsWorld::RaycastWhere(Vec2 origin, Vec2 direction,
             bestT = hit.distance;
         }
     }
+
+    // Composite colliders (tile grid): grid-DDA внутри реализации.
+    for (Collider* c : m_CompositeColliders) {
+        if (!c->gameObject || !c->gameObject->IsAlive()) continue;
+        if (!hitTriggers && c->isTrigger) continue;
+        if (pred && !pred(c)) continue;
+        auto* comp = dynamic_cast<const ICompositeCollider*>(c);
+        if (!comp) continue;
+
+        float t;
+        Vec2 p, n;
+        if (comp->RaycastNearest(origin, dir, bestT, t, p, n)) {
+            best.collider   = c;
+            best.gameObject = c->gameObject;
+            best.distance   = t;
+            best.point      = p;
+            best.normal     = n;
+            bestT = t;
+        }
+    }
     return best;
 }
 
@@ -53,6 +73,28 @@ std::vector<RaycastHit> PhysicsWorld::RaycastAllWhere(Vec2 origin, Vec2 directio
         RaycastHit hit;
         if (detail::TestRay(c, origin, dir, maxDistance, hit))
             hits.push_back(hit);
+    }
+
+    // Composite colliders: ОДИН hit на composite (ближайший) - Unity
+    // semantics: RaycastAll возвращает каждый collider не более раза.
+    for (Collider* c : m_CompositeColliders) {
+        if (!c->gameObject || !c->gameObject->IsAlive()) continue;
+        if (!hitTriggers && c->isTrigger) continue;
+        if (pred && !pred(c)) continue;
+        auto* comp = dynamic_cast<const ICompositeCollider*>(c);
+        if (!comp) continue;
+
+        float t;
+        Vec2 p, n;
+        if (comp->RaycastNearest(origin, dir, maxDistance, t, p, n)) {
+            RaycastHit hit;
+            hit.collider   = c;
+            hit.gameObject = c->gameObject;
+            hit.distance   = t;
+            hit.point      = p;
+            hit.normal     = n;
+            hits.push_back(hit);
+        }
     }
 
     std::sort(hits.begin(), hits.end(),

@@ -6,6 +6,7 @@ add_executable(TestPhysics
     src/QueryTests.cpp
     src/EdgeCaseTests.cpp
     src/SlopeTests.cpp
+    src/RaycastTilemapTests.cpp
 )
 target_link_libraries(TestPhysics PRIVATE Fire2D::Engine)
 set_target_properties(TestPhysics PROPERTIES OUTPUT_NAME "PhysicsTests")

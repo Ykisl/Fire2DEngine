@@ -19,14 +19,14 @@ class Tilemap;
 //   - PhysicsWorld::SweepAABB / SweepCapsule (KinematicBody2D работает
 //     против тайлов БЕЗ специального Tilemap-поля)
 //   - Overlap*-запросов (через GetBounds + per-tile narrowphase)
+//   - Raycast / RaycastAll (grid-DDA, Tilemap::RaycastGrid)
 //
 // Контактная геометрия (per-tile manifolds, internal-edge filtering,
 // deep-embedding escape) живёт в Tilemap::CollectAABBContacts /
-// CollectCapsuleContacts - этот класс только адаптирует её под
-// ICompositeCollider-интерфейс Physics-модуля.
+// CollectCapsuleContacts / RaycastGrid - этот класс только адаптирует её
+// под ICompositeCollider-интерфейс Physics-модуля.
 //
 // v1 ограничения:
-//   - Raycast пока НЕ видит тайлы (нужен grid-DDA, в backlog)
 //   - Tilemap transform: учитывается только translation (тайлы не вращаются)
 class FIRE2D_EXPORT TilemapCollider : public Collider,
                                        public ICompositeCollider {
@@ -52,6 +52,9 @@ public:
                         Contact* out, int maxOut) const override;
     int ContactsVsCapsule(Math::Vec2 center, float radius, float halfHeight,
                            Contact* out, int maxOut) const override;
+    bool RaycastNearest(Math::Vec2 origin, Math::Vec2 dir, float maxDistance,
+                         float& outDistance, Math::Vec2& outPoint,
+                         Math::Vec2& outNormal) const override;
 };
 
 } // namespace Fire2D

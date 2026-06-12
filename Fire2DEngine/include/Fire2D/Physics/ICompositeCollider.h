@@ -40,6 +40,19 @@ public:
     // примитива → контакт к ближайшей открытой грани).
     virtual int ContactsVsCapsule(Math::Vec2 center, float radius, float halfHeight,
                                    Contact* out, int maxOut) const = 0;
+
+    // Ближайший hit луча против composite-геометрии. dir - unit, world
+    // space. Возвращает true и заполняет out*-параметры:
+    //   outDistance - t вдоль луча (<= maxDistance)
+    //   outPoint    - точка попадания
+    //   outNormal   - unit normal поверхности НАРУЖУ solid'а
+    // Луч, стартующий внутри solid-области, обязан вернуть hit на t=0 с
+    // normal = -dir (LOS-semantics: изнутри стены всё перекрыто).
+    // Collider/gameObject в RaycastHit заполняет caller (PhysicsWorld).
+    virtual bool RaycastNearest(Math::Vec2 origin, Math::Vec2 dir,
+                                 float maxDistance,
+                                 float& outDistance, Math::Vec2& outPoint,
+                                 Math::Vec2& outNormal) const = 0;
 };
 
 } // namespace Fire2D

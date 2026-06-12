@@ -37,4 +37,17 @@ int TilemapCollider::ContactsVsCapsule(Math::Vec2 center, float radius, float ha
     return n;
 }
 
+bool TilemapCollider::RaycastNearest(Math::Vec2 origin, Math::Vec2 dir,
+                                      float maxDistance,
+                                      float& outDistance, Math::Vec2& outPoint,
+                                      Math::Vec2& outNormal) const {
+    if (!tilemap) return false;
+    const auto hit = tilemap->RaycastGrid(origin, dir, maxDistance);
+    if (!hit.hit) return false;
+    outDistance = hit.distance;
+    outPoint    = hit.point;
+    outNormal   = hit.normal;
+    return true;
+}
+
 } // namespace Fire2D

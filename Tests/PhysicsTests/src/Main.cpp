@@ -26,6 +26,7 @@ int main(int, char**) {
     RunQueryTests();
     RunEdgeCaseTests();
     RunSlopeTests();
+    RunRaycastTilemapTests();
 
     std::printf("\n%s: %d failures\n",
                 TestUtil::g_Failures ? "RESULT" : "ALL PASS",

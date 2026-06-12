@@ -135,6 +135,23 @@ public:
     // карта → нулевой Rect.
     Rect ComputeUsedBounds() const;
 
+    // --- Raycast (grid-DDA) -------------------------------------------------
+    // Луч против solid-тайлов: обход клеток по Amanatides-Woo DDA, в каждой
+    // solid-клетке точный тест против её формы (box = слэбы AABB, slope =
+    // ray vs выпуклый клин). Первый hit = ближайший (клетки посещаются
+    // в порядке вдоль луча). dir обязан быть unit.
+    //
+    // Луч, стартующий внутри solid-области, возвращает hit на distance=0
+    // с normal = -dir (изнутри стены всё перекрыто - LOS semantics).
+    struct RayHit {
+        bool  hit      = false;
+        float distance = 0.0f;
+        Vec2  point  { 0.0f, 0.0f };
+        Vec2  normal { 0.0f, 1.0f };   // unit, наружу solid'а
+        int   tx = 0, ty = 0;          // клетка попадания
+    };
+    RayHit RaycastGrid(Vec2 origin, Vec2 dir, float maxDistance) const;
+
     // --- События из игрового кода ----------------------------------------
     // Вызывай эти методы когда твой объект входит/выходит/остаётся в клетке —
     // они вызовут соответствующий TileBehavior метод.
