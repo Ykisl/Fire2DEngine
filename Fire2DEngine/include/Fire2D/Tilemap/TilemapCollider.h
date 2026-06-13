@@ -52,6 +52,8 @@ public:
                         Contact* out, int maxOut) const override;
     int ContactsVsCapsule(Math::Vec2 center, float radius, float halfHeight,
                            Contact* out, int maxOut) const override;
+    int ContactsVsConvex(const Math::Vec2* worldVerts, int count,
+                          Contact* out, int maxOut) const override;
     bool RaycastNearest(Math::Vec2 origin, Math::Vec2 dir, float maxDistance,
                          float& outDistance, Math::Vec2& outPoint,
                          Math::Vec2& outNormal) const override;

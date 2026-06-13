@@ -40,3 +40,4 @@ void RunQueryTests();          // Raycast/RaycastAll/Overlap (включая com
 void RunEdgeCaseTests();       // negative coords, moved tilemap, offset, determinism
 void RunSlopeTests();          // TileShape slopes: стояние/ходьба/стыки/22.5°
 void RunRaycastTilemapTests(); // Raycast против tile grid (grid-DDA + клинья)
+void RunRigidbodyTilemapTests(); // Rigidbody2D vs tilemap (composite narrowphase)

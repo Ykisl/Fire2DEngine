@@ -456,9 +456,14 @@ semantics). v1: только vertical orientation, без rotation.
 auto* map = Instantiate<Tilemap>(ts);
 map->AddComponent<TilemapCollider>();
 // Теперь тайлы видны Physics::SweepAABB/SweepCapsule, KinematicBody2D,
-// Overlap*-запросам и Raycast/RaycastAll (grid-DDA, включая slope-клинья).
+// Overlap*-запросам, Raycast/RaycastAll (grid-DDA, включая slope-клинья)
+// и Rigidbody2D-телам (Step narrowphase: мяч катится по склону, ящик
+// лежит на полу и скользит через швы без зацепов; useCCD-bullets
+// останавливаются об тайловые стены - ray-based TOI).
 // Луч изнутри solid'а блокируется на t=0 (LOS semantics). RaycastAll
 // отдаёт ОДИН hit на tilemap (ближайший) - Unity semantics.
+// TilemapCollider с isTrigger=true фаерит OnTrigger* для ЛЮБЫХ колайдеров
+// (включая kinematic-игрока без RB) - тайловые зоны-триггеры.
 ```
 Внутри: `ICompositeCollider` интерфейс (Physics-модуль не знает про Tilemap),
 per-tile contact manifolds с internal-edge filtering (Box2D "ghost
@@ -2382,7 +2387,7 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - **AssetManager**: weak-ref кэш текстур/AudioClip/SoundFont, Assets:: глобальный доступ
 - **Физика**: Collider/CircleCollider/BoxCollider, PhysicsWorld (uniform-grid broadphase, auto cell size), `OnTrigger*`, `Raycast/RaycastAll`, `Raycast<T>/RaycastAll<T>`, `OverlapCircle/Box`, `RaycastHit::As<T>()`, `RaycastWhere` (с предикатом)
 - **Audio**: AudioEngine на miniaudio, AudioClip (WAV/OGG/MP3/FLAC/procedural), OneShotSource, SoundFont на TinySoundFont (live NoteOn/NoteOff), MidiTrack на TinyMidiLoader
-- **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` — kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** — представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`). **Floor normal + maxFloorAngle**: `GetFloorNormal()/GetFloorAngle()` (настоящая нормаль опоры), `maxFloorAngle` (Godot floor_max_angle - круче лимита тело сползает). **Grid-DDA Raycast**: `Tilemap::RaycastGrid` (Amanatides-Woo, box + slope-клинья) - тайлы видны Physics::Raycast/RaycastAll через ICompositeCollider::RaycastNearest
+- **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` — kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** — представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`). **Floor normal + maxFloorAngle**: `GetFloorNormal()/GetFloorAngle()` (настоящая нормаль опоры), `maxFloorAngle` (Godot floor_max_angle - круче лимита тело сползает). **Grid-DDA Raycast**: `Tilemap::RaycastGrid` (Amanatides-Woo, box + slope-клинья) - тайлы видны Physics::Raycast/RaycastAll через ICompositeCollider::RaycastNearest. **Rigidbody2D vs tilemap**: Step narrowphase собирает пары динамических тел с composite (Circle через capsule-путь, Box/Polygon через `CollectConvexContacts` - per-tile SAT manifold с фильтром швов) - мячи катятся по склонам, ящики лежат/скользят, OnCollision* фаерятся
 - **CapsuleCollider + SweepCapsule**: vertical pill для platformer-персонажей — corner-climb, стабильное стояние на краю уступа (floor-вертикализация), sub-stepping против tunneling'а, jam-detection, ground probe (Unity isGrounded parity). KinematicBody2D авто-dispatch'ит shape → SweepCapsule/SweepAABB, единый PhysicsWorld путь (tilemap поле удалено)
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnPreRender (фоны) / OnRender (эффекты) / OnDestroy / OnTrigger*
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий
@@ -2407,5 +2412,4 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - Box2D (когда нужна полная физика)
 - Audio: streaming music, 3D-spatial, effects (reverb/filter), шины/ducking, sample-accurate MIDI dispatch
 - Tilemap: ceiling-склоны / произвольные углы (floor-slopes 45°/22.5° есть), rotated/animated tiles, Tiled JSON loader
-- Rigidbody2D vs TilemapCollider resolve (Step narrowphase не видит composite) — динамические тела не сталкиваются с тайлами
 - Шейдеры (мелочи): SubShader fallback по device caps, Material parameter blocks (для inspector'а), shader compile cache по hash, `.hlsli` deps в CMake build dependency graph

@@ -41,6 +41,14 @@ public:
     virtual int ContactsVsCapsule(Math::Vec2 center, float radius, float halfHeight,
                                    Contact* out, int maxOut) const = 0;
 
+    // Контакты против произвольного выпуклого полигона в world-space
+    // (динамические Box/Polygon тела решателя). Те же conventions: normal
+    // a→b (от полигона К composite), internal-edge filtering обязателен
+    // (бокс, скользящий по ряду тайлов, не должен ловить фантомные боковые
+    // контакты на швах).
+    virtual int ContactsVsConvex(const Math::Vec2* worldVerts, int count,
+                                  Contact* out, int maxOut) const = 0;
+
     // Ближайший hit луча против composite-геометрии. dir - unit, world
     // space. Возвращает true и заполняет out*-параметры:
     //   outDistance - t вдоль луча (<= maxDistance)

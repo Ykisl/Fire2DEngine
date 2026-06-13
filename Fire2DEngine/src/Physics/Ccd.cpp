@@ -6,6 +6,7 @@
 
 #include "Fire2D/Physics/BoxCollider.h"
 #include "Fire2D/Physics/CircleCollider.h"
+#include "Fire2D/Physics/ICompositeCollider.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
 #include "Fire2D/Physics/PolygonCollider.h"
 #include "Fire2D/Physics/Rigidbody2D.h"
@@ -13,6 +14,7 @@
 #include "Physics/CollisionInternal.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <vector>
 
@@ -197,6 +199,11 @@ bool SweptPointVsAABB(Vec2 A, Vec2 delta,
 // Используется bisection'ом — на каждом midpoint спрашиваем "overlap?" yes/no.
 bool OverlapAABBVsCollider(Vec2 center, Vec2 halfSize, Collider* c) {
     detail::OBB ourOBB { center, halfSize, { 1.0f, 0.0f }, { 0.0f, 1.0f } };
+    if (auto* comp = dynamic_cast<const ICompositeCollider*>(c)) {
+        // Composite (tile grid): boolean overlap через contact-генерацию.
+        Contact tmp[4];
+        return comp->ContactsVsAABB(center, halfSize, tmp, 4) > 0;
+    }
     if (auto* cb = dynamic_cast<CircleCollider*>(c)) {
         return detail::CircleOBB(cb->WorldCenter(), cb->EffectiveRadius(), ourOBB);
     }
@@ -257,8 +264,14 @@ bool SweptAABBVsColliderBisect(Vec2 center, Vec2 halfSize, Vec2 delta,
     // на численном шуме). +1e-3 в delta-fraction'е достаточно.
     const float tNorm = std::min(1.0f, hi + 1e-3f);
     const Vec2  pNorm { center.x + delta.x * tNorm, center.y + delta.y * tNorm };
-    Contact contacts[detail::kMaxContactsPerPair];
-    const int n = detail::AABBVsColliderContact(pNorm, halfSize, c, contacts);
+    constexpr int kMaxCcdContacts = 8;
+    Contact contacts[kMaxCcdContacts];
+    int n;
+    if (auto* comp = dynamic_cast<const ICompositeCollider*>(c)) {
+        n = comp->ContactsVsAABB(pNorm, halfSize, contacts, kMaxCcdContacts);
+    } else {
+        n = detail::AABBVsColliderContact(pNorm, halfSize, c, contacts);
+    }
 
     if (n > 0) {
         // Pick deepest contact.
@@ -301,6 +314,11 @@ PhysicsWorld::CCDHit PhysicsWorld::SweepCCD(
     // приблизительно для dynamic.
     std::vector<Collider*> candidates;
     m_Grid.Query(pathAABB, candidates);
+    // Composite colliders (tile grid) не в grid'е - по bounds-пересечению.
+    // Без этого CCD-bullets туннелировали сквозь тайловые стены.
+    for (Collider* c : m_CompositeColliders) {
+        if (c->GetBounds().Intersects(pathAABB)) candidates.push_back(c);
+    }
 
     for (Collider* c : candidates) {
         if (!c) continue;
@@ -312,7 +330,38 @@ PhysicsWorld::CCDHit PhysicsWorld::SweepCCD(
         Vec2  normal;
         bool  hit = false;
 
-        if (dynamic_cast<BoxCollider*>(c)) {
+        if (auto* comp = dynamic_cast<const ICompositeCollider*>(c)) {
+            // Composite (tile grid): ray-based TOI. Bisection здесь не
+            // работает - она требует overlap в КОНЦЕ пути, а bullet к t=1
+            // уже пролетел тонкую стену насквозь. Лучи из центра и углов
+            // AABB вдоль delta, earliest hit. Слегка приближённо для
+            // slope-носиков между лучами - для bullets vs стены достаточно.
+            const float dlen = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+            if (dlen < 1e-6f) continue;
+            const Vec2 dirN{ delta.x / dlen, delta.y / dlen };
+            const Vec2 origins[5] = {
+                center,
+                { center.x - halfSize.x, center.y - halfSize.y },
+                { center.x + halfSize.x, center.y - halfSize.y },
+                { center.x + halfSize.x, center.y + halfSize.y },
+                { center.x - halfSize.x, center.y + halfSize.y },
+            };
+            float bestDist = FLT_MAX;
+            Vec2  bestN{ 0.0f, 1.0f };
+            for (const Vec2& o : origins) {
+                float t;
+                Vec2 p, n;
+                if (comp->RaycastNearest(o, dirN, dlen, t, p, n) && t < bestDist) {
+                    bestDist = t;
+                    bestN    = n;
+                }
+            }
+            if (bestDist < FLT_MAX) {
+                hit    = true;
+                toi    = std::max(0.0f, (bestDist - 1e-3f) / dlen);
+                normal = bestN;   // RaycastNearest: наружу solid'а = к body
+            }
+        } else if (dynamic_cast<BoxCollider*>(c)) {
             // Axis-aligned box obstacle — analytical slab method.
             const Rect b = c->GetBounds();
             const Vec2 boxMin = { b.x - halfSize.x,

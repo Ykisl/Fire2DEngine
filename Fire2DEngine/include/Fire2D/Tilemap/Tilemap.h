@@ -130,6 +130,14 @@ public:
     int CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
                                 Contact* out, int maxOut) const;
 
+    // Выпуклый полигон (world verts, CCW) - per-tile SAT manifold (до 2
+    // точек на тайл) против solid-области (box/клин). Для ДИНАМИЧЕСКИХ
+    // Box/Polygon тел решателя (Rigidbody2D vs tilemap). Axis-aligned
+    // контакты фильтруются по покрытию граней соседями (швы тайлов не дают
+    // фантомных боковых push'ей скользящему боксу).
+    int CollectConvexContacts(const Vec2* worldVerts, int count,
+                               Contact* out, int maxOut) const;
+
     // Объединённый world-AABB занятых chunk'ов (broadphase bounds для
     // TilemapCollider). Грубый - по границам chunk'ов, не тайлов. Пустая
     // карта → нулевой Rect.

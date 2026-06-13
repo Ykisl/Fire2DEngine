@@ -463,6 +463,9 @@ int Tilemap::CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
     const float effHH = (halfHeight > radius) ? halfHeight : radius;
     // body rect = вертикальная серединная часть capsule (без caps).
     const float bodyHalfY = effHH - radius;
+    // Вырожденная капсула (круг): caps совпадают - второй проход cap-циклов
+    // эмитил byte-идентичные дубликаты контактов (съедал бюджет caller'а).
+    const int capMax = (bodyHalfY > EPS) ? 1 : -1;
     // Cap-contact порог в ЛИНЕЙНЫХ единицах: dist < radius - EPS. Сравнение
     // dist_sq >= rad_sq - EPS было бы порогом в КВАДРАТНЫХ единицах - при
     // мелких радиусах (< 0.01) полностью отключало контакты.
@@ -493,7 +496,7 @@ int Tilemap::CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
             const bool bottomOpen = !NeighborCoversYFace(tx, ty, -1);
 
             // Caps vs наклонная поверхность (сегмент p0..p1).
-            for (int capSign = -1; capSign <= 1 && n < maxOut; capSign += 2) {
+            for (int capSign = -1; capSign <= capMax && n < maxOut; capSign += 2) {
                 const Vec2 C{ center.x, center.y + (float)capSign * bodyHalfY };
                 const float t = (C.x - g.p0.x) * g.d.x + (C.y - g.p0.y) * g.d.y;
 
@@ -605,7 +608,7 @@ int Tilemap::CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
                 const float nsy     = NeighborSurfaceY(tx, ty, side);
                 if (nsy >= faceTop - EPS) continue;          // закрыта целиком
                 const float faceBottom = std::max(tileBottom, nsy);
-                for (int capSign = -1; capSign <= 1 && n < maxOut; capSign += 2) {
+                for (int capSign = -1; capSign <= capMax && n < maxOut; capSign += 2) {
                     const float capCy = center.y + (float)capSign * bodyHalfY;
                     // Тело снаружи от грани (со стороны соседа).
                     const float dxc = center.x - faceX;
@@ -644,7 +647,7 @@ int Tilemap::CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
             // Bottom грань (exposed - плавающий склон; сосед-склон снизу
             // касается лишь вершиной - грань открыта).
             if (bottomOpen && n < maxOut) {
-                for (int capSign = -1; capSign <= 1 && n < maxOut; capSign += 2) {
+                for (int capSign = -1; capSign <= capMax && n < maxOut; capSign += 2) {
                     const float capCy = center.y + (float)capSign * bodyHalfY;
                     if (capCy >= tileBottom) continue;   // тело не снизу
                     const float qx = Clamp(center.x, tileLeft, tileRight);
@@ -698,7 +701,7 @@ int Tilemap::CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
         }
 
         // 2-3. Cap circles (top: capSign=+1, bottom: capSign=-1)
-        for (int capSign = -1; capSign <= 1 && n < maxOut; capSign += 2) {
+        for (int capSign = -1; capSign <= capMax && n < maxOut; capSign += 2) {
             const float capCy = center.y + (float)capSign * bodyHalfY;
             const float qx = std::max(tc.x - ts_half,
                                       std::min(center.x, tc.x + ts_half));
@@ -826,6 +829,143 @@ int Tilemap::CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
             ct.normal      = { -nx, -ny };
             ct.penetration = depth;
             ct.point       = { qx, qy };
+        }
+    }
+    return n;
+}
+
+int Tilemap::CollectConvexContacts(const Vec2* worldVerts, int count,
+                                    Contact* out, int maxOut) const {
+    if (!tileset || maxOut <= 0 || count < 3) return 0;
+    const float tsz = tileset->tileSize;
+    constexpr float EPS = GeometryEpsilon;
+
+    float minX = worldVerts[0].x, maxX = minX;
+    float minY = worldVerts[0].y, maxY = minY;
+    Vec2 centroid{ 0.0f, 0.0f };
+    for (int i = 0; i < count; ++i) {
+        minX = std::min(minX, worldVerts[i].x);
+        maxX = std::max(maxX, worldVerts[i].x);
+        minY = std::min(minY, worldVerts[i].y);
+        maxY = std::max(maxY, worldVerts[i].y);
+        centroid.x += worldVerts[i].x;
+        centroid.y += worldVerts[i].y;
+    }
+    centroid.x /= (float)count;
+    centroid.y /= (float)count;
+    const Rect aabb{ minX, minY, maxX - minX, maxY - minY };
+
+    const detail::PolygonView poly{ worldVerts, count };
+    int n = 0;
+    for (auto [tx, ty] : OverlapSolidTiles(aabb)) {
+        if (n >= maxOut) break;
+        const TileDef* def = DefAt(tx, ty);
+        if (!def) continue;
+        const Vec2 tc = GridToWorld(tx, ty);
+        const float tileLeft   = tc.x - tsz * 0.5f;
+        const float tileRight  = tc.x + tsz * 0.5f;
+        const float tileBottom = tc.y - tsz * 0.5f;
+        const float tileTop    = tc.y + tsz * 0.5f;
+        float hL, hR;
+        TileShape_SurfaceHeights(def->shape, hL, hR);
+
+        // --- Deep embedding: центроид тела ВНУТРИ solid-области -----------
+        // PolyPolyContact ориентирует нормаль по центроидам - когда центр
+        // тела проскочил центр тайла за шаг интеграции (быстрое падение),
+        // нормаль переворачивалась и солвер выталкивал тело СКВОЗЬ пол
+        // (либо фильтр шва съедал контакт целиком). Escape-контакт к
+        // ближайшей ОТКРЫТОЙ грани (приоритет UP), full-clear пенетрация.
+        const float surfAtCx = tileBottom +
+            (hL + (hR - hL) * Clamp((centroid.x - tileLeft) / tsz, 0.0f, 1.0f)) * tsz;
+        // Границы INCLUSIVE: центроид ровно на шве двух solid-тайлов обязан
+        // считаться inside (иначе ни один тайл не брал ответственность, оба
+        // X-контакта съедал фильтр швов - тело без контактов проваливалось).
+        const bool centroidInside =
+            centroid.x >= tileLeft   - EPS && centroid.x <= tileRight + EPS &&
+            centroid.y >= tileBottom - EPS && centroid.y <  surfAtCx  - EPS;
+        if (centroidInside) {
+            if (TileShape_IsSlope(def->shape)) {
+                // Склон: escape по нормали поверхности (deepest-vert depth).
+                const SlopeGeom g = MakeSlopeGeom(tc, tsz, def->shape);
+                const float surfProj = g.p0.x * g.n.x + g.p0.y * g.n.y;
+                float pen = 0.0f;
+                for (int i = 0; i < count; ++i) {
+                    pen = std::max(pen, surfProj -
+                        (worldVerts[i].x * g.n.x + worldVerts[i].y * g.n.y));
+                }
+                Contact& ct = out[n++];
+                ct.a = nullptr; ct.b = nullptr;
+                ct.normal      = { -g.n.x, -g.n.y };
+                ct.penetration = pen;
+                ct.point       = centroid;
+            } else {
+                // Box-тайл: ближайшая открытая грань, full-clear push.
+                struct Esc { float pen; Vec2 n; bool open; };
+                const Esc cands[4] = {
+                    { tileTop - minY,    { 0.0f, -1.0f }, !NeighborCoversYFace(tx, ty, +1) },
+                    { maxX - tileLeft,   { 1.0f,  0.0f }, NeighborSurfaceY(tx, ty, -1) < tileTop - EPS },
+                    { tileRight - minX,  { -1.0f, 0.0f }, NeighborSurfaceY(tx, ty, +1) < tileTop - EPS },
+                    { maxY - tileBottom, { 0.0f,  1.0f }, !NeighborCoversYFace(tx, ty, -1) },
+                };
+                int bi = 0;
+                float bd = FLT_MAX;
+                for (int i = 0; i < 4; ++i) {
+                    if (!cands[i].open) continue;
+                    if (cands[i].pen < bd) { bd = cands[i].pen; bi = i; }
+                }
+                if (bd == FLT_MAX) { bd = cands[0].pen; bi = 0; }   // замурован: UP
+                Contact& ct = out[n++];
+                ct.a = nullptr; ct.b = nullptr;
+                ct.normal      = cands[bi].n;     // a→b: к тайлу (push = -n)
+                ct.penetration = bd;
+                ct.point       = centroid;
+            }
+            continue;
+        }
+
+        Vec2 wedge[4];
+        const int nv = BuildTileSolidVerts(tc, tsz, def->shape, wedge);
+        Contact cs[detail::kMaxContactsPerPair];
+        const int k = detail::PolyPolyContact(poly, { wedge, nv }, cs);
+        for (int i = 0; i < k && n < maxOut; ++i) {
+            // Internal-edge filter: axis-aligned контакт через ПОКРЫТУЮ
+            // соседом грань тайла = фантом шва (SAT соседнего тайла под
+            // скользящим боксом выбирает X-ось на стыке - бокс спотыкался
+            // бы о каждый шов). Normal a→b (полигон→тайл): грань тайла
+            // имеет outward = -normal. Контакт у самого НИЗА грани
+            // дополнительно покрывается диагональным соседом-полом
+            // (подножие склона приварено к полу - аналог SlopeEndCovered
+            // capsule-пути; без этого медленный бокс wall-стопился об
+            // вертикальную ось SAT на сварке подножия).
+            const Vec2 nrm = cs[i].normal;
+            auto xFaceCovered = [&](int side) {
+                if (cs[i].point.y <= NeighborSurfaceY(tx, ty, side) + EPS)
+                    return true;
+                if (cs[i].point.y <= tileBottom + EPS) {
+                    const TileDef* dnb = DefAt(tx + side, ty - 1);
+                    if (dnb && dnb->solid) {
+                        float dhL, dhR;
+                        TileShape_SurfaceHeights(dnb->shape, dhL, dhR);
+                        const float dhNear = (side > 0) ? dhL : dhR;
+                        if (dhNear >= 1.0f - EPS) return true;
+                    }
+                }
+                return false;
+            };
+            if (nrm.x <= -0.95f) {          // правая грань тайла
+                if (xFaceCovered(+1)) continue;
+            } else if (nrm.x >= 0.95f) {    // левая грань
+                if (xFaceCovered(-1)) continue;
+            } else if (nrm.y <= -0.95f) {   // верхняя грань (пол под телом)
+                if (NeighborCoversYFace(tx, ty, +1)) continue;
+            } else if (nrm.y >= 0.95f) {    // нижняя грань (потолок)
+                if (NeighborCoversYFace(tx, ty, -1)) continue;
+            }
+            // Диагональные (поверхность склона / вершины clip'а) - как есть.
+            Contact& ct = out[n++];
+            ct = cs[i];
+            ct.a = nullptr;
+            ct.b = nullptr;
         }
     }
     return n;

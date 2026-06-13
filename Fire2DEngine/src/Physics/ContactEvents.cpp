@@ -15,6 +15,11 @@ void PhysicsWorld::DispatchContactEvents(const std::vector<PairContact>& pairs) 
     std::set<PairKey> current;
     std::set<PairKey> dispatched;
     for (const auto& p : pairs) {
+        // Silent-пары (без trigger и без resolve: collider без RB,
+        // kinematic/имass-0 RB) НЕ трекаются - иначе на их исчезновении
+        // стрелял OnCollisionExit без парного Enter (ref-counting
+        // grounded-логики game-кода уходил в минус).
+        if (!p.isTrigger && !p.hasResolve) continue;
         current.insert(p.key);
         if (!dispatched.insert(p.key).second) continue;  // уже обработали
 

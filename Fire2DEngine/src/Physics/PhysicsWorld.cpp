@@ -10,8 +10,12 @@
 
 #include "Fire2D/Physics/PhysicsWorld.h"
 
+#include "Fire2D/Physics/BoxCollider.h"
+#include "Fire2D/Physics/CapsuleCollider.h"
+#include "Fire2D/Physics/CircleCollider.h"
 #include "Fire2D/Physics/Collider.h"
 #include "Fire2D/Physics/ICompositeCollider.h"
+#include "Fire2D/Physics/PolygonCollider.h"
 #include "Fire2D/Physics/Rigidbody2D.h"
 #include "Fire2D/Scene/GameObject.h"
 #include "Fire2D/Scene/Scene.h"
@@ -171,6 +175,74 @@ std::vector<PhysicsWorld::PairContact> PhysicsWorld::CollectContactPairs() {
             pairs.push_back({ k, cs[i], anyTrigger, hasResolve });
         }
     });
+
+    // --- Composite colliders (tile grid): динамические тела против тайлов --
+    // Composites не в grid'е - пары собираются по bounds-пересечению с
+    // телами, у которых есть Rigidbody2D (static-vs-tilemap резолвить
+    // нечего). Контактная геометрия per-tile живёт в composite (dispatch
+    // по типу динамического шейпа), convention normal a→b = от тела к тайлу.
+    constexpr int kMaxCompositeContacts = 8;
+    for (Collider* comp : m_CompositeColliders) {
+        if (!comp->gameObject || !comp->gameObject->IsAlive()) continue;
+        auto* icc = dynamic_cast<const ICompositeCollider*>(comp);
+        if (!icc) continue;
+        const Rect compBounds = comp->GetBounds();
+
+        for (Collider* c : m_Colliders) {
+            if (!c->gameObject || !c->gameObject->IsAlive()) continue;
+            auto* rb = c->gameObject->GetComponent<Rigidbody2D>();
+            // Без RB пара имеет смысл только для trigger-композита
+            // (зоны из тайлов): события для kinematic-игрока и статиков.
+            if (!rb && !comp->isTrigger) continue;
+            if (!c->GetBounds().Intersects(compBounds)) continue;
+
+            Contact cs[kMaxCompositeContacts];
+            int n = 0;
+            if (auto* cc = dynamic_cast<CircleCollider*>(c)) {
+                // Circle = вырожденная capsule - путь с полным
+                // internal-edge filtering и slope-поддержкой.
+                const float r = cc->EffectiveRadius();
+                n = icc->ContactsVsCapsule(cc->WorldCenter(), r, r,
+                                           cs, kMaxCompositeContacts);
+            } else if (auto* cap = dynamic_cast<CapsuleCollider*>(c)) {
+                n = icc->ContactsVsCapsule(cap->WorldCenter(),
+                                           cap->WorldRadius(),
+                                           cap->WorldHalfHeight(),
+                                           cs, kMaxCompositeContacts);
+            } else if (auto* bc = dynamic_cast<BoxCollider*>(c)) {
+                // OBB (с учётом вращения тела) как выпуклый полигон.
+                const detail::OBB obb = detail::MakeOBB(bc);
+                const Vec2 ex{ obb.axisX.x * obb.halfSize.x,
+                               obb.axisX.y * obb.halfSize.x };
+                const Vec2 ey{ obb.axisY.x * obb.halfSize.y,
+                               obb.axisY.y * obb.halfSize.y };
+                const Vec2 verts[4] = {
+                    { obb.center.x - ex.x - ey.x, obb.center.y - ex.y - ey.y },
+                    { obb.center.x + ex.x - ey.x, obb.center.y + ex.y - ey.y },
+                    { obb.center.x + ex.x + ey.x, obb.center.y + ex.y + ey.y },
+                    { obb.center.x - ex.x + ey.x, obb.center.y - ex.y + ey.y },
+                };
+                n = icc->ContactsVsConvex(verts, 4, cs, kMaxCompositeContacts);
+            } else if (auto* pc = dynamic_cast<PolygonCollider*>(c)) {
+                const auto& wv = pc->WorldVertices();
+                if (wv.size() >= 3) {
+                    n = icc->ContactsVsConvex(wv.data(),
+                                              static_cast<int>(wv.size()),
+                                              cs, kMaxCompositeContacts);
+                }
+            }
+            if (n == 0) continue;
+
+            const bool anyTrigger = c->isTrigger || comp->isTrigger;
+            const bool hasResolve = !anyTrigger && rb && rb->InvMass() > 0.0f;
+            const PairKey k = MakePair(c, comp);
+            for (int i = 0; i < n; ++i) {
+                cs[i].a = c;
+                cs[i].b = comp;
+                pairs.push_back({ k, cs[i], anyTrigger, hasResolve });
+            }
+        }
+    }
     return pairs;
 }
 

@@ -37,6 +37,14 @@ int TilemapCollider::ContactsVsCapsule(Math::Vec2 center, float radius, float ha
     return n;
 }
 
+int TilemapCollider::ContactsVsConvex(const Math::Vec2* worldVerts, int count,
+                                       Contact* out, int maxOut) const {
+    if (!tilemap) return 0;
+    const int n = tilemap->CollectConvexContacts(worldVerts, count, out, maxOut);
+    for (int i = 0; i < n; ++i) out[i].b = const_cast<TilemapCollider*>(this);
+    return n;
+}
+
 bool TilemapCollider::RaycastNearest(Math::Vec2 origin, Math::Vec2 dir,
                                       float maxDistance,
                                       float& outDistance, Math::Vec2& outPoint,
