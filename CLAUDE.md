@@ -1341,6 +1341,8 @@ go->AddComponent<Image>();  // или SpriteRenderer
 auto* sa = go->AddComponent<SpriteAnimator>();
 sa->Play(anim);
 sa->speed = 2.0f;             // ускорить
+sa->speed = -1.0f;            // reverse — проигрывать в обратную сторону
+                              // (ходьба "спиной вперёд" при движении против facing'а)
 sa->onComplete = []{ ... };   // для Once: callback на конце
 sa->onCompleteEveryLoop = true; // для Loop/PingPong: на каждом цикле
 ```

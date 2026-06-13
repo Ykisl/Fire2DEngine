@@ -59,7 +59,7 @@ void SpriteAnimator::OnUpdate(float dt) {
     const auto& frames = m_Anim->frames;
     const int   N      = static_cast<int>(frames.size());
 
-    // Advance — может перешагнуть несколько frame'ов за один dt.
+    // Forward advance (speed > 0) — может перешагнуть несколько frame'ов за dt.
     while (m_Time >= frames[m_FrameIdx].duration) {
         m_Time -= frames[m_FrameIdx].duration;
 
@@ -92,6 +92,39 @@ void SpriteAnimator::OnUpdate(float dt) {
                 break;
             }
         }
+        ApplyFrame(m_FrameIdx);
+    }
+
+    // Reverse advance (speed < 0): m_Time ушло ниже нуля — откатываемся на
+    // предыдущий frame и заряжаем его длительность (зеркало forward-ветки).
+    // Reverse-playback: `speed = -1` проигрывает анимацию в обратную сторону
+    // (напр. ходьба "спиной вперёд" при движении против facing'а). prev-guard
+    // защищает от бесконечного цикла на Once@0 и single-frame анимациях.
+    while (m_Time < 0.0f) {
+        const int prev = m_FrameIdx;
+
+        switch (m_Anim->loopMode) {
+            case Graphics::AnimationLoopMode::Once: {
+                if (m_FrameIdx > 0) --m_FrameIdx;   // на 0 — стоп (clamp ниже)
+                break;
+            }
+            case Graphics::AnimationLoopMode::Loop: {
+                m_FrameIdx = (m_FrameIdx - 1 + N) % N;
+                break;
+            }
+            case Graphics::AnimationLoopMode::PingPong: {
+                m_FrameIdx -= m_Dir;
+                if (m_FrameIdx >= N - 1)  { m_FrameIdx = N - 1; m_Dir = -1; }
+                else if (m_FrameIdx <= 0) { m_FrameIdx = 0;     m_Dir =  1; }
+                break;
+            }
+        }
+
+        if (m_FrameIdx == prev) {   // не сдвинулись (Once@0 / N==1) — стоп
+            m_Time = 0.0f;
+            break;
+        }
+        m_Time += frames[m_FrameIdx].duration;
         ApplyFrame(m_FrameIdx);
     }
 }
