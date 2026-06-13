@@ -46,6 +46,14 @@ if(FIRE2D_BUILD_TOOLS AND NOT EMSCRIPTEN)
     add_subdirectory(Tools/Fire2DManifestc)
     add_subdirectory(Tools/Fire2DAtlasc)
     add_subdirectory(Tools/Fire2DSpritec)
+    add_subdirectory(Tools/Fire2DIconc)
+endif()
+
+# RC-язык (windres) нужен fire2d_add_icon для линковки иконки в .exe на Windows.
+# Включаем на корневом уровне (а не lazy в функции - там scoping-проблемы).
+# windres есть в MinGW UCRT64; на web/не-Windows RC не нужен.
+if(WIN32 AND NOT EMSCRIPTEN)
+    enable_language(RC)
 endif()
 
 # fire2d_add_shader() — для билда .shader → встроенный C++ массив байт.
@@ -62,6 +70,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DManifest.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSpriteAtlases.cmake)
 # fire2d_add_sprite() / fire2d_add_sprites() — bake .sprite → .ftex + .fspr.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSprites.cmake)
+# fire2d_add_icon() — иконка приложения (Fire2DIconc → .ico/.rc/.fico/favicon).
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DIcon.cmake)
 # fire2d_setup_target() — per-target output dir (bin/<name>/) + WIN32_EXECUTABLE.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTarget.cmake)
 

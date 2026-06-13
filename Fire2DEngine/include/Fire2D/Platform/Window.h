@@ -45,6 +45,14 @@ struct WindowDesc {
     // polling-fallback в PollEvents restore'ит если каким-то образом maximize'нулось.
     bool        allowMaximize = true;
 
+    // Override window-иконки: F2DI-блоб (см. IO/Icon/IconHeader.h; обычно
+    // kIcon_<TARGET> от fire2d_add_icon). nullptr → дефолтная иконка движка
+    // (kIcon_Default). Ставится через glfwSetWindowIcon при создании окна
+    // (Windows + Linux/X11; no-op на web/macOS/Wayland). Байты должны жить
+    // на время конструктора Window (embedded-массив статичен - всегда safe).
+    const uint8_t* iconBlob     = nullptr;
+    size_t         iconBlobSize = 0;
+
     // Manual frame cap. 0 = unlimited (vsync-driven если vsync=true). Полезно
     // когда vsync недостаточен или отключён: dev-тест на низком FPS (jitter
     // visibility), headless benchmark, мобильная battery preservation.

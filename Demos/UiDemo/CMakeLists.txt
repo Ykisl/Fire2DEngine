@@ -35,6 +35,10 @@ fire2d_add_pack(TARGET  DemoUiDemo
                 EXCLUDE_EXT .font .manifest .spriteatlas
                             .png .jpg .jpeg .tga .bmp)
 
+# Иконка приложения. Без ICON = дефолтная иконка движка (демонстрация хелпера):
+# на Windows пёчёт .ico/.rc (иконка .exe в Explorer) + window-override.
+fire2d_add_icon(TARGET DemoUiDemo)
+
 if(EMSCRIPTEN)
     set_target_properties(DemoUiDemo PROPERTIES SUFFIX ".html")
     target_link_options(DemoUiDemo PRIVATE

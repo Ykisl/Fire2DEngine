@@ -2,8 +2,15 @@
 #include "Fire2D/Platform/PlatformTime.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Input/Input.h"
+#include "Fire2D/IO/Icon/IconHeader.h"
+#include "Fire2D/IO/Icon/IconImageEntry.h"
+#ifdef FIRE2D_HAS_DEFAULT_ICON
+    #include "Fire2D/Platform/IconDefault.h"
+#endif
 
 #include <chrono>
+#include <cstring>
+#include <vector>
 
 #include <GLFW/glfw3.h>
 
@@ -17,6 +24,20 @@
 #endif
 
 namespace Fire2D {
+
+// Override window-иконки, регистрируемый из exe на static-init (генерит
+// Fire2DIconc --emit-cpp --register). Глобал zero-init'ится ДО любого
+// dynamic-init, так что регистрация exe-стороны успевает до создания окна.
+// Precedence в ctor: WindowDesc::iconBlob > этот override > kIcon_Default.
+namespace {
+    const uint8_t* g_IconOverride     = nullptr;
+    std::size_t    g_IconOverrideSize = 0;
+}
+namespace Platform {
+    void SetWindowIconOverride(const uint8_t* blob, std::size_t size) {
+        g_IconOverride = blob; g_IconOverrideSize = size;
+    }
+}
 
 static int s_GlfwInitRefCount = 0;
 
@@ -71,6 +92,41 @@ Window::Window(const WindowDesc& desc)
         FIRE2D_ERROR("glfwCreateWindow failed");
         return;
     }
+
+    // Window-иконка: override проекта (desc.iconBlob) или дефолт движка
+    // (kIcon_Default). F2DI-блоб → GLFWimage[] → glfwSetWindowIcon. Пиксели
+    // top-down RGBA8 = layout GLFW (БЕЗ flip - иконка минует RHI/GL upload).
+    // No-op на web/macOS/Wayland (там нужен favicon / .icns / .desktop).
+#ifndef __EMSCRIPTEN__
+    {
+        const uint8_t* blob = desc.iconBlob;
+        std::size_t    blobSize = desc.iconBlobSize;
+        if (!blob && g_IconOverride) { blob = g_IconOverride; blobSize = g_IconOverrideSize; }
+#ifdef FIRE2D_HAS_DEFAULT_ICON
+        if (!blob) { blob = Platform::kIcon_Default; blobSize = Platform::kIcon_Default_Size; }
+#endif
+        if (blob && blobSize >= sizeof(IO::IconHeader)) {
+            IO::IconHeader h{};
+            std::memcpy(&h, blob, sizeof(h));
+            if (std::memcmp(h.magic, IO::kIconBinaryMagic, 4) == 0 && h.count > 0) {
+                const auto* entries = reinterpret_cast<const IO::IconImageEntry*>(
+                    blob + sizeof(IO::IconHeader));
+                std::vector<GLFWimage> imgs;
+                for (uint16_t i = 0; i < h.count; ++i) {
+                    const std::size_t px = (std::size_t)entries[i].width * entries[i].height * 4;
+                    if ((std::size_t)entries[i].dataOffset + px > blobSize) continue; // bounds-safe
+                    GLFWimage gi;
+                    gi.width  = entries[i].width;
+                    gi.height = entries[i].height;
+                    gi.pixels = const_cast<unsigned char*>(blob + entries[i].dataOffset);
+                    imgs.push_back(gi);
+                }
+                if (!imgs.empty())
+                    glfwSetWindowIcon(m_Handle, (int)imgs.size(), imgs.data());
+            }
+        }
+    }
+#endif
 
     glfwSetWindowUserPointer(m_Handle, this);
     glfwSetFramebufferSizeCallback(m_Handle, &Window::FramebufferSizeCallback);

@@ -366,3 +366,24 @@ if(TARGET Fire2DShaderc)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Line.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/SDF_Text.shader)
 endif()
+
+# -----------------------------------------------------------------------------
+# Default window icon. Fire2DIconc встраивает assets/Fire2D_Icon_app.png (256)
+# как C++ байт-массив kIcon_Default (F2DI-блоб, 16/32/48 RGBA8) в Fire2DEngine
+# — даёт zero-config иконку любому таргету, линкующему Fire2D::Engine (тот же
+# приём, что kShader_Sprite). FIRE2D_HAS_DEFAULT_ICON говорит Window.cpp, что
+# символ есть (при FIRE2D_BUILD_TOOLS=OFF дефолта нет → GLFW-иконка).
+# -----------------------------------------------------------------------------
+if(TARGET Fire2DIconc)
+    set(_icon_default_cpp "${CMAKE_CURRENT_BINARY_DIR}/Fire2D_DefaultIcon.cpp")
+    add_custom_command(
+        OUTPUT "${_icon_default_cpp}"
+        COMMAND $<TARGET_FILE:Fire2DIconc>
+                --input "${CMAKE_CURRENT_SOURCE_DIR}/assets/Fire2D_Icon_app.png"
+                --emit-cpp "${_icon_default_cpp}" --symbol Default --sizes 16,32,48
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/Fire2D_Icon_app.png" Fire2DIconc
+        COMMENT "Fire2DIconc: embed default window icon (kIcon_Default)"
+        VERBATIM)
+    target_sources(Fire2DEngine PRIVATE "${_icon_default_cpp}")
+    target_compile_definitions(Fire2DEngine PRIVATE FIRE2D_HAS_DEFAULT_ICON)
+endif()
