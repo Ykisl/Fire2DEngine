@@ -514,8 +514,6 @@ material->SetVec3  ("_Dir",     { 0, 1, 0 });
 material->SetVec4  ("_Tint",    { 1, 1, 1, 1 });
 material->SetColor ("_Tint",    rgba);                    // = SetVec4 alias
 material->SetMatrix("_Custom",  mat4);                    // = SetMat4 alias
-material->SetBool  ("_Enabled", true);                    // = SetInt 0/1
-material->SetInt   ("_Mode",    3);
 
 // Текстура
 material->SetTexture("_MainTex", tex);

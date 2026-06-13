@@ -110,20 +110,17 @@ public:
     virtual void BindTexture(uint32_t unit, ITexture* texture) = 0;
     // Привязывает uniform buffer к указанному binding point'у. Соответствует
     // `layout(binding = N) uniform Block {...};` в GLSL ES 3.0 / Vulkan.
-    // Шейдеры из .shader-файлов используют именно этот путь; inline шейдеры
-    // через glUniformXxx (SetUniformXxx) — параллельный legacy путь.
+    // Все uniform'ы (engine built-ins + material properties) идут этим путём.
     virtual void BindUniformBuffer(uint32_t binding, IBuffer* buffer) = 0;
 
     virtual void Draw       (uint32_t vertexCount, uint32_t firstVertex = 0) = 0;
     virtual void DrawIndexed(uint32_t indexCount,  uint32_t firstIndex = 0) = 0;
 
-    // --- Uniforms (минимальный интерим-API; позже заменим на UBO) ---------
-    // Действуют на текущий pipeline (должен быть привязан через BindPipeline).
-    virtual void SetUniform1f  (const char* name, float x) = 0;
-    virtual void SetUniform2f  (const char* name, float x, float y) = 0;
-    virtual void SetUniform4f  (const char* name, float x, float y, float z, float w) = 0;
-    virtual void SetUniform1i  (const char* name, int32_t v) = 0;
-    virtual void SetUniformMat4(const char* name, const float* col_major_16) = 0;
+    // --- Sampler unit binding --------------------------------------------
+    // Ассоциирует sampler-uniform с текстурным юнитом по имени (glUniform1i).
+    // GLSL ES 3.0 не поддерживает layout(binding=N) для sampler'ов, поэтому это
+    // единственный per-name uniform вне UBO. Действует на текущий pipeline.
+    virtual void SetUniform1i(const char* name, int32_t v) = 0;
 
     // --- Frame timing -----------------------------------------------------
     // Monotonic time источник для frame pacing (Application::Frame использует

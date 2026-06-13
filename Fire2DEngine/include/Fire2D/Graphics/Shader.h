@@ -83,11 +83,11 @@ public:
     FIRE2D_EXPORT static void DisableGlobalKeyword(std::string_view name);
     FIRE2D_EXPORT static bool IsGlobalKeywordEnabled(std::string_view name);
 
-    void SetFloat(const char* name, float v);
-    void SetVec2 (const char* name, Vec2 v);
-    void SetVec4 (const char* name, Vec4 v);
-    void SetInt  (const char* name, int v);
-    void SetMat4 (const char* name, const Mat4& m);
+    // Привязать текстурный юнит к sampler-uniform'у по имени (glUniform1i).
+    // GLSL ES 3.0 не поддерживает layout(binding=N) для sampler'ов, поэтому
+    // sampler-слоты ассоциируются этой per-name записью (см. Material::ApplyPass).
+    // Все прочие uniform'ы идут через EngineConstants/MaterialConstants UBO.
+    void SetInt(const char* name, int v);
 
     // Baseline pipeline (pass 0, mask=0). Для специфичного variant'а — Bind(...).
     RHI::IPipeline*               Pipeline()   const {

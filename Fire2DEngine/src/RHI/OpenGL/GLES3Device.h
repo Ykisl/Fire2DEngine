@@ -53,11 +53,7 @@ public:
     void Draw       (uint32_t vertexCount, uint32_t firstVertex = 0) override;
     void DrawIndexed(uint32_t indexCount,  uint32_t firstIndex   = 0) override;
 
-    void SetUniform1f  (const char* name, float x) override;
-    void SetUniform2f  (const char* name, float x, float y) override;
-    void SetUniform4f  (const char* name, float x, float y, float z, float w) override;
-    void SetUniform1i  (const char* name, int32_t v) override;
-    void SetUniformMat4(const char* name, const float* m) override;
+    void SetUniform1i  (const char* name, int32_t v) override;  // sampler unit binding
 
     // Вызывается из ~GLES3Pipeline. Чистит кеш bound-state, если он указывал
     // на разрушаемый pipeline — иначе остался бы dangling pointer / stale

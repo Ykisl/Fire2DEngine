@@ -86,7 +86,7 @@ private:
     struct TextureBinding {
         std::string              uniformName;
         std::shared_ptr<Texture> texture;
-        int                      unit;   // legacy: ручной slot; UBO: ресолвится из Shader::Samplers
+        int                      unit;   // вестигиальный: slot ресолвится из Shader::Samplers (reflection)
     };
     std::vector<TextureBinding> m_Textures;
 

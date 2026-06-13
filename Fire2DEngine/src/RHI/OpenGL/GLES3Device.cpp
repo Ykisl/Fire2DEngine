@@ -845,29 +845,9 @@ GLint GLES3Device::UniformLoc(const char* name) {
     return glGetUniformLocation(m_CurProgram, name);
 }
 
-void GLES3Device::SetUniform1f(const char* name, float x) {
-    GLint loc = UniformLoc(name);
-    if (loc >= 0) glUniform1f(loc, x);
-}
-
-void GLES3Device::SetUniform2f(const char* name, float x, float y) {
-    GLint loc = UniformLoc(name);
-    if (loc >= 0) glUniform2f(loc, x, y);
-}
-
-void GLES3Device::SetUniform4f(const char* name, float x, float y, float z, float w) {
-    GLint loc = UniformLoc(name);
-    if (loc >= 0) glUniform4f(loc, x, y, z, w);
-}
-
 void GLES3Device::SetUniform1i(const char* name, int32_t v) {
     GLint loc = UniformLoc(name);
     if (loc >= 0) glUniform1i(loc, v);
-}
-
-void GLES3Device::SetUniformMat4(const char* name, const float* m) {
-    GLint loc = UniformLoc(name);
-    if (loc >= 0 && m) glUniformMatrix4fv(loc, 1, GL_FALSE, m);
 }
 
 void GLES3Device::BindVertexBuffer(IBuffer* buffer) {

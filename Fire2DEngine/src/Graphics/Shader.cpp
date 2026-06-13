@@ -274,10 +274,7 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
     }
 }
 
-void Shader::SetFloat(const char* name, float v)       { if (auto* d = CurrentDevice()) d->SetUniform1f(name, v); }
-void Shader::SetVec2 (const char* name, Vec2  v)       { if (auto* d = CurrentDevice()) d->SetUniform2f(name, v.x, v.y); }
-void Shader::SetVec4 (const char* name, Vec4  v)       { if (auto* d = CurrentDevice()) d->SetUniform4f(name, v.x, v.y, v.z, v.w); }
-void Shader::SetInt  (const char* name, int   v)       { if (auto* d = CurrentDevice()) d->SetUniform1i(name, v); }
-void Shader::SetMat4 (const char* name, const Mat4& m) { if (auto* d = CurrentDevice()) d->SetUniformMat4(name, m.Data()); }
+// Единственный per-name uniform: sampler-юнит (UBO не покрывает sampler'ы на GLES3).
+void Shader::SetInt(const char* name, int v) { if (auto* d = CurrentDevice()) d->SetUniform1i(name, v); }
 
 } // namespace Fire2D::Graphics

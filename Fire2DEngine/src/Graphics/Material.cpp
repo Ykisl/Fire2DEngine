@@ -105,8 +105,8 @@ Material::Material(std::shared_ptr<Shader> shader) : m_Shader(std::move(shader))
     }
 
     // Property defaults из .shader. Применяются ДО первого Apply, так что
-    // если пользователь ничего не сетит, UBO/legacy uniforms всё равно
-    // получают разумные значения (как в Unity: вытащил Material, _Tint
+    // если пользователь ничего не сетит, MaterialConstants UBO всё равно
+    // получает разумные значения (как в Unity: вытащил Material, _Tint
     // равен дефолту из properties).
     if (m_Shader) {
         for (const auto& p : m_Shader->Properties()) {
