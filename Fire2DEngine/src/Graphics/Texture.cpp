@@ -1,4 +1,5 @@
 #include "Fire2D/Graphics/Texture.h"
+#include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/IO/Image/PngDecode.h"
@@ -79,12 +80,20 @@ std::shared_ptr<Texture> Texture::FromTextureBlob(
     IO::TextureHeader header{};
     std::memcpy(&header, data, sizeof(header));
 
-    const auto pf = header.format == IO::TextureFormat::RGBA8 ? RHI::PixelFormat::RGBA8
-                  : header.format == IO::TextureFormat::R8    ? RHI::PixelFormat::R8
-                  : RHI::PixelFormat::Unknown;
+    auto pf = header.format == IO::TextureFormat::RGBA8 ? RHI::PixelFormat::RGBA8
+            : header.format == IO::TextureFormat::R8    ? RHI::PixelFormat::R8
+            : RHI::PixelFormat::Unknown;
     if (pf == RHI::PixelFormat::Unknown) {
         FIRE2D_ERROR("Texture: .ftex has unknown format");
         return nullptr;
+    }
+    // sRGB-флаг консьюмится ТОЛЬКО при включённом linear-пайплайне и ТОЛЬКО
+    // для RGBA8-color (gate flags&SRgb && format==RGBA8 - R8/data остаётся
+    // linear; "RGBA8==sRGB" blanket гамма-корраптил бы normal/mask). Toggle
+    // OFF (default) → pf не меняется → байт-в-байт старое поведение.
+    const bool srgb = (header.flags & static_cast<uint16_t>(IO::TextureFlags::SRgb)) != 0;
+    if (pf == RHI::PixelFormat::RGBA8 && srgb && ColorPipeline::LinearEnabled()) {
+        pf = RHI::PixelFormat::RGBA8_SRGB;
     }
 
     const uint32_t bpp = IO::TextureBytesPerPixel(header.format);
@@ -186,6 +195,12 @@ Texture::DecodedTexture Texture::DecodeFromMemory(
         if (out.format == RHI::PixelFormat::Unknown) {
             FIRE2D_ERROR("Texture::DecodeFromMemory: F2DT unknown format");
             return out;
+        }
+        // Тот же gated sRGB-промоут что в FromTextureBlob (см. там).
+        // LinearEnabled() читает atomic-подобный startup-флаг - worker-safe.
+        const bool srgb = (h.flags & static_cast<uint16_t>(IO::TextureFlags::SRgb)) != 0;
+        if (out.format == RHI::PixelFormat::RGBA8 && srgb && ColorPipeline::LinearEnabled()) {
+            out.format = RHI::PixelFormat::RGBA8_SRGB;
         }
         out.width  = h.width;
         out.height = h.height;
