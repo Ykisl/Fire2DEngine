@@ -146,6 +146,8 @@ private:
     double m_NextFramePoint = 0.0;
     bool   m_FrameCapInit   = false;
     double m_SleepMargin    = 0.0015;   // адаптивная busy-wait зона pacing'а
+    void*  m_HiResTimer     = nullptr;  // Win10 1803+ high-res waitable timer (HANDLE,
+                                        // ~0.5ms точность); null → fallback на sleep_for
 
     // Детект драйверного vsync-override (панель NVIDIA/AMD "Vsync Off").
     // В windowed software-vsync активен всегда (DWM-путь); в fullscreen

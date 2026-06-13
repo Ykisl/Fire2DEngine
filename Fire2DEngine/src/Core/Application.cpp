@@ -54,6 +54,15 @@ void Application::InitInfrastructure() {
     // (полевой лог: max dt 30-36ms при swapMax 3-6ms). Парный timeEndPeriod
     // - в деструкторе.
     timeBeginPeriod(1);
+
+    // Высокоточный waitable-timer (Win10 1803+): гранулярность ~0.5ms против
+    // ~1-1.5ms у sleep_for. На 144Hz+ (interval 6.94ms) промах sleep'а за
+    // дедлайн заставлял пейсер догонять burst'ом (fps скакал 140↔146, дрожь
+    // тайлов). С таким таймером промах <0.5ms - busy-spin его дочищает, present
+    // ложится на сетку. NULL при Windows < 1803 → fallback на sleep_for.
+    m_HiResTimer = CreateWaitableTimerExW(
+        nullptr, nullptr,
+        CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
 #endif
 
     m_Window = std::make_unique<Window>(m_PendingDesc);
@@ -147,6 +156,10 @@ Application::~Application() {
     if (m_Device) m_Device->Shutdown();
 
 #ifdef _WIN32
+    if (m_HiResTimer) {
+        CloseHandle((HANDLE)m_HiResTimer);
+        m_HiResTimer = nullptr;
+    }
     if (m_InfraReady) {
         timeEndPeriod(1);   // парный к timeBeginPeriod в InitInfrastructure
     }
@@ -202,6 +215,7 @@ void Application::Frame() {
             m_WasFullscreen      = fs;
             m_VsyncOverrideLatch = false;
             m_FastFrameStreak    = 0;
+            m_FrameCapInit       = false;   // ре-анкор pacing-сетки (present path сменился)
         }
 
         if (!m_VsyncOverrideLatch && m_Window->IsVSync() &&
@@ -219,21 +233,36 @@ void Application::Frame() {
             }
         }
     }
+    // Реальный wall-clock интервал кадра (steady_clock) - источник dt для
+    // SOFTWARE-пейсинга: GetTime там даёт DWM vblank-staircase (окно) либо
+    // QPC-экстраполяцию с re-anchor флапами (fullscreen), НЕ совпадающие с
+    // сеткой пейсера → дрожащий alpha даже при ровном fps. wallNow тикает по
+    // тем же steady_clock'ам, что крутят пейсер → dt = ровный cadence кадра.
+    const double wallFrameDt = (m_LastFrameWall > 0.0)
+        ? std::max(0.0, wallNow - m_LastFrameWall)
+        : (m_TargetInterval > 0.0 ? m_TargetInterval : 1.0 / 60.0);
     m_LastFrameWall = wallNow;
 
-    // Software-vsync политика:
-    //   windowed  - всегда (компенсация DWM blit-пути, фазируется к
-    //               vblank-staircase'у GetTime - не дерётся с драйвером);
-    //   fullscreen - только при латче override'а: рабочий драйверный vsync
-    //               в independent flip сам держит refresh, а второй wait
-    //               поверх него дрейфовал бы по фазе и резал fps вдвое.
+    // Software-pacing политика по VsyncMode:
+    //   Software  - ВСЕГДА пейсим на refresh (явный software vsync, swap не
+    //               блокируется драйвером - держим кадр сами по wall-clock'у);
+    //   Hardware  - software-fallback: windowed всегда (компенсация DWM
+    //               blit-пути, фазируется к vblank-staircase'у GetTime),
+    //               fullscreen только при латче override'а (рабочий драйверный
+    //               vsync в independent flip сам держит refresh, второй wait
+    //               поверх дрейфовал бы по фазе и резал fps вдвое);
+    //   Off       - без pacing (free-run).
     double paceInterval = 0.0;
     if (m_TargetFps > 0) {
         paceInterval = 1.0 / (double)m_TargetFps;
-    } else if (m_Window && m_Window->IsVSync() && m_TargetInterval > 0.0 &&
-               (!m_Window->IsFullscreen() || m_VsyncOverrideLatch))
-    {
-        paceInterval = m_TargetInterval;
+    } else if (m_Window && m_TargetInterval > 0.0) {
+        const VsyncMode mode = m_Window->GetVsyncMode();
+        if (mode == VsyncMode::Software) {
+            paceInterval = m_TargetInterval;
+        } else if (mode == VsyncMode::Hardware &&
+                   (!m_Window->IsFullscreen() || m_VsyncOverrideLatch)) {
+            paceInterval = m_TargetInterval;
+        }
     }
     m_PacingActiveDiag = (paceInterval > 0.0);
 
@@ -268,10 +297,27 @@ void Application::Frame() {
             // когда система точна.
             const double sleepUntil = m_NextFramePoint - m_SleepMargin;
             if (sleepUntil > tNow) {
-                const auto micros = std::chrono::microseconds(
-                    (int64_t)((sleepUntil - tNow) * 1'000'000.0));
-                std::this_thread::sleep_for(micros);
-
+                const double waitSec = sleepUntil - tNow;
+#ifdef _WIN32
+                if (m_HiResTimer) {
+                    // High-res waitable timer: relative due-time в 100ns-тиках
+                    // (отрицательное = относительное). Точность ~0.5ms против
+                    // ~1-1.5ms у sleep_for → меньше промахов за дедлайн.
+                    LARGE_INTEGER due;
+                    due.QuadPart = -(LONGLONG)(waitSec * 1.0e7);
+                    if (due.QuadPart < 0 &&
+                        SetWaitableTimerEx((HANDLE)m_HiResTimer, &due,
+                                           0, nullptr, nullptr, nullptr, 0)) {
+                        WaitForSingleObject((HANDLE)m_HiResTimer, INFINITE);
+                    }
+                } else {
+                    std::this_thread::sleep_for(std::chrono::microseconds(
+                        (int64_t)(waitSec * 1'000'000.0)));
+                }
+#else
+                std::this_thread::sleep_for(std::chrono::microseconds(
+                    (int64_t)(waitSec * 1'000'000.0)));
+#endif
                 const double overshoot = wallSec() - sleepUntil;
                 if (overshoot > m_SleepMargin * 0.8) {
                     m_SleepMargin = std::min(overshoot * 1.5, interval * 0.8);
@@ -280,10 +326,24 @@ void Application::Frame() {
 
             while (wallSec() < m_NextFramePoint) { /* spin */ }
         } else {
-            m_NextFramePoint = tNow; // отстали — resync, не догоняем burst'ом
+            // Опоздали к дедлайну (sleep промахнулся за m_NextFramePoint, либо
+            // кадр-работа >= interval). Ординарный overshoot: точку НЕ сбрасываем
+            // к tNow - держим АБСОЛЮТНУЮ сетку (m_NextFramePoint уже на +interval),
+            // следующий sleep самокоротится, долгосрочная частота = ровно
+            // 1/interval. Сброс к now превращал бы каждый overshoot в
+            // перманентную потерю fps (144→~139) и давал бы нерегулярные скачки
+            // интервала → рывки в software-режиме. Только при ГРУБОМ отставании
+            // (> 1 лишнего интервала: пауза/подгрузка/debug-стоп) ре-анкорим к
+            // now - чтобы не копить backlog и не догонять burst-рендером.
+            if (tNow - m_NextFramePoint > interval) {
+                m_NextFramePoint = tNow;
+            }
         }
 
-        m_SleepMargin = std::max(0.0015, m_SleepMargin * 0.998);
+        // Floor маржи: с high-res timer'ом (~0.5ms) busy-spin'у нужно меньше
+        // запаса, чем под грубый sleep_for (~1.5ms) - меньше холостого спина.
+        const double marginFloor = m_HiResTimer ? 0.0006 : 0.0015;
+        m_SleepMargin = std::max(marginFloor, m_SleepMargin * 0.998);
     }
 
     // Очистить strong-refs на ассеты, загруженные в ПРЕДЫДУЩЕМ кадре.
@@ -314,31 +374,43 @@ void Application::Frame() {
     const double rawDt = std::max(0.0, realElapsed - m_TotalDtReturned);
     float dt = (float)rawDt;
     if (m_TargetInterval > 0.0) {
-        const double n = std::round(rawDt / m_TargetInterval);
-        if (n > 0.0) {
-            const double snapped = n * m_TargetInterval;
-            // Tolerance 2ms покрывает typical vsync slip (±0.5-1ms) и нашу
-            // sleep_for precision. Шире — рискуем snap'ать реальные frame
-            // hiccup'ы (5-10ms), что нельзя — game должен видеть hitch и
-            // среагировать.
-            //
-            // Исключение - fullscreen с РАБОЧИМ vsync'ом (запрошен + override
-            // не залатчен, кадры не обгоняют refresh): GetTime там - сырой
-            // QPC (DWM спит, vblank-staircase недоступен) со scheduler-шумом
-            // ±1-3ms, а реальное display-время квантовано vblank'ами.
-            // Отклонение - чисто шум измерения; снапаем до 45% интервала.
-            // Реальный hitch (>= 2 интервалов) остаётся честным n*interval.
-            double tol = 0.002;
-            if (m_Window && m_Window->IsFullscreen() && m_Window->IsVSync() &&
-                !m_VsyncOverrideLatch)
-            {
-                tol = m_TargetInterval * 0.45;
-            }
+        // Trust-path (dt = N*refresh, безусловный снап) корректен ТОЛЬКО когда
+        // present реально залочен на vblank ДРАЙВЕРОМ: кадры физически выводятся
+        // на refresh-границах, поэтому равномерный alpha совпадает с равномерным
+        // выводом. Это Hardware-режим с РАБОЧИМ (не override'нутым) драйверным
+        // vsync'ом - и fullscreen (independent flip), и окно (DWM composit +
+        // DwmFlush). Там GetTime в fullscreen - сырой QPC (DWM усыпил композитор,
+        // vblank-staircase замёрз) со scheduler-шумом ±1-3ms и source-флапами
+        // (zero-dt/выбросы); шум через snap-tolerance/carry ломал шаг
+        // accumulator'а → дёрганый RenderAlpha. Раз present залочен на refresh -
+        // "доверяем vsync": dt = N*refresh, N>=1 (кадр презентнут → refresh
+        // прошёл, гасит zero-dt флапы), снап безусловный - шум не течёт в
+        // accumulator. Реальный multi-refresh hitch = честный N*interval.
+        //
+        // А вот когда кадр держит SOFTWARE-ПЕЙСЕР (Software-режим, либо Hardware
+        // с залатченным override'ом - драйвер форсит vsync off) - present НЕ
+        // синхронизирован с vblank (swapInterval 0): кадры выводятся в моменты
+        // пейсера. Здесь dt берём НЕ из GetTime, а из wallFrameDt (steady_clock,
+        // та же шкала, что крутит пейсер): GetTime даёт DWM vblank-staircase
+        // (окно) / QPC-extrap с re-anchor флапами (fullscreen) - не по сетке
+        // пейсера → дрожащий alpha даже при ровном fps. wallFrameDt = реальный
+        // интервал кадра по часам пейсера → alpha ровно трекает cadence.
+        const bool vblankLocked =
+            m_Window && m_TargetFps == 0 &&
+            m_Window->GetVsyncMode() == VsyncMode::Hardware &&
+            !m_VsyncOverrideLatch;
 
-            if (std::abs(rawDt - snapped) < tol) {
-                dt = (float)snapped;
+        if (vblankLocked) {
+            double n = std::round(rawDt / m_TargetInterval);
+            if (n < 1.0) {
+                n = 1.0;
             }
+            dt = (float)(n * m_TargetInterval);
+        } else if (m_PacingActiveDiag) {
+            dt = (float)wallFrameDt;
         }
+        // иначе (vsync-off free-run, без пейсинга) dt = rawDt (реальный,
+        // уже clamp'нут >= 0).
     }
     m_TotalDtReturned += (double)dt;
     // Экспортируем dt как Time::DeltaTime() — Unity-equivalent для game-code'а.

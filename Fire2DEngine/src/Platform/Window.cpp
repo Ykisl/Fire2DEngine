@@ -24,7 +24,8 @@ static void GlfwErrorCallback(int code, const char* desc) {
 
 Window::Window(const WindowDesc& desc)
     : m_Width(desc.width), m_Height(desc.height),
-      m_Fullscreen(desc.fullscreen), m_VSync(desc.vsync),
+      m_Fullscreen(desc.fullscreen),
+      m_VsyncMode(desc.vsync ? desc.vsyncMode : VsyncMode::Off),
       m_AllowMaximize(desc.allowMaximize),
       m_WindowedW(desc.width), m_WindowedH(desc.height) {
 
@@ -112,7 +113,7 @@ Window::Window(const WindowDesc& desc)
         });
 
     glfwMakeContextCurrent(m_Handle);
-    glfwSwapInterval(desc.vsync ? 1 : 0);
+    glfwSwapInterval(m_VsyncMode == VsyncMode::Hardware ? 1 : 0);
 
     // Запоминаем geometry windowed-positionа — нужно при возврате из
     // fullscreen в SetFullscreen(false).
@@ -157,8 +158,9 @@ void Window::SwapBuffers() {
     // после swap'а синхронизирует цикл с composition pass'ом - канонический
     // фикс (эмуляторы используют его именно для этого). Цена: +1 кадр
     // latency. Fullscreen borderless получает independent flip - там DWM
-    // не на пути и flush не нужен.
-    if (m_VSync && !m_Fullscreen) {
+    // не на пути и flush не нужен. Только Hardware-режим: Software сам пейсит
+    // кадр по wall-clock'у (DwmFlush ему не нужен), Off - free-run.
+    if (m_VsyncMode == VsyncMode::Hardware && !m_Fullscreen) {
         DwmFlush();
     }
 #endif
@@ -218,12 +220,18 @@ void Window::SetFullscreen(bool fullscreen) {
         m_Fullscreen = false;
     }
     // VSync теряется при смене monitor — переустанавливаем.
-    glfwSwapInterval(m_VSync ? 1 : 0);
+    glfwSwapInterval(m_VsyncMode == VsyncMode::Hardware ? 1 : 0);
 }
 
 void Window::SetVSync(bool vsync) {
-    m_VSync = vsync;
-    if (m_Handle) glfwSwapInterval(vsync ? 1 : 0);
+    SetVsyncMode(vsync ? VsyncMode::Hardware : VsyncMode::Off);
+}
+
+void Window::SetVsyncMode(VsyncMode mode) {
+    m_VsyncMode = mode;
+    // Только Hardware блокирует swap драйвером; Software/Off → interval 0
+    // (Software пейсится в Application по wall-clock'у).
+    if (m_Handle) glfwSwapInterval(mode == VsyncMode::Hardware ? 1 : 0);
 }
 
 void Window::SetTitle(const std::string& title) {

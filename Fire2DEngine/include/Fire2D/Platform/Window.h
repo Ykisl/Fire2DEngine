@@ -10,12 +10,25 @@ struct GLFWwindow;
 
 namespace Fire2D {
 
+// Режим вертикальной синхронизации - явный контроль present-pacing
+// (frame-loop в Application) + тест-инструмент:
+//   Hardware - glfwSwapInterval(1): драйвер блокирует swap на vblank. Если
+//              драйвер форсит vsync off (панель NVIDIA/AMD) - движок ловит
+//              это (32 кадра быстрее половины refresh'а) и сам включает
+//              software pacing как fallback. Дефолт.
+//   Software - glfwSwapInterval(0) + движок ВСЕГДА сам пейсит кадр на refresh
+//              по непрерывному wall-clock (детерминированный software vsync,
+//              без оглядки на драйвер). Когда hw-vsync ненадёжен.
+//   Off      - без vsync и без pacing: free-run (тысячи fps, dev-тест jitter'а).
+enum class VsyncMode { Off, Hardware, Software };
+
 struct WindowDesc {
     std::string title       = "Fire2D";
     uint32_t    width       = 1280;
     uint32_t    height      = 720;
     bool        fullscreen  = false;   // borderless-fullscreen на primary monitor
-    bool        vsync       = true;    // glfwSwapInterval(1) при true
+    bool        vsync       = true;    // false → VsyncMode::Off; true → vsyncMode
+    VsyncMode   vsyncMode   = VsyncMode::Hardware;  // режим при vsync=true
     bool        resizable   = true;
     int         monitor     = 0;       // -1 = текущий primary monitor
 
@@ -57,7 +70,8 @@ public:
         return (m_Height > 0) ? (float)m_Width / (float)m_Height : 1.0f;
     }
     bool        IsFullscreen() const { return m_Fullscreen; }
-    bool        IsVSync()      const { return m_VSync; }
+    bool        IsVSync()      const { return m_VsyncMode != VsyncMode::Off; }
+    VsyncMode   GetVsyncMode() const { return m_VsyncMode; }
     GLFWwindow* Native()       const { return m_Handle; }
 
     // Wall-время последнего SwapBuffers (swap + опц. DwmFlush), сек.
@@ -73,7 +87,8 @@ public:
     // last-windowed size.
     void SetSize       (uint32_t width, uint32_t height);
     void SetFullscreen (bool fullscreen);
-    void SetVSync      (bool vsync);
+    void SetVSync      (bool vsync);            // compat: true→Hardware, false→Off
+    void SetVsyncMode  (VsyncMode mode);
     void SetTitle      (const std::string& title);
 
     // Срабатывает синхронно из обработчика ресайза GLFW. На Windows Win32
@@ -93,7 +108,7 @@ private:
     uint32_t       m_Width       = 0;
     uint32_t       m_Height      = 0;
     bool           m_Fullscreen  = false;
-    bool           m_VSync       = true;
+    VsyncMode      m_VsyncMode   = VsyncMode::Hardware;
     bool           m_AllowMaximize = true;
     // Сохраняем geometry windowed-режима — чтобы восстановить при
     // SetFullscreen(false) после SetFullscreen(true).
