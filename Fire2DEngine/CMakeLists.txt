@@ -365,6 +365,7 @@ if(TARGET Fire2DShaderc)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Sprite.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Line.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/SDF_Text.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/LinearPresent.shader)
 endif()
 
 # -----------------------------------------------------------------------------

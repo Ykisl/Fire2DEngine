@@ -18,6 +18,7 @@
 #include "Fire2D/RHI/RenderState.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
 #include "Fire2D/Platform/PlatformTime.h"
+#include "Fire2D/Shading/ShaderAsset.h"
 
 #include <GLFW/glfw3.h>
 
@@ -28,6 +29,13 @@
 #ifdef __EMSCRIPTEN__
     #include <emscripten.h>
 #endif
+
+namespace Fire2D::Shading {
+    // Встроенный present-шейдер linear-пайплайна — .fgs байт-массив,
+    // генерируется Fire2DShaderc'ом при билде (тот же приём, что kShader_Sprite).
+    extern const std::uint8_t kShader_LinearPresent[];
+    extern const std::size_t  kShader_LinearPresent_Size;
+}
 
 namespace Fire2D {
 
@@ -517,40 +525,22 @@ bool Application::EnsureSceneRT(uint32_t w, uint32_t h) {
 }
 
 void Application::PresentLinearFrame() {
-    // Lazy-init present-ресурсов: passthrough-VS (a_Pos = clip-space, без
-    // камеры/u_ViewProj) + OETF-FS. Blend OFF (непрозрачная 1:1 копия).
+    // Lazy-init present-ресурсов. Шейдер — движковый built-in LinearPresent
+    // (HLSL → Fire2DShaderc → мульти-таргет .fgs, EMBED), грузится тем же
+    // путём, что Sprite/Line/SDF_Text: ParseShaderBinary + Shader::FromBinary.
+    // НИКАКОГО backend-специфичного GLSL в Application — RHI-абстракция не
+    // протекает, present-pass портируется на Vulkan/D3D/Metal автоматически.
+    // VS — passthrough (a_Pos уже clip-space, без камеры/u_ViewProj), FS — OETF.
     if (!m_PresentMat) {
-        static const char* kVS =
-            "#version 300 es\n"
-            "precision highp float;\n"
-            "layout(location=0) in vec2 a_Pos;\n"
-            "layout(location=1) in vec2 a_UV;\n"
-            "layout(location=2) in vec4 a_Color;\n"
-            "out vec2 v_UV;\n"
-            "void main(){ v_UV = a_UV; gl_Position = vec4(a_Pos, 0.0, 1.0); }\n";
-        static const char* kFS =
-            "#version 300 es\n"
-            "precision mediump float;\n"
-            "in vec2 v_UV;\n"
-            "uniform sampler2D _MainTex;\n"
-            "uniform int u_ApplyOETF;\n"     // 1 = encode linear->sRGB в шейдере
-            "out vec4 o_Color;\n"
-            "vec3 linToSrgb(vec3 c){\n"
-            "  vec3 lo = c * 12.92;\n"
-            "  vec3 hi = 1.055 * pow(c, vec3(1.0/2.4)) - 0.055;\n"
-            "  return mix(lo, hi, step(vec3(0.0031308), c));\n"
-            "}\n"
-            "void main(){\n"
-            "  vec4 c = texture(_MainTex, v_UV);\n"
-            "  if (u_ApplyOETF != 0) c.rgb = linToSrgb(c.rgb);\n"
-            "  o_Color = c;\n"
-            "}\n";
-        RHI::RenderState st;
-        st.blend.enabled = false;
-        auto shader = Graphics::Shader::FromSource(
-            kVS, kFS, Graphics::StandardVertex2DLayout(), st, "LinearPresent");
+        auto asset = Shading::ParseShaderBinary(
+            Shading::kShader_LinearPresent, Shading::kShader_LinearPresent_Size);
+        if (!asset) {
+            FIRE2D_ERROR("Application: failed to parse embedded LinearPresent shader");
+            return;
+        }
+        auto shader = Graphics::Shader::FromBinary(*asset);  // layout из reflection
         if (!shader) {
-            FIRE2D_ERROR("Application: linear present shader compile failed");
+            FIRE2D_ERROR("Application: failed to build LinearPresent pipeline");
             return;
         }
         m_PresentMat  = std::make_shared<Graphics::Material>(shader);
@@ -563,7 +553,7 @@ void Application::PresentLinearFrame() {
     m_PresentMat->SetTexture("_MainTex", m_SceneRT->AsTexture(), 0);
     // OETF в шейдере нужен только если backbuffer НЕ кодирует аппаратно
     // (GLES3/WebGL2 = true → нужен; будущий _SRGB swapchain = false → skip).
-    m_PresentMat->SetInt("u_ApplyOETF", m_Device->BackbufferIsSrgbEncoded() ? 0 : 1);
+    m_PresentMat->SetFloat("_ApplyOETF", m_Device->BackbufferIsSrgbEncoded() ? 0.0f : 1.0f);
     m_PresentMesh->Draw();
 }
 
