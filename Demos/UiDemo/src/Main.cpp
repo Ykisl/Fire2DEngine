@@ -214,7 +214,7 @@ public:
             rt->anchoredPosition = { -24.0f, -24.0f };
 
             auto* img = score->AddComponent<Image>();
-            // Pre-baked .texture из .fres — F2DT magic, mipchain, без
+            // Pre-baked .ftex из .fres — F2DT magic, mipchain, без
             // stb_image-decode на runtime.
             img->texture = Assets::LoadTexture("fres://Sprites/TestCircle");
             img->color   = { 1.0f, 1.0f, 1.0f, 1.0f };

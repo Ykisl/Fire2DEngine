@@ -6,7 +6,7 @@
 #include <cstdint>
 
 // .fsa (Fire Sprite Atlas) — prebake'нутая мета-инфо для группы спрайтов,
-// упакованных в один атлас (`<name>_atlas.texture`). Запекается
+// упакованных в один атлас (`<name>_atlas.ftex`). Запекается
 // Fire2DAtlasc'ом из текстового `.spriteatlas` файла.
 //
 // LAYOUT (little-endian, packed):

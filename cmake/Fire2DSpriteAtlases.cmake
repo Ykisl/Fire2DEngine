@@ -1,4 +1,4 @@
-# Fire2DSpriteAtlases.cmake — bake .spriteatlas → .fsa + _atlas.texture пара.
+# Fire2DSpriteAtlases.cmake — bake .spriteatlas → .fsa + _atlas.ftex пара.
 #
 # Usage:
 #   fire2d_add_spriteatlases(TARGET     <exe-target>
@@ -9,12 +9,12 @@
 # Что происходит:
 #   - GLOB_RECURSE по SOURCE_DIR/*.spriteatlas
 #   - Для каждого <name>.spriteatlas регистрирует custom_command:
-#       Fire2DAtlasc → <cooked>/<rel>/<name>.fsa + <cooked>/<rel>/<name>_atlas.texture
-#   - texture-uri = "<rel-stem>_atlas" (после STRIP_EXT .texture в .fres
+#       Fire2DAtlasc → <cooked>/<rel>/<name>.fsa + <cooked>/<rel>/<name>_atlas.ftex
+#   - texture-uri = "<rel-stem>_atlas" (после STRIP_EXT .ftex в .fres
 #     этот стем и попадает; .fsa изнутри ссылается на него)
 #   - Custom target <TARGET>_SpriteAtlases в dep-граф TARGET'а
 #
-# Затем fire2d_add_pack по умолчанию STRIP_EXT .texture .fnt .fam .fsa →
+# Затем fire2d_add_pack по умолчанию STRIP_EXT .ftex .fnt .fam .fsa →
 # entry в .fres называется <rel-stem> (для .fsa) и <rel-stem>_atlas (для
 # texture). Runtime: Assets::LoadSpriteAtlas("fres://<rel-stem>").
 
@@ -68,7 +68,7 @@ function(fire2d_add_spriteatlases)
         endif()
 
         set(_outFsa "${_subdir}/${_stem}.fsa")
-        set(_outTex "${_subdir}/${_stem}_atlas.texture")
+        set(_outTex "${_subdir}/${_stem}_atlas.ftex")
 
         add_custom_command(
             OUTPUT  "${_outFsa}" "${_outTex}"
@@ -78,7 +78,7 @@ function(fire2d_add_spriteatlases)
                     --output-texture "${_outTex}"
                     --texture-uri    "${_uri_stem}"
             DEPENDS "${_decl}" Fire2DAtlasc
-            COMMENT "Fire2DAtlasc: ${_rel} → ${_stem}.fsa + ${_stem}_atlas.texture"
+            COMMENT "Fire2DAtlasc: ${_rel} → ${_stem}.fsa + ${_stem}_atlas.ftex"
             VERBATIM
         )
         list(APPEND _all_outputs "${_outFsa}" "${_outTex}")

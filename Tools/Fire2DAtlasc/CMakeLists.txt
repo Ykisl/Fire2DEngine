@@ -1,4 +1,4 @@
-# Fire2DAtlasc — offline компилятор .spriteatlas (текст) в .fsa + .texture
+# Fire2DAtlasc — offline компилятор .spriteatlas (текст) в .fsa + .ftex
 # пару. Использует stb_image для decode source PNG/JPG и stb_rect_pack для
 # bin packing'а в один атлас.
 

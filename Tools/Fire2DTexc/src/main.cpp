@@ -1,14 +1,14 @@
-// Fire2DTexc — offline: PNG/JPG/TGA/BMP → .texture (Fire2D Texture).
+// Fire2DTexc — offline: PNG/JPG/TGA/BMP → .ftex (Fire2D Texture).
 //
 // Usage:
-//   Fire2DTexc --input <png> --output <name.texture>
+//   Fire2DTexc --input <png> --output <name.ftex>
 //              [--mipmaps]            генерить mipchain box-filter'ом
 //              [--srgb]               пометить как sRGB color space
 //              [--premul]             умножить RGB на A (premultiplied)
 //              [--single-channel]     R8 (только красный канал)
 //              [--verbose]
 //
-// Engine convention: pixel data в .texture лежит **top-down** (row 0 = top
+// Engine convention: pixel data в .ftex лежит **top-down** (row 0 = top
 // of image, PNG-natural — как мы видим картинку). RHI слой адаптирует под
 // native UV-convention backend'а на upload'е. Никаких per-tool flip опций.
 
@@ -49,9 +49,9 @@ struct CliArgs {
 
 void PrintUsage() {
     std::cerr <<
-        "Fire2DTexc — compile PNG/JPG/TGA into .texture blob\n\n"
+        "Fire2DTexc — compile PNG/JPG/TGA into .ftex blob\n\n"
         "Usage:\n"
-        "  Fire2DTexc --input <image> --output <name.texture>\n"
+        "  Fire2DTexc --input <image> --output <name.ftex>\n"
         "             [--mipmaps] [--srgb] [--premul]\n"
         "             [--single-channel] [--verbose]\n";
 }

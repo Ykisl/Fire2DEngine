@@ -1,4 +1,4 @@
-// Fire2DAtlasc — пёкет text .spriteatlas в .fsa + .texture (атласная
+// Fire2DAtlasc — пёкет text .spriteatlas в .fsa + .ftex (атласная
 // картинка) пару. Использует stb_image для decode source PNG и
 // stb_rect_pack для bin-packing'а.
 //
@@ -27,12 +27,12 @@
 //
 // Output:
 //   <out_dir>/<name>.fsa             — F2DA blob (sprite info + texture ref)
-//   <out_dir>/<name>_atlas.texture   — F2DT blob (атласная картинка RGBA8)
+//   <out_dir>/<name>_atlas.ftex   — F2DT blob (атласная картинка RGBA8)
 //
 // CLI:
 //   Fire2DAtlasc --input <file.spriteatlas>
 //                --output-fsa     <name.fsa>
-//                --output-texture <name_atlas.texture>
+//                --output-texture <name_atlas.ftex>
 //                --texture-uri    <stem-в-.fres-после-strip-ext, default basename>
 //                [--verbose]
 
@@ -80,11 +80,11 @@ struct CliArgs {
 
 void PrintUsage() {
     std::cerr <<
-        "Fire2DAtlasc — compile .spriteatlas into .fsa + .texture\n\n"
+        "Fire2DAtlasc — compile .spriteatlas into .fsa + .ftex\n\n"
         "Usage:\n"
         "  Fire2DAtlasc --input <file.spriteatlas>\n"
         "               --output-fsa     <out.fsa>\n"
-        "               --output-texture <out.texture>\n"
+        "               --output-texture <out.ftex>\n"
         "               [--texture-uri <stem>]   default = stem of --output-texture\n"
         "               [--verbose]\n";
 }
@@ -108,7 +108,7 @@ bool ParseCli(int argc, char** argv, CliArgs& out) {
         PrintUsage(); return false;
     }
     if (out.textureUri.empty()) {
-        // По умолчанию = stem .texture файла (например "ui_atlas").
+        // По умолчанию = stem .ftex файла (например "ui_atlas").
         out.textureUri = out.outTexture.stem().generic_string();
     }
     return true;
@@ -408,7 +408,7 @@ bool PackImages(std::vector<SourceImage>&& images, int padding, int extrude,
     return true;
 }
 
-// --- Сериализация .texture (F2DT) — minimal Raw RGBA8 без mipchain ----------
+// --- Сериализация .ftex (F2DT) — minimal Raw RGBA8 без mipchain ----------
 
 std::vector<uint8_t> SerializeTextureBlob(int w, int h, const std::vector<uint8_t>& pixels) {
     TextureHeader header{};

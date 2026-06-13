@@ -1,4 +1,4 @@
-// Fire2DSpritec — offline: `.sprite` (declarative) → `.texture` + `.fspr`.
+// Fire2DSpritec — offline: `.sprite` (declarative) → `.ftex` + `.fspr`.
 //
 // Source синтаксис (text):
 //
@@ -22,15 +22,15 @@
 //   }
 //
 // Output:
-//   <out_dir>/<stem>.texture       — F2DT blob (baked pixel data)
-//   <out_dir>/<stem>.fspr          — F2SP blob (name, pivot, ссылка на .texture)
+//   <out_dir>/<stem>.ftex       — F2DT blob (baked pixel data)
+//   <out_dir>/<stem>.fspr          — F2SP blob (name, pivot, ссылка на .ftex)
 //
 // `.fspr` хранит texture URI как stem (без extension) — после default
 // STRIP_EXT в fire2d_add_pack runtime URI = "fres://<stem>".
 //
 // CLI:
 //   Fire2DSpritec --input <file.sprite>
-//                 --output-texture <out.texture>
+//                 --output-texture <out.ftex>
 //                 --output-fspr    <out.fspr>
 //                 [--texture-uri   <stem>]   default = stem of --output-texture
 //                 [--verbose]
@@ -74,10 +74,10 @@ struct CliArgs {
 
 void PrintUsage() {
     std::cerr <<
-        "Fire2DSpritec — compile .sprite → .texture + .fspr\n\n"
+        "Fire2DSpritec — compile .sprite → .ftex + .fspr\n\n"
         "Usage:\n"
         "  Fire2DSpritec --input <file.sprite>\n"
-        "                --output-texture <out.texture>\n"
+        "                --output-texture <out.ftex>\n"
         "                --output-fspr    <out.fspr>\n"
         "                [--texture-uri <stem>]   default = stem of --output-texture\n"
         "                [--verbose]\n";

@@ -1,4 +1,4 @@
-# Fire2DTextures.cmake — bulk-bake PNG/JPG/TGA/BMP в .texture.
+# Fire2DTextures.cmake — bulk-bake PNG/JPG/TGA/BMP в .ftex.
 #
 # Usage:
 #   fire2d_add_textures(TARGET     <exe-target>
@@ -11,12 +11,12 @@
 #                       [EXCLUDE <regex>])        # фильтр относ. пути
 #
 # Сканит SOURCE_DIR на configure-step, для каждого matching файла
-# регистрирует custom_command: Fire2DTexc.exe <src> → <cooked>/<relpath>.texture.
-# Custom target <TARGET>_Textures зависит от всех .texture'ов и attached
+# регистрирует custom_command: Fire2DTexc.exe <src> → <cooked>/<relpath>.ftex.
+# Custom target <TARGET>_Textures зависит от всех .ftex'ов и attached
 # к <TARGET> через add_dependencies.
 #
-# Затем fire2d_add_pack(SOURCES SOURCE_DIR cooked-dir) подхватит .texture
-# из cooked-dir и упакует в .fres (с автоматическим STRIP_EXT .texture).
+# Затем fire2d_add_pack(SOURCES SOURCE_DIR cooked-dir) подхватит .ftex
+# из cooked-dir и упакует в .fres (с автоматическим STRIP_EXT .ftex).
 
 function(fire2d_add_textures)
     set(_opts MIPMAPS SRGB PREMUL)
@@ -79,9 +79,9 @@ function(fire2d_add_textures)
         get_filename_component(_relDir "${_rel}" DIRECTORY)
         get_filename_component(_stem   "${_rel}" NAME_WE)
         if(_relDir)
-            set(_out "${FT_OUTPUT_DIR}/${_relDir}/${_stem}.texture")
+            set(_out "${FT_OUTPUT_DIR}/${_relDir}/${_stem}.ftex")
         else()
-            set(_out "${FT_OUTPUT_DIR}/${_stem}.texture")
+            set(_out "${FT_OUTPUT_DIR}/${_stem}.ftex")
         endif()
 
         add_custom_command(
@@ -91,7 +91,7 @@ function(fire2d_add_textures)
                     --output "${_out}"
                     ${_extra_args}
             DEPENDS "${_src}" Fire2DTexc
-            COMMENT "Fire2DTexc: ${_rel} → ${_stem}.texture"
+            COMMENT "Fire2DTexc: ${_rel} → ${_stem}.ftex"
             VERBATIM
         )
         list(APPEND _all_texture_outputs "${_out}")

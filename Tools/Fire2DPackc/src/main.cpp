@@ -11,7 +11,7 @@
 //                                          (можно несколько раз). default — нет.
 //               [--strip-ext <.ext>]      для файлов с этим расширением — хранить
 //                                          в .fres имя без extension (cooked
-//                                          artifacts типа .fnt/.texture)
+//                                          artifacts типа .fnt/.ftex)
 //               [--verbose]               детальный лог
 //
 // Multi-input: ассеты сливаются в один логический namespace. Если одинаковое
@@ -51,7 +51,7 @@ struct CliArgs {
     bool                     forceRaw  = false;
     bool                     verbose   = false;
     std::vector<std::string> excludeExts; // ".font", ".tmp" — lowercased
-    std::vector<std::string> stripExts;   // ".fnt", ".texture" — lowercased
+    std::vector<std::string> stripExts;   // ".fnt", ".ftex" — lowercased
 };
 
 void PrintUsage() {
@@ -189,7 +189,7 @@ std::string MaybeStripExt(const std::string& relPath,
 // Сканит все input dirs в общий map<relPath, AssetFile>. При дубликате
 // последний input побеждает (overlay-семантика для cooked поверх source).
 // stripExts применяется к final имени ПОСЛЕ дедуп ключа (дедуп на полном
-// имени с extension, чтобы Player.png и Player.texture не collide'или
+// имени с extension, чтобы Player.png и Player.ftex не collide'или
 // если оба попали).
 std::vector<AssetFile> ScanFolders(const std::vector<fs::path>& roots,
                                      const std::vector<std::string>& excludeExts,

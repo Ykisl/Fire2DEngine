@@ -881,7 +881,7 @@ VFS (mounted .fres), при промахе fallback на `std::ifstream(path)`. 
 ```
 Demos/<MyDemo>/assets/                  ← source (PNG, OGG, .font, ...)
                 ↓ fire2d_add_font / fire2d_add_textures / ...
-build/.../cooked-assets/                ← intermediate (.fnt, .texture)
+build/.../cooked-assets/                ← intermediate (.fnt, .ftex)
                 ↓ fire2d_add_pack → Fire2DPackc.exe
 bin/<MyDemo>.fres                       ← shipped bundle
 ```
@@ -899,7 +899,7 @@ fire2d_add_font(TARGET DemoMyDemo
                 ASSET assets/SegoeUI.font
                 OUTPUT_DIR "${_cooked}")
 
-# Bulk PNG/JPG/TGA → cooked/<...>/<name>.texture (опционально mipchain)
+# Bulk PNG/JPG/TGA → cooked/<...>/<name>.ftex (опционально mipchain)
 fire2d_add_textures(TARGET     DemoMyDemo
                     SOURCE_DIR assets
                     OUTPUT_DIR "${_cooked}"
@@ -916,9 +916,9 @@ fire2d_add_pack(TARGET      DemoMyDemo
 `SOURCES` принимает несколько папок — мерж по relative path. Дубликаты
 overlay'ятся (последний выигрывает) — позволяет cooked'у перекрывать source.
 
-**STRIP_EXT** в `fire2d_add_pack` по умолчанию = `.fnt .texture` — cooked
+**STRIP_EXT** в `fire2d_add_pack` по умолчанию = `.fnt .ftex` — cooked
 artefacts хранятся в `.fres` БЕЗ расширения (Unity-style). Это значит:
-`assets/Sprites/Player.png` → `cooked/Sprites/Player.texture` → entry в
+`assets/Sprites/Player.png` → `cooked/Sprites/Player.ftex` → entry в
 `.fres` = `Sprites/Player`, runtime пишет `Assets::LoadTexture("fres://Sprites/Player")`.
 
 ### Runtime
@@ -935,7 +935,7 @@ public:
 };
 
 // Внутри сцены — URI без расширений (cooked stripped):
-auto tex  = Assets::LoadTexture("fres://Sprites/Player");   // .texture
+auto tex  = Assets::LoadTexture("fres://Sprites/Player");   // .ftex
 auto font = Assets::LoadFont   ("fres://SegoeUI");          // .fnt
 auto clip = Assets::LoadAudioClip("fres://Audio/laser.ogg"); // .ogg (raw)
 ```
@@ -964,7 +964,7 @@ CRC32 (IEEE 802.3) проверяется на двух уровнях: per-entr
 Build без интернета. zstd может добавиться позже как extra FpckCodec value
 (старые .fres продолжат читаться).
 
-### `.texture` — pre-baked texture формат
+### `.ftex` — pre-baked texture формат
 
 PNG/JPG/TGA декодируются один раз `Fire2DTexc`'ом, на диск ложится плотный
 pixel blob + опциональный mipchain. Runtime берёт байты прямой memcpy в
@@ -988,7 +988,7 @@ fall-through на stb_image (для raw PNG из dev-overlay). `RHI::TextureDesc
 явно через `glTexImage2D` per-level (без `glGenerateMipmap`).
 
 **Y-orientation invariant**: pixel data во ВСЁМ engine space — **top-down**
-(row 0 = top of image, PNG-natural). Это касается decoded PNG, `.texture`
+(row 0 = top of image, PNG-natural). Это касается decoded PNG, `.ftex`
 mip-chains, font glyph atlases, и procedural-pixel buffers, которые
 передаются в `Texture::FromPixels`. Никаких per-call flip опций.
 
@@ -1003,7 +1003,7 @@ bottom-up buffer (например glReadPixels), используй `Fire2D::IO
 перед передачей в `Texture::FromPixels`.
 
 `FlipYBaked` flag в `TextureHeader::flags` оставлен для будущей backward
-compat (старые .texture могут быть pre-flipped). Новые `.texture` от
+compat (старые .ftex могут быть pre-flipped). Новые `.ftex` от
 Fire2DTexc/Spritec этот flag НЕ ставят — pixel data всегда top-down.
 
 ### UV convention для `Sprite::uvRect` / `Image.uvRect` / glyph UV
@@ -1049,7 +1049,7 @@ sampling, custom geometry с прямым shader-доступом.
 
 Fire2DTexc CLI:
 ```
-Fire2DTexc --input <png> --output <name.texture>
+Fire2DTexc --input <png> --output <name.ftex>
            [--mipmaps] [--srgb] [--premul]
            [--single-channel] [--flip-y]
 ```
@@ -1161,7 +1161,7 @@ Fire2DManifestc --input <file.manifest> --output <out.fam> [--verbose]
 Несколько source PNG'ов запекаются Fire2DAtlasc'ом в один атлас (через
 stb_rect_pack). Получается пара:
 - `<name>.fsa` (F2DA blob) — sprite info: UV rect, pixelSize, pivot для каждого
-- `<name>_atlas.texture` (F2DT blob) — RGBA8 атласная картинка
+- `<name>_atlas.ftex` (F2DT blob) — RGBA8 атласная картинка
 
 Все спрайты внутри одного атласа = одна texture = **один draw call** на
 SpriteBatch. Это и есть смысл атласа.
@@ -1208,8 +1208,8 @@ fire2d_add_spriteatlases(TARGET     DemoX
                           SOURCE_DIR assets
                           OUTPUT_DIR "${_cooked}"
                           EXCLUDE    "AtlasSrc/")  # не паковать source отдельно
-# Default STRIP_EXT в fire2d_add_pack включает .fsa и .texture →
-# entries в .fres: "shapes" (.fsa) и "shapes_atlas" (.texture stem).
+# Default STRIP_EXT в fire2d_add_pack включает .fsa и .ftex →
+# entries в .fres: "shapes" (.fsa) и "shapes_atlas" (.ftex stem).
 # .fsa внутри ссылается на "shapes_atlas" как texture path.
 ```
 
@@ -1269,7 +1269,7 @@ spriteatlas "shapes" group=ui priority=15
 ```
 Fire2DAtlasc --input <file.spriteatlas>
              --output-fsa     <out.fsa>
-             --output-texture <out_atlas.texture>
+             --output-texture <out_atlas.ftex>
              [--texture-uri <stem>]   default = stem of --output-texture
              [--verbose]
 ```
@@ -1279,7 +1279,7 @@ Fire2DAtlasc --input <file.spriteatlas>
 Для sprite'ов которые **не помещаются в атлас** (большие боссы, фоны,
 unique-art) — `.sprite` declaration source, аналог `.font`/`.spriteatlas`,
 но описывает один image + sprite metadata (pivot, имя). Bake'ится
-Fire2DSpritec'ом в пару `.texture` (image data) + `.fspr` (metadata).
+Fire2DSpritec'ом в пару `.ftex` (image data) + `.fspr` (metadata).
 
 Source `.sprite`:
 ```
@@ -1304,7 +1304,7 @@ fire2d_add_sprites(TARGET DemoX SOURCE_DIR assets/StandaloneSprites/)
 
 В .fres после default STRIP_EXT (`.fspr` теперь тоже стрипается):
 - `Hero` ← `.fspr` (metadata)
-- `Hero_image` ← `.texture` (image, "_image" suffix защищает от collision'а
+- `Hero_image` ← `.ftex` (image, "_image" suffix защищает от collision'а
   stem'ов; аналог `_atlas` у атласов)
 
 Runtime:
@@ -1331,7 +1331,7 @@ Manifest type: `ManifestAssetType::Sprite = 7`.
 
 ```
 Fire2DSpritec --input <file.sprite>
-              --output-texture <out.texture>
+              --output-texture <out.ftex>
               --output-fspr    <out.fspr>
               [--texture-uri <stem>]   default = stem of --output-texture
               [--verbose]

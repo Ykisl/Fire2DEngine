@@ -8,7 +8,7 @@ namespace Fire2D::IO {
 
 #pragma pack(push, 1)
 
-// Header .texture blob'а. После него идёт mipchain: mip0 = первые
+// Header .ftex blob'а. После него идёт mipchain: mip0 = первые
 // width*height*bpp байт, mip1 = (width/2)*(height/2)*bpp, и т.д. mipCount раз.
 // Если mipCount == 1 — только mip 0.
 struct TextureHeader {

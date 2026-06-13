@@ -5,7 +5,7 @@
 // возвращаемый RGBA8 буфер в **image-natural top-down convention**
 // (row 0 = TOP of image, как мы видим PNG глазами).
 //
-// Convention движка: ВСЁ engine-space pixel data (decode result, .texture
+// Convention движка: ВСЁ engine-space pixel data (decode result, .ftex
 // blobs, procedural buffers, font glyph atlases) — top-down. RHI слой
 // (`GLES3Device::CreateTexture` и future Vulkan/D3D/Metal) сам адаптирует
 // под native UV-convention своего API:

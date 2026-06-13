@@ -73,7 +73,7 @@ std::shared_ptr<Texture> Texture::FromTextureBlob(
     const void* data, size_t size, const TextureOptions& opts)
 {
     if (size < sizeof(IO::TextureHeader)) {
-        FIRE2D_ERROR("Texture: .texture blob too small for header");
+        FIRE2D_ERROR("Texture: .ftex blob too small for header");
         return nullptr;
     }
     IO::TextureHeader header{};
@@ -83,7 +83,7 @@ std::shared_ptr<Texture> Texture::FromTextureBlob(
                   : header.format == IO::TextureFormat::R8    ? RHI::PixelFormat::R8
                   : RHI::PixelFormat::Unknown;
     if (pf == RHI::PixelFormat::Unknown) {
-        FIRE2D_ERROR("Texture: .texture has unknown format");
+        FIRE2D_ERROR("Texture: .ftex has unknown format");
         return nullptr;
     }
 
@@ -91,7 +91,7 @@ std::shared_ptr<Texture> Texture::FromTextureBlob(
     const uint8_t* dataPtr = static_cast<const uint8_t*>(data) + sizeof(header);
     const size_t   dataEnd = sizeof(header) + header.dataSize;
     if (dataEnd > size) {
-        FIRE2D_ERROR("Texture: .texture data out of bounds");
+        FIRE2D_ERROR("Texture: .ftex data out of bounds");
         return nullptr;
     }
 
@@ -103,7 +103,7 @@ std::shared_ptr<Texture> Texture::FromTextureBlob(
     for (uint16_t i = 0; i < header.mipCount; ++i) {
         const size_t mipBytes = size_t(w) * h * bpp;
         if (cursor + mipBytes > header.dataSize) {
-            FIRE2D_ERROR("Texture: .texture mip out of dataSize");
+            FIRE2D_ERROR("Texture: .ftex mip out of dataSize");
             return nullptr;
         }
         mipPtrs.push_back(dataPtr + cursor);
@@ -144,7 +144,7 @@ std::shared_ptr<Texture> Texture::FromTextureBlob(
 }
 
 std::shared_ptr<Texture> Texture::FromMemory(const void* data, size_t size, const TextureOptions& opts) {
-    // Detect F2DT magic — это pre-baked .texture, fast-path без decode'а.
+    // Detect F2DT magic — это pre-baked .ftex, fast-path без decode'а.
     if (size >= sizeof(IO::TextureHeader) &&
         std::memcmp(data, IO::kTextureBinaryMagic, 4) == 0) {
         return FromTextureBlob(data, size, opts);

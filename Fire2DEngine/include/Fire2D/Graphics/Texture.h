@@ -34,11 +34,11 @@ public:
     static std::shared_ptr<Texture> FromFile  (std::string_view path,
                                                const TextureOptions& opts = TextureOptions{});
     // Универсальный путь: автоматически распознаёт F2DT-blob (pre-baked
-    // .texture) и обычные форматы (PNG/JPG/TGA/BMP/...). Если magic F2DT —
+    // .ftex) и обычные форматы (PNG/JPG/TGA/BMP/...). Если magic F2DT —
     // грузит pixels (+mipchain) напрямую, без stb_image-decode.
     static std::shared_ptr<Texture> FromMemory(const void* data, size_t size,
                                                const TextureOptions& opts = TextureOptions{});
-    // Explicit: только pre-baked .texture blob (с F2DT magic). FromMemory
+    // Explicit: только pre-baked .ftex blob (с F2DT magic). FromMemory
     // вызывает это внутри при detection.
     static std::shared_ptr<Texture> FromTextureBlob(const void* data, size_t size,
                                                      const TextureOptions& opts = TextureOptions{});

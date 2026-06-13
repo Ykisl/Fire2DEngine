@@ -1,4 +1,4 @@
-# Fire2DTexc — offline компилятор PNG/JPG/TGA → .texture.
+# Fire2DTexc — offline компилятор PNG/JPG/TGA → .ftex.
 #
 # stb_image.h декодирует source. На диск пишется TextureHeader + plain
 # pixel blob (опционально mipchain). Runtime берёт байты прямой memcpy

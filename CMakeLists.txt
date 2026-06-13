@@ -54,13 +54,13 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DShaders.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DFonts.cmake)
 # fire2d_add_pack() — для билда assets/ → .fres bundle.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DPack.cmake)
-# fire2d_add_textures() — bulk PNG/JPG → .texture pre-bake.
+# fire2d_add_textures() — bulk PNG/JPG → .ftex pre-bake.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTextures.cmake)
 # fire2d_add_manifest() — text .manifest → binary .fam (Fire Asset Manifest).
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DManifest.cmake)
-# fire2d_add_spriteatlases() — bake .spriteatlas → .fsa + _atlas.texture.
+# fire2d_add_spriteatlases() — bake .spriteatlas → .fsa + _atlas.ftex.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSpriteAtlases.cmake)
-# fire2d_add_sprite() / fire2d_add_sprites() — bake .sprite → .texture + .fspr.
+# fire2d_add_sprite() / fire2d_add_sprites() — bake .sprite → .ftex + .fspr.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSprites.cmake)
 # fire2d_setup_target() — per-target output dir (bin/<name>/) + WIN32_EXECUTABLE.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTarget.cmake)

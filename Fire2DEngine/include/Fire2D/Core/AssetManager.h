@@ -133,7 +133,7 @@ public:
 
     // --- Standalone sprite (.fspr) -----------------------------------------
     // Грузит .fspr blob через VFS — внутри один sprite с pivot/pixelSize,
-    // ссылающийся на отдельную `.texture` по URI. Загружает texture через
+    // ссылающийся на отдельную `.ftex` по URI. Загружает texture через
     // LoadTexture(texturePath), регистрирует AtlasSprite в global sprite
     // registry под именем из .fspr. После — Assets::GetSprite("Hero") даёт
     // sprite в O(1), точно так же как для атласных.

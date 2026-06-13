@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-// .texture (Fire2D Texture) — offline-bake'нутый формат текстур, который
+// .ftex (Fire2D Texture) — offline-bake'нутый формат текстур, который
 // заменяет runtime stb_image-decode. PNG/JPG/TGA декодируются один раз
 // Fire2DTexc'ом, на диск ложится плотный pixel blob + опциональный mipchain.
 //

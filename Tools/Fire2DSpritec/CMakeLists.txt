@@ -1,5 +1,5 @@
 # Fire2DSpritec — offline компилятор `.sprite` (declarative source) →
-# `.texture` (baked pixel blob) + `.fspr` (sprite metadata: name, pivot,
+# `.ftex` (baked pixel blob) + `.fspr` (sprite metadata: name, pivot,
 # texture URI). Логика bake'а текстуры дублирует Fire2DTexc — оба тула
 # self-contained.
 

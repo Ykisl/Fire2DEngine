@@ -12,14 +12,14 @@ if(WIN32)
                     ASSET  assets/SegoeUI.font)
 endif()
 
-# Bulk-bake assets/Sprites/*.png → Library/Sprites/*.texture с mipmaps.
+# Bulk-bake assets/Sprites/*.png → Library/Sprites/*.ftex с mipmaps.
 # AtlasSrc/ исключаем — этот PNG'ы идут только в .spriteatlas.
 fire2d_add_textures(TARGET     DemoUiDemo
                     SOURCE_DIR assets
                     MIPMAPS
                     EXCLUDE    "AtlasSrc/")
 
-# Bake .spriteatlas → .fsa + _atlas.texture.
+# Bake .spriteatlas → .fsa + _atlas.ftex.
 fire2d_add_spriteatlases(TARGET     DemoUiDemo
                           SOURCE_DIR assets)
 
@@ -29,7 +29,7 @@ fire2d_add_manifest(TARGET DemoUiDemo
 
 # Pack: SOURCES = Library/ (cooked) + assets (для не-cooked файлов типа .ogg).
 # EXCLUDE_EXT отсекает source-форматы из assets/ — в .fres попадают только
-# cooked artefacts (.fnt/.texture/.fam/.fsa) + raw assets (audio и т.п.).
+# cooked artefacts (.fnt/.ftex/.fam/.fsa) + raw assets (audio и т.п.).
 fire2d_add_pack(TARGET  DemoUiDemo
                 SOURCES "${CMAKE_CURRENT_BINARY_DIR}/Library" assets
                 EXCLUDE_EXT .font .manifest .spriteatlas

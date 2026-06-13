@@ -1,4 +1,4 @@
-# Fire2DSprites.cmake — bake .sprite → .texture + .fspr пара.
+# Fire2DSprites.cmake — bake .sprite → .ftex + .fspr пара.
 #
 # Usage:
 #   fire2d_add_sprite(TARGET <exe> ASSET <file.sprite> [OUTPUT_DIR <dir>])
@@ -9,15 +9,15 @@
 #
 # Что происходит:
 #   - Для каждого <name>.sprite регистрирует custom_command:
-#       Fire2DSpritec → <cooked>/<rel>/<name>_image.texture + <cooked>/<rel>/<name>.fspr
+#       Fire2DSpritec → <cooked>/<rel>/<name>_image.ftex + <cooked>/<rel>/<name>.fspr
 #   - .fspr изнутри хранит texture URI = "<rel>/<name>_image"
 #   - Custom target <TARGET>_Sprites в dep-граф TARGET'а
 #
-# В .fres после default STRIP_EXT (.fspr и .texture стрипаются):
+# В .fres после default STRIP_EXT (.fspr и .ftex стрипаются):
 #   <rel>/<name>          ← .fspr  (метаданные sprite'а)
-#   <rel>/<name>_image    ← .texture
+#   <rel>/<name>_image    ← .ftex
 #
-# Suffix "_image" защищает от collision'а stem'ов (.fspr и .texture
+# Suffix "_image" защищает от collision'а stem'ов (.fspr и .ftex
 # одинаково "<rel>/<name>" → конфликт). Аналог "_atlas" для атласов.
 #
 # Runtime:
@@ -48,7 +48,7 @@ function(fire2d_add_sprite)
     endif()
 
     get_filename_component(_stem "${FA_ASSET}" NAME_WE)
-    set(_outTex  "${FA_OUTPUT_DIR}/${_stem}_image.texture")
+    set(_outTex  "${FA_OUTPUT_DIR}/${_stem}_image.ftex")
     set(_outFspr "${FA_OUTPUT_DIR}/${_stem}.fspr")
     set(_uri     "${_stem}_image")
 
@@ -60,7 +60,7 @@ function(fire2d_add_sprite)
                 --output-fspr    "${_outFspr}"
                 --texture-uri    "${_uri}"
         DEPENDS "${FA_ASSET}" Fire2DSpritec
-        COMMENT "Fire2DSpritec: ${_stem}.sprite → ${_stem}_image.texture + ${_stem}.fspr"
+        COMMENT "Fire2DSpritec: ${_stem}.sprite → ${_stem}_image.ftex + ${_stem}.fspr"
         VERBATIM
     )
 
@@ -118,7 +118,7 @@ function(fire2d_add_sprites)
             set(_uri    "${_stem}_image")
         endif()
 
-        set(_outTex  "${_subdir}/${_stem}_image.texture")
+        set(_outTex  "${_subdir}/${_stem}_image.ftex")
         set(_outFspr "${_subdir}/${_stem}.fspr")
 
         add_custom_command(
@@ -129,7 +129,7 @@ function(fire2d_add_sprites)
                     --output-fspr    "${_outFspr}"
                     --texture-uri    "${_uri}"
             DEPENDS "${_decl}" Fire2DSpritec
-            COMMENT "Fire2DSpritec: ${_rel} → ${_stem}_image.texture + ${_stem}.fspr"
+            COMMENT "Fire2DSpritec: ${_rel} → ${_stem}_image.ftex + ${_stem}.fspr"
             VERBATIM
         )
         list(APPEND _all_outputs "${_outTex}" "${_outFspr}")

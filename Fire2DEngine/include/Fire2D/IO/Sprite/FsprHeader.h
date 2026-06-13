@@ -7,8 +7,8 @@ namespace Fire2D::IO {
 #pragma pack(push, 1)
 
 // Header .fspr blob'а (Fire Sprite Single). После него идёт string pool.
-// Standalone sprite — одна PNG → одна .texture + одна .fspr с metadata
-// (name, pivot, pixelSize, ссылка на .texture). В отличие от .fsa,
+// Standalone sprite — одна PNG → одна .ftex + одна .fspr с metadata
+// (name, pivot, pixelSize, ссылка на .ftex). В отличие от .fsa,
 // который описывает N sprites в одном packed atlas.
 //
 // LAYOUT (little-endian, packed):

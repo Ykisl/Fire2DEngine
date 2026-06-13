@@ -16,7 +16,7 @@
 # гарантируя что cooked-артефакты будут готовы ДО Pack'а (ninja-ordering).
 #
 # По умолчанию STRIP_EXT включает все Fire2D cooked-форматы (`.fnt`,
-# `.texture`, `.fam`, `.fsa`, `.fgs`, `.fspr`) — они попадают в .fres как
+# `.ftex`, `.fam`, `.fsa`, `.fgs`, `.fspr`) — они попадают в .fres как
 # extension-less имена (Unity-style). В runtime код пишет `fres://SegoeUI`,
 # не `fres://SegoeUI.fnt`. Пользователь может расширить через STRIP_EXT.
 #
@@ -35,7 +35,7 @@ function(fire2d_add_pack)
 
     # Default strip-ext: cooked artefacts хранятся в .fres без расширения.
     # Пользователь может расширить через STRIP_EXT.
-    list(APPEND FP_STRIP_EXT .fnt .texture .fam .fsa .fgs .fspr)
+    list(APPEND FP_STRIP_EXT .fnt .ftex .fam .fsa .fgs .fspr)
     list(REMOVE_DUPLICATES FP_STRIP_EXT)
 
     if(NOT FP_TARGET)
