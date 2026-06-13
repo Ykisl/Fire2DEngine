@@ -274,6 +274,17 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
     }
 }
 
+std::shared_ptr<Shader> Shader::FromMemory(const std::uint8_t* data, std::size_t size,
+                                           const RHI::VertexLayout& overrideLayout)
+{
+    auto asset = Shading::ParseShaderBinary(data, size);
+    if (!asset) {
+        FIRE2D_ERROR("Shader::FromMemory: failed to parse .fgs blob");
+        return nullptr;
+    }
+    return FromBinary(*asset, overrideLayout);
+}
+
 // Единственный per-name uniform: sampler-юнит (UBO не покрывает sampler'ы на GLES3).
 void Shader::SetInt(const char* name, int v) { if (auto* d = CurrentDevice()) d->SetUniform1i(name, v); }
 

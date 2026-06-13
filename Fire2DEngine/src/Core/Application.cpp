@@ -11,12 +11,12 @@
 #include "Fire2D/Graphics/Mesh.h"
 #include "Fire2D/Graphics/Primitives.h"
 #include "Fire2D/Graphics/RenderTexture.h"
+#include "Fire2D/Graphics/BuiltinShaders.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Input/Input.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
 #include "Fire2D/Platform/PlatformTime.h"
-#include "Fire2D/Shading/ShaderAsset.h"
 
 #include <GLFW/glfw3.h>
 
@@ -27,13 +27,6 @@
 #ifdef __EMSCRIPTEN__
     #include <emscripten.h>
 #endif
-
-namespace Fire2D::Shading {
-    // Встроенный present-шейдер linear-пайплайна — .fgs байт-массив,
-    // генерируется Fire2DShaderc'ом при билде (тот же приём, что kShader_Sprite).
-    extern const std::uint8_t kShader_LinearPresent[];
-    extern const std::size_t  kShader_LinearPresent_Size;
-}
 
 namespace Fire2D {
 
@@ -524,21 +517,14 @@ bool Application::EnsureSceneRT(uint32_t w, uint32_t h) {
 
 void Application::PresentLinearFrame() {
     // Lazy-init present-ресурсов. Шейдер — движковый built-in LinearPresent
-    // (HLSL → Fire2DShaderc → мульти-таргет .fgs, EMBED), грузится тем же
-    // путём, что Sprite/Line/SDF_Text: ParseShaderBinary + Shader::FromBinary.
-    // НИКАКОГО backend-специфичного GLSL в Application — RHI-абстракция не
-    // протекает, present-pass портируется на Vulkan/D3D/Metal автоматически.
-    // VS — passthrough (a_Pos уже clip-space, без камеры/u_ViewProj), FS — OETF.
+    // (HLSL → Fire2DShaderc → мульти-таргет .fgs). НИКАКОГО backend-специфичного
+    // GLSL в Application — RHI-абстракция не протекает, present-pass портируется
+    // на Vulkan/D3D/Metal автоматически. VS — passthrough (a_Pos уже clip-space,
+    // без камеры/u_ViewProj), FS — OETF.
     if (!m_PresentMat) {
-        auto asset = Shading::ParseShaderBinary(
-            Shading::kShader_LinearPresent, Shading::kShader_LinearPresent_Size);
-        if (!asset) {
-            FIRE2D_ERROR("Application: failed to parse embedded LinearPresent shader");
-            return;
-        }
-        auto shader = Graphics::Shader::FromBinary(*asset);  // layout из reflection
+        auto shader = Graphics::BuiltinShaders::LinearPresent();
         if (!shader) {
-            FIRE2D_ERROR("Application: failed to build LinearPresent pipeline");
+            FIRE2D_ERROR("Application: built-in LinearPresent shader unavailable");
             return;
         }
         m_PresentMat  = std::make_shared<Graphics::Material>(shader);

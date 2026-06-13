@@ -5,6 +5,8 @@
 #include "Fire2D/RHI/IRenderDevice.h"
 #include "Fire2D/Shading/ShaderAsset.h"
 
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string_view>
 #include <vector>
@@ -40,6 +42,14 @@ public:
     // если нужно non-default packing.
     static std::shared_ptr<Shader> FromFile(
         const std::string&       path,
+        const RHI::VertexLayout& overrideLayout = {});
+
+    // Удобный shortcut: распарсить .fgs-blob из памяти + создать pipeline.
+    // Схлопывает ParseShaderBinary + FromBinary — для embed'нутых .fgs-массивов
+    // из fire2d_add_shader (kShader_*). Layout по умолчанию из reflection.
+    static std::shared_ptr<Shader> FromMemory(
+        const std::uint8_t*      data,
+        std::size_t              size,
         const RHI::VertexLayout& overrideLayout = {});
 
     Shader(const Shader&)            = delete;

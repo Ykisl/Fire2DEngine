@@ -1,0 +1,43 @@
+#pragma once
+
+#include "Fire2D/Fire2DExport.h"
+#include "Fire2D/RHI/IRenderDevice.h"   // RHI::VertexLayout
+
+#include <memory>
+
+namespace Fire2D::Graphics {
+
+class Shader;
+
+// Движковые встроенные шейдеры (.fgs вкомпилированы в Fire2DEngine как
+// kShader_*). Гетеры дают проектному коду готовый built-in без ручного
+// `extern kShader_...` + ParseShaderBinary + FromBinary.
+//
+// Возвращают ОБЩИЙ кэшированный экземпляр (weak_ptr-кэш): повторные вызовы
+// переиспользуют тот же pipeline, он освобождается когда последний держатель
+// (Material/SpriteBatch) умер.
+//
+// Требуют активный RHI device - вызывать из render-кода (OnInit/OnRender/
+// batch-init), не из конструкторов GameObject. Пример:
+//   auto mat = std::make_shared<Material>(BuiltinShaders::Sprite());
+//   mat->SetColor("_Tint", Color::Red());
+namespace BuiltinShaders {
+
+// texture * vertex-color * _Tint (+ keyword ALPHA_TEST). Тот же шейдер, что
+// крутит SpriteBatch/SpriteRenderer.
+FIRE2D_EXPORT std::shared_ptr<Shader> Sprite();
+
+// Линии/Debug-overlay/ShapeRenderer: i.color * _Tint * sample(_MainTex).
+// _MainTex по умолчанию "white" → color-only для обычных линий.
+FIRE2D_EXPORT std::shared_ptr<Shader> Line();
+
+// Present-pass linear-пайплайна: blit scene-RT + sRGB OETF (_ApplyOETF).
+FIRE2D_EXPORT std::shared_ptr<Shader> LinearPresent();
+
+// SDF-текст (per-vertex weight для TMP-style bold). Вершинный формат шире
+// стандартного Vertex2D, поэтому layout передаётся явно - UI-слой даёт
+// UI::VertexSDFTextLayout(). НЕ кэшируется (layout - параметр).
+FIRE2D_EXPORT std::shared_ptr<Shader> SDFText(const RHI::VertexLayout& vertexLayout = {});
+
+} // namespace BuiltinShaders
+} // namespace Fire2D::Graphics

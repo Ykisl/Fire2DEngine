@@ -1,20 +1,15 @@
 #include "Fire2D/Graphics/LineBatch.h"
+#include "Fire2D/Graphics/BuiltinShaders.h"
 #include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Graphics/Texture.h"
-#include "Fire2D/Shading/ShaderAsset.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Math/Math.h"
 
 #include <algorithm>
 #include <cmath>
-
-namespace Fire2D::Shading {
-    extern const std::uint8_t  kShader_Line[];
-    extern const std::size_t   kShader_Line_Size;
-}
 
 namespace Fire2D::Graphics {
 using namespace Math;
@@ -36,17 +31,12 @@ void LineBatch::EnsureInitialized() {
         return;
     }
 
-    // Default material — встроенный Line.shader (alpha-blend живёт в .shader-файле).
+    // Default material — общий кэшированный Line built-in (alpha-blend живёт
+    // в .shader-файле).
     if (!m_DefaultMaterial) {
-        auto asset = Shading::ParseShaderBinary(
-            Shading::kShader_Line, Shading::kShader_Line_Size);
-        if (!asset) {
-            FIRE2D_ERROR("LineBatch: failed to parse embedded Line shader");
-            return;
-        }
-        auto shader = Shader::FromBinary(*asset);
+        auto shader = BuiltinShaders::Line();
         if (!shader) {
-            FIRE2D_ERROR("LineBatch: failed to build pipeline from Line shader");
+            FIRE2D_ERROR("LineBatch: built-in Line shader unavailable");
             return;
         }
         m_DefaultMaterial = std::make_shared<Material>(shader);

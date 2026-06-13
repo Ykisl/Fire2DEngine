@@ -1719,14 +1719,13 @@ fire2d_add_shader(TARGET MyDemo SHADER MyShader.shader)
 ```
 
 ```cpp
-// EMBED-путь (blob вкомпилирован в таргет):
+// EMBED-путь — один хелпер на blob (Shader::FromMemory = ParseShaderBinary+FromBinary):
 namespace Fire2D::Shading {
     extern const std::uint8_t kShader_MyShader[];
     extern const std::size_t  kShader_MyShader_Size;
 }
-auto asset  = Shading::ParseShaderBinary(
-    Shading::kShader_MyShader, Shading::kShader_MyShader_Size);
-auto shader = Graphics::Shader::FromBinary(*asset);   // vertex layout из reflection
+auto shader = Graphics::Shader::FromMemory(
+    Shading::kShader_MyShader, Shading::kShader_MyShader_Size);  // layout из reflection
 
 // Или с диска / через кэш (MODE EXTERNAL → MyShader.fgs):
 auto shader2 = Assets::LoadShader("fres://MyShader");  // либо Shader::FromFile
@@ -1736,6 +1735,17 @@ mat->SetColor  ("_Tint",    Color::White());   // property из properties{}-б�
 mat->SetTexture("_MainTex", texture, 0);
 // Built-ins (u_ViewProj, u_Time, ...) движок ставит сам через EngineConstants UBO.
 mat->Apply();  // биндит pipeline + MaterialConstants UBO
+```
+
+**Built-in шейдеры движка** — готовые гетеры (кэшированы, нужен активный device),
+не надо вручную таскать `kShader_*`:
+
+```cpp
+using namespace Fire2D::Graphics;
+auto mat = std::make_shared<Material>(BuiltinShaders::Sprite());  // texture*color*_Tint
+// BuiltinShaders::Line()          — линии/Debug/ShapeRenderer (_MainTex=white)
+// BuiltinShaders::LinearPresent() — present-pass linear-пайплайна (OETF blit)
+// BuiltinShaders::SDFText(layout) — SDF-текст (вершина шире Vertex2D → layout явно)
 ```
 
 ### Mesh + Primitives

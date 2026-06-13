@@ -1,9 +1,9 @@
 #include "Fire2D/UI/Canvas.h"
 
+#include "Fire2D/Graphics/BuiltinShaders.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Shader.h"
-#include "Fire2D/Shading/ShaderAsset.h"
 #include "Fire2D/UI/Graphic.h"
 #include "Fire2D/UI/PointerHandler.h"
 #include "Fire2D/UI/RectTransform.h"
@@ -11,12 +11,6 @@
 #include "Fire2D/UI/VertexSDFText.h"
 
 #include <cmath>
-#include <cstdint>
-
-namespace Fire2D::Shading {
-    extern const std::uint8_t  kShader_SDF_Text[];
-    extern const std::size_t   kShader_SDF_Text_Size;
-}
 
 namespace Fire2D {
 
@@ -30,16 +24,11 @@ void Canvas::OnInit() {
     m_Batch    = std::make_unique<Graphics::SpriteBatch>(1024);
 
     // Отдельный batch для SDF-текста — собственный VertexSDFText (с
-    // per-vertex weight для TMP-style bold) + SDF_Text material.
-    if (auto asset = Shading::ParseShaderBinary(
-            Shading::kShader_SDF_Text, Shading::kShader_SDF_Text_Size))
-    {
-        if (auto textShader = Graphics::Shader::FromBinary(*asset,
-                                                            VertexSDFTextLayout()))
-        {
-            auto textMat = std::make_shared<Graphics::Material>(textShader);
-            m_TextBatch  = std::make_unique<SDFTextBatch>(textMat, 4096);
-        }
+    // per-vertex weight для TMP-style bold) + встроенный SDF_Text шейдер.
+    // Layout передаём явно (вершина шире стандартного Vertex2D).
+    if (auto textShader = Graphics::BuiltinShaders::SDFText(VertexSDFTextLayout())) {
+        auto textMat = std::make_shared<Graphics::Material>(textShader);
+        m_TextBatch  = std::make_unique<SDFTextBatch>(textMat, 4096);
     }
 }
 

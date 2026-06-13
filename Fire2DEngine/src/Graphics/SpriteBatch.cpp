@@ -1,23 +1,15 @@
 #include "Fire2D/Graphics/SpriteBatch.h"
+#include "Fire2D/Graphics/BuiltinShaders.h"
 #include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/RHI/BlendState.h"
-#include "Fire2D/Shading/ShaderAsset.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Math/Math.h"
 
 #include <algorithm>
 #include <cmath>
-
-namespace Fire2D::Shading {
-    // Встроенный спрайтовый шейдер. Содержимое — массив байт .fgs,
-    // генерируется Fire2DShaderc'ом при билде (см. fire2d_add_shader в
-    // Fire2DEngine/CMakeLists.txt).
-    extern const std::uint8_t  kShader_Sprite[];
-    extern const std::size_t   kShader_Sprite_Size;
-}
 
 namespace Fire2D::Graphics {
 using namespace Math;
@@ -51,25 +43,15 @@ void SpriteBatch::EnsureInitialized() {
     m_NeedsVFlip = device->IsYFlipped();
 
     // --- Материал по умолчанию ------------------------------------------
-    // Грузим встроенный Sprite.shader (вкомпилирован в Fire2DEngine как
-    // kShader_Sprite[]). RenderState (alpha-blend и т.п.) приходит из
-    // самого .shader-файла, поэтому здесь его не задаём.
+    // Общий кэшированный Sprite built-in (один pipeline на все батчи).
+    // RenderState (alpha-blend и т.п.) приходит из самого .shader-файла;
+    // Material сам подхватит property defaults (_Tint=(1,1,1,1) и т.п.).
     if (!m_Material) {
-        auto asset = Shading::ParseShaderBinary(
-            Shading::kShader_Sprite, Shading::kShader_Sprite_Size);
-        if (!asset) {
-            FIRE2D_ERROR("SpriteBatch: failed to parse embedded Sprite shader");
-            return;
-        }
-
-        auto shader = Shader::FromBinary(*asset);   // layout из reflection
+        auto shader = BuiltinShaders::Sprite();
         if (!shader) {
-            FIRE2D_ERROR("SpriteBatch: failed to build pipeline from Sprite shader");
+            FIRE2D_ERROR("SpriteBatch: built-in Sprite shader unavailable");
             return;
         }
-
-        // Material сам подхватит property defaults (_Tint=(1,1,1,1) и т.п.)
-        // из reflection шейдера — задавать руками не нужно.
         m_Material = std::make_shared<Material>(shader);
     }
 

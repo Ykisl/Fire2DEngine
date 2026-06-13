@@ -1,0 +1,52 @@
+#include "Fire2D/Graphics/BuiltinShaders.h"
+#include "Fire2D/Graphics/Shader.h"
+
+#include <cstddef>
+#include <cstdint>
+
+namespace Fire2D::Shading {
+    // .fgs байт-массивы, генерируются Fire2DShaderc'ом при билде
+    // (fire2d_add_shader в Fire2DEngine/CMakeLists.txt).
+    extern const std::uint8_t kShader_Sprite[];        extern const std::size_t kShader_Sprite_Size;
+    extern const std::uint8_t kShader_Line[];          extern const std::size_t kShader_Line_Size;
+    extern const std::uint8_t kShader_SDF_Text[];      extern const std::size_t kShader_SDF_Text_Size;
+    extern const std::uint8_t kShader_LinearPresent[]; extern const std::size_t kShader_LinearPresent_Size;
+}
+
+namespace Fire2D::Graphics::BuiltinShaders {
+namespace {
+
+// weak_ptr-кэш: переиспользуем живой экземпляр, пересоздаём после релиза.
+std::shared_ptr<Shader> Cached(std::weak_ptr<Shader>& slot,
+                               const std::uint8_t* blob, std::size_t size) {
+    if (auto s = slot.lock()) return s;
+    auto s = Shader::FromMemory(blob, size);
+    slot = s;
+    return s;
+}
+
+} // namespace
+
+std::shared_ptr<Shader> Sprite() {
+    static std::weak_ptr<Shader> cache;
+    return Cached(cache, Shading::kShader_Sprite, Shading::kShader_Sprite_Size);
+}
+
+std::shared_ptr<Shader> Line() {
+    static std::weak_ptr<Shader> cache;
+    return Cached(cache, Shading::kShader_Line, Shading::kShader_Line_Size);
+}
+
+std::shared_ptr<Shader> LinearPresent() {
+    static std::weak_ptr<Shader> cache;
+    return Cached(cache, Shading::kShader_LinearPresent, Shading::kShader_LinearPresent_Size);
+}
+
+std::shared_ptr<Shader> SDFText(const RHI::VertexLayout& vertexLayout) {
+    // Без кэша: layout - параметр (разные callers могли бы передать разный),
+    // а конструируется он редко (раз на Canvas).
+    return Shader::FromMemory(Shading::kShader_SDF_Text,
+                              Shading::kShader_SDF_Text_Size, vertexLayout);
+}
+
+} // namespace Fire2D::Graphics::BuiltinShaders

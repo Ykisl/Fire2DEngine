@@ -4,6 +4,7 @@
 #include "Fire2D/Core/AssetManager.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Core/Time.h"
+#include "Fire2D/Graphics/BuiltinShaders.h"
 #include "Fire2D/Graphics/Camera2D.h"
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/ColorPipeline.h"
