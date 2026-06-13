@@ -18,13 +18,6 @@
 using namespace Fire2D;
 using namespace Fire2D::Math;
 
-// Sprite shader встроен в Fire2DEngine.lib (MODE EMBED). Берём напрямую,
-// чтобы не зависеть от .fres-bundle для built-in шейдеров.
-namespace Fire2D::Shading {
-    extern const std::uint8_t kShader_Sprite[];
-    extern const std::size_t  kShader_Sprite_Size;
-}
-
 namespace {
 
 std::shared_ptr<Graphics::Texture> MakeCheckerboard() {
@@ -76,15 +69,11 @@ public:
                     std::to_string(m_SceneRT->Height()) + " MSAA=" +
                     std::to_string(m_SceneRT->SampleCount()) + "x");
 
-        // 2. Scene material — built-in Sprite shader из Fire2DEngine.lib.
-        if (auto asset = Shading::ParseShaderBinary(
-                Shading::kShader_Sprite, Shading::kShader_Sprite_Size))
-        {
-            auto shader = Graphics::Shader::FromBinary(*asset);
-            if (shader) {
-                m_SceneMaterial = std::make_shared<Graphics::Material>(shader);
-                m_SceneMaterial->SetTexture("_MainTex", MakeCheckerboard());
-            }
+        // 2. Scene material — движковый built-in Sprite shader (готовый гетер,
+        // не зависит от .fres-bundle).
+        if (auto shader = Graphics::BuiltinShaders::Sprite()) {
+            m_SceneMaterial = std::make_shared<Graphics::Material>(shader);
+            m_SceneMaterial->SetTexture("_MainTex", MakeCheckerboard());
         }
 
         m_SceneMesh = Graphics::Primitives::Quad(
