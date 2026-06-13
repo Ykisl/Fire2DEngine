@@ -185,22 +185,39 @@ private:
     static constexpr int kChunkSize = 32;
 
     // Высота solid-поверхности соседа на общей вертикальной грани (world Y);
-    // -FLT_MAX если сосед не solid. Для surface-aware internal-edge фильтра
-    // (стыки box|slope). См. Collect*Contacts.
+    // -FLT_MAX если сосед не solid ЛИБО ceiling (его solid не растёт от
+    // дна). Для floor-ориентированных фильтров. См. Collect*Contacts.
     float NeighborSurfaceY(int tx, int ty, int side) const;
 
+    // Solid-интервал соседа (tx+side, ty) на общей вертикальной грани
+    // (world Y, [outLo, outHi]). Не-solid сосед -> пустой (outLo > outHi).
+    // Обобщение NeighborSurfaceY на ceiling/steep формы.
+    void NeighborEdgeSolid(int tx, int ty, int side,
+                            float& outLo, float& outHi) const;
+
+    // Грань соседа solid на всю высоту клетки?
+    bool NeighborEdgeFull(int tx, int ty, int side) const;
+
+    // Покрыта ли ТОЧКА (world x) горизонтальной Y-грани тайла (tx,ty)
+    // соседом (tx,ty+sy) именно в этой точке. Для частично-покрытых
+    // стыков (steep-пары) binary NeighborCoversYFace недостаточно.
+    bool NeighborCoversYAt(int tx, int ty, int sy, float wx) const;
+
     // Закрывает ли сосед (tx, ty+sy) горизонтальную Y-грань тайла (tx, ty).
-    // Сосед СВЕРХУ (sy=+1) закрывает любым solid'ом (нижний край склона -
-    // full-width solid). Сосед СНИЗУ закрывает только box'ом: верх склона -
-    // одна точка вершины, грань фактически открыта (потолок "пещеры" под
-    // box-тайлом над склоном обязан давать контакты).
+    // Грань закрыта только если ПРИМЫКАЮЩИЙ край соседа solid на всю ширину:
+    // сверху - box/floor-склон с неотрицательной линией (низ full-width;
+    // steep-High там частичный!); снизу - box или ceiling (их верхний край
+    // full-width; верх floor-склона - точка вершины).
     bool NeighborCoversYFace(int tx, int ty, int sy) const;
 
-    // Покрыт ли конец slope-поверхности (corner PE на грани side) соседом:
-    // поверхность соседа на стыке выше конца, ЛИБО на той же высоте и НЕ
-    // спускается прочь (box/восходящий склон). Пик двух склонов (оба
-    // спускаются от стыка) - exposed, corner contact обязателен.
-    bool SlopeEndCovered(int tx, int ty, int side, float endY, float hEnd) const;
+    // Покрыт ли конец surface-сегмента (corner PE на грани side) соседом:
+    // solid-интервал соседа на стыке накрывает конец с запасом, ЛИБО конец
+    // на той же высоте и поверхность НЕ уходит прочь (box/восходящее
+    // продолжение). Пик (оба склона спускаются от стыка) - exposed.
+    // ceiling=true - зеркальная логика для ceiling-кромок (вися́чая
+    // вершина ▼ exposed, диагонали проверяются вверх).
+    bool SlopeEndCovered(int tx, int ty, int side, float endY, float hEnd,
+                          bool ceiling = false) const;
 
     struct ChunkCoord {
         int cx, cy;

@@ -1,5 +1,8 @@
 # Credits
 
+Fire2D - 2D game engine. Its physics engine is named **Flint**
+(flint stone: rigid bodies and tiles; struck sparks: contacts).
+
 ## Author
 
 **Ykisl** - design, architecture, implementation.

@@ -41,3 +41,4 @@ void RunEdgeCaseTests();       // negative coords, moved tilemap, offset, determ
 void RunSlopeTests();          // TileShape slopes: стояние/ходьба/стыки/22.5°
 void RunRaycastTilemapTests(); // Raycast против tile grid (grid-DDA + клинья)
 void RunRigidbodyTilemapTests(); // Rigidbody2D vs tilemap (composite narrowphase)
+void RunCeilingSteepTests();   // ceiling-склоны + steep 2:1 пары

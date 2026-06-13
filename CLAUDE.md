@@ -430,7 +430,11 @@ Rect bounds = cam->VisibleWorldBounds();
 
 ---
 
-## Физика
+## Физика - **Flint**
+
+Физический движок Fire2D носит имя **Flint** (кремень: камень - твёрдые
+тела и тайлы; искры от удара - контакты). Это имя для информации о
+движке/доков - в коде остаются `PhysicsWorld`, `Physics::` и т.д.
 
 ### Колайдеры
 
@@ -1993,9 +1997,22 @@ Solid-тайл может быть склоном - `TileDef::shape` / посл�
 | `SlopeUpLeft` | 45°, верх-лево → низ-право | ◣ |
 | `SlopeUpRightLow/High` | 22.5° двух-тайловая пара (0→0.5, 0.5→1) | подъём вправо |
 | `SlopeUpLeftLow/High` | зеркало (Low у правого края) | подъём влево |
+| `SlopeUpRight/LeftSteepLow/High` | 63.4° (2:1) ВЕРТИКАЛЬНАЯ пара | steep-стена |
+| `CeilingDownRight/Left` | 45° свод: solid ВЫШЕ кромки | ◥ ◤ |
+| `CeilingDownRight/LeftLow/High` | 22.5° ceiling-пары | пологий свод |
 
-Тайл solid НИЖЕ линии от (0,hL) до (1,hR) в локальных координатах.
-`TileShape_SurfaceHeights(shape, hL, hR)` отдаёт высоты краёв.
+Floor-тайл solid НИЖЕ линии от (0,hL) до (1,hR) в локальных координатах,
+ceiling - ВЫШЕ. Steep-высоты выходят за [0,1] (Low: 0→2, High: -1→1) и
+клиппятся в бокс клетки; поверхность стека - подъём 2 за ширину тайла,
+плато ставится СПРАВА/СЛЕВА от High-тайла (поверхность кончается в его
+верхнем углу). `TileShape_SurfaceHeights(shape, hL, hR)` отдаёт высоты
+линии; `TileShape_EdgeSolidInterval` - solid-интервал на грани.
+
+**Steep + maxFloorAngle**: при дефолтных 45° steep-поверхность НЕ пол -
+тело сползает (готовые slide-зоны). `maxFloorAngle = 70°*Deg2Rad` делает
+их карабкаемыми. **Ceiling**: голова скользит вдоль свода в прыжке
+(ceiling-вертикализация), верх ceiling-тайла - полноценный пол (на нём
+стоят). AABB-путь angle-лимита не имеет (вертикальные контакты).
 
 **Как это работает**: slope-тайлы эмитят контакты прямо в
 `CollectCapsuleContacts`/`CollectAABBContacts` - capsule получает контакты
@@ -2020,9 +2037,9 @@ auto* col  = player->AddComponent<CapsuleCollider>(0.3f, 0.5f);
 auto* body = player->AddComponent<KinematicBody2D>();   // snap уже включён
 ```
 
-v1 ограничения slopes: только floor-склоны (solid ниже поверхности,
-ceiling-склонов нет), фиксированные углы 45°/22.5°, `MoveAABB` (legacy
-direct API) склоны не видит - используй MoveCapsule или PhysicsWorld-путь.
+v1 ограничения slopes: фиксированные углы (45°/22.5°/63.4° floor,
+45°/22.5° ceiling; steep-ceiling нет), `MoveAABB` (legacy direct API)
+склоны не видит - используй MoveCapsule или PhysicsWorld-путь.
 
 ### Атлас-совет
 
@@ -2033,7 +2050,7 @@ texel-bleeding при движении камеры. Никаких артефа
 
 ### Ограничения v1
 
-- Slopes: только floor-склоны, углы 45°/22.5° (произвольные углы, ceiling-склоны, rotated tiles - TODO)
+- Slopes: фиксированные углы (floor 45°/22.5°/63.4°, ceiling 45°/22.5°; произвольные углы, steep-ceiling, rotated tiles - TODO)
 - Нет Tiled JSON loader (только CSV и LoadFromGrid)
 - `OnTileUpdate` обходит все занятые клетки — дорого на большой карте (отсекается через `WantsTick()`)
 
@@ -2387,7 +2404,7 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - **AssetManager**: weak-ref кэш текстур/AudioClip/SoundFont, Assets:: глобальный доступ
 - **Физика**: Collider/CircleCollider/BoxCollider, PhysicsWorld (uniform-grid broadphase, auto cell size), `OnTrigger*`, `Raycast/RaycastAll`, `Raycast<T>/RaycastAll<T>`, `OverlapCircle/Box`, `RaycastHit::As<T>()`, `RaycastWhere` (с предикатом)
 - **Audio**: AudioEngine на miniaudio, AudioClip (WAV/OGG/MP3/FLAC/procedural), OneShotSource, SoundFont на TinySoundFont (live NoteOn/NoteOff), MidiTrack на TinyMidiLoader
-- **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` — kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** — представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`). **Floor normal + maxFloorAngle**: `GetFloorNormal()/GetFloorAngle()` (настоящая нормаль опоры), `maxFloorAngle` (Godot floor_max_angle - круче лимита тело сползает). **Grid-DDA Raycast**: `Tilemap::RaycastGrid` (Amanatides-Woo, box + slope-клинья) - тайлы видны Physics::Raycast/RaycastAll через ICompositeCollider::RaycastNearest. **Rigidbody2D vs tilemap**: Step narrowphase собирает пары динамических тел с composite (Circle через capsule-путь, Box/Polygon через `CollectConvexContacts` - per-tile SAT manifold с фильтром швов) - мячи катятся по склонам, ящики лежат/скользят, OnCollision* фаерятся
+- **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` — kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** — представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`). **Floor normal + maxFloorAngle**: `GetFloorNormal()/GetFloorAngle()` (настоящая нормаль опоры), `maxFloorAngle` (Godot floor_max_angle - круче лимита тело сползает). **Grid-DDA Raycast**: `Tilemap::RaycastGrid` (Amanatides-Woo, box + slope-клинья) - тайлы видны Physics::Raycast/RaycastAll через ICompositeCollider::RaycastNearest. **Ceiling/steep тайлы**: своды пещер (solid выше кромки, скольжение головой, верх свода - пол) + 63.4° slide-зоны (solid-интервалы граней через TileShape_EdgeSolidInterval - все фильтры швов category-aware). **Rigidbody2D vs tilemap**: Step narrowphase собирает пары динамических тел с composite (Circle через capsule-путь, Box/Polygon через `CollectConvexContacts` - per-tile SAT manifold с фильтром швов) - мячи катятся по склонам, ящики лежат/скользят, OnCollision* фаерятся
 - **CapsuleCollider + SweepCapsule**: vertical pill для platformer-персонажей — corner-climb, стабильное стояние на краю уступа (floor-вертикализация), sub-stepping против tunneling'а, jam-detection, ground probe (Unity isGrounded parity). KinematicBody2D авто-dispatch'ит shape → SweepCapsule/SweepAABB, единый PhysicsWorld путь (tilemap поле удалено)
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnPreRender (фоны) / OnRender (эффекты) / OnDestroy / OnTrigger*
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий
@@ -2411,5 +2428,5 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - `Scene::LoadFromFile` — парсер JSON/binary (сейчас заглушка)
 - Box2D (когда нужна полная физика)
 - Audio: streaming music, 3D-spatial, effects (reverb/filter), шины/ducking, sample-accurate MIDI dispatch
-- Tilemap: ceiling-склоны / произвольные углы (floor-slopes 45°/22.5° есть), rotated/animated tiles, Tiled JSON loader
+- Tilemap: произвольные углы склонов / steep-ceiling (floor 45/22.5/63.4 и ceiling 45/22.5 есть), rotated/animated tiles, Tiled JSON loader
 - Шейдеры (мелочи): SubShader fallback по device caps, Material parameter blocks (для inspector'а), shader compile cache по hash, `.hlsli` deps в CMake build dependency graph

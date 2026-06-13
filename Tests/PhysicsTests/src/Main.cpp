@@ -28,6 +28,7 @@ int main(int, char**) {
     RunSlopeTests();
     RunRaycastTilemapTests();
     RunRigidbodyTilemapTests();
+    RunCeilingSteepTests();
 
     std::printf("\n%s: %d failures\n",
                 TestUtil::g_Failures ? "RESULT" : "ALL PASS",

@@ -96,6 +96,7 @@ CapsuleMoveResult ResolveCapsuleMove(Math::Vec2 center, float radius, float half
     // грань (стык Low|45), которой реальное тело не касалось - её боковой
     // push телепортировал ходока на 0.9R вперёд за кадр.
     Vec2 lastPush { 0.0f, 0.0f };
+    bool jammed = false;
     auto resolveOnce = [&](int axis, bool floorOnly = false) -> bool {
         Contact contacts[kMaxContacts];
         const int n = collect(r.position, contacts, kMaxContacts);
@@ -166,9 +167,12 @@ CapsuleMoveResult ResolveCapsuleMove(Math::Vec2 center, float radius, float half
         }
 
         // Jam-detection: push противоположен предыдущему - тело зажато между
-        // двумя поверхностями (тоннель уже капсулы). Прекращаем фазу, иначе
-        // вечный пинг-понг = вибрация.
-        if (lastPush.x * pushX + lastPush.y * pushY < -0.9f) return false;
+        // двумя поверхностями (тоннель/pinch уже капсулы). Прекращаем фазу
+        // и помечаем jam - substep-цикл откатит продвижение целиком.
+        if (lastPush.x * pushX + lastPush.y * pushY < -0.9f) {
+            jammed = true;
+            return false;
+        }
         lastPush = { pushX, pushY };
 
         r.position.x += pushX * depth;
@@ -209,6 +213,8 @@ CapsuleMoveResult ResolveCapsuleMove(Math::Vec2 center, float radius, float half
     const Vec2 subDelta { delta.x / (float)nSub, delta.y / (float)nSub };
 
     for (int s = 0; s < nSub; ++s) {
+        const Vec2 posBeforeSub = r.position;
+        jammed = false;
         // X phase
         r.position.x += subDelta.x;
         lastPush = { 0.0f, 0.0f };
@@ -221,6 +227,17 @@ CapsuleMoveResult ResolveCapsuleMove(Math::Vec2 center, float radius, float half
         lastPush = { 0.0f, 0.0f };
         for (int i = 0; i < kMaxIters; ++i) {
             if (!resolveOnce(1)) break;
+        }
+        // Jam (pinch): тело зажато противоположными push'ами (сужающийся
+        // клин свод+пол, тоннель/шахта уже капсулы). Откат ВСЕГО substep'а
+        // + hitX: раньше X-продвижение не откатывалось - ходок вдавливался
+        // в pinch на шаг за кадр, пока накопленная пенетрация не
+        // выщёлкивала его СКВОЗЬ геометрию (out of the world).
+        if (jammed) {
+            r.position = posBeforeSub;
+            r.hit  = true;
+            r.hitX = true;
+            break;
         }
         // Wedged support: спуск ПОЛНОСТЬЮ заблокирован контактами (позиция
         // вернулась к до-deltaY уровню) = тело опёрто, даже если ни один
