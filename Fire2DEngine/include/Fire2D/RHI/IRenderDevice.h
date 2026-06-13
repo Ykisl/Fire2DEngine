@@ -44,6 +44,24 @@ public:
     // top-down engine convention pixel data).
     bool IsYFlipped() const { return Origin() == TextureOrigin::BottomLeft; }
 
+    // Device limits / format support — заполняются backend'ом при Initialize
+    // (контекст уже текущий). Дефолты консервативные, чтобы будущие backend'ы
+    // и тестовые заглушки работали без переопределения.
+
+    // Макс. сторона 2D-текстуры (GL_MAX_TEXTURE_SIZE). Cooker может cap'нуть
+    // ассеты под минимум целевых устройств; runtime может clamp'нуть/
+    // продиагностировать oversize вместо молчаливой чёрной текстуры.
+    virtual uint32_t MaxTextureSize() const { return 2048; }
+
+    // Можно ли создать и сэмплить текстуру этого формата на данном устройстве.
+    // Для uncompressed core-форматов всегда true; задел под compressed
+    // (BC/ETC2/ASTC), где доступность зависит от рантайм-расширений.
+    virtual bool SupportsTextureFormat(PixelFormat fmt) const { (void)fmt; return true; }
+
+    // Макс. степень анизотропной фильтрации (1.0 = не поддерживается).
+    // GLES3: GL_EXT_texture_filter_anisotropic (почти везде present).
+    virtual float MaxAnisotropy() const { return 1.0f; }
+
     // --- Resource creation ------------------------------------------------
     virtual std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&       desc) = 0;
     virtual std::unique_ptr<IBuffer>       CreateBuffer      (const BufferDesc&       desc) = 0;

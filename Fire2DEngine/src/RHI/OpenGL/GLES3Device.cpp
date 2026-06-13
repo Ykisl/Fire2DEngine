@@ -22,6 +22,15 @@
     #include <dwmapi.h>
 #endif
 
+// EXT_texture_filter_anisotropic — не всегда в glad-заголовке для GLES.
+// Значения фиксированы спекой расширения.
+#ifndef GL_TEXTURE_MAX_ANISOTROPY_EXT
+#define GL_TEXTURE_MAX_ANISOTROPY_EXT 0x84FE
+#endif
+#ifndef GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT
+#define GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT 0x84FF
+#endif
+
 namespace Fire2D::RHI {
 
 // ---------------------------------------------------------------------------
@@ -190,9 +199,51 @@ bool GLES3Device::Initialize(ProcLoaderFn loader) {
 #else
     (void)loader;
 #endif
+
+    // --- Query device caps once (GL context current here) -----------------
+    {
+        GLint maxTex = 0;
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTex);
+        if (maxTex > 0) m_MaxTextureSize = static_cast<uint32_t>(maxTex);
+
+        // Scan extensions для anisotropic (GLES3-core путь: glGetStringi).
+        GLint numExt = 0;
+        glGetIntegerv(GL_NUM_EXTENSIONS, &numExt);
+        for (GLint i = 0; i < numExt; ++i) {
+            const char* ext = reinterpret_cast<const char*>(
+                glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(i)));
+            if (ext && std::strcmp(ext, "GL_EXT_texture_filter_anisotropic") == 0) {
+                m_HasAnisotropy = true;
+                break;
+            }
+        }
+        if (m_HasAnisotropy) {
+            GLfloat maxAniso = 1.0f;
+            glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &maxAniso);
+            if (maxAniso > 1.0f) m_MaxAnisotropy = maxAniso;
+        }
+    }
+
     m_Initialized = true;
-    FIRE2D_INFO("GLES3Device initialized");
+    FIRE2D_INFO(std::string("GLES3Device initialized (maxTexture=")
+                + std::to_string(m_MaxTextureSize)
+                + ", maxAnisotropy=" + std::to_string(m_MaxAnisotropy) + ")");
     return true;
+}
+
+bool GLES3Device::SupportsTextureFormat(PixelFormat fmt) const {
+    switch (fmt) {
+        case PixelFormat::R8:
+        case PixelFormat::RG8:
+        case PixelFormat::RGB8:
+        case PixelFormat::RGBA8:
+        case PixelFormat::RGBA16F:   // sampleable в GLES3 core
+        case PixelFormat::RGBA32F:   // linear-filter требует OES_texture_float_linear
+            return true;
+        case PixelFormat::Unknown:
+        default:
+            return false;            // задел: compressed форматы — рантайм-проверка
+    }
 }
 
 void GLES3Device::Shutdown() {

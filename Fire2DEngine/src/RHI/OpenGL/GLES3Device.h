@@ -24,6 +24,11 @@ public:
     // на upload чтобы сохранить top-down convention для CPU-side pixel data.
     TextureOrigin Origin() const override { return TextureOrigin::BottomLeft; }
 
+    // Caps — заполнены в Initialize() по живому GL-контексту, кэшированы.
+    uint32_t MaxTextureSize() const override { return m_MaxTextureSize; }
+    bool     SupportsTextureFormat(PixelFormat fmt) const override;
+    float    MaxAnisotropy() const override { return m_MaxAnisotropy; }
+
     std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&)       override;
     std::unique_ptr<IBuffer>       CreateBuffer      (const BufferDesc&)       override;
     std::unique_ptr<IPipeline>     CreatePipeline    (const PipelineDesc&)     override;
@@ -68,6 +73,12 @@ public:
 private:
     bool   m_Initialized  = false;
     GLenum m_CurPrimitive = GL_TRIANGLES;
+
+    // Device caps (queried once in Initialize).
+    uint32_t m_MaxTextureSize = 2048;
+    float    m_MaxAnisotropy  = 1.0f;
+    bool     m_HasAnisotropy  = false;
+
     GLenum m_IndexType    = GL_UNSIGNED_SHORT;
     GLuint m_CurProgram   = 0;
     GLES3Pipeline* m_CurPipeline = nullptr;
