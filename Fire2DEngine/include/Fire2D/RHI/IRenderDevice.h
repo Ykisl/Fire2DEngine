@@ -2,6 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Color.h"
+#include "Fire2D/RHI/BlendState.h"
 #include "Fire2D/RHI/RHITypes.h"
 #include "Fire2D/RHI/TextureOrigin.h"
 #include "Fire2D/RHI/IShader.h"
@@ -82,6 +83,13 @@ public:
     virtual void SetViewport(const Viewport& vp) = 0;
     virtual void SetClearColor(const Fire2D::Color& color) = 0;
     virtual void Clear(uint32_t flags) = 0;
+
+    // Переопределить blend-state поверх текущего pipeline'а (вне его baked
+    // RenderState). Сбрасывается следующим BindPipeline. Нужно для per-draw
+    // выбора blend без отдельного pipeline'а - напр. premultiplied-alpha
+    // текстуры в SpriteBatch (srcColor=One). Default no-op для backend'ов,
+    // которые не реализуют (premul просто не сработает - best-effort).
+    virtual void SetBlendState(const BlendState& blend) { (void)blend; }
     // Сделать render target активным. nullptr — отрисовка идёт в backbuffer
     // (window default framebuffer). Auto-устанавливает viewport под размер RT;
     // для backbuffer'а пользователь сам вызывает SetViewport.

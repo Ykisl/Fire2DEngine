@@ -58,6 +58,7 @@ public:
         uint32_t            width    = 0;
         uint32_t            height   = 0;
         RHI::PixelFormat    format   = RHI::PixelFormat::RGBA8;
+        bool                premultiplied = false; // RGB уже умножен на alpha
         // Mip levels. Для не-mipchain текстуры — один элемент (mip 0).
         // Каждый mip размером (max(width/2^i,1) * max(height/2^i,1) * bpp).
         std::vector<std::vector<uint8_t>> mips;
@@ -101,6 +102,9 @@ public:
     uint32_t         Width()  const { auto* h = Handle(); return h ? h->Width()  : 0; }
     uint32_t         Height() const { auto* h = Handle(); return h ? h->Height() : 0; }
     RHI::PixelFormat Format() const { auto* h = Handle(); return h ? h->Format() : RHI::PixelFormat::Unknown; }
+    // true если RGB premultiplied на alpha (флаг PremulAlpha из .ftex). Renderer
+    // (SpriteBatch) выбирает premul-blend (srcColor=One) вместо straight-alpha.
+    bool IsPremultiplied() const { return m_Premultiplied; }
     // Нативный GPU-handle для interop с внешними API'ями.
     // OpenGL: возвращает GLuint texture ID, cast'нутый в uintptr_t.
     // Учти device->Origin() / IsYFlipped() при передаче в API с другой
@@ -117,6 +121,7 @@ private:
     std::unique_ptr<RHI::ITexture> m_OwnedHandle;
     RHI::ITexture*                 m_BorrowedHandle = nullptr;
     std::shared_ptr<void>          m_LifetimeAnchor;
+    bool                           m_Premultiplied  = false;
 };
 
 } // namespace Fire2D::Graphics

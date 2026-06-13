@@ -2,6 +2,8 @@
 #include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Graphics/Texture.h"
+#include "Fire2D/RHI/BlendState.h"
 #include "Fire2D/Shading/ShaderAsset.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Math/Math.h"
@@ -135,11 +137,29 @@ void SpriteBatch::Flush() {
     const size_t bytes = (size_t)m_Count * 4 * sizeof(Vertex2D);
     m_VB->Update(m_VertCPU.data(), bytes, 0);
 
+    // Premultiplied-alpha текстура (флаг PremulAlpha в .ftex) → premul-blend
+    // (srcColor=One вместо SrcAlpha): корректное компоновка без тёмной
+    // окантовки по краям alpha. Весь батч = одна текстура (flush на её смене),
+    // поэтому premul-ность постоянна для батча.
+    const bool premul = m_CurTexture && m_CurTexture->IsPremultiplied();
+
     // Multi-pass loop: для встроенного Sprite shader pass всего один,
     // но если пользователь подсунет multi-pass material — отрисуем все.
     const uint32_t passes = m_Material->PassCount();
     for (uint32_t p = 0; p < passes; ++p) {
         m_Material->ApplyPass(p);
+        // ApplyPass биндит pipeline → ставит baked straight-blend шейдера.
+        // Override ПОСЛЕ него; сбросится следующим BindPipeline (next Flush/
+        // material) — per-draw, без утечки в другие батчи.
+        if (premul) {
+            RHI::BlendState b;
+            b.enabled  = true;
+            b.srcColor = RHI::BlendFactor::One;
+            b.dstColor = RHI::BlendFactor::OneMinusSrcAlpha;
+            b.srcAlpha = RHI::BlendFactor::One;
+            b.dstAlpha = RHI::BlendFactor::OneMinusSrcAlpha;
+            device->SetBlendState(b);
+        }
         device->BindVertexBuffer(m_VB.get());
         device->BindIndexBuffer(m_IB.get(), RHI::IndexFormat::UInt16);
         device->DrawIndexed(m_Count * 6);

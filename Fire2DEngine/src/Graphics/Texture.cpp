@@ -149,6 +149,9 @@ std::shared_ptr<Texture> Texture::FromTextureBlob(
 
     auto t = std::shared_ptr<Texture>(new Texture());
     t->m_OwnedHandle = std::move(handle);
+    // PremulAlpha независим от linear-toggle: текстура premul или нет по факту.
+    t->m_Premultiplied =
+        (header.flags & static_cast<uint16_t>(IO::TextureFlags::PremulAlpha)) != 0;
     return t;
 }
 
@@ -203,6 +206,8 @@ Texture::DecodedTexture Texture::DecodeFromMemory(
         if (out.format == RHI::PixelFormat::RGBA8 && srgb && ColorPipeline::LinearEnabled()) {
             out.format = RHI::PixelFormat::RGBA8_SRGB;
         }
+        out.premultiplied =
+            (h.flags & static_cast<uint16_t>(IO::TextureFlags::PremulAlpha)) != 0;
         out.width  = h.width;
         out.height = h.height;
 
@@ -279,7 +284,8 @@ std::shared_ptr<Texture> Texture::CreateFromDecoded(
     if (!handle) return nullptr;
 
     auto t = std::shared_ptr<Texture>(new Texture());
-    t->m_OwnedHandle = std::move(handle);
+    t->m_OwnedHandle   = std::move(handle);
+    t->m_Premultiplied = decoded.premultiplied;
     return t;
 }
 

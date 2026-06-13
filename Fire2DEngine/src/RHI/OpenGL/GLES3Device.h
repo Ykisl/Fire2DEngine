@@ -41,6 +41,7 @@ public:
     void SetViewport(const Viewport& vp) override;
     void SetClearColor(const Fire2D::Color& c) override;
     void Clear(uint32_t flags) override;
+    void SetBlendState(const BlendState& blend) override { ApplyBlendState(blend); }
     void BindRenderTarget(IRenderTarget* rt) override;
     void ResolveRenderTarget(IRenderTarget* rt) override;
 
