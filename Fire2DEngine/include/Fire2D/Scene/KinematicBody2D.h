@@ -92,6 +92,29 @@ public:
     // Capsule/Circle shape (SweepCapsule путь); AABB-контакты осевые.
     float maxFloorAngle = 0.78539816f;
 
+    // One-way (jump-through) платформы: тело приземляется/стоит на их
+    // верхней грани, но проходит сквозь снизу/с боков - АВТОМАТИЧЕСКИ, без
+    // game-кода (движок различает по позиции на старте кадра).
+    //
+    // Drop-through (провалиться сквозь, типично down+jump) - два способа:
+    //   1. DropThroughOneWay() - провалиться сквозь one-way под телом.
+    //      Игнор держится, пока тело не опустится ниже стартовой позиции
+    //      на clearance (release ПО СМЕЩЕНИЮ, не по времени - не зависит
+    //      от гравитации). Один вызов (тап) → одна платформа; вызов каждый
+    //      кадр (зажатый down) → проваливается сквозь все. Удобный путь.
+    //   2. ignoreOneWay = true - ПОЛНЫЙ ручной контроль (тело всегда
+    //      игнорит one-way пока флаг true). При ИЗМЕНЕНИИ значения флага
+    //      между кадрами внутреннее drop-through-окно сбрасывается -
+    //      ручной флаг становится главным.
+    // Effective ignore = ignoreOneWay || (drop-through активен).
+    bool ignoreOneWay = false;
+
+    // Grace (сек) перед авто-отменой drop-through, ЕСЛИ тело не может
+    // опуститься (velocity.y >= 0: упёрлось в solid снизу / отскок) -
+    // защита от вечного игнора. При активном падении окно держится до
+    // фактического смещения вниз (gravity-independent), grace не при чём.
+    float dropThroughDuration = 0.12f;
+
     // Результат последнего `MoveAndCollide`. Используй `IsOnFloor` etc.
     struct MoveResult {
         Math::Vec2 position { 0.0f, 0.0f };
@@ -121,6 +144,11 @@ public:
     // Валиден при IsOnFloor.
     float GetFloorAngle() const;
 
+    // Провалиться сквозь one-way платформу: взводит внутреннее окно, в
+    // течение которого one-way тайлы игнорируются. Типично вызывается на
+    // down+jump. duration <= 0 → использует dropThroughDuration.
+    void DropThroughOneWay(float duration = -1.0f);
+
     // Component lifecycle. autoMove двигает body в OnFixedUpdate с фиксированным
     // dt — это даёт детерминированное движение, совместимое с render-time
     // interpolation. Если хочется кастомный integration в OnUpdate / OnLateUpdate
@@ -129,6 +157,22 @@ public:
     // OnAttach + RenderPosition/RotationOverride унаследованы из Body2D.
     void OnStart()  override;
     void OnFixedUpdate(float dt) override;
+
+private:
+    // Drop-through: окно игнора one-way. m_DropThrough активно после
+    // DropThroughOneWay; снимается когда тело опустилось на clearance ниже
+    // m_DropThroughStartY (release по смещению) ИЛИ grace истёк и тело не
+    // падает. prev-значение ignoreOneWay для детекта ручного изменения.
+    bool  m_DropThrough        = false;
+    float m_DropThroughStartY  = 0.0f;
+    float m_DropThroughGrace   = 0.0f;
+    bool  m_PrevIgnoreOneWay   = false;
+
+    // Effective ignore для текущего move'а (ручной флаг ИЛИ drop-through).
+    bool EffectiveIgnoreOneWay() const { return ignoreOneWay || m_DropThrough; }
+
+    // Обновить состояние drop-through после move'а (release по смещению).
+    void UpdateDropThrough(float dt);
 };
 
 } // namespace Fire2D

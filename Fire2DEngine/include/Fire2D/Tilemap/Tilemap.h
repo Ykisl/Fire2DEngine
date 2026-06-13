@@ -121,14 +121,22 @@ public:
     // фантомных diagonal/cross-axis normals) - см. реализацию.
     //
     // AABB: per-tile MTV по меньшей оси penetration с neighbor-фильтром оси.
+    //
+    // oneWayRefBottom - Y нижней грани тела в НАЧАЛЕ move'а (для one-way
+    // платформ): контакт one-way тайла эмитится только если тело
+    // стартовало выше верха платформы (пришло сверху). Default -FLT_MAX
+    // ("пришло не сверху") = one-way пропускаются (Overlap/CCD/drop-through).
     int CollectAABBContacts(Vec2 center, Vec2 halfSize,
-                             Contact* out, int maxOut) const;
+                             Contact* out, int maxOut,
+                             float oneWayRefBottom = -3.4e38f) const;
 
     // Capsule (vertical): body rect + 2 cap circles per tile, internal-edge
     // filter для corner contacts, deep-embedding escape (центр cap'а внутри
     // тайла → контакт к ближайшей открытой грани, приоритет UP).
+    // oneWayRefBottom - см. CollectAABBContacts.
     int CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
-                                Contact* out, int maxOut) const;
+                                Contact* out, int maxOut,
+                                float oneWayRefBottom = -3.4e38f) const;
 
     // Выпуклый полигон (world verts, CCW) - per-tile SAT manifold (до 2
     // точек на тайл) против solid-области (box/клин). Для ДИНАМИЧЕСКИХ

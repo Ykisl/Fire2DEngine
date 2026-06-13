@@ -51,18 +51,20 @@ KinematicBody2D::MoveResult KinematicBody2D::MoveAndCollide(Math::Vec2 delta) {
     // иначе прыжки/падения липли бы к платформам при пролёте мимо.
     const float snap = lastMove.grounded ? floorSnapLength : 0.0f;
 
+    const bool ignoreOW = EffectiveIgnoreOneWay();
+
     PhysicsWorld::SweepAABBHit hit;
     if (auto* cap = dynamic_cast<CapsuleCollider*>(shape)) {
         hit = world->SweepCapsule(from, cap->WorldRadius(),
                                    cap->WorldHalfHeight(), delta,
                                    selfCollider, /*hitTriggers=*/false, snap,
-                                   maxFloorAngle);
+                                   maxFloorAngle, ignoreOW);
     } else if (auto* circle = dynamic_cast<CircleCollider*>(shape)) {
         // Circle = capsule-круг (halfHeight == radius).
         const float rad = circle->EffectiveRadius();
         hit = world->SweepCapsule(from, rad, rad, delta,
                                    selfCollider, /*hitTriggers=*/false, snap,
-                                   maxFloorAngle);
+                                   maxFloorAngle, ignoreOW);
     } else {
         Math::Vec2 hs = halfSize;
         if (auto* box = dynamic_cast<BoxCollider*>(shape)) {
@@ -72,7 +74,7 @@ KinematicBody2D::MoveResult KinematicBody2D::MoveAndCollide(Math::Vec2 delta) {
             hs = { b.width * 0.5f, b.height * 0.5f };
         }
         hit = world->SweepAABB(from, hs, delta,
-                               selfCollider, /*hitTriggers=*/false);
+                               selfCollider, /*hitTriggers=*/false, ignoreOW);
     }
 
     r.position    = hit.position - shapeOffset;
@@ -94,17 +96,59 @@ float KinematicBody2D::GetFloorAngle() const {
     return std::acos(ny);
 }
 
+void KinematicBody2D::DropThroughOneWay(float duration) {
+    m_DropThrough       = true;
+    m_DropThroughGrace  = (duration > 0.0f) ? duration : dropThroughDuration;
+    // Якорь смещения = текущая Y. Каждый вызов пере-якорит: тап → одна
+    // платформа (release после спуска на clearance), зажатый каждый кадр →
+    // якорь следует за телом, release не наступает → сквозь все.
+    if (gameObject) m_DropThroughStartY = gameObject->transform.position().y;
+}
+
+void KinematicBody2D::UpdateDropThrough(float dt) {
+    if (!m_DropThrough || !gameObject) return;
+    // clearance > one-way slop (0.05): опустившись на это ниже старта, тело
+    // гарантированно вне catch-band платформы (refBottom < top-slop), и
+    // re-catch невозможен независимо от гравитации.
+    constexpr float kDropClearance = 0.12f;
+    if (m_DropThroughGrace > 0.0f) m_DropThroughGrace -= dt;
+    const float dropped = m_DropThroughStartY - gameObject->transform.position().y;
+    // Снимаем когда: (а) ушли ниже на clearance (норм. падение - быстро;
+    // слабая гравитация - дольше, но всё равно сработает), ИЛИ (б) grace
+    // истёк И тело НЕ падает (velocity.y >= 0: заблокировано снизу/вверх -
+    // провалиться не сможет, иначе вечный игнор).
+    if (dropped > kDropClearance ||
+        (m_DropThroughGrace <= 0.0f && velocity.y >= 0.0f)) {
+        m_DropThrough = false;
+    }
+}
+
 void KinematicBody2D::OnFixedUpdate(float dt) {
     // Snapshot prev = current world РАНО (до движения этого step'а).
     // Render будет лерпить между этой prev и cur (post-move).
     SnapshotPreStep();
-    if (!autoMove) return;
+
+    // Ручное изменение ignoreOneWay между кадрами отменяет drop-through-окно:
+    // ручной флаг становится главным.
+    if (ignoreOneWay != m_PrevIgnoreOneWay) m_DropThrough = false;
+    m_PrevIgnoreOneWay = ignoreOneWay;
+
+    if (!autoMove) {
+        // autoMove=false: тело двигает game-code (MoveAndCollide вручную).
+        // Release по смещению работает по фактической позиции - корректно
+        // при любом числе fixed-step'ов на кадр. Для ручной интеграции
+        // надёжнее править ignoreOneWay напрямую (полный контроль).
+        UpdateDropThrough(dt);
+        return;
+    }
     // dt здесь — m_FixedStep (детерминированный, обычно 1/60). Не клампим,
     // потому что engine уже гарантирует разумную верхнюю границу.
-    MoveAndCollide(velocity * dt);
+    MoveAndCollide(velocity * dt);   // читает EffectiveIgnoreOneWay()
     // Стандартная collision-response: на ударе обнуляем компоненту скорости.
     if (lastMove.hitX) velocity.x = 0.0f;
     if (lastMove.hitY) velocity.y = 0.0f;
+    // Обновляем drop-through ПОСЛЕ move'а (текущий кадр использовал его).
+    UpdateDropThrough(dt);
 }
 
 } // namespace Fire2D

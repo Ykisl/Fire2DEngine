@@ -39,10 +39,15 @@ using namespace Math;
 
 PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
     Vec2 center, Vec2 halfSize, Vec2 delta,
-    const ColliderPredicate& pred, bool hitTriggers) const
+    const ColliderPredicate& pred, bool hitTriggers, bool ignoreOneWay) const
 {
     SweepAABBHit out;
     out.position = center;
+
+    // One-way ref: низ тела в начале move'а. drop-through (ignoreOneWay) →
+    // -FLT_MAX = "пришёл не сверху" → one-way пропускаются.
+    const float oneWayRef = ignoreOneWay ? -3.4e38f
+                                         : (center.y - halfSize.y);
 
     RebuildGrid();
 
@@ -94,7 +99,8 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
                     // Composite (TilemapCollider): per-tile контакты,
                     // internal-edge filtered.
                     n = comp->ContactsVsAABB(out.position, halfSize,
-                                             contacts, kMaxSweepContacts);
+                                             contacts, kMaxSweepContacts,
+                                             oneWayRef);
                 } else {
                     n = detail::AABBVsColliderContact(out.position, halfSize, c, contacts);
                 }
@@ -175,13 +181,14 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
 
 PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABB(
     Vec2 center, Vec2 halfSize, Vec2 delta,
-    Collider* ignore, bool hitTriggers) const
+    Collider* ignore, bool hitTriggers, bool ignoreOneWay) const
 {
     if (!ignore) {
-        return SweepAABBWhere(center, halfSize, delta, nullptr, hitTriggers);
+        return SweepAABBWhere(center, halfSize, delta, nullptr, hitTriggers,
+                              ignoreOneWay);
     }
     return SweepAABBWhere(center, halfSize, delta,
-        [ignore](Collider* c) { return c != ignore; }, hitTriggers);
+        [ignore](Collider* c) { return c != ignore; }, hitTriggers, ignoreOneWay);
 }
 
 // --- SweepCapsule (kinematic move-and-collide, vertical capsule) -------------
@@ -194,7 +201,7 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABB(
 PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsuleWhere(
     Vec2 center, float radius, float halfHeight, Vec2 delta,
     const ColliderPredicate& pred, bool hitTriggers, float groundSnap,
-    float maxFloorAngle) const
+    float maxFloorAngle, bool ignoreOneWay) const
 {
     (void)hitTriggers;   // reserved (см. комментарий в collect-лямбде)
     RebuildGrid();
@@ -208,6 +215,8 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsuleWhere(
 
     // Broadphase: путь capsule AABB (start + end).
     const float effHH = (halfHeight > radius) ? halfHeight : radius;
+    // One-way ref: низ капсулы в начале move'а. drop-through → -FLT_MAX.
+    const float oneWayRef = ignoreOneWay ? -3.4e38f : (center.y - effHH);
     const Vec2 endPos { center.x + delta.x, center.y + delta.y };
     const float minX = std::min(center.x, endPos.x) - radius;
     const float minY = std::min(center.y, endPos.y) - effHH - groundSnap;
@@ -238,7 +247,7 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsuleWhere(
 
                 if (auto* comp = dynamic_cast<const ICompositeCollider*>(c)) {
                     n += comp->ContactsVsCapsule(pos, radius, halfHeight,
-                                                 out + n, maxOut - n);
+                                                 out + n, maxOut - n, oneWayRef);
                 } else {
                     Contact tmp[detail::kMaxCapsuleContacts];
                     const int k = detail::CapsuleVsColliderContact(
@@ -263,15 +272,16 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsuleWhere(
 PhysicsWorld::SweepAABBHit PhysicsWorld::SweepCapsule(
     Vec2 center, float radius, float halfHeight, Vec2 delta,
     Collider* ignore, bool hitTriggers, float groundSnap,
-    float maxFloorAngle) const
+    float maxFloorAngle, bool ignoreOneWay) const
 {
     if (!ignore) {
         return SweepCapsuleWhere(center, radius, halfHeight, delta,
-                                  nullptr, hitTriggers, groundSnap, maxFloorAngle);
+                                  nullptr, hitTriggers, groundSnap, maxFloorAngle,
+                                  ignoreOneWay);
     }
     return SweepCapsuleWhere(center, radius, halfHeight, delta,
         [ignore](Collider* c) { return c != ignore; }, hitTriggers, groundSnap,
-        maxFloorAngle);
+        maxFloorAngle, ignoreOneWay);
 }
 
 } // namespace Fire2D

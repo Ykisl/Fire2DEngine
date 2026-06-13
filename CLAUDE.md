@@ -463,7 +463,8 @@ map->AddComponent<TilemapCollider>();
 // Overlap*-запросам, Raycast/RaycastAll (grid-DDA, включая slope-клинья)
 // и Rigidbody2D-телам (Step narrowphase: мяч катится по склону, ящик
 // лежит на полу и скользит через швы без зацепов; useCCD-bullets
-// останавливаются об тайловые стены - ray-based TOI).
+// останавливаются об тайловые стены - ray-based TOI). One-way
+// (jump-through) платформы через TileDef::oneWay (см. секцию ниже).
 // Луч изнутри solid'а блокируется на t=0 (LOS semantics). RaycastAll
 // отдаёт ОДИН hit на tilemap (ближайший) - Unity semantics.
 // TilemapCollider с isTrigger=true фаерит OnTrigger* для ЛЮБЫХ колайдеров
@@ -2041,6 +2042,58 @@ v1 ограничения slopes: фиксированные углы (45°/22.5
 45°/22.5° ceiling; steep-ceiling нет), `MoveAABB` (legacy direct API)
 склоны не видит - используй MoveCapsule или PhysicsWorld-путь.
 
+### One-way (jump-through) платформы
+
+`TileDef::oneWay = true` (или последний параметр `DefineFromGrid`) - тайл
+solid ТОЛЬКО сверху: тело приземляется и стоит на верхней грани, но
+проходит сквозь снизу и с боков. v1: только верхняя грань box-формы
+(shape игнорируется для oneWay); рейкасты/LOS проходят насквозь;
+динамические Rigidbody2D проваливаются (kinematic-путь - основной).
+
+```cpp
+ts->DefineFromGrid(TILE_PLATFORM, col, row, 16, /*solid=*/true,
+                   nullptr, 0, TileShape::Box, /*oneWay=*/true);
+```
+
+**Механика бесплатна** (zero game-code): движок различает приход по
+позиции на старте кадра (низ тела >= верх платформы → "сверху" → solid;
+ниже → проход насквозь). Приземление, стояние/ходьба, прыжок вверх
+сквозь снизу - всё само.
+
+**Drop-through** (провалиться, типично down+jump) - два API на
+`KinematicBody2D`:
+```cpp
+if (body->IsOnFloor() && Input::IsKeyPressed(Key::Space)) {
+    if (Input::IsKeyDown(Key::Down)) body->DropThroughOneWay();  // таймер
+    else                             body->velocity.y = jumpV;
+}
+```
+- `DropThroughOneWay(duration = -1)` - взводит внутреннее окно (default
+  `dropThroughDuration = 0.12`s; для толстых платформ/слабой гравитации
+  передай больше - таймер должен прожить, пока тело уйдёт НИЖЕ).
+- `ignoreOneWay` (bool) - полный ручной контроль. При ИЗМЕНЕНИИ значения
+  между кадрами внутренний таймер сбрасывается (ручной флаг главный).
+- Effective ignore = `ignoreOneWay || таймер > 0`.
+
+Низкоуровнево: `SweepCapsule/SweepAABB(..., ignoreOneWay)` и
+`ICompositeCollider`-контакты гейтятся `oneWayRefBottom` (низ тела в
+начале move'а; drop-through = `-FLT_MAX`).
+
+v1 ограничения one-way: только "пол" (solid сверху; боковые/потолочные
+one-way - расширение позже), `Tilemap::MoveCapsule` drop-through не
+прокидывает (используй PhysicsWorld/KinematicBody2D-путь), per-entity
+правила прохода - через layer-masks (пока нет). Быстрое падение
+(тело за кадр проскочило НИЖЕ дна платформы) проходит насквозь, а не
+ловится - тонкая платформа не CCD'ится (как и большинство движков);
+обычные скорости приземляются штатно.
+
+**NB для game-кода**: `IsSolid(x,y)` возвращает true для one-way тайла
+(он solid) - ручная проверка "стою на земле" через IsSolid сочтёт
+one-way полностью твёрдым (неверно снизу) - используй `IsOnFloor()`
+тела. `OverlapCircle/OverlapBox` НЕ видят one-way (по умолчанию они
+"пришли не сверху") - ground-check через Overlap на one-way не сработает,
+опирайся на `KinematicBody2D::IsOnFloor()`.
+
 ### Атлас-совет
 
 `DefineFromGrid` автоматически применяет **half-texel inset** к UV — защита от
@@ -2404,7 +2457,7 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - **AssetManager**: weak-ref кэш текстур/AudioClip/SoundFont, Assets:: глобальный доступ
 - **Физика**: Collider/CircleCollider/BoxCollider, PhysicsWorld (uniform-grid broadphase, auto cell size), `OnTrigger*`, `Raycast/RaycastAll`, `Raycast<T>/RaycastAll<T>`, `OverlapCircle/Box`, `RaycastHit::As<T>()`, `RaycastWhere` (с предикатом)
 - **Audio**: AudioEngine на miniaudio, AudioClip (WAV/OGG/MP3/FLAC/procedural), OneShotSource, SoundFont на TinySoundFont (live NoteOn/NoteOff), MidiTrack на TinyMidiLoader
-- **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` — kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** — представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`). **Floor normal + maxFloorAngle**: `GetFloorNormal()/GetFloorAngle()` (настоящая нормаль опоры), `maxFloorAngle` (Godot floor_max_angle - круче лимита тело сползает). **Grid-DDA Raycast**: `Tilemap::RaycastGrid` (Amanatides-Woo, box + slope-клинья) - тайлы видны Physics::Raycast/RaycastAll через ICompositeCollider::RaycastNearest. **Ceiling/steep тайлы**: своды пещер (solid выше кромки, скольжение головой, верх свода - пол) + 63.4° slide-зоны (solid-интервалы граней через TileShape_EdgeSolidInterval - все фильтры швов category-aware). **Rigidbody2D vs tilemap**: Step narrowphase собирает пары динамических тел с composite (Circle через capsule-путь, Box/Polygon через `CollectConvexContacts` - per-tile SAT manifold с фильтром швов) - мячи катятся по склонам, ящики лежат/скользят, OnCollision* фаерятся
+- **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` — kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** — представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`). **Floor normal + maxFloorAngle**: `GetFloorNormal()/GetFloorAngle()` (настоящая нормаль опоры), `maxFloorAngle` (Godot floor_max_angle - круче лимита тело сползает). **Grid-DDA Raycast**: `Tilemap::RaycastGrid` (Amanatides-Woo, box + slope-клинья) - тайлы видны Physics::Raycast/RaycastAll через ICompositeCollider::RaycastNearest. **Ceiling/steep тайлы**: своды пещер (solid выше кромки, скольжение головой, верх свода - пол) + 63.4° slide-зоны (solid-интервалы граней через TileShape_EdgeSolidInterval - все фильтры швов category-aware). **Rigidbody2D vs tilemap**: Step narrowphase собирает пары динамических тел с composite (Circle через capsule-путь, Box/Polygon через `CollectConvexContacts` - per-tile SAT manifold с фильтром швов) - мячи катятся по склонам, ящики лежат/скользят, OnCollision* фаерятся. **One-way (jump-through) платформы**: `TileDef::oneWay` - solid только сверху (приземление/стояние авто по `oneWayRefBottom`, проход снизу/с боков, прозрачны для рейкастов); drop-through через `KinematicBody2D::DropThroughOneWay()` (таймер) + ручной `ignoreOneWay`
 - **CapsuleCollider + SweepCapsule**: vertical pill для platformer-персонажей — corner-climb, стабильное стояние на краю уступа (floor-вертикализация), sub-stepping против tunneling'а, jam-detection, ground probe (Unity isGrounded parity). KinematicBody2D авто-dispatch'ит shape → SweepCapsule/SweepAABB, единый PhysicsWorld путь (tilemap поле удалено)
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnPreRender (фоны) / OnRender (эффекты) / OnDestroy / OnTrigger*
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий

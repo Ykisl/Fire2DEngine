@@ -308,7 +308,7 @@ float RayConvex(Vec2 origin, Vec2 dir, const Vec2* v, int n, float maxT,
 // (грань полностью закрыта). Slope-сосед → высота его поверхности на стыке.
 float Tilemap::NeighborSurfaceY(int tx, int ty, int side) const {
     const TileDef* d = DefAt(tx + side, ty);
-    if (!d || !d->solid) return -FLT_MAX;
+    if (!d || !d->solid || d->oneWay) return -FLT_MAX;    // one-way прозрачен
     if (TileShape_IsCeiling(d->shape)) return -FLT_MAX;   // solid не от дна
     float hL, hR;
     TileShape_SurfaceHeights(d->shape, hL, hR);
@@ -324,7 +324,7 @@ void Tilemap::NeighborEdgeSolid(int tx, int ty, int side,
     outLo = 1.0f;
     outHi = 0.0f;   // пустой
     const TileDef* d = DefAt(tx + side, ty);
-    if (!d || !d->solid) return;
+    if (!d || !d->solid || d->oneWay) return;             // one-way прозрачен
     float lo, hi;
     // Сосед справа (side=+1) граничит своим ЛЕВЫМ краем (-1 в его системе).
     TileShape_EdgeSolidInterval(d->shape, -side, lo, hi);
@@ -348,7 +348,7 @@ bool Tilemap::NeighborEdgeFull(int tx, int ty, int side) const {
 bool Tilemap::NeighborCoversYAt(int tx, int ty, int sy, float wx) const {
     constexpr float EPS = GeometryEpsilon;
     const TileDef* d = DefAt(tx, ty + sy);
-    if (!d || !d->solid) return false;
+    if (!d || !d->solid || d->oneWay) return false;       // one-way прозрачен
     float hL, hR;
     TileShape_SurfaceHeights(d->shape, hL, hR);
     const float tsz = tileset ? tileset->tileSize : 1.0f;
@@ -365,7 +365,7 @@ bool Tilemap::NeighborCoversYAt(int tx, int ty, int sy, float wx) const {
 
 bool Tilemap::NeighborCoversYFace(int tx, int ty, int sy) const {
     const TileDef* d = DefAt(tx, ty + sy);
-    if (!d || !d->solid) return false;
+    if (!d || !d->solid || d->oneWay) return false;       // one-way прозрачен
     float hL, hR;
     TileShape_SurfaceHeights(d->shape, hL, hR);
     if (sy > 0) {
@@ -454,10 +454,15 @@ bool Tilemap::SlopeEndCovered(int tx, int ty, int side, float endY, float hEnd,
 }
 
 int Tilemap::CollectAABBContacts(Vec2 center, Vec2 halfSize,
-                                  Contact* out, int maxOut) const {
+                                  Contact* out, int maxOut,
+                                  float oneWayRefBottom) const {
     if (!tileset || maxOut <= 0) return 0;
     const float ts_half = tileset->tileSize * 0.5f;
     constexpr float EPS = GeometryEpsilon;
+    // Slop для one-way ref: тело, осевшее на платформе, имеет refBottom ~=
+    // верх тайла; jump-through тело стартует заметно ниже. Slop поглощает
+    // settle-jitter, не цепляя пролетающие снизу (их ref << top).
+    constexpr float kOneWaySlop = 0.05f;
 
     const Rect aabb{ center.x - halfSize.x, center.y - halfSize.y,
                      halfSize.x * 2.0f, halfSize.y * 2.0f };
@@ -466,6 +471,32 @@ int Tilemap::CollectAABBContacts(Vec2 center, Vec2 halfSize,
     for (auto [tx, ty] : OverlapSolidTiles(aabb)) {
         if (n >= maxOut) break;
         const Vec2 tc = GridToWorld(tx, ty);
+
+        // --- One-way платформа: только верхняя грань, только при приходе
+        // сверху (refBottom >= верх). Никаких side/bottom граней - тело
+        // проходит сквозь снизу/с боков. Box-геометрия (shape игнор).
+        if (const TileDef* odef = DefAt(tx, ty); odef && odef->oneWay) {
+            const float tileTop    = tc.y + ts_half;
+            const float tileBottom = tc.y - ts_half;
+            if (oneWayRefBottom < tileTop - kOneWaySlop) continue;  // пришёл снизу
+            // Тело ушло ниже дна платформы (быстрое падение проскочило
+            // насквозь) - не ловим: тонкая платформа не цепляет то, что уже
+            // под ней (иначе телепорт вверх с глубины). pen ограничен band'ом.
+            if (center.y - halfSize.y < tileBottom - EPS) continue;
+            if (NeighborCoversYFace(tx, ty, +1)) continue;          // верх закрыт
+            const float tileLeft  = tc.x - ts_half;
+            const float tileRight = tc.x + ts_half;
+            if (center.x + halfSize.x <= tileLeft + EPS ||
+                center.x - halfSize.x >= tileRight - EPS) continue;
+            const float pen = tileTop - (center.y - halfSize.y);
+            if (pen <= EPS) continue;
+            Contact& ct = out[n++];
+            ct.a = nullptr; ct.b = nullptr;
+            ct.normal      = { 0.0f, -1.0f };   // a→b: вниз к тайлу (push вверх)
+            ct.penetration = pen;
+            ct.point       = { Clamp(center.x, tileLeft, tileRight), tileTop };
+            continue;
+        }
 
         // --- Slope/ceiling-тайл: ОДИН контакт по минимальной оси -----------
         // Оси-кандидаты: вертикальная surface-ось (floor: глубина деепест-
@@ -640,10 +671,12 @@ int Tilemap::CollectAABBContacts(Vec2 center, Vec2 halfSize,
 }
 
 int Tilemap::CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
-                                     Contact* out, int maxOut) const {
+                                     Contact* out, int maxOut,
+                                     float oneWayRefBottom) const {
     if (!tileset || maxOut <= 0) return 0;
     const float ts_half = tileset->tileSize * 0.5f;
     constexpr float EPS = GeometryEpsilon;
+    constexpr float kOneWaySlop = 0.05f;   // см. CollectAABBContacts
     // Effective halfHeight: капсула короче своего радиуса ведёт себя как
     // капсула-круг радиуса radius (Unity semantics). Иначе query-AABB был бы
     // короче реальных cap-кругов - контакты пропускались бы (тело проседает
@@ -667,6 +700,33 @@ int Tilemap::CollectCapsuleContacts(Vec2 center, float radius, float halfHeight,
     for (auto [tx, ty] : OverlapSolidTiles(aabb)) {
         const Vec2 tc = GridToWorld(tx, ty);
         const TileDef* def = DefAt(tx, ty);
+
+        // --- One-way платформа: только верхняя грань, только при приходе
+        // сверху (refBottom = низ капсулы в начале move'а >= верх тайла).
+        // Низ капсулы = center.y - effHH. Сквозь снизу/с боков - проходит.
+        if (def && def->oneWay) {
+            const float tileTop    = tc.y + ts_half;
+            const float tileBottom = tc.y - ts_half;
+            if (oneWayRefBottom < tileTop - kOneWaySlop) continue;  // пришёл снизу
+            // Тело ушло ниже дна платформы (быстрое падение проскочило) - не
+            // ловим: pen ограничен band'ом, нет телепорта вверх с глубины.
+            if (center.y - effHH < tileBottom - EPS) continue;
+            if (NeighborCoversYFace(tx, ty, +1)) continue;          // верх закрыт
+            const float tileLeft  = tc.x - ts_half;
+            const float tileRight = tc.x + ts_half;
+            if (center.x + radius <= tileLeft + EPS ||
+                center.x - radius >= tileRight - EPS) continue;
+            const float pen = tileTop - (center.y - effHH);
+            if (pen <= EPS) continue;
+            if (n < maxOut) {
+                Contact& ct = out[n++];
+                ct.a = nullptr; ct.b = nullptr;
+                ct.normal      = { 0.0f, -1.0f };   // a→b: вниз к тайлу (push вверх)
+                ct.penetration = pen;
+                ct.point       = { Clamp(center.x, tileLeft, tileRight), tileTop };
+            }
+            continue;
+        }
 
         // --- Slope/ceiling-тайл -----------------------------------------------
         // Solid-область = клин (floor: ниже линии, ceiling: выше), клипнутый
@@ -1188,6 +1248,9 @@ int Tilemap::CollectConvexContacts(const Vec2* worldVerts, int count,
         if (n >= maxOut) break;
         const TileDef* def = DefAt(tx, ty);
         if (!def) continue;
+        // One-way: динамические Rigidbody2D проваливаются (v1) - нет
+        // velocity/prev-pos в convex-пути для корректного "пришёл сверху".
+        if (def->oneWay) continue;
         const Vec2 tc = GridToWorld(tx, ty);
         const float tileLeft   = tc.x - tsz * 0.5f;
         const float tileRight  = tc.x + tsz * 0.5f;
@@ -1378,7 +1441,7 @@ Tilemap::RayHit Tilemap::RaycastGrid(Vec2 origin, Vec2 dir, float maxDistance) c
     // точно на склон) - blocked только если луч смотрит ВНУТРЬ solid'а:
     // иначе headroom/LOS пробы вверх от стоящего на склоне тела ловили
     // ложный hit (на box'е такая точка floor'ится в пустую клетку выше).
-    if (const TileDef* d0 = DefAt(gx, gy); d0 && d0->solid) {
+    if (const TileDef* d0 = DefAt(gx, gy); d0 && d0->solid && !d0->oneWay) {
         const Vec2 tc = GridToWorld(gx, gy);
         float hL, hR;
         TileShape_SurfaceHeights(d0->shape, hL, hR);
@@ -1439,8 +1502,9 @@ Tilemap::RayHit Tilemap::RaycastGrid(Vec2 origin, Vec2 dir, float maxDistance) c
     bool hasEntryN = false;
     for (int step = 0; step < maxSteps; ++step) {
         // Точный тест solid-клетки (включая стартовую: origin может быть
-        // НАД поверхностью её клина, а луч - попадать в клин).
-        if (const TileDef* d = DefAt(gx, gy); d && d->solid) {
+        // НАД поверхностью её клина, а луч - попадать в клин). One-way
+        // платформы прозрачны для лучей (LOS/пули проходят насквозь).
+        if (const TileDef* d = DefAt(gx, gy); d && d->solid && !d->oneWay) {
             Vec2 verts[kMaxTileVerts];
             const int nv = BuildTileSolidVerts(GridToWorld(gx, gy), tsz,
                                                d->shape, verts);
@@ -1489,12 +1553,20 @@ Tilemap::MoveResult Tilemap::MoveCapsule(Vec2 center, float radius, float halfHe
     // конверсия с anti-флап допуском +0.01 рад в угловом пространстве).
     const float floorNy = Clamp(std::cos(maxFloorAngle + 0.01f), 0.05f, 0.999f);
 
+    // One-way ref: низ капсулы в начале move'а (для jump-through платформ -
+    // контакт только при приходе сверху). Drop-through через эту прямую
+    // convenience-API не прокинут (v1) - используй PhysicsWorld::SweepCapsule
+    // или KinematicBody2D::DropThroughOneWay.
+    const float effHH    = (halfHeight > radius) ? halfHeight : radius;
+    const float oneWayRef = center.y - effHH;
+
     // Resolve-семантика (sub-stepping, floor-вертикализация, phase-scoped
     // flags, jam-detection, ground probe) - общая с PhysicsWorld::SweepCapsule,
     // живёт в detail::ResolveCapsuleMove. Здесь только источник контактов.
     const auto res = detail::ResolveCapsuleMove(center, radius, halfHeight, delta,
-        [this, radius, halfHeight](Vec2 pos, Contact* out, int maxOut) {
-            return CollectCapsuleContacts(pos, radius, halfHeight, out, maxOut);
+        [this, radius, halfHeight, oneWayRef](Vec2 pos, Contact* out, int maxOut) {
+            return CollectCapsuleContacts(pos, radius, halfHeight, out, maxOut,
+                                          oneWayRef);
         }, groundSnap, floorNy);
 
     r.position    = res.position;

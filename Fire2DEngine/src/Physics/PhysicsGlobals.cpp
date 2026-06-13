@@ -37,26 +37,30 @@ std::vector<Collider*> OverlapBox(Vec2 center, Vec2 size) {
 }
 
 PhysicsWorld::SweepAABBHit SweepAABB(Vec2 center, Vec2 halfSize, Vec2 delta,
-                                      Collider* ignore, bool hitTriggers) {
+                                      Collider* ignore, bool hitTriggers,
+                                      bool ignoreOneWay) {
     if (!s_Current) {
         PhysicsWorld::SweepAABBHit r;
         r.position = center + delta;
         return r;
     }
-    return s_Current->SweepAABB(center, halfSize, delta, ignore, hitTriggers);
+    return s_Current->SweepAABB(center, halfSize, delta, ignore, hitTriggers,
+                                ignoreOneWay);
 }
 
 PhysicsWorld::SweepAABBHit SweepCapsule(Vec2 center, float radius, float halfHeight,
                                          Vec2 delta,
                                          Collider* ignore, bool hitTriggers,
-                                         float groundSnap, float maxFloorAngle) {
+                                         float groundSnap, float maxFloorAngle,
+                                         bool ignoreOneWay) {
     if (!s_Current) {
         PhysicsWorld::SweepAABBHit r;
         r.position = center + delta;
         return r;
     }
     return s_Current->SweepCapsule(center, radius, halfHeight, delta,
-                                    ignore, hitTriggers, groundSnap, maxFloorAngle);
+                                    ignore, hitTriggers, groundSnap, maxFloorAngle,
+                                    ignoreOneWay);
 }
 
 } // namespace Physics

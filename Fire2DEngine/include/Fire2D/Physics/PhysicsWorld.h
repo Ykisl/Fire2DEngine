@@ -132,13 +132,18 @@ public:
         bool hitWall  = false;          // X-фаза push'нула против direction of motion
     };
 
+    // ignoreOneWay - провалиться сквозь one-way платформы (drop-through):
+    // one-way тайлы не дают контактов в этом sweep'е. Default false -
+    // one-way ведут себя как пол (тело приземляется/стоит).
     SweepAABBHit SweepAABB(Vec2 center, Vec2 halfSize, Vec2 delta,
                             Collider* ignore = nullptr,
-                            bool hitTriggers = false) const;
+                            bool hitTriggers = false,
+                            bool ignoreOneWay = false) const;
 
     SweepAABBHit SweepAABBWhere(Vec2 center, Vec2 halfSize, Vec2 delta,
                                  const ColliderPredicate& pred,
-                                 bool hitTriggers = false) const;
+                                 bool hitTriggers = false,
+                                 bool ignoreOneWay = false) const;
 
     // --- SweepCapsule (kinematic move-and-collide, vertical capsule) --------
     // Аналог SweepAABB для вертикальной capsule (radius + halfHeight, см.
@@ -171,19 +176,22 @@ public:
     // Default 45°: 45°-склоны - пол (стоится, grounded), круче - тело
     // сползает (no grounded, no floor-вертикализация). Результат содержит
     // floorNormal - нормаль опоры при grounded.
+    // ignoreOneWay - drop-through сквозь one-way платформы (см. SweepAABB).
     SweepAABBHit SweepCapsule(Vec2 center, float radius, float halfHeight,
                                Vec2 delta,
                                Collider* ignore = nullptr,
                                bool hitTriggers = false,
                                float groundSnap = 0.0f,
-                               float maxFloorAngle = 0.78539816f) const;
+                               float maxFloorAngle = 0.78539816f,
+                               bool ignoreOneWay = false) const;
 
     SweepAABBHit SweepCapsuleWhere(Vec2 center, float radius, float halfHeight,
                                     Vec2 delta,
                                     const ColliderPredicate& pred,
                                     bool hitTriggers = false,
                                     float groundSnap = 0.0f,
-                                    float maxFloorAngle = 0.78539816f) const;
+                                    float maxFloorAngle = 0.78539816f,
+                                    bool ignoreOneWay = false) const;
 
     // --- CCD (Continuous Collision Detection) ------------------------------
     // SweepCCD — **TOI sweep**, в отличие от SweepAABB (position-based
@@ -310,13 +318,15 @@ FIRE2D_EXPORT std::vector<Collider*> OverlapBox   (Vec2 center, Vec2 size);
 // PhysicsWorld::SweepAABB. nullptr-current → no-op (delta применяется).
 FIRE2D_EXPORT PhysicsWorld::SweepAABBHit SweepAABB(
     Vec2 center, Vec2 halfSize, Vec2 delta,
-    Collider* ignore = nullptr, bool hitTriggers = false);
+    Collider* ignore = nullptr, bool hitTriggers = false,
+    bool ignoreOneWay = false);
 
 // Vertical capsule вариант. См. PhysicsWorld::SweepCapsule.
 FIRE2D_EXPORT PhysicsWorld::SweepAABBHit SweepCapsule(
     Vec2 center, float radius, float halfHeight, Vec2 delta,
     Collider* ignore = nullptr, bool hitTriggers = false,
-    float groundSnap = 0.0f, float maxFloorAngle = 0.78539816f);
+    float groundSnap = 0.0f, float maxFloorAngle = 0.78539816f,
+    bool ignoreOneWay = false);
 
 // --- Template-версии с фильтром по типу (Unity-style) ----------------------
 //

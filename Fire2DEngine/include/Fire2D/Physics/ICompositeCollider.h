@@ -31,15 +31,23 @@ public:
     // Реализация ОБЯЗАНА фильтровать internal edges (стыки соседних
     // примитивов не должны давать фантомных normals поперёк непрерывной
     // поверхности) - caller'ы полагаются на чистые контакты.
+    // oneWayRefBottom - Y нижней грани тела в НАЧАЛЕ move'а: one-way
+    // примитивы (jump-through платформы) дают контакт только если тело
+    // пришло сверху (refBottom >= верх). Default -FLT_MAX = "не сверху" =
+    // one-way пропускаются (Overlap/CCD). Drop-through: caller передаёт
+    // -FLT_MAX чтобы провалиться сквозь.
     virtual int ContactsVsAABB(Math::Vec2 center, Math::Vec2 halfSize,
-                                Contact* out, int maxOut) const = 0;
+                                Contact* out, int maxOut,
+                                float oneWayRefBottom = -3.4e38f) const = 0;
 
     // Контакты против vertical capsule (radius + halfHeight, см.
     // CapsuleCollider). Те же conventions. Помимо internal-edge фильтра,
     // реализация выполняет deep-embedding escape (центр cap'а внутри
     // примитива → контакт к ближайшей открытой грани).
+    // oneWayRefBottom - см. ContactsVsAABB.
     virtual int ContactsVsCapsule(Math::Vec2 center, float radius, float halfHeight,
-                                   Contact* out, int maxOut) const = 0;
+                                   Contact* out, int maxOut,
+                                   float oneWayRefBottom = -3.4e38f) const = 0;
 
     // Контакты против произвольного выпуклого полигона в world-space
     // (динамические Box/Polygon тела решателя). Те же conventions: normal

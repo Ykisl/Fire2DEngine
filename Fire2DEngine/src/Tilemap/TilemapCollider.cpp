@@ -22,17 +22,21 @@ Rect TilemapCollider::GetBounds() const {
 }
 
 int TilemapCollider::ContactsVsAABB(Math::Vec2 center, Math::Vec2 halfSize,
-                                     Contact* out, int maxOut) const {
+                                     Contact* out, int maxOut,
+                                     float oneWayRefBottom) const {
     if (!tilemap) return 0;
-    const int n = tilemap->CollectAABBContacts(center, halfSize, out, maxOut);
+    const int n = tilemap->CollectAABBContacts(center, halfSize, out, maxOut,
+                                               oneWayRefBottom);
     for (int i = 0; i < n; ++i) out[i].b = const_cast<TilemapCollider*>(this);
     return n;
 }
 
 int TilemapCollider::ContactsVsCapsule(Math::Vec2 center, float radius, float halfHeight,
-                                        Contact* out, int maxOut) const {
+                                        Contact* out, int maxOut,
+                                        float oneWayRefBottom) const {
     if (!tilemap) return 0;
-    const int n = tilemap->CollectCapsuleContacts(center, radius, halfHeight, out, maxOut);
+    const int n = tilemap->CollectCapsuleContacts(center, radius, halfHeight,
+                                                  out, maxOut, oneWayRefBottom);
     for (int i = 0; i < n; ++i) out[i].b = const_cast<TilemapCollider*>(this);
     return n;
 }

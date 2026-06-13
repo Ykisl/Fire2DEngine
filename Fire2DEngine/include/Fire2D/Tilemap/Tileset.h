@@ -25,6 +25,15 @@ struct FIRE2D_EXPORT TileDef {
     // Collision-форма solid-тайла (Box / Slope*). Влияет только на contact
     // generation (Collect*Contacts → Sweep*/MoveCapsule); рендер не трогает.
     TileShape shape  = TileShape::Box;
+    // One-way платформа (jump-through): solid ТОЛЬКО сверху - тело
+    // приземляется и стоит на верхней грани, но проходит сквозь снизу и
+    // с боков. Контакт эмитится лишь когда тело начало move выше верха
+    // тайла (см. oneWayRefBottom в Collect*Contacts). v1: только верхняя
+    // грань box-тайла (shape игнорируется для oneWay); рейкасты проходят
+    // насквозь; динамические Rigidbody2D проваливаются (kinematic-путь -
+    // основной потребитель). Drop-through через KinematicBody2D::
+    // DropThroughOneWay() / ignoreOneWay.
+    bool oneWay      = false;
     uint32_t customFlags = 0;
     std::shared_ptr<TileBehavior> behavior;         // nullptr — нет логики
 };
@@ -45,7 +54,8 @@ public:
                         bool solid = false,
                         std::shared_ptr<TileBehavior> behavior = nullptr,
                         uint32_t customFlags = 0,
-                        TileShape shape = TileShape::Box);
+                        TileShape shape = TileShape::Box,
+                        bool oneWay = false);
 
     // Получить def. nullptr если id не зарегистрирован.
     const TileDef* Get(TileId id) const;
