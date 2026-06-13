@@ -149,6 +149,7 @@ static GLTextureFormat ToGLTextureFormat(PixelFormat f) {
         case PixelFormat::RG8:     return { GL_RG8,      GL_RG,   GL_UNSIGNED_BYTE };
         case PixelFormat::RGB8:    return { GL_RGB8,     GL_RGB,  GL_UNSIGNED_BYTE };
         case PixelFormat::RGBA8:   return { GL_RGBA8,    GL_RGBA, GL_UNSIGNED_BYTE };
+        case PixelFormat::RGBA8_SRGB: return { GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE };
         case PixelFormat::RGBA16F: return { GL_RGBA16F,  GL_RGBA, GL_HALF_FLOAT };
         case PixelFormat::RGBA32F: return { GL_RGBA32F,  GL_RGBA, GL_FLOAT };
         default:                   return { GL_RGBA8,    GL_RGBA, GL_UNSIGNED_BYTE };
@@ -237,6 +238,7 @@ bool GLES3Device::SupportsTextureFormat(PixelFormat fmt) const {
         case PixelFormat::RG8:
         case PixelFormat::RGB8:
         case PixelFormat::RGBA8:
+        case PixelFormat::RGBA8_SRGB: // GL_SRGB8_ALPHA8 - core GLES3/WebGL2
         case PixelFormat::RGBA16F:   // sampleable в GLES3 core
         case PixelFormat::RGBA32F:   // linear-filter требует OES_texture_float_linear
             return true;
@@ -454,6 +456,7 @@ static uint32_t BppForPixelFormatGL(RHI::PixelFormat f) {
         case RHI::PixelFormat::RG8:     return 2;
         case RHI::PixelFormat::RGB8:    return 3;
         case RHI::PixelFormat::RGBA8:   return 4;
+        case RHI::PixelFormat::RGBA8_SRGB: return 4;
         case RHI::PixelFormat::RGBA16F: return 8;
         case RHI::PixelFormat::RGBA32F: return 16;
         default:                         return 0;

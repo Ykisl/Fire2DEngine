@@ -62,6 +62,15 @@ public:
     // GLES3: GL_EXT_texture_filter_anisotropic (почти везде present).
     virtual float MaxAnisotropy() const { return 1.0f; }
 
+    // true если запись в backbuffer (default framebuffer / swapchain image)
+    // АППАРАТНО кодирует linear->sRGB. Linear-пайплайн использует это чтобы
+    // решить, нужен ли ручной OETF в present-шейдере:
+    //   - GLES3 / WebGL2: false (нет sRGB default-FB гарантии; FBO 0 = plain
+    //     RGBA8) → present-pass кодирует sRGB в шейдере сам.
+    //   - Будущий Vulkan/D3D/Metal с _SRGB swapchain: true → present-pass
+    //     пропускает ручной pow, железо кодирует на present.
+    virtual bool BackbufferIsSrgbEncoded() const { return false; }
+
     // --- Resource creation ------------------------------------------------
     virtual std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&       desc) = 0;
     virtual std::unique_ptr<IBuffer>       CreateBuffer      (const BufferDesc&       desc) = 0;

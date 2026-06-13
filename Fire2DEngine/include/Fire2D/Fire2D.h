@@ -6,6 +6,7 @@
 #include "Fire2D/Core/Time.h"
 #include "Fire2D/Graphics/Camera2D.h"
 #include "Fire2D/Graphics/Color.h"
+#include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Mesh.h"

@@ -2,6 +2,7 @@
 
 #include "Fire2D/Math/Vec4.h"
 
+#include <cmath>
 #include <cstdint>
 
 namespace Fire2D {
@@ -85,5 +86,30 @@ struct Color {
     static constexpr Color Gray()        { return { 0.5f, 0.5f, 0.5f, 1.0f }; }
     static constexpr Color Transparent() { return { 0.0f, 0.0f, 0.0f, 0.0f }; }
 };
+
+// --- sRGB <-> linear (color-management boundary helpers) -------------------
+//
+// КРИТИЧНО: НЕ встроены в Color ctor/Lerp/Hex/operator намеренно. Иначе
+// каждый существующий вызов молча конвертировался бы дважды. Это явные
+// boundary-функции - вызываются ТОЛЬКО на границе записи цвета в GPU
+// (vertex color, uniform tint, clearColor), и только когда включён
+// linear-пайплайн (Graphics::ColorPipeline::LinearEnabled()).
+//
+// Конвертят только RGB; alpha линейна всегда и НЕ трогается. Формулы -
+// стандартный sRGB EOTF/OETF (IEC 61966-2-1).
+inline float SrgbToLinear(float c) {
+    return (c <= 0.04045f) ? (c / 12.92f)
+                           : std::pow((c + 0.055f) / 1.055f, 2.4f);
+}
+inline float LinearToSrgb(float c) {
+    return (c <= 0.0031308f) ? (c * 12.92f)
+                             : (1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f);
+}
+inline Color SrgbToLinear(const Color& c) {
+    return { SrgbToLinear(c.r), SrgbToLinear(c.g), SrgbToLinear(c.b), c.a };
+}
+inline Color LinearToSrgb(const Color& c) {
+    return { LinearToSrgb(c.r), LinearToSrgb(c.g), LinearToSrgb(c.b), c.a };
+}
 
 } // namespace Fire2D

@@ -28,6 +28,9 @@ public:
     uint32_t MaxTextureSize() const override { return m_MaxTextureSize; }
     bool     SupportsTextureFormat(PixelFormat fmt) const override;
     float    MaxAnisotropy() const override { return m_MaxAnisotropy; }
+    // FBO 0 в GLES3/WebGL2 - plain RGBA8, аппаратного sRGB-энкода нет →
+    // present-pass linear-пайплайна кодирует OETF в шейдере сам.
+    bool     BackbufferIsSrgbEncoded() const override { return false; }
 
     std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&)       override;
     std::unique_ptr<IBuffer>       CreateBuffer      (const BufferDesc&)       override;
