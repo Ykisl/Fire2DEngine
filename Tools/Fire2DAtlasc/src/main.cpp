@@ -5,7 +5,8 @@
 // Source synatax (TOML-ish, аналог .font / .manifest):
 //
 //   spriteatlas "ui" {
-//       padding  2          // px между sprites
+//       padding  2          // px gutter между sprites
+//       extrude  0          // edge-bleed N px (pixel-art flicker fix; см. ниже)
 //       max_size 2048       // max side атласа
 //
 //       // Опционально: default pivot для всех sprites (0..1, Y вверх).
@@ -127,11 +128,20 @@ struct ParsedDecl {
     };
 
     int                  padding         = 2;
+    // Extrude (edge bleed): размножить N краевых пикселей спрайта НАРУЖУ в
+    // gutter. UV по-прежнему указывают строго на спрайт - но выборка чуть
+    // за границей (sub-pixel позиция, scale, Linear-фильтр, mip) попадает в
+    // копию кромки, а не в прозрачность/соседний спрайт. Это убирает
+    // flicker/окантовку на pixel-art'е. Рекомендуемый pixel-art рецепт:
+    // `inset false` + `extrude 1` (или 2 при сильном upscale) + Nearest.
+    // extrude 0 (default) = старое поведение, байт-в-байт совместимо.
+    int                  extrude         = 0;
     int                  maxSize         = 2048;
     // Half-texel inset UV (защита от bleeding при Linear-фильтрации).
     // Для pixel-art (Nearest + padding >= 1) выключать: inset сжимает
     // выборку 32px-арта до 31 texel'а - крайние ряды пикселей рисуются
-    // полуширины ("персонаж обрезан снизу на полпикселя").
+    // полуширины ("персонаж обрезан снизу на полпикселя"). С extrude inset
+    // обычно не нужен вовсе - bleed решает ту же задачу без обрезки кромки.
     bool                 insetUv         = true;
     float                defaultPivotX   = 0.5f;
     float                defaultPivotY   = 0.5f;
@@ -198,6 +208,10 @@ bool ParseDecl(const std::string& src, ParsedDecl& out, std::string& err) {
         if (key == "padding") {
             if (i + 1 >= tokens.size()) { err = "padding needs value"; return false; }
             out.padding = std::stoi(tokens[i + 1]);
+            i += 2;
+        } else if (key == "extrude") {
+            if (i + 1 >= tokens.size()) { err = "extrude needs value"; return false; }
+            out.extrude = std::max(0, std::stoi(tokens[i + 1]));
             i += 2;
         } else if (key == "max_size") {
             if (i + 1 >= tokens.size()) { err = "max_size needs value"; return false; }
@@ -304,15 +318,21 @@ struct PackedAtlas {
     std::vector<Placement> placements;
 };
 
-bool PackImages(std::vector<SourceImage>&& images, int padding, int maxSize,
-                 PackedAtlas& out, std::string& err) {
+bool PackImages(std::vector<SourceImage>&& images, int padding, int extrude,
+                 int maxSize, PackedAtlas& out, std::string& err) {
+    // Footprint спрайта в атласе = sprite + 2*extrude (bleed-кайма со всех
+    // сторон) + padding (gutter, как раньше - добавляется один раз справа/
+    // снизу, левый/верхний зазор даёт сосед). extrude == 0 → footprint ==
+    // s.w + padding, поведение байт-в-байт как до фичи.
+    const int margin = 2 * extrude + padding;
+
     // Подберём минимальный POT размер. Грубо: total area + 20%.
     uint64_t totalArea = 0;
     int maxW = 0, maxH = 0;
     for (const auto& s : images) {
-        totalArea += uint64_t(s.w + padding) * (s.h + padding);
-        if (s.w > maxW) maxW = s.w;
-        if (s.h > maxH) maxH = s.h;
+        totalArea += uint64_t(s.w + margin) * (s.h + margin);
+        if (s.w + margin > maxW) maxW = s.w + margin;
+        if (s.h + margin > maxH) maxH = s.h + margin;
     }
     int side = 64;
     while (uint64_t(side) * side < totalArea * 6 / 5 || side < maxW || side < maxH) {
@@ -329,8 +349,8 @@ bool PackImages(std::vector<SourceImage>&& images, int padding, int maxSize,
     for (std::size_t i = 0; i < images.size(); ++i) {
         stbrp_rect r{};
         r.id = (int)i;
-        r.w  = images[i].w + padding;
-        r.h  = images[i].h + padding;
+        r.w  = images[i].w + margin;
+        r.h  = images[i].h + margin;
         rects.push_back(r);
     }
 
@@ -353,17 +373,36 @@ bool PackImages(std::vector<SourceImage>&& images, int padding, int maxSize,
     out.height = side;
     out.pixels.assign(size_t(side) * side * 4, 0);   // alpha 0 background
 
-    // Композ source pixels в atlas + placements.
+    // Композ source pixels в atlas + placements. Спрайт кладётся со сдвигом
+    // на extrude от угла своего rect'а - вокруг остаётся extrude-кайма для
+    // bleed'а, а справа/снизу ещё padding-gutter.
     out.placements.reserve(images.size());
     for (const auto& r : rects) {
         const SourceImage& s = images[r.id];
-        const int dstX = r.x;
-        const int dstY = r.y;
+        const int dstX = r.x + extrude;
+        const int dstY = r.y + extrude;
         for (int y = 0; y < s.h; ++y) {
             std::memcpy(out.pixels.data() + ((dstY + y) * size_t(side) + dstX) * 4,
                         s.pixels.data() + (size_t(y) * s.w) * 4,
                         size_t(s.w) * 4);
         }
+
+        // Edge-bleed: размножить краевые пиксели на extrude px наружу
+        // (clamp-to-edge, включая углы). Читаем из уже скопированного
+        // спрайта по зажатой координате. Все записи строго внутри rect'а:
+        // [r.x, r.x + s.w + 2*extrude) ⊂ [r.x, r.x + r.w).
+        for (int dy = -extrude; dy < s.h + extrude; ++dy) {
+            for (int dx = -extrude; dx < s.w + extrude; ++dx) {
+                if (dx >= 0 && dx < s.w && dy >= 0 && dy < s.h) continue; // интерьер уже скопирован
+                const int cx = std::clamp(dx, 0, s.w - 1);
+                const int cy = std::clamp(dy, 0, s.h - 1);
+                std::memcpy(
+                    out.pixels.data() + (size_t(dstY + dy) * side + (dstX + dx)) * 4,
+                    out.pixels.data() + (size_t(dstY + cy) * side + (dstX + cx)) * 4,
+                    4);
+            }
+        }
+
         out.placements.push_back({ dstX, dstY, s.w, s.h, s.name, s.pivotX, s.pivotY });
     }
     return true;
@@ -554,7 +593,8 @@ int main(int argc, char** argv) {
               [](const SourceImage& a, const SourceImage& b) { return a.name < b.name; });
 
     PackedAtlas atlas;
-    if (!PackImages(std::move(images), decl.padding, decl.maxSize, atlas, err)) {
+    if (!PackImages(std::move(images), decl.padding, decl.extrude,
+                    decl.maxSize, atlas, err)) {
         std::cerr << "Fire2DAtlasc: pack failed: " << err << "\n"; return 1;
     }
 

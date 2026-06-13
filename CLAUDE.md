@@ -1169,7 +1169,9 @@ SpriteBatch. Это и есть смысл атласа.
 Source `.spriteatlas` (text):
 ```
 spriteatlas "shapes" {
-    padding   2        // px между sprites
+    padding   2        // px gutter между sprites
+    extrude   0        // edge-bleed N px наружу (pixel-art flicker fix; см. ниже)
+    inset     true     // half-texel inset UV (выключай для pixel-art)
     max_size  2048     // max side атласа
 
     // Опционально: default pivot для всех sprites (0..1, Y вверх).
@@ -1235,8 +1237,27 @@ auto tex = atlas->AtlasTexture();
 Vec2 pixelSize + Vec2 pivot`. Не путать с `Graphics::Sprite` (render-instance
 с position/rotation/color).
 
-UV получает **half-texel inset** автоматически (защита от texel-bleeding
-при scrolling/zoom). Padding между sprites — separate config.
+UV получает **half-texel inset** по умолчанию (`inset true`) - сужает выборку
+на 0.5 texel'а внутрь, защита от texel-bleeding между sprites при Linear-
+фильтрации/zoom'е. `padding` (gutter между sprites) - отдельный конфиг.
+
+**Pixel-art / flicker на кромках — `extrude` (edge bleed).** `padding`
+оставляет вокруг спрайта прозрачный зазор; при sub-pixel позиции, scale,
+Linear-фильтре или mip'е сэмплер читает чуть за UV-границей и хватает этот
+прозрачный (или соседний) texel → мигающая окантовка/щель. `extrude N`
+**размножает N краевых пикселей спрайта наружу** в gutter (clamp-to-edge,
+включая углы); UV по-прежнему строго на спрайте, но выборка за границей
+попадает в копию кромки. Footprint спрайта = `w + 2*extrude + padding`.
+
+| Контент | Рецепт |
+|---|---|
+| Pixel-art (Nearest) | `inset false` + `extrude 1` (2 при сильном upscale) |
+| Smooth/Linear, scale/rotate | `extrude 1..2` (лучше чем `inset` — не обрезает кромку) |
+| Static UI, без zoom | дефолт (`inset true`, `extrude 0`) ок |
+
+`extrude 0` (default) — байт-в-байт старое поведение, нулевой overhead.
+Half-texel `inset` и `extrude` ортогональны; с `extrude` inset обычно не
+нужен (bleed решает ту же задачу без обрезки крайних рядов пикселей).
 
 В manifest для preload:
 ```
