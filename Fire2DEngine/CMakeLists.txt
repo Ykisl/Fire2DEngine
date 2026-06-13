@@ -134,6 +134,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Math/Rect.h
     include/Fire2D/Math/ITransform.h
     include/Fire2D/Platform/Window.h
+    include/Fire2D/Platform/PlatformTime.h
     include/Fire2D/UI/Button.h
     include/Fire2D/UI/Canvas.h
     include/Fire2D/UI/EventSystem.h
@@ -343,6 +344,15 @@ target_link_libraries(Fire2DEngine PUBLIC Fire2DLz4)
 # (см. Application::InitInfrastructure).
 if(WIN32 AND NOT EMSCRIPTEN)
     target_link_libraries(Fire2DEngine PRIVATE dwmapi winmm)
+endif()
+
+# Платформенный фасад тайминга (Fire2D::Platform) - per-OS translation unit.
+# Application/Window зовут фасад, сами без #ifdef по ОС. Win32 = high-res
+# waitable timer + DwmFlush; generic = sleep_for + busy-spin (Linux/Mac/web).
+if(WIN32 AND NOT EMSCRIPTEN)
+    target_sources(Fire2DEngine PRIVATE src/Platform/Win32/PlatformTime_Win32.cpp)
+else()
+    target_sources(Fire2DEngine PRIVATE src/Platform/Generic/PlatformTime_Generic.cpp)
 endif()
 
 # -----------------------------------------------------------------------------

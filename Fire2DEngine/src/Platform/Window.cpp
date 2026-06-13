@@ -1,4 +1,5 @@
 #include "Fire2D/Platform/Window.h"
+#include "Fire2D/Platform/PlatformTime.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Input/Input.h"
 
@@ -7,10 +8,12 @@
 #include <GLFW/glfw3.h>
 
 #ifdef _WIN32
+    // glfwGetWin32Window нужен для отключения maximize-box (WS_MAXIMIZEBOX) -
+    // см. SetupWindowStyle ниже. Present-синхронизация (бывший DwmFlush) уехала
+    // в Platform::CompositorWaitVSync (Platform/Win32/PlatformTime_Win32.cpp).
     #define GLFW_EXPOSE_NATIVE_WIN32
     #include <GLFW/glfw3native.h>
     #include <windows.h>
-    #include <dwmapi.h>
 #endif
 
 namespace Fire2D {
@@ -150,20 +153,17 @@ void Window::SwapBuffers() {
 
     glfwSwapBuffers(m_Handle);
 
-#ifdef _WIN32
     // Windowed OpenGL на Windows презентит через DWM (legacy blit path, не
-    // DXGI flip) - композитор показывает кадры неравномерно даже при
-    // идеальном sim/dt: кадр N висит два refresh'а, N+1 и N+2 влетают в
-    // один. Видимый микростаттер, нерешаемый на стороне игры. DwmFlush
-    // после swap'а синхронизирует цикл с composition pass'ом - канонический
-    // фикс (эмуляторы используют его именно для этого). Цена: +1 кадр
-    // latency. Fullscreen borderless получает independent flip - там DWM
-    // не на пути и flush не нужен. Только Hardware-режим: Software сам пейсит
-    // кадр по wall-clock'у (DwmFlush ему не нужен), Off - free-run.
+    // DXGI flip) - композитор показывает кадры неравномерно даже при идеальном
+    // sim/dt: кадр N висит два refresh'а, N+1 и N+2 влетают в один. Видимый
+    // микростаттер. Platform::CompositorWaitVSync (DwmFlush на Windows, no-op
+    // на прочих) синхронизирует цикл с composition pass'ом - канонический фикс
+    // (эмуляторы так и делают). Цена: +1 кадр latency. Только Hardware-режим в
+    // окне: Software сам пейсит по wall-clock'у, fullscreen - independent flip
+    // (DWM мимо), Off - free-run.
     if (m_VsyncMode == VsyncMode::Hardware && !m_Fullscreen) {
-        DwmFlush();
+        Platform::CompositorWaitVSync();
     }
-#endif
 
     m_LastSwapSec = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - t0).count();

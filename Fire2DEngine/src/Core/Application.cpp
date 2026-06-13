@@ -17,41 +17,17 @@
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/RHI/RenderState.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
+#include "Fire2D/Platform/PlatformTime.h"
 
 #include <GLFW/glfw3.h>
 
 #include <chrono>
 #include <cmath>
 #include <string>
-#include <thread>
 
 #ifdef __EMSCRIPTEN__
     #include <emscripten.h>
 #endif
-
-#ifdef _WIN32
-    #include <windows.h>
-    #include <timeapi.h>
-    // Флаг high-res waitable timer добавлен в Win10 1803 SDK. Определяем сами,
-    // если сборка идёт против более старых заголовков (значение из docs).
-    // Рантайм на Windows < 1803 / Win8 всё равно вернёт NULL на этот флаг →
-    // CreateWaitableTimerExW даст nullptr → пейсер падает на sleep_for-путь.
-    #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
-        #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
-    #endif
-#endif
-
-namespace {
-// Подсказка CPU внутри busy-spin'а: уступает execution-ресурсы SMT-сиблингу
-// и снижает энергопотребление спина (x86 PAUSE). No-op на прочих арх (WASM/ARM).
-inline void CpuRelax() {
-#if defined(_WIN32)
-    YieldProcessor();
-#elif defined(__i386__) || defined(__x86_64__)
-    __builtin_ia32_pause();
-#endif
-}
-} // namespace
 
 namespace Fire2D {
 
@@ -65,30 +41,10 @@ Application::Application(const WindowDesc& desc)
 void Application::InitInfrastructure() {
     if (m_InfraReady) return;
 
-#ifdef _WIN32
-    // timeBeginPeriod(1) - стандарт для игр: без него sleep_for будит поток
-    // с гранулярностью таймера ОС (15.6ms default; Win11 - per-process,
-    // чужие процессы разрешение НЕ поднимают). Frame pacing спит ~4.5ms на
-    // кадр - просыпание через 15-31ms давало стопы и fps ~120 при цели 165
-    // (полевой лог: max dt 30-36ms при swapMax 3-6ms). Парный timeEndPeriod
-    // - в деструкторе.
-    timeBeginPeriod(1);
-
-    // Высокоточный waitable-timer (Win10 1803+): гранулярность ~0.5ms против
-    // ~1-1.5ms у sleep_for. На 144Hz+ (interval 6.94ms) промах sleep'а за
-    // дедлайн заставлял пейсер догонять burst'ом (fps скакал 140↔146, дрожь
-    // тайлов). С таким таймером промах <0.5ms - busy-spin его дочищает, present
-    // ложится на сетку. NULL при Windows < 1803 → fallback на sleep_for.
-    m_HiResTimer = CreateWaitableTimerExW(
-        nullptr, nullptr,
-        CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-    if (m_HiResTimer) {
-        FIRE2D_INFO("Frame pacing: high-resolution waitable timer active (~0.5ms)");
-    } else {
-        FIRE2D_INFO("Frame pacing: high-res timer unavailable (Windows < 1803) "
-                    "- fallback на чистый busy-spin (качество > CPU)");
-    }
-#endif
+    // Точный кадровый тайминг: разрешение системного таймера + high-res
+    // waitable timer (Windows). Платформенный фасад - детали и fallback'и в
+    // src/Platform/PlatformTime_*.cpp; Application пейсер зовёт Platform::*.
+    Platform::InitTiming();
 
     m_Window = std::make_unique<Window>(m_PendingDesc);
     m_Device = RHI::CreateDevice();
@@ -180,15 +136,9 @@ Application::~Application() {
     Graphics::SetCurrentDevice(nullptr);
     if (m_Device) m_Device->Shutdown();
 
-#ifdef _WIN32
-    if (m_HiResTimer) {
-        CloseHandle((HANDLE)m_HiResTimer);
-        m_HiResTimer = nullptr;
-    }
-    if (m_InfraReady) {
-        timeEndPeriod(1);   // парный к timeBeginPeriod в InitInfrastructure
-    }
-#endif
+    // Парный к Platform::InitTiming() (waitable timer + timeEndPeriod на
+    // Windows). Идемпотентен - безопасно даже если InitTiming не вызывался.
+    Platform::ShutdownTiming();
 }
 
 void Application::LoadScene(std::unique_ptr<Scene> scene) {
@@ -313,45 +263,27 @@ void Application::Frame() {
         }
         m_NextFramePoint += interval;
         if (tNow < m_NextFramePoint) {
-            // Стратегия ожидания метки:
-            //  - high-res timer (Win 1803+) / не-Windows: дешёвый sleep до
-            //    (дедлайн - адаптивная маржа), затем busy-spin хвост - точно
-            //    и почти без CPU;
-            //  - старые Windows БЕЗ high-res timer'а: ЧИСТЫЙ busy-spin весь
-            //    зазор, sleep-стадия пропущена. sleep_for там даёт ~1-2ms
-            //    jitter → микроподёргивания; качество важнее CPU (спиним только
-            //    idle-зазор кадра, не work). См. лог в InitInfrastructure.
-            // Адаптивная маржа учит фактический overshoot sleep'а и расширяет
-            // busy-wait зону под точность системы (медленный decay при стабильности).
-            bool pureSpin = false;
-#ifdef _WIN32
-            pureSpin = (m_HiResTimer == nullptr);
-#endif
+            // Стратегия ожидания метки (механизм - за Platform-фасадом):
+            //  - есть precise sleep (Win 1803+ high-res timer / не-Windows
+            //    sleep_for): дешёвый sleep до (дедлайн - адаптивная маржа),
+            //    затем busy-spin хвост - точно и почти без CPU;
+            //  - нет precise sleep (старые Windows): ЧИСТЫЙ busy-spin весь
+            //    зазор, sleep-стадия пропущена (sleep там дал бы ~1-2ms jitter
+            //    → микроподёргивания; качество важнее CPU - спиним только
+            //    idle-зазор кадра, не work).
+            // Адаптивная маржа учит фактический overshoot precise-sleep'а и
+            // расширяет busy-wait зону под точность системы (decay при стабильности).
+            const bool pureSpin = !Platform::HasPreciseSleep();
             const double sleepUntil = m_NextFramePoint - m_SleepMargin;
             if (!pureSpin && sleepUntil > tNow) {
-                const double waitSec = sleepUntil - tNow;
-#ifdef _WIN32
-                // pureSpin == false на Windows ⇒ m_HiResTimer валиден.
-                // Relative due-time в 100ns-тиках (отрицательное = относит.),
-                // точность ~0.5ms против ~1-1.5ms у sleep_for.
-                LARGE_INTEGER due;
-                due.QuadPart = -(LONGLONG)(waitSec * 1.0e7);
-                if (due.QuadPart < 0 &&
-                    SetWaitableTimerEx((HANDLE)m_HiResTimer, &due,
-                                       0, nullptr, nullptr, nullptr, 0)) {
-                    WaitForSingleObject((HANDLE)m_HiResTimer, INFINITE);
-                }
-#else
-                std::this_thread::sleep_for(std::chrono::microseconds(
-                    (int64_t)(waitSec * 1'000'000.0)));
-#endif
+                Platform::PreciseSleep(sleepUntil - tNow);
                 const double overshoot = wallSec() - sleepUntil;
                 if (overshoot > m_SleepMargin * 0.8) {
                     m_SleepMargin = std::min(overshoot * 1.5, interval * 0.8);
                 }
             }
 
-            while (wallSec() < m_NextFramePoint) { CpuRelax(); }
+            while (wallSec() < m_NextFramePoint) { Platform::CpuRelax(); }
         } else {
             // Опоздали к дедлайну (sleep промахнулся за m_NextFramePoint, либо
             // кадр-работа >= interval). Ординарный overshoot: точку НЕ сбрасываем
@@ -367,9 +299,10 @@ void Application::Frame() {
             }
         }
 
-        // Floor маржи: с high-res timer'ом (~0.5ms) busy-spin'у нужно меньше
-        // запаса, чем под грубый sleep_for (~1.5ms) - меньше холостого спина.
-        const double marginFloor = m_HiResTimer ? 0.0006 : 0.0015;
+        // Floor маржи: с precise sleep'ом (high-res timer ~0.5ms) busy-spin'у
+        // нужно меньше запаса, чем под грубый sleep (~1.5ms) - меньше холостого
+        // спина. (При pure-spin маржа не используется - sleep-стадии нет.)
+        const double marginFloor = Platform::HasPreciseSleep() ? 0.0006 : 0.0015;
         m_SleepMargin = std::max(marginFloor, m_SleepMargin * 0.998);
     }
 
