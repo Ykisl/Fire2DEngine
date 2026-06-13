@@ -4,8 +4,18 @@
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Core/Time.h"
 #include "Fire2D/Graphics/Camera2D.h"
+#include "Fire2D/Graphics/Color.h"
+#include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
+#include "Fire2D/Graphics/Material.h"
+#include "Fire2D/Graphics/Mesh.h"
+#include "Fire2D/Graphics/Primitives.h"
+#include "Fire2D/Graphics/RenderTexture.h"
+#include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Graphics/Vertex2D.h"
 #include "Fire2D/Input/Input.h"
+#include "Fire2D/Math/Rect.h"
+#include "Fire2D/RHI/RenderState.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
 
 #include <GLFW/glfw3.h>
@@ -412,20 +422,115 @@ void Application::RenderOnly() {
         cam->SetViewport(m_Window->Width(), m_Window->Height());
     }
 
-    RHI::Viewport vp{ 0, 0, (int)m_Window->Width(), (int)m_Window->Height() };
-    m_Device->SetViewport(vp);
-    m_Device->SetClearColor(m_Scene->clearColor);
-    m_Device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
+    const uint32_t W = m_Window->Width();
+    const uint32_t H = m_Window->Height();
+    const RHI::Viewport vp{ 0, 0, (int)W, (int)H };
 
-    // Сцена: SpriteBatch для SpriteRenderer'ов + OnRender для каждого объекта.
-    m_Scene->Render();
+    // Linear-пайплайн: рисуем сцену в sRGB8 RT, затем present-pass с OETF.
+    // Если toggle OFF или RT не создался — fallback на прямой рендер в
+    // backbuffer (старый путь, байт-в-байт). Все три ноги (sRGB-текстуры,
+    // линеаризация цветов, present-encode) активны только вместе.
+    const bool linear = Graphics::ColorPipeline::LinearEnabled()
+                        && EnsureSceneRT(W, H);
 
-    // Инфраструктурный оверлей (ImGui, debug) — Application-уровень.
-    OnRender();
+    if (linear) {
+        m_Device->BindRenderTarget(m_SceneRT->Handle());  // auto-viewport = RT size
+        // clearColor линеаризуется (operand в linear-пространстве RT). NB:
+        // зависит от того, кодирует ли glClear на sRGB-attachment'е - если в
+        // фазе 4 фон окажется тёмным, передавать сырой clearColor. См. память.
+        m_Device->SetClearColor(Graphics::ColorPipeline::ToRender(m_Scene->clearColor));
+        m_Device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
+
+        m_Scene->Render();
+        OnRender();        // оверлей рисуется ВНУТРИ sceneRT (консистентно)
+
+        m_SceneRT->Resolve();
+        m_Device->BindRenderTarget(nullptr);
+        m_Device->SetViewport(vp);
+        PresentLinearFrame();
+    } else {
+        m_Device->SetViewport(vp);
+        m_Device->SetClearColor(m_Scene->clearColor);
+        m_Device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
+
+        // Сцена: SpriteBatch для SpriteRenderer'ов + OnRender для каждого объекта.
+        m_Scene->Render();
+        // Инфраструктурный оверлей (ImGui, debug) — Application-уровень.
+        OnRender();
+    }
 
     m_Window->SwapBuffers();
 
     m_Rendering = false;
+}
+
+bool Application::EnsureSceneRT(uint32_t w, uint32_t h) {
+    if (w == 0 || h == 0) return false;
+    if (m_SceneRT && m_SceneRT->Width() == w && m_SceneRT->Height() == h) {
+        return true;
+    }
+    Graphics::RenderTextureOptions o;
+    o.colorFormat = RHI::PixelFormat::RGBA8_SRGB; // linear blend + perceptual 8-бит store
+    o.hasDepth    = true;                          // паритет с backbuffer (depth clear)
+    o.sampleCount = 1;                             // non-MSAA: избегаем флаки sRGB-MSAA (TODO MSAA)
+    o.filter      = RHI::TextureFilter::Nearest;   // present 1:1, без фильтрации
+    o.debugName   = "EngineSceneRT";
+    m_SceneRT = Graphics::RenderTexture::Create(w, h, o);
+    if (!m_SceneRT) {
+        FIRE2D_WARN("Application: linear sceneRT creation failed - fallback на прямой backbuffer");
+    }
+    return m_SceneRT != nullptr;
+}
+
+void Application::PresentLinearFrame() {
+    // Lazy-init present-ресурсов: passthrough-VS (a_Pos = clip-space, без
+    // камеры/u_ViewProj) + OETF-FS. Blend OFF (непрозрачная 1:1 копия).
+    if (!m_PresentMat) {
+        static const char* kVS =
+            "#version 300 es\n"
+            "precision highp float;\n"
+            "layout(location=0) in vec2 a_Pos;\n"
+            "layout(location=1) in vec2 a_UV;\n"
+            "layout(location=2) in vec4 a_Color;\n"
+            "out vec2 v_UV;\n"
+            "void main(){ v_UV = a_UV; gl_Position = vec4(a_Pos, 0.0, 1.0); }\n";
+        static const char* kFS =
+            "#version 300 es\n"
+            "precision mediump float;\n"
+            "in vec2 v_UV;\n"
+            "uniform sampler2D _MainTex;\n"
+            "uniform int u_ApplyOETF;\n"     // 1 = encode linear->sRGB в шейдере
+            "out vec4 o_Color;\n"
+            "vec3 linToSrgb(vec3 c){\n"
+            "  vec3 lo = c * 12.92;\n"
+            "  vec3 hi = 1.055 * pow(c, vec3(1.0/2.4)) - 0.055;\n"
+            "  return mix(lo, hi, step(vec3(0.0031308), c));\n"
+            "}\n"
+            "void main(){\n"
+            "  vec4 c = texture(_MainTex, v_UV);\n"
+            "  if (u_ApplyOETF != 0) c.rgb = linToSrgb(c.rgb);\n"
+            "  o_Color = c;\n"
+            "}\n";
+        RHI::RenderState st;
+        st.blend.enabled = false;
+        auto shader = Graphics::Shader::FromSource(
+            kVS, kFS, Graphics::StandardVertex2DLayout(), st, "LinearPresent");
+        if (!shader) {
+            FIRE2D_ERROR("Application: linear present shader compile failed");
+            return;
+        }
+        m_PresentMat  = std::make_shared<Graphics::Material>(shader);
+        m_PresentMesh = Graphics::Primitives::Quad(
+            Rect{ -1.0f, -1.0f, 2.0f, 2.0f }, Fire2D::Color::White());
+        m_PresentMesh->SetMaterial(m_PresentMat);
+    }
+    if (!m_PresentMat || !m_PresentMesh || !m_SceneRT) return;
+
+    m_PresentMat->SetTexture("_MainTex", m_SceneRT->AsTexture(), 0);
+    // OETF в шейдере нужен только если backbuffer НЕ кодирует аппаратно
+    // (GLES3/WebGL2 = true → нужен; будущий _SRGB swapchain = false → skip).
+    m_PresentMat->SetInt("u_ApplyOETF", m_Device->BackbufferIsSrgbEncoded() ? 0 : 1);
+    m_PresentMesh->Draw();
 }
 
 void Application::EmscriptenFrameThunk(void* self) {

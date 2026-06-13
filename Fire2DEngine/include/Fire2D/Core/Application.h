@@ -11,6 +11,9 @@
 
 namespace Fire2D {
 
+namespace Graphics { class RenderTexture; class Material; class Mesh; }
+
+
 // Application — инфраструктура: окно, RHI, game-loop.
 // Активная сцена — унаследованный Scene с override OnLoad().
 //
@@ -118,6 +121,17 @@ private:
     AudioEngine                         m_Audio;        // звуковой движок
     std::unique_ptr<Scene>              m_Scene;        // активная сцена
     std::unique_ptr<Scene>              m_PendingScene; // сцена, которая заменит активную в конце кадра
+
+    // --- Linear color pipeline present (Graphics::ColorPipeline) ----------
+    // Когда linear-пайплайн включён: сцена рисуется в sRGB8 RT (linear blend
+    // + перцептуальная 8-бит точность), затем present-pass с OETF копирует в
+    // backbuffer. Lazy-init на первом linear-кадре; RT пересоздаётся на ресайз.
+    // Toggle OFF (default) → ветка не активируется, рендер прямо в backbuffer.
+    bool EnsureSceneRT(uint32_t w, uint32_t h);
+    void PresentLinearFrame();
+    std::shared_ptr<Graphics::RenderTexture> m_SceneRT;
+    std::shared_ptr<Graphics::Material>      m_PresentMat;
+    std::unique_ptr<Graphics::Mesh>          m_PresentMesh;
 
     // Пересчёт m_TargetInterval после изменения m_TargetFps / refresh detection.
     void UpdateTargetInterval();

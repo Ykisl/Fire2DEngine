@@ -657,8 +657,12 @@ std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTarget(const RenderTarge
     if (msaa) {
         glGenRenderbuffers(1, &colorRb);
         glBindRenderbuffer(GL_RENDERBUFFER, colorRb);
-        // GL_RGBA8 — стандартный multisample color формат.
-        glRenderbufferStorageMultisample(GL_RENDERBUFFER, S, GL_RGBA8, W, H);
+        // Формат MSAA-renderbuffer'а ДОЛЖЕН совпадать с resolve-текстурой
+        // (colorDesc.format = desc.colorFormat), иначе sRGB RT с MSAA
+        // даёт mismatch (FBO-incomplete / неверный encode на blit). Раньше
+        // хардкодилось GL_RGBA8 - работало пока RT были только RGBA8.
+        const GLenum colorInternal = ToGLTextureFormat(desc.colorFormat).internalFormat;
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, S, colorInternal, W, H);
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                                    GL_RENDERBUFFER, colorRb);
     } else {
