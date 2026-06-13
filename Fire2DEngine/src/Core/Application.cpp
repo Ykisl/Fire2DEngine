@@ -32,6 +32,13 @@
 #ifdef _WIN32
     #include <windows.h>
     #include <timeapi.h>
+    // Флаг high-res waitable timer добавлен в Win10 1803 SDK. Определяем сами,
+    // если сборка идёт против более старых заголовков (значение из docs).
+    // Рантайм на Windows < 1803 / Win8 всё равно вернёт NULL на этот флаг →
+    // CreateWaitableTimerExW даст nullptr → пейсер падает на sleep_for-путь.
+    #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+        #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+    #endif
 #endif
 
 namespace Fire2D {
@@ -63,6 +70,12 @@ void Application::InitInfrastructure() {
     m_HiResTimer = CreateWaitableTimerExW(
         nullptr, nullptr,
         CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    if (m_HiResTimer) {
+        FIRE2D_INFO("Frame pacing: high-resolution waitable timer active (~0.5ms)");
+    } else {
+        FIRE2D_INFO("Frame pacing: high-res timer unavailable (Windows < 1803) "
+                    "- fallback на sleep_for + busy-spin");
+    }
 #endif
 
     m_Window = std::make_unique<Window>(m_PendingDesc);
