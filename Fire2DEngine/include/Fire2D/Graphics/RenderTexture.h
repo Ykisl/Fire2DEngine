@@ -24,7 +24,7 @@ struct RenderTextureOptions {
 // Высокоуровневая обёртка над RHI::IRenderTarget. Можно отдавать в
 // IRenderDevice::BindRenderTarget(rt->Handle()), а color attachment забирать
 // как Graphics::Texture для sampling в шейдере (material->SetTexture).
-class FIRE2D_EXPORT RenderTexture {
+class FIRE2D_EXPORT RenderTexture : public std::enable_shared_from_this<RenderTexture> {
 public:
     static std::shared_ptr<RenderTexture> Create(
         uint32_t width, uint32_t height,
@@ -41,9 +41,11 @@ public:
     void Resolve();
 
     // Color attachment в виде Graphics::Texture — отдавай в Material::SetTexture.
-    // Этот текстурный wrapper лёгкий: не владеет ITexture (он живёт внутри RT),
-    // но удобен для существующего API SetTexture / SamplerBinding.
-    std::shared_ptr<Texture> AsTexture() const { return m_View; }
+    // Строится ЛЕНИВО на каждый вызов: view держит shared_ptr на сам RT (через
+    // shared_from_this), продлевая его жизнь пока используется в Material. View
+    // НЕ хранится внутри RT → нет self-cycle (иначе RT никогда не освобождался
+    // бы - утечка FBO/текстур на каждое пересоздание, напр. resize).
+    std::shared_ptr<Texture> AsTexture() const;
 
     ~RenderTexture();
 
@@ -51,7 +53,6 @@ private:
     RenderTexture() = default;
 
     std::unique_ptr<RHI::IRenderTarget> m_Target;
-    std::shared_ptr<Texture>            m_View;     // view над m_Target->ColorTexture()
     uint32_t                            m_Width  = 0;
     uint32_t                            m_Height = 0;
 };

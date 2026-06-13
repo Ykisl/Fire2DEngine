@@ -197,7 +197,8 @@ Texture::DecodedTexture Texture::DecodeFromMemory(
             return out;
         }
         // Тот же gated sRGB-промоут что в FromTextureBlob (см. там).
-        // LinearEnabled() читает atomic-подобный startup-флаг - worker-safe.
+        // LinearEnabled() - atomic<bool> relaxed-load: worker-safe против
+        // runtime SetLinearEnabled с main-thread'а (без data race).
         const bool srgb = (h.flags & static_cast<uint16_t>(IO::TextureFlags::SRgb)) != 0;
         if (out.format == RHI::PixelFormat::RGBA8 && srgb && ColorPipeline::LinearEnabled()) {
             out.format = RHI::PixelFormat::RGBA8_SRGB;

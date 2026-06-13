@@ -35,15 +35,20 @@ std::shared_ptr<RenderTexture> RenderTexture::Create(
     rt->m_Width  = width;
     rt->m_Height = height;
     rt->m_Target = std::move(target);
-
-    // Lifetime anchor — сам shared_ptr<RenderTexture>. Texture-view удерживает
-    // anchor, продлевая жизнь RT-объекта пока view используется в Material.
-    // SAFE: при разрушении last RenderTexture-shared_ptr — анчор тоже умрёт,
-    // но он у нас self-shared, поэтому используем shared_from_this-эквивалент.
-    std::shared_ptr<RenderTexture> anchor = rt;
-    rt->m_View = Texture::FromBorrowedHandle(rt->m_Target->ColorTexture(),
-                                              std::move(anchor));
     return rt;
+}
+
+std::shared_ptr<Texture> RenderTexture::AsTexture() const {
+    if (!m_Target) return nullptr;
+    // Anchor = shared_ptr на этот RT (через shared_from_this). Он живёт В
+    // ВОЗВРАЩАЕМОМ view (у вызывающего), а НЕ внутри RT - поэтому цикла нет:
+    // когда и внешние RT-ссылки, и view отпущены, RT освобождается (→
+    // ~GLES3RenderTarget → glDeleteFramebuffers). View безопасно переживает
+    // внешние RT-ссылки (не UAF). RT всегда владеется shared_ptr (ctor private,
+    // Create - единственный путь), поэтому shared_from_this валиден.
+    return Texture::FromBorrowedHandle(
+        m_Target->ColorTexture(),
+        const_cast<RenderTexture*>(this)->shared_from_this());
 }
 
 void RenderTexture::Resolve() {

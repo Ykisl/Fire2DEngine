@@ -13,6 +13,14 @@ using namespace Math;
 // Фабрики стандартных 2D-примитивов. Возвращают готовый Mesh с layout =
 // StandardVertex2DLayout(). Все примитивы Y-вверх, цвета sRGB/линейные
 // по усмотрению шейдера.
+//
+// LINEAR-ПАЙПЛАЙН: цвета вершин пишутся СЫРЫМИ (НЕ через Graphics::
+// ColorPipeline::ToRender) - это low-level raw-mesh путь, отдельная конвенция
+// (см. CLAUDE.md "low-level raw mesh UV"). Авто-линеаризация была бы неверна:
+// цвет печётся ОДИН раз при построении меша и не отвечал бы на runtime-toggle
+// (в отличие от per-frame батчей). Если строишь цветной mesh для смешивания с
+// linear-пайплайном - линеаризуй цвет сам через Fire2D::SrgbToLinear ПЕРЕД
+// передачей сюда. Engine-internal present-quad использует White (no-op).
 
 // Треугольник с отдельным цветом в каждой вершине.
 FIRE2D_EXPORT std::unique_ptr<Mesh> Triangle(
