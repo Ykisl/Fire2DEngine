@@ -641,8 +641,18 @@ CircleCollider (½mr²) или BoxCollider (m(w²+h²)/12). Composite-тела
 
 **В v1.1 НЕ реализовано:** joints/constraints, CCD, polygon-colliders
 (только circle/box), sleeping bodies, sub-stepping, layer masks. Без них
-работают: платформеры с kinematic-player'ом, bouncy balls, стак ящиков,
-разлёт обломков, off-center удары с вращением.
+работают: платформеры с kinematic-player'ом, bouncy balls, НЕВЫСОКИЕ
+стеки ящиков (см. ниже), разлёт обломков, off-center удары с вращением.
+
+**Ограничение стекинга (TODO, выявлено 2026-06-14):** solver держит
+стабильно только стек **≈3 ящика**. N=4 уплывает вбок, N>=5 коллапсируют
+(гравитация не пробивается импульсом по цепочке контактов за 8 velocity-
+итераций → равномерное проседание → опрокидывание; warm-start по коду
+корректен, но на высоких стеках неэффективен). Для высоких стеков нужен
+block-solver (box-box LCP) либо TGS/sub-stepping а-ля Box2D v3, ИЛИ
+дешёвый замер с поднятием итераций. Приёмочный тест (10-ящичная башня:
+no drift / no collapse / settled / stable-over-time) написан и отложен -
+вернуться отдельной задачей. См. память fire2d-stack-stability.
 
 `Demos/PhysicsDemo` — шарики + boxes падают и сталкиваются. LMB = spawn ball,
 RMB = spawn box, R = reset. Boxes наглядно показывают angular dynamics
