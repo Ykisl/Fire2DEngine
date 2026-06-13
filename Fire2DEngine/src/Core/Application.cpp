@@ -347,14 +347,17 @@ void Application::Frame() {
         // прошёл, гасит zero-dt флапы), снап безусловный - шум не течёт в
         // accumulator. Реальный multi-refresh hitch = честный N*interval.
         //
-        // А вот когда кадр держит SOFTWARE-ПЕЙСЕР (Software-режим, либо Hardware
-        // с залатченным override'ом - драйвер форсит vsync off) - present НЕ
-        // синхронизирован с vblank (swapInterval 0): кадры выводятся в моменты
-        // пейсера. Здесь dt берём НЕ из GetTime, а из wallFrameDt (steady_clock,
-        // та же шкала, что крутит пейсер): GetTime даёт DWM vblank-staircase
-        // (окно) / QPC-extrap с re-anchor флапами (fullscreen) - не по сетке
-        // пейсера → дрожащий alpha даже при ровном fps. wallFrameDt = реальный
-        // интервал кадра по часам пейсера → alpha ровно трекает cadence.
+        // Любой ДРУГОЙ случай (present НЕ залочен драйвером на vblank): либо
+        // SOFTWARE-пейсер (Software-режим / Hardware с залатченным override'ом),
+        // либо vsync Off (free-run, swapInterval 0, без пейсинга). Кадр
+        // выводится НЕ на refresh-границе, а в свой реальный wall-clock момент
+        // (в Off - немедленно, отсюда tearing). dt берём из wallFrameDt
+        // (steady_clock = реальный интервал кадра), а НЕ из GetTime: GetTime -
+        // это DWM vblank-staircase (окно: обновляется раз в refresh - при
+        // 1000+ fps большинство кадров видят rawDt≈0, потом burst на тике →
+        // дёрганый alpha) либо QPC-extrap с re-anchor флапами (fullscreen).
+        // wallFrameDt трекает фактический cadence → движение гладкое (в Off
+        // остаётся ЛИШЬ tearing от немедленного present, не дрожь позиции).
         const bool vblankLocked =
             m_Window && m_TargetFps == 0 &&
             m_Window->GetVsyncMode() == VsyncMode::Hardware &&
@@ -366,11 +369,9 @@ void Application::Frame() {
                 n = 1.0;
             }
             dt = (float)(n * m_TargetInterval);
-        } else if (m_PacingActiveDiag) {
+        } else {
             dt = (float)wallFrameDt;
         }
-        // иначе (vsync-off free-run, без пейсинга) dt = rawDt (реальный,
-        // уже clamp'нут >= 0).
     }
     m_TotalDtReturned += (double)dt;
     // Экспортируем dt как Time::DeltaTime() — Unity-equivalent для game-code'а.
