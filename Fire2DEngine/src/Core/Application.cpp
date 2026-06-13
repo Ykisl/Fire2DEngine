@@ -41,6 +41,18 @@
     #endif
 #endif
 
+namespace {
+// Подсказка CPU внутри busy-spin'а: уступает execution-ресурсы SMT-сиблингу
+// и снижает энергопотребление спина (x86 PAUSE). No-op на прочих арх (WASM/ARM).
+inline void CpuRelax() {
+#if defined(_WIN32)
+    YieldProcessor();
+#elif defined(__i386__) || defined(__x86_64__)
+    __builtin_ia32_pause();
+#endif
+}
+} // namespace
+
 namespace Fire2D {
 
 Application::Application(const WindowDesc& desc)
@@ -74,7 +86,7 @@ void Application::InitInfrastructure() {
         FIRE2D_INFO("Frame pacing: high-resolution waitable timer active (~0.5ms)");
     } else {
         FIRE2D_INFO("Frame pacing: high-res timer unavailable (Windows < 1803) "
-                    "- fallback на sleep_for + busy-spin");
+                    "- fallback на чистый busy-spin (качество > CPU)");
     }
 #endif
 
@@ -301,31 +313,33 @@ void Application::Frame() {
         }
         m_NextFramePoint += interval;
         if (tNow < m_NextFramePoint) {
-            // Адаптивный sleep-margin: гранулярность sleep_for платформо-
-            // зависима (Win11 per-process timer, MinGW winpthreads поверх
-            // Sleep, ...) - фиксированные 1.5ms перебирались на ~2ms у
-            // полевого тестера (cadence 7.8ms вместо 6.06 - fps 128/165).
-            // Мерим фактический overshoot и расширяем busy-wait зону под
-            // реальную точность системы; медленный decay возвращает margin
-            // когда система точна.
+            // Стратегия ожидания метки:
+            //  - high-res timer (Win 1803+) / не-Windows: дешёвый sleep до
+            //    (дедлайн - адаптивная маржа), затем busy-spin хвост - точно
+            //    и почти без CPU;
+            //  - старые Windows БЕЗ high-res timer'а: ЧИСТЫЙ busy-spin весь
+            //    зазор, sleep-стадия пропущена. sleep_for там даёт ~1-2ms
+            //    jitter → микроподёргивания; качество важнее CPU (спиним только
+            //    idle-зазор кадра, не work). См. лог в InitInfrastructure.
+            // Адаптивная маржа учит фактический overshoot sleep'а и расширяет
+            // busy-wait зону под точность системы (медленный decay при стабильности).
+            bool pureSpin = false;
+#ifdef _WIN32
+            pureSpin = (m_HiResTimer == nullptr);
+#endif
             const double sleepUntil = m_NextFramePoint - m_SleepMargin;
-            if (sleepUntil > tNow) {
+            if (!pureSpin && sleepUntil > tNow) {
                 const double waitSec = sleepUntil - tNow;
 #ifdef _WIN32
-                if (m_HiResTimer) {
-                    // High-res waitable timer: relative due-time в 100ns-тиках
-                    // (отрицательное = относительное). Точность ~0.5ms против
-                    // ~1-1.5ms у sleep_for → меньше промахов за дедлайн.
-                    LARGE_INTEGER due;
-                    due.QuadPart = -(LONGLONG)(waitSec * 1.0e7);
-                    if (due.QuadPart < 0 &&
-                        SetWaitableTimerEx((HANDLE)m_HiResTimer, &due,
-                                           0, nullptr, nullptr, nullptr, 0)) {
-                        WaitForSingleObject((HANDLE)m_HiResTimer, INFINITE);
-                    }
-                } else {
-                    std::this_thread::sleep_for(std::chrono::microseconds(
-                        (int64_t)(waitSec * 1'000'000.0)));
+                // pureSpin == false на Windows ⇒ m_HiResTimer валиден.
+                // Relative due-time в 100ns-тиках (отрицательное = относит.),
+                // точность ~0.5ms против ~1-1.5ms у sleep_for.
+                LARGE_INTEGER due;
+                due.QuadPart = -(LONGLONG)(waitSec * 1.0e7);
+                if (due.QuadPart < 0 &&
+                    SetWaitableTimerEx((HANDLE)m_HiResTimer, &due,
+                                       0, nullptr, nullptr, nullptr, 0)) {
+                    WaitForSingleObject((HANDLE)m_HiResTimer, INFINITE);
                 }
 #else
                 std::this_thread::sleep_for(std::chrono::microseconds(
@@ -337,7 +351,7 @@ void Application::Frame() {
                 }
             }
 
-            while (wallSec() < m_NextFramePoint) { /* spin */ }
+            while (wallSec() < m_NextFramePoint) { CpuRelax(); }
         } else {
             // Опоздали к дедлайну (sleep промахнулся за m_NextFramePoint, либо
             // кадр-работа >= interval). Ординарный overshoot: точку НЕ сбрасываем
