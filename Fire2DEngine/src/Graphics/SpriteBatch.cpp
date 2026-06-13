@@ -1,4 +1,5 @@
 #include "Fire2D/Graphics/SpriteBatch.h"
+#include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Shading/ShaderAsset.h"
@@ -246,11 +247,15 @@ void SpriteBatch::Draw(const Sprite& s) {
     if (s.flipX) std::swap(u0, u1);
     if (s.flipY) std::swap(vTop, vBot);
 
+    // Linear-пайплайн: единственная граница записи цвета спрайтов в GPU
+    // (SpriteRenderer/particles/tilemap/scene все идут сюда). Toggle OFF → no-op.
+    const Fire2D::Color col = ColorPipeline::ToRender(s.color);
+
     Vertex2D* v = &m_VertCPU[m_Count * 4];
-    v[0] = { pBL, { u0, vBot }, s.color };
-    v[1] = { pBR, { u1, vBot }, s.color };
-    v[2] = { pTR, { u1, vTop }, s.color };
-    v[3] = { pTL, { u0, vTop }, s.color };
+    v[0] = { pBL, { u0, vBot }, col };
+    v[1] = { pBR, { u1, vBot }, col };
+    v[2] = { pTR, { u1, vTop }, col };
+    v[3] = { pTL, { u0, vTop }, col };
     ++m_Count;
 }
 

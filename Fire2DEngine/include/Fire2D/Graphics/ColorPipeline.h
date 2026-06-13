@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Fire2D/Graphics/Color.h"
+
 namespace Fire2D::Graphics {
 
 // Глобальный переключатель linear color-пайплайна. Default OFF = текущее
@@ -20,6 +22,15 @@ class ColorPipeline {
 public:
     static bool LinearEnabled()          { return State(); }
     static void SetLinearEnabled(bool on) { State() = on; }
+
+    // Конвертит author-цвет (sRGB-valued) в render-space НА ГРАНИЦЕ записи в
+    // GPU: linear при включённом пайплайне, иначе без изменений. Alpha не
+    // трогается. Вызывать РОВНО в точке записи цвета в вершину/uniform - ОДИН
+    // раз на цвет (НЕ в источниках выше по потоку: SpriteRenderer/particles/
+    // tilemap/scene все стекаются в SpriteBatch::Draw, который и есть граница).
+    static Color ToRender(const Color& c) {
+        return LinearEnabled() ? SrgbToLinear(c) : c;
+    }
 
 private:
     static bool& State() { static bool s = false; return s; }

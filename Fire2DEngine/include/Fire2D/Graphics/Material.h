@@ -2,6 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Color.h"
+#include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Math.h"
@@ -43,7 +44,10 @@ public:
 
     // Удобные алиасы для семантически выделенных типов.
     // Color имеет implicit-конверт в Vec4 (RGBA), Matrix = Mat4, Bool = Int 0/1.
-    void SetColor (std::string name, Fire2D::Color c) { SetVec4(std::move(name), c); }
+    // Семантический color-setter: линеаризует в render-space при включённом
+    // linear-пайплайне (uniform tint - операнд multiply с linear-текстурой).
+    // SetVec4 (raw) НЕ конвертит - иначе double-convert. Toggle OFF → no-op.
+    void SetColor (std::string name, Fire2D::Color c) { SetVec4(std::move(name), ColorPipeline::ToRender(c)); }
     void SetMatrix(std::string name, const Mat4& m)   { SetMat4(std::move(name), m); }
     void SetBool  (std::string name, bool  v)         { SetInt (std::move(name), v ? 1 : 0); }
 

@@ -1,4 +1,5 @@
 #include "Fire2D/Graphics/LineBatch.h"
+#include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Shader.h"
@@ -140,11 +141,12 @@ void LineBatch::AddLine(Vec2 a, Vec2 b, Fire2D::Color color, float thickness) {
     const float t2 = thickness * 0.5f;
     const Vec2 p{ -d.y * t2, d.x * t2 };  // перпендикуляр × полутолщина
 
+    const Fire2D::Color col = ColorPipeline::ToRender(color);  // GPU-граница
     Vertex2D* v = &m_VertCPU[m_LineCount * 4];
-    v[0] = { { a.x - p.x, a.y - p.y }, { 0, 0 }, color };
-    v[1] = { { a.x + p.x, a.y + p.y }, { 0, 1 }, color };
-    v[2] = { { b.x + p.x, b.y + p.y }, { 1, 1 }, color };
-    v[3] = { { b.x - p.x, b.y - p.y }, { 1, 0 }, color };
+    v[0] = { { a.x - p.x, a.y - p.y }, { 0, 0 }, col };
+    v[1] = { { a.x + p.x, a.y + p.y }, { 0, 1 }, col };
+    v[2] = { { b.x + p.x, b.y + p.y }, { 1, 1 }, col };
+    v[3] = { { b.x - p.x, b.y - p.y }, { 1, 0 }, col };
     ++m_LineCount;
 }
 
@@ -275,9 +277,12 @@ void LineBatch::AddPolyline(const Vec2* pts, size_t count, const Stroke& stroke,
         ? (1.0f / stroke.tileLength) : gradScale;
 
     // Per-vertex color (gradient) + U-coord (tile or stretch).
+    // Единственный источник per-vertex цвета polyline (сегменты + joins) -
+    // линеаризуем результат gradient-lerp'а на GPU-границе. Сам lerp в sRGB
+    // (consistent с tween/particle - convert-at-boundary). Toggle OFF → no-op.
     auto vertColor = [&](size_t arcIdx) -> Fire2D::Color {
         const float t = arc[arcIdx] * gradScale;
-        return Fire2D::Color::Lerp(stroke.color, stroke.endColor, t);
+        return ColorPipeline::ToRender(Fire2D::Color::Lerp(stroke.color, stroke.endColor, t));
     };
     auto vertU = [&](size_t arcIdx) -> float {
         return arc[arcIdx] * uScale;

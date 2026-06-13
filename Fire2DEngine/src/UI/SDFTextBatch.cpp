@@ -1,6 +1,7 @@
 #include "Fire2D/UI/SDFTextBatch.h"
 
 #include "Fire2D/Core/Log.h"
+#include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 
 #include <algorithm>
@@ -133,11 +134,14 @@ void SDFTextBatch::Draw(const SDFTextQuad& q) {
         vBot = q.uvRect.y + q.uvRect.height;
     }
 
+    // GPU-граница цвета текста. Coverage (.a + SDF smoothstep) НЕ трогаем -
+    // линеаризуется только RGB тинта (alpha остаётся как есть в ToRender).
+    const Fire2D::Color col = Graphics::ColorPipeline::ToRender(q.color);
     VertexSDFText* v = &m_VertCPU[m_Count * 4];
-    v[0] = { pos(bl, false), { u0, vBot }, q.color, q.weight };
-    v[1] = { pos(br, false), { u1, vBot }, q.color, q.weight };
-    v[2] = { pos(tr, true ), { u1, vTop }, q.color, q.weight };
-    v[3] = { pos(tl, true ), { u0, vTop }, q.color, q.weight };
+    v[0] = { pos(bl, false), { u0, vBot }, col, q.weight };
+    v[1] = { pos(br, false), { u1, vBot }, col, q.weight };
+    v[2] = { pos(tr, true ), { u1, vTop }, col, q.weight };
+    v[3] = { pos(tl, true ), { u0, vTop }, col, q.weight };
     ++m_Count;
 }
 
