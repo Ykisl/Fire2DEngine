@@ -6,32 +6,11 @@
 using namespace Fire2D;
 using namespace Fire2D::Math;
 
-namespace {
-
-constexpr const char* kVertexSrc = R"(#version 300 es
-precision highp float;
-layout(location = 0) in vec2 a_Pos;
-layout(location = 1) in vec2 a_UV;
-layout(location = 2) in vec4 a_Color;
-uniform mat4 u_ViewProj;
-out vec4 v_Color;
-void main() {
-    v_Color = a_Color;
-    gl_Position = u_ViewProj * vec4(a_Pos, 0.0, 1.0);
+namespace Fire2D::Shading {
+    // Демо-шейдер встроен в .exe через fire2d_add_shader (--emit-cpp).
+    extern const std::uint8_t kShader_Triangle[];
+    extern const std::size_t  kShader_Triangle_Size;
 }
-)";
-
-constexpr const char* kFragmentSrc = R"(#version 300 es
-precision mediump float;
-in  vec4 v_Color;
-uniform vec4 u_Tint;
-out vec4 o_Color;
-void main() {
-    o_Color = v_Color * u_Tint;
-}
-)";
-
-} // namespace
 
 class TriangleRenderer : public GameObject {
 public:
@@ -39,13 +18,14 @@ public:
         m_Camera.SetViewSize(2.0f);
         m_Camera.MakeMain();
 
-        auto shader = Graphics::Shader::FromSource(
-            kVertexSrc, kFragmentSrc,
-            Graphics::StandardVertex2DLayout(),
-            {}, "triangle");
+        // Авторинг шейдера через .shader (HLSL) → Fire2DShaderc → .fgs blob.
+        // Тот же путь, что у движковых built-in'ов: ParseShaderBinary+FromBinary.
+        auto asset = Shading::ParseShaderBinary(
+            Shading::kShader_Triangle, Shading::kShader_Triangle_Size);
+        auto shader = asset ? Graphics::Shader::FromBinary(*asset) : nullptr;
 
         m_Material = std::make_shared<Graphics::Material>(shader);
-        m_Material->SetVec4("u_Tint", { 1.0f, 1.0f, 1.0f, 1.0f });
+        m_Material->SetColor("_Tint", Color::White());
 
         m_Mesh = Graphics::Primitives::Triangle(
             { -0.6f, -0.5f }, { 1.0f, 0.2f, 0.2f, 1.0f },
@@ -57,7 +37,7 @@ public:
     void OnUpdate(float dt) override {
         m_Time += dt;
         const float pulse = 0.3f + 0.7f * (0.5f + 0.5f * std::sin(m_Time * 2.0f));
-        m_Material->SetVec4("u_Tint", { pulse, pulse, pulse, 1.0f });
+        m_Material->SetColor("_Tint", { pulse, pulse, pulse, 1.0f });
     }
 
     void OnRender() override {

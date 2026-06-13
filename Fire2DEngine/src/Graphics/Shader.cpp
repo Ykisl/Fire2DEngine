@@ -48,71 +48,6 @@ PickBlobsForTarget(const Shading::ShaderVariant& v, Shading::ShaderBinaryTarget 
 } // namespace
 
 // =========================================================================
-// FromSource — legacy путь (inline GLSL ES 3.00 строки). Всегда single-pass.
-// =========================================================================
-
-std::shared_ptr<Shader> Shader::FromSource(
-    std::string_view vertexSrc,
-    std::string_view fragmentSrc,
-    const RHI::VertexLayout& layout,
-    const RHI::RenderState& state,
-    std::string_view debugName)
-{
-    auto* device = CurrentDevice();
-    if (!device) {
-        FIRE2D_ERROR("Shader::FromSource: no active render device");
-        return nullptr;
-    }
-
-    const RHI::ShaderFormat fmt = device->PreferredShaderFormat();
-
-    RHI::ShaderDesc vsDesc{};
-    vsDesc.stage     = RHI::ShaderStage::Vertex;
-    vsDesc.format    = fmt;
-    vsDesc.data      = vertexSrc.data();
-    vsDesc.size      = vertexSrc.size();
-    vsDesc.debugName = debugName;
-
-    RHI::ShaderDesc fsDesc{};
-    fsDesc.stage     = RHI::ShaderStage::Fragment;
-    fsDesc.format    = fmt;
-    fsDesc.data      = fragmentSrc.data();
-    fsDesc.size      = fragmentSrc.size();
-    fsDesc.debugName = debugName;
-
-    auto vs = device->CreateShader(vsDesc);
-    auto fs = device->CreateShader(fsDesc);
-    if (!vs || !fs) {
-        FIRE2D_ERROR("Shader::FromSource: compile failed");
-        return nullptr;
-    }
-
-    RHI::PipelineDesc pipe{};
-    pipe.vertex       = vs.get();
-    pipe.fragment     = fs.get();
-    pipe.vertexLayout = layout;
-    pipe.primitive    = RHI::PrimitiveType::Triangles;
-    pipe.state        = state;
-    pipe.debugName    = debugName;
-
-    auto pipeline = device->CreatePipeline(pipe);
-    if (!pipeline) {
-        FIRE2D_ERROR("Shader::FromSource: pipeline link failed");
-        return nullptr;
-    }
-
-    auto s = std::shared_ptr<Shader>(new Shader());
-    s->m_PassVertexShaders.resize(1);
-    s->m_PassFragmentShaders.resize(1);
-    s->m_PassPipelines.resize(1);
-    s->m_PassVertexShaders[0].push_back(std::move(vs));
-    s->m_PassFragmentShaders[0].push_back(std::move(fs));
-    s->m_PassPipelines[0].push_back(std::move(pipeline));
-    s->m_UsesUbo = false;
-    return s;
-}
-
-// =========================================================================
 // FromBinary — UBO-путь. Multi-pass × multi-variant.
 // =========================================================================
 
@@ -144,7 +79,6 @@ std::shared_ptr<Shader> Shader::FromBinary(
     // Keywords/UBO-reflection берём из первого pass'а — MVP допущение,
     // что они общие (см. ShaderAsset::keywords / materialFields комментарии).
     s->m_Keywords        = subShader.passes[0].keywords;
-    s->m_UsesUbo         = true;
     s->m_MaterialUboSize = subShader.passes[0].materialUboSize;
     s->m_MaterialFields  = subShader.passes[0].materialFields;
     s->m_Samplers        = subShader.passes[0].samplers;
@@ -251,7 +185,6 @@ bool Shader::ReloadPipelines(const Shading::ShaderAsset& asset) {
     m_PassFragmentShaders = std::move(fresh->m_PassFragmentShaders);
     m_PassPipelines       = std::move(fresh->m_PassPipelines);
     m_Keywords            = std::move(fresh->m_Keywords);
-    m_UsesUbo             = fresh->m_UsesUbo;
     m_MaterialUboSize     = fresh->m_MaterialUboSize;
     m_MaterialFields      = std::move(fresh->m_MaterialFields);
     m_Samplers            = std::move(fresh->m_Samplers);
@@ -310,7 +243,8 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
     auto* cam = MainCamera();
     if (!cam) return;
 
-    if (m_UsesUbo) {
+    {
+        // Engine built-ins → EngineConstants UBO (единственный путь).
         const float t  = GlobalTimeSeconds();
         const float dt = LastDeltaTime();
         const float sdt = SmoothDeltaTime();
@@ -337,11 +271,6 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
             ubo->Update(&data, sizeof(data), 0);
             d->BindUniformBuffer(kEngineConstantsBinding, ubo);
         }
-    } else {
-        d->SetUniformMat4("u_ViewProj",   cam->ViewProjection().Data());
-        d->SetUniformMat4("u_View",       cam->View().Data());
-        d->SetUniformMat4("u_Projection", cam->Projection().Data());
-        d->SetUniform2f ("u_CameraPos",   cam->position.x, cam->position.y);
     }
 }
 

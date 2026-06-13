@@ -536,7 +536,6 @@ uint32_t passCount = material->PassCount();
 // Создание (выбирай нужный конструктор):
 auto s1 = Shader::FromBinary(*asset);                      // bin → pipeline
 auto s2 = Shader::FromFile  ("MyShader.fgs");       // file → bin → pipeline
-auto s3 = Shader::FromSource(vs, fs, layout, state);       // legacy inline GLSL
 auto s4 = Assets::LoadShader("MyShader.fgs");       // через кэш AssetManager
 
 // Inspector

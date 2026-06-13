@@ -576,8 +576,8 @@ std::unique_ptr<IPipeline> GLES3Device::CreatePipeline(const PipelineDesc& desc)
     // Соглашение совпадает с Fire2DShaderc и Graphics::EngineConstants:
     //   EngineConstants   → binding 0
     //   MaterialConstants → binding 1
-    // Для шейдеров без этих блоков (inline через FromSource) индекс будет
-    // GL_INVALID_INDEX — вызов пропускается, no-op.
+    // Для шейдеров без какого-то из блоков (например VS, не читающий
+    // MaterialConstants) индекс будет GL_INVALID_INDEX — вызов пропускается, no-op.
     {
         GLuint engineIdx = glGetUniformBlockIndex(program, "EngineConstants");
         if (engineIdx != GL_INVALID_INDEX) {

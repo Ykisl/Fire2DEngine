@@ -2,6 +2,11 @@ add_executable(DemoTriangle src/Main.cpp)
 target_link_libraries(DemoTriangle PRIVATE Fire2D::Engine)
 set_target_properties(DemoTriangle PROPERTIES OUTPUT_NAME "Triangle")
 
+# Демо-шейдер встраивается в .exe через Fire2DShaderc --emit-cpp → kShader_Triangle.
+if(TARGET Fire2DShaderc)
+    fire2d_add_shader(TARGET DemoTriangle SHADER Triangle.shader)
+endif()
+
 if(EMSCRIPTEN)
     set_target_properties(DemoTriangle PROPERTIES SUFFIX ".html")
     target_link_options(DemoTriangle PRIVATE

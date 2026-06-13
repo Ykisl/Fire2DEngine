@@ -16,22 +16,12 @@ using namespace Math;
 // сущности. Скрывает RHI-бойлерплейт и текущее устройство — прикладной
 // код работает с цельной «программой» без ссылок на device.
 //
-// Два способа создания:
-//   • FromSource — inline GLSL ES 3.00 строки, legacy-путь через
-//     glUniformXxx. Используется внутри движка (SpriteBatch, LineBatch).
-//   • FromBinary — распарсенный .fgs, UBO-путь. Создаёт engine UBO
-//     биндинг автоматически, Material умеет писать в MaterialConstants UBO.
+// Единственный путь создания — из распарсенного .fgs (Fire2DShaderc собирает
+// его из .shader HLSL в мульти-таргет blob). Никакого backend-специфичного
+// GLSL/MSL/HLSL в C++: и движковые built-in'ы (Sprite/Line/SDF_Text), и
+// пользовательские шейдеры авторятся одинаково через .shader → fire2d_add_shader.
 class FIRE2D_EXPORT Shader {
 public:
-    // Создать из исходников (legacy). Биндит engine built-ins через
-    // glUniformMat4("u_ViewProj", ...) etc.
-    static std::shared_ptr<Shader> FromSource(
-        std::string_view vertexSrc,
-        std::string_view fragmentSrc,
-        const RHI::VertexLayout& layout,
-        const RHI::RenderState& state = {},
-        std::string_view debugName = {});
-
     // Создать из распарсенного .fgs. Биндит engine built-ins через UBO.
     //
     // Vertex layout по умолчанию берётся из reflection (записан в .fgs
@@ -104,7 +94,6 @@ public:
         if (m_PassPipelines.empty() || m_PassPipelines[0].empty()) return nullptr;
         return m_PassPipelines[0][0].get();
     }
-    bool                          UsesUbo()    const { return m_UsesUbo; }
     const std::vector<Shading::UboField>&  MaterialFields() const { return m_MaterialFields; }
     uint32_t                      MaterialUboSize() const { return m_MaterialUboSize; }
     const std::vector<Shading::SamplerBinding>& Samplers() const { return m_Samplers; }
@@ -126,9 +115,8 @@ private:
     // per-pass keywords — добавим внешний массив.
     std::vector<std::string>                     m_Keywords;     // bit → name
 
-    // UBO-путь (только для FromBinary). Material'у нужны эти поля
-    // чтобы знать куда писать значения и какой текстурный slot использовать.
-    bool                                m_UsesUbo = false;
+    // UBO-reflection: Material'у нужны эти поля, чтобы знать куда писать
+    // значения и какой текстурный slot использовать.
     uint32_t                            m_MaterialUboSize = 0;
     std::vector<Shading::UboField>      m_MaterialFields;
     std::vector<Shading::SamplerBinding> m_Samplers;

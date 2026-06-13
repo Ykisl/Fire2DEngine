@@ -1708,15 +1708,34 @@ opts.flipY     = false;
 
 ### Shader + Material
 
+Шейдеры авторятся **только** как `.shader` (HLSL) и пекутся Fire2DShaderc'ом
+в мульти-таргет `.fgs` blob (см. [docs/Shaders.md](docs/Shaders.md)). Никакого
+inline-GLSL в C++ (`Shader::FromSource` удалён) — и движковые built-in'ы
+(Sprite/Line/SDF_Text), и пользовательские шейдеры идут одним путём.
+
+```cmake
+# CMake: встроить blob в .exe (MODE EMBED по умолчанию) → kShader_MyShader[]
+fire2d_add_shader(TARGET MyDemo SHADER MyShader.shader)
+```
+
 ```cpp
-auto shader = Graphics::Shader::FromSource(vertSrc, fragSrc,
-    Graphics::StandardVertex2DLayout(), blendState, "name");
+// EMBED-путь (blob вкомпилирован в таргет):
+namespace Fire2D::Shading {
+    extern const std::uint8_t kShader_MyShader[];
+    extern const std::size_t  kShader_MyShader_Size;
+}
+auto asset  = Shading::ParseShaderBinary(
+    Shading::kShader_MyShader, Shading::kShader_MyShader_Size);
+auto shader = Graphics::Shader::FromBinary(*asset);   // vertex layout из reflection
+
+// Или с диска / через кэш (MODE EXTERNAL → MyShader.fgs):
+auto shader2 = Assets::LoadShader("fres://MyShader");  // либо Shader::FromFile
 
 auto mat = std::make_shared<Graphics::Material>(shader);
-mat->SetFloat("u_Time", 1.0f);
-mat->SetColor("u_Tint", Color::White());
-mat->SetTexture("u_MainTex", texture, 0);
-mat->Apply();  // биндит шейдер + uniforms
+mat->SetColor  ("_Tint",    Color::White());   // property из properties{}-блока
+mat->SetTexture("_MainTex", texture, 0);
+// Built-ins (u_ViewProj, u_Time, ...) движок ставит сам через EngineConstants UBO.
+mat->Apply();  // биндит pipeline + MaterialConstants UBO
 ```
 
 ### Mesh + Primitives

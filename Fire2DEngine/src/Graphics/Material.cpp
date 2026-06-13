@@ -92,7 +92,7 @@ const Shading::SamplerBinding* FindSampler(const std::vector<Shading::SamplerBin
 Material::Material(std::shared_ptr<Shader> shader) : m_Shader(std::move(shader)) {
     // Для UBO-пути сразу создаём GPU-buffer нужного размера и CPU-зеркало.
     // Material не существует без шейдера, поэтому делаем это в конструкторе.
-    if (m_Shader && m_Shader->UsesUbo() && m_Shader->MaterialUboSize() > 0) {
+    if (m_Shader && m_Shader->MaterialUboSize() > 0) {
         m_MaterialCpuBuffer.assign(m_Shader->MaterialUboSize(), 0);
         if (auto* dev = CurrentDevice()) {
             RHI::BufferDesc d{};
@@ -177,8 +177,8 @@ void Material::ApplyPass(uint32_t passIdx) {
     auto* dev = CurrentDevice();
     if (!dev) return;
 
-    if (m_Shader->UsesUbo()) {
-        // ---- UBO-путь -----------------------------------------------------
+    {
+        // ---- Material-properties → MaterialConstants UBO (единственный путь) ----
         // Кешированные значения → байтовый буфер по offsets из reflection.
         const auto& fields = m_Shader->MaterialFields();
         for (const auto& [k, v] : m_Floats) {
@@ -212,24 +212,6 @@ void Material::ApplyPass(uint32_t passIdx) {
                 dev->BindTexture(s->unit, b.texture ? b.texture->Handle() : nullptr);
                 m_Shader->SetInt(b.uniformName.c_str(), (int)s->unit);
             }
-        }
-    } else {
-        // ---- Legacy путь (glUniformXxx) ----------------------------------
-        for (auto& [k, v] : m_Floats) m_Shader->SetFloat(k.c_str(), v);
-        for (auto& [k, v] : m_Vec2s)  m_Shader->SetVec2 (k.c_str(), v);
-        for (auto& [k, v] : m_Vec4s)  m_Shader->SetVec4 (k.c_str(), v);
-        for (auto& [k, v] : m_Ints)   m_Shader->SetInt  (k.c_str(), v);
-        for (auto& [k, v] : m_Mat4s)  m_Shader->SetMat4 (k.c_str(), v);
-        // Vec3 в legacy path не поддерживается RHI напрямую, пишем как
-        // vec4 с w=0 — рассогласование с шейдером, но реально такой путь
-        // используется только inline GLSL'ом (SpriteBatch/LineBatch) который
-        // Vec3 properties не использует. Для UBO-path выше всё правильно.
-        for (auto& [k, v] : m_Vec3s)
-            m_Shader->SetVec4(k.c_str(), { v.x, v.y, v.z, 0.0f });
-
-        for (auto& b : m_Textures) {
-            dev->BindTexture((uint32_t)b.unit, b.texture ? b.texture->Handle() : nullptr);
-            m_Shader->SetInt(b.uniformName.c_str(), b.unit);
         }
     }
 }
