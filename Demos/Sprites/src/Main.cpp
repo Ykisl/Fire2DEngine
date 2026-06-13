@@ -65,9 +65,29 @@ public:
             p.size       = 0.1f + r01() * 0.3f;
             m_Particles.push_back(p);
         }
+
+        UpdateStatusTitle();   // стартовый статус в заголовке окна
+    }
+
+    // Статус linear-пайплайна в title bar (виден всегда; on-screen text
+    // потребовал бы font-ассета, которого у Sprites нет).
+    void UpdateStatusTitle() {
+        const bool on = Graphics::ColorPipeline::LinearEnabled();
+        if (auto* app = GetScene() ? GetScene()->GetApplication() : nullptr) {
+            app->GetWindow().SetTitle(
+                on ? "Fire2D - Sprites   [ Linear pipeline: ON ]   (press L to toggle)"
+                   : "Fire2D - Sprites   [ Linear pipeline: OFF ]  (press L to toggle)");
+        }
+        FIRE2D_INFO(std::string("Linear pipeline: ") + (on ? "ON" : "OFF"));
     }
 
     void OnUpdate(float dt) override {
+        // L — live-переключатель linear-пайплайна для сравнения ON/OFF.
+        if (Input::IsKeyPressed(Input::Key::L)) {
+            Graphics::ColorPipeline::SetLinearEnabled(!Graphics::ColorPipeline::LinearEnabled());
+            UpdateStatusTitle();
+        }
+
         m_Time += dt;
         m_Camera.rotation = m_Time * 0.2f;
 
@@ -106,8 +126,15 @@ private:
 
 class SpritesDemo : public Application {
 public:
-    SpritesDemo() : Application(WindowDesc{ "Fire2D — Sprites", 1280, 720 }) {}
-    void OnInit() override { Instantiate<SpritesScene>(); }
+    SpritesDemo() : Application(WindowDesc{ "Fire2D — Sprites (linear)", 1280, 720 }) {}
+    void OnInit() override {
+        // Фаза 4: первый адоптер linear color-пайплайна. Текстура белая
+        // (sRGB-нога no-op), зато 5000 полупрозрачных спрайтов = чистый тест
+        // ЛИНЕЙНОГО блендинга + present-OETF + clearColor-пути.
+        Graphics::ColorPipeline::SetLinearEnabled(true);
+        GetScene().clearColor = { 0.12f, 0.14f, 0.22f, 1.0f }; // видимый фон (clearColor-тест)
+        Instantiate<SpritesScene>();
+    }
 };
 
 int main(int, char**) {

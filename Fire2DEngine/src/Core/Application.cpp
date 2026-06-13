@@ -435,9 +435,10 @@ void Application::RenderOnly() {
 
     if (linear) {
         m_Device->BindRenderTarget(m_SceneRT->Handle());  // auto-viewport = RT size
-        // clearColor линеаризуется (operand в linear-пространстве RT). NB:
-        // зависит от того, кодирует ли glClear на sRGB-attachment'е - если в
-        // фазе 4 фон окажется тёмным, передавать сырой clearColor. См. память.
+        // clearColor линеаризуется (operand в linear-пространстве RT). Фаза 4
+        // визуально подтвердила: glClear на sRGB-attachment'е КОДИРУЕТ
+        // linear->sRGB на store (фон под linear ON идентичен OFF), поэтому
+        // передавать linear(clearColor) - верно (а не сырой sRGB).
         m_Device->SetClearColor(Graphics::ColorPipeline::ToRender(m_Scene->clearColor));
         m_Device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
 
