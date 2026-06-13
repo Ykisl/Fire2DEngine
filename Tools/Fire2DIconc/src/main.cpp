@@ -9,9 +9,12 @@
 //                             (Win7+). --rc <out.rc> пишет ресурс на этот .ico.
 //   --favicon <out.png>       web favicon (по умолчанию 32px).
 //
-// Resize: собственный area-average (alpha-weighted) - stb_image_resize в
-// vendored-дереве нет, а для иконок area-фильтр стандартен и качественен.
-// Иконку НЕ premultiply (компоновщик ОС ждёт straight alpha).
+// Resize: вписывает source в квадрат целевого размера С СОХРАНЕНИЕМ АСПЕКТА
+// (центрируется на прозрачном фоне - непрямоугольная иконка не искажается).
+// Фильтр по направлению масштабирования: апскейл → nearest (чётко, без мыла -
+// pixel-art не замыливается), даунскейл → area-average alpha-weighted (без
+// алиасинга и тёмных ореолов по краям). stb_image_resize в vendored-дереве
+// нет - фильтры свои. Иконку НЕ premultiply (компоновщик ОС ждёт straight alpha).
 //
 // CLI:
 //   Fire2DIconc --input <png> [--window-icon o.fico] [--emit-cpp o.cpp]
@@ -152,6 +155,48 @@ Image Resize(const Image& s, int dw, int dh) {
         }
     }
     return d;
+}
+
+// Nearest-neighbour - для апскейла мелких/pixel-art иконок: пиксели остаются
+// чёткими прямоугольниками, без интерполяционного мыла.
+Image ResizeNearest(const Image& s, int dw, int dh) {
+    Image d; d.w = dw; d.h = dh; d.rgba.assign((size_t)dw * dh * 4, 0);
+    if (s.w <= 0 || s.h <= 0) return d;
+    for (int y = 0; y < dh; ++y) {
+        const int sy = std::min(s.h - 1, (int)(((double)y + 0.5) * s.h / dh));
+        for (int x = 0; x < dw; ++x) {
+            const int sx = std::min(s.w - 1, (int)(((double)x + 0.5) * s.w / dw));
+            std::memcpy(&d.rgba[((size_t)y * dw + x) * 4],
+                        &s.rgba[((size_t)sy * s.w + sx) * 4], 4);
+        }
+    }
+    return d;
+}
+
+// Вписать source в target×target с СОХРАНЕНИЕМ АСПЕКТА и отцентрировать на
+// прозрачном квадрате (letterbox/pillarbox прозрачностью). Фильтр выбирается
+// по направлению: апскейл → nearest (чётко), даунскейл → area-average.
+Image FitOnCanvas(const Image& src, int target) {
+    Image canvas; canvas.w = target; canvas.h = target;
+    canvas.rgba.assign((size_t)target * target * 4, 0);   // прозрачный фон
+    if (src.w <= 0 || src.h <= 0) return canvas;
+
+    const double scale = std::min((double)target / src.w, (double)target / src.h);
+    const int fitW = std::clamp((int)std::lround(src.w * scale), 1, target);
+    const int fitH = std::clamp((int)std::lround(src.h * scale), 1, target);
+
+    const bool upscaling = (fitW >= src.w && fitH >= src.h);
+    const Image fit = upscaling ? ResizeNearest(src, fitW, fitH)
+                                : Resize(src, fitW, fitH);
+
+    const int ox = (target - fitW) / 2;   // центрируем
+    const int oy = (target - fitH) / 2;
+    for (int y = 0; y < fitH; ++y) {
+        std::memcpy(&canvas.rgba[((size_t)(oy + y) * target + ox) * 4],
+                    &fit.rgba[((size_t)y * fitW) * 4],
+                    (size_t)fitW * 4);
+    }
+    return canvas;
 }
 
 std::vector<uint8_t> EncodePngMem(const Image& img) {
@@ -303,8 +348,9 @@ int main(int argc, char** argv) {
     // Resize cache по размеру.
     auto sizedImage = [&](int s) -> Image {
         if (s == src.w && s == src.h) return src;
-        Image r = Resize(src, s, s);
-        if (a.verbose) std::cout << "  resized -> " << s << "x" << s << "\n";
+        Image r = FitOnCanvas(src, s);
+        if (a.verbose) std::cout << "  fit -> " << s << "x" << s
+                                 << " (aspect-preserved)\n";
         return r;
     };
 
