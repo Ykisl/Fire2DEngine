@@ -78,7 +78,11 @@ inline constexpr char     kShaderBinaryMagic[8] = { 'F','2','D','S','H','A','D',
 //     файла после fallback'а.
 // v8: per-Texture2D-property options (Filter/Wrap/Mips) — для control'а как
 //     default-текстура загружается через Assets::LoadTexture.
-inline constexpr uint32_t kShaderBinaryVersion  = 8;
+// v9: + u_InvViewProj (float4x4) в EngineConstants — inverse(ViewProj) для
+//     screen→world в post-fx шейдерах. Layout EngineConstants теперь 352 байта.
+//     Все v8 .fgs объявляют старый 288-байтный cbuffer против 352-байтного
+//     backing-буфера → невалидны, пересобрать ассеты (Fire2DShaderc).
+inline constexpr uint32_t kShaderBinaryVersion  = 9;
 
 // Под какую платформу скомпилирован blob. Один pass может нести blob'ы под
 // несколько targets — runtime выбирает соответствующий своему IRenderDevice.

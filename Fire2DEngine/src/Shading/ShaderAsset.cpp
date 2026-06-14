@@ -302,8 +302,10 @@ std::optional<ShaderAsset> ParseShaderBinary(const uint8_t* data, size_t size) {
 
     const uint32_t version = r.U32();
     if (version != kShaderBinaryVersion) {
-        FIRE2D_ERROR("ShaderBinary: version mismatch (file=" + std::to_string(version) +
-                     ", expected=" + std::to_string(kShaderBinaryVersion) + ")");
+        FIRE2D_ERROR("ShaderBinary: version mismatch (file=v" + std::to_string(version) +
+                     ", engine=v" + std::to_string(kShaderBinaryVersion) +
+                     ") — пересобери ассеты (Fire2DShaderc): ABI шейдеров движка изменился. "
+                     "In-tree rebuild регенерит .fgs автоматически; downstream .fres-бандлы нужно перекукить.");
         return std::nullopt;
     }
 

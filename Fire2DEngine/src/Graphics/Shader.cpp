@@ -267,6 +267,7 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
                               std::sin(t*0.5f),  std::sin(t) };
         data.u_CosTime    = { std::cos(t*0.125f), std::cos(t*0.25f),
                               std::cos(t*0.5f),  std::cos(t) };
+        data.u_InvViewProj = cam->InverseViewProjection();  // screen→world для post-fx
         if (auto* ubo = EngineConstantsUbo()) {
             ubo->Update(&data, sizeof(data), 0);
             d->BindUniformBuffer(kEngineConstantsBinding, ubo);

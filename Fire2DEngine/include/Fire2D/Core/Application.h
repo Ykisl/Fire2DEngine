@@ -3,11 +3,13 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Core/AssetManager.h"
+#include "Fire2D/Graphics/PostProcess/PostProcessStack.h"
 #include "Fire2D/Platform/Window.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 #include "Fire2D/Scene/Scene.h"
 
 #include <memory>
+#include <string>
 
 namespace Fire2D {
 
@@ -110,6 +112,27 @@ public:
     const std::string& DataPath() const;              // каталог exe (рядом ассеты)
     const std::string& TemporaryCachePath() const;    // temp/cache
 
+    // --- Post-processing (game-level fullscreen эффекты) --------------------
+    // Стек fullscreen post-эффектов, прогоняемый между рендером сцены и
+    // present'ом (ping-pong RT, единый OETF-барьер на present). Активные
+    // эффекты ФОРСЯТ scene→RT путь даже при выключенном linear-пайплайне.
+    // Пост-шейдеры используют passthrough clip-space VS (#include "PostFx.hlsli")
+    // и built-in u_InvViewProj для screen→world (вода и т.п.).
+    //
+    // ВАЖНО: добавляй эффекты в Scene::OnLoad (GetApplication()->AddPostEffect),
+    // НЕ в Application::OnInit — первый swap сцены чистит стек
+    // (ApplyPendingSceneSwap → m_PostStack.Clear()), эффект из OnInit пропадёт.
+    Graphics::PostProcessStack& PostProcess() { return m_PostStack; }
+
+    // Shortcut: обернуть материал в MaterialEffect и добавить в стек. Возвращает
+    // эффект (nullptr если mat == nullptr) — game-code ставит per-frame uniform'ы
+    // через effect->material(). Зови из Scene::OnLoad (см. PostProcess() выше).
+    Graphics::MaterialEffect* AddPostEffect(std::shared_ptr<Graphics::Material> mat,
+                                            std::string name = {}) {
+        return m_PostStack.Add(std::move(mat), std::move(name));
+    }
+    void ClearPostEffects() { m_PostStack.Clear(); }
+
 private:
     void Frame();
     void RenderOnly();
@@ -135,11 +158,20 @@ private:
     // + перцептуальная 8-бит точность), затем present-pass с OETF копирует в
     // backbuffer. Lazy-init на первом linear-кадре; RT пересоздаётся на ресайз.
     // Toggle OFF (default) → ветка не активируется, рендер прямо в backbuffer.
-    bool EnsureSceneRT(uint32_t w, uint32_t h);
-    void PresentLinearFrame();
+    // Кэш по (w, h, colorFmt) — пересоздаётся при изменении любого. Формат
+    // параметризован: linear-путь даёт RGBA8_SRGB, non-linear+post — RGBA8.
+    bool EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFmt);
+    // Present-проход: блит финальной текстуры в backbuffer. OETF берётся из
+    // ДАННЫХ, не из допущения: applyOetf = result.isLinear &&
+    // !BackbufferIsSrgbEncoded() (linear-сэмпл → кодируем; иначе копия 1:1).
+    void PresentFrame(const Graphics::PostProcessResult& result);
     std::shared_ptr<Graphics::RenderTexture> m_SceneRT;
+    RHI::PixelFormat                         m_SceneRTFmt = RHI::PixelFormat::RGBA8_SRGB;
     std::shared_ptr<Graphics::Material>      m_PresentMat;
     std::unique_ptr<Graphics::Mesh>          m_PresentMesh;
+
+    // Стек game-level post-эффектов (см. PostProcess()/AddPostEffect выше).
+    Graphics::PostProcessStack               m_PostStack;
 
     // Пересчёт m_TargetInterval после изменения m_TargetFps / refresh detection.
     void UpdateTargetInterval();

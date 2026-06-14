@@ -35,14 +35,19 @@ shader "PostFx" {
                 };
 
                 struct VsOut {
-                    float4 pos : SV_POSITION;
-                    float2 uv  : TEXCOORD0;
+                    float4 pos   : SV_POSITION;
+                    float2 uv    : TEXCOORD0;
+                    float4 color : COLOR;     // прокидываем — иначе COLOR-вход вырежется
+                                              // и reflected layout не совпадёт с quad
                 };
 
+                // Passthrough: fullscreen quad движкового post-стека уже в
+                // clip-space NDC (без u_ViewProj). Камера не участвует.
                 VsOut vert(VsIn i) {
                     VsOut o;
-                    o.pos = mul(u_ViewProj, float4(i.pos, 0, 1));
-                    o.uv  = i.uv;
+                    o.pos   = float4(i.pos, 0, 1);
+                    o.uv    = i.uv;
+                    o.color = i.color;
                     return o;
                 }
 

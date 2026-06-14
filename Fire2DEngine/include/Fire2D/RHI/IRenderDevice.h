@@ -72,6 +72,13 @@ public:
     //     пропускает ручной pow, железо кодирует на present.
     virtual bool BackbufferIsSrgbEncoded() const { return false; }
 
+    // Можно ли РЕНДЕРИТЬ (не только сэмплить) в half-float (RGBA16F) RT. На
+    // desktop GL — да (core 3.0+); на GLES3/WebGL2 — только с EXT_color_buffer_
+    // float. Linear post-цепочка использует RGBA16F чтобы избежать per-stage
+    // 8-бит requantization (banding); при false caller'у нужен RGBA8(_SRGB)
+    // fallback. Консервативный default false — заглушки/тесты безопасны.
+    virtual bool SupportsColorRenderableFloat() const { return false; }
+
     // --- Resource creation ------------------------------------------------
     virtual std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&       desc) = 0;
     virtual std::unique_ptr<IBuffer>       CreateBuffer      (const BufferDesc&       desc) = 0;

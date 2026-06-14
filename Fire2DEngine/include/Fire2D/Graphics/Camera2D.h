@@ -62,6 +62,29 @@ public:
 
     Mat4 ViewProjection() const { return Projection() * View(); }
 
+    // Инверсия ViewProjection: clip-space (NDC, -1..1) → мир. Нужна пост-фх
+    // шейдерам (вода и т.п.), чтобы по экранному UV найти мировую позицию
+    // пикселя: world.xy = (InvVP * float4(uv*2-1, 0, 1)).xy.
+    //
+    // Аналитическая (Mat4::Inverse в движке нет, да и не нужен для орто):
+    //   InvVP = InvView * InvProj
+    //   InvProj  = diag(hw, hh, -1, 1)            (Projection = diag(1/hw,1/hh,-1,1))
+    //   InvView  = Translation(position) * RotationZ(rotation)
+    // Согласовано 1-в-1 с ScreenToWorld (та же обратная цепочка), численно
+    // проверено: VP*InvVP == I. Корректна при position/rotation/zoom/aspect.
+    Mat4 InverseViewProjection() const {
+        const float hh = m_ViewSize * 0.5f / zoom;
+        const float hw = hh * Aspect();
+        Mat4 invProj{};
+        invProj(0, 0) =  hw;
+        invProj(1, 1) =  hh;
+        invProj(2, 2) = -1.0f;   // Projection z-scale был -1 → self-inverse
+        invProj(3, 3) =  1.0f;
+        const Mat4 invView = Mat4::Translation({ position.x, position.y, 0.0f })
+                           * Mat4::RotationZ(rotation);
+        return invView * invProj;
+    }
+
     // --- Мировые границы видимой области ---------------------------------
     // Половинный размер видимого прямоугольника в мировых единицах
     // (с учётом zoom и aspect). По Y = ViewSize/2/zoom, по X — с aspect.

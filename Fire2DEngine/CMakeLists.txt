@@ -18,6 +18,9 @@ set(FIRE2D_SOURCES
     src/Graphics/LineBatch.cpp
     src/Graphics/Texture.cpp
     src/Graphics/RenderTexture.cpp
+    src/Graphics/PostProcess/PostBlitter.cpp
+    src/Graphics/PostProcess/PostProcessContext.cpp
+    src/Graphics/PostProcess/PostProcessStack.cpp
     src/Debug/Debug.cpp
     src/Input/Input.cpp
     src/Platform/Window.cpp
@@ -118,6 +121,11 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/Shape.h
     include/Fire2D/Graphics/Texture.h
     include/Fire2D/Graphics/RenderTexture.h
+    include/Fire2D/Graphics/PostProcess/PostEffect.h
+    include/Fire2D/Graphics/PostProcess/MaterialEffect.h
+    include/Fire2D/Graphics/PostProcess/PostProcessContext.h
+    include/Fire2D/Graphics/PostProcess/PostProcessStack.h
+    include/Fire2D/Graphics/PostProcess/PostBlitter.h
     include/Fire2D/Debug/Debug.h
     include/Fire2D/Graphics/Vertex2D.h
     include/Fire2D/Graphics/VertexLayout.h

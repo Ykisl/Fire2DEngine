@@ -5,6 +5,7 @@
 #include "Fire2D/Math/Vec2.h"
 #include "Fire2D/RHI/IBuffer.h"
 
+#include <cstddef>
 #include <cstdint>
 
 namespace Fire2D::Graphics {
@@ -26,6 +27,7 @@ using Math::Vec2;
 //       float4   u_Resolution;  // (w, h, 1/w, 1/h)
 //       float4   u_SinTime;     // (sin(t/8), sin(t/4), sin(t/2), sin(t))
 //       float4   u_CosTime;     // (cos(t/8), cos(t/4), cos(t/2), cos(t))
+//       float4x4 u_InvViewProj; // inverse(ViewProj): clip(NDC) → world
 //   };
 //
 // Любое изменение layout'а ломает совместимость с уже скомпилированными
@@ -41,11 +43,17 @@ struct EngineConstantsLayout {
     Math::Vec4 u_Resolution {};   // offset 240 (16 bytes)
     Math::Vec4 u_SinTime    {};   // offset 256 (16 bytes)
     Math::Vec4 u_CosTime    {};   // offset 272 (16 bytes)
-    // total 288 bytes
+    Mat4 u_InvViewProj   {};   // offset 288 (64 bytes) — screen→world для post-fx
+    // total 352 bytes
 };
 
-static_assert(sizeof(EngineConstantsLayout) == 288,
-              "EngineConstants layout must be exactly 288 bytes for std140");
+// u_CosTime кончается на 288 (= 18*16, выровнено по 16); std140-выравнивание
+// mat4 = 16, поэтому u_InvViewProj ложится на offset 288 БЕЗ вставленного
+// паддинга — все прежние offset'ы неизменны, новый размер 352 (кратно 16).
+static_assert(sizeof(EngineConstantsLayout) == 352,
+              "EngineConstants layout must be exactly 352 bytes for std140");
+static_assert(offsetof(EngineConstantsLayout, u_InvViewProj) == 288,
+              "u_InvViewProj must append at offset 288 (zero std140 padding)");
 
 // Binding point — то же значение, что Fire2DShaderc записал в шейдер.
 inline constexpr uint32_t kEngineConstantsBinding   = 0;

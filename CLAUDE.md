@@ -48,7 +48,9 @@ Fire2D/
 │   │                       # TileBehavior (шипы/пружины/монеты), slope-горка,
 │   │                       # Physics::SweepCapsule/SweepAABB + TilemapCollider
 │   ├── ShaderDemo/         # HLSL .shader pipeline (sprite + outline + keywords)
-│   ├── PostFxDemo/         # RenderTexture + MSAA + post-fx (WAVE/GRAYSCALE/VIGNETTE)
+│   ├── PostFxDemo/         # post-fx через PostProcessStack (WAVE/GRAYSCALE/VIGNETTE)
+│   ├── WaterDemo/          # headline post-fx: world-space вода (screen→world через
+│   │                       # u_InvViewProj, волна/absorption/каустика/рефракция)
 │   └── UiDemo/             # Canvas/RectTransform/Image — HP-бар, corner icon, центр-logo
 │                           # (CanvasScaler автоматом подстраивает разрешение)
 ├── Tests/
@@ -1887,7 +1889,73 @@ void main() { o_Color = texture(u_MainTex, v_UV) * v_Color * u_Tint; }
 
 **Engine built-in uniforms** (ставятся в `Shader::Bind()` автоматически из MainCamera):
 - `mat4 u_ViewProj`, `u_View`, `u_Projection`
+- `mat4 u_InvViewProj` — inverse(ViewProj), clip(NDC)→world. Для post-fx screen→world
+  (вода и т.п.): `float2 world = mul(u_InvViewProj, float4(uv*2-1, 0, 1)).xy`
 - `vec2 u_CameraPos`
+
+---
+
+## Post-processing — game-level fullscreen эффекты
+
+Стек fullscreen post-эффектов между рендером сцены и present'ом (ping-pong RT,
+единый OETF-барьер на present). Headline-кейс: вода, мапящая screen-UV→world.
+
+### Быстрый старт (эффекты добавляй в Scene::OnLoad!)
+
+```cpp
+class GameScene : public Scene {
+    void OnLoad() override {
+        // ... камера, объекты ...
+        // ВАЖНО: в OnLoad, НЕ в Application::OnInit — первый swap сцены чистит
+        // стек (auto-clear). Эффект из OnInit пропадёт.
+        if (auto shader = Assets::LoadShader("fres://Water")) {
+            auto mat = std::make_shared<Graphics::Material>(shader);
+            mat->SetFloat("_WaterLevel", 1.0f);          // per-frame uniform'ы — через mat
+            auto* fx = GetApplication()->AddPostEffect(mat, "water");  // → MaterialEffect*
+        }
+    }
+};
+```
+
+`Application`: `PostProcess()` → `PostProcessStack&`; `AddPostEffect(mat, name="")`
+→ `MaterialEffect*` (nullptr если mat null); `ClearPostEffects()`. Активные эффекты
+ФОРСЯТ scene→RT даже при выключенном linear-пайплайне.
+
+### Пост-шейдер: passthrough VS + screen→world
+
+Пост-шейдеры используют **passthrough clip-space VS** (fullscreen quad движка уже
+в NDC, без `u_ViewProj`) И обязаны прокидывать `color` (иначе vertex layout не
+совпадёт). Копируй `Demos/WaterDemo/PostFx.hlsli` рядом со своим шейдером:
+
+```hlsl
+#include "PostFx.hlsli"   // FullscreenVsIn/Out + passthrough vert + PostUvToWorld
+
+float4 frag(FullscreenVsOut i) : SV_TARGET {
+    float2 world = PostUvToWorld(i.uv);              // через built-in u_InvViewProj
+    if (world.y > waterLevel) return _MainTex.Sample(_MainTex_sampler, i.uv);
+    // ... подводный тон/каустика/рефракция (re-sample _MainTex со смещением uv) ...
+}
+```
+
+### Multi-pass эффекты (bloom и т.п.)
+
+Наследуйся от `Graphics::PostEffect`, переопредели `Render(PostProcessContext& ctx)`:
+`ctx.source()` (пред. стадия), `ctx.sceneColor()` (исходная сцена, для композита),
+`ctx.AcquireTemp(w,h)` (pooled scratch RT), `ctx.Blit(src, dst, mat)`. Финальный
+Blit ОБЯЗАН писать в `ctx.destination()`. `stack.Add(make_shared<MyEffect>())`.
+
+### Цвет / порядок / детали
+
+- Интермедиаты держат **linear** цвет: RGBA16F под linear-пайплайном (нет per-stage
+  banding), RGBA8_SRGB fallback если backend не умеет float-RT (probe в Initialize,
+  лог `floatRT=yes/no`), RGBA8 (gamma) под non-linear. OETF — РОВНО на present.
+- Порядок = порядок `Add` (reorder: `MoveBefore/MoveAfter/ToFront/ToBack` по
+  `PostEffect*`). `SetEnabled(false)` исключает из цепочки. `Find(name)` для дебага.
+- Файлы: `Graphics/PostProcess/{PostEffect,MaterialEffect,PostProcessContext,
+  PostProcessStack,PostBlitter}`. Демо: `Demos/WaterDemo` (headline), `Demos/PostFxDemo`
+  (WAVE/GRAYSCALE/VIGNETTE через стек).
+- **NB shader ABI v9**: добавление `u_InvViewProj` подняло `kShaderBinaryVersion`
+  8→9. In-tree rebuild регенерит все `.fgs`; downstream `.fres`-бандлы — перекукить.
 
 ---
 
@@ -2614,7 +2682,8 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnPreRender (фоны) / OnRender (эффекты) / OnDestroy / OnTrigger*
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий
 - **Input latch**: `IsKeyPressed/Released` через event-latch (не state-diff) — не теряет fast-tap на низком FPS
-- **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) — `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы
+- **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) — `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_View/u_Projection/u_InvViewProj/u_CameraPos/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы. **Binary v9** (`kShaderBinaryVersion`): добавление `u_InvViewProj` (EngineConstants 288→352)
+- **Post-processing (game-level fullscreen)**: `Graphics::PostProcessStack` (ping-pong RT A/B + temp-пул + scheduling) + `Application::AddPostEffect(mat)` → `MaterialEffect*` / `PostProcess()` / `ClearPostEffects()`. `PostEffect` база (multi-pass через `PostProcessContext::AcquireTemp/Blit`, `source()/sceneColor()/destination()`). Активные эффекты форсят scene→RT независимо от linear-toggle; интермедиаты RGBA16F (linear, нет banding) / RGBA8_SRGB fallback (device probe `SupportsColorRenderableFloat`) / RGBA8 (gamma); единый OETF на present (из `isLinear`). Built-in `u_InvViewProj` (screen→world) + `Camera2D::InverseViewProjection()`. Пост-шейдеры: passthrough VS + `PostFx.hlsli` (`PostUvToWorld`). Auto-clear стека при смене сцены. Демо: WaterDemo (headline), PostFxDemo (мигрирован). См. секцию "Post-processing" выше
 - **UI**: `Canvas` (GameObject + CanvasScaler: ConstantPixelSize, ScaleWithScreenSize × {MatchWidthOrHeight log-blend, Expand, Shrink}), `RectTransform` (Unity-style anchors/pivot/sizeDelta/anchoredPosition), `Math::ITransform` интерфейс. `Graphic` базовый Component + `GraphicContext` (Canvas не знает про конкретные UI-элементы). `Image` (texture + color + uvRect). `Text` (UTF-8, multi-line, rich-text парсер). Resize-aware каждый кадр. Демо `Demos/UiDemo/`
 - **SDF Text (TMP-style)**: offline `.font` declarative asset → `Tools/Fire2DFontc` → `.fnt` (header + glyphs + R8 atlas, формат v2). `Graphics::Font` runtime читает blob, заливает atlas. `SDF_Text.shader` (EMBED) — `smoothstep` по distance + per-vertex `weight` для **настоящего** bold через сдвиг SDF порога (без bold-fontа). `<b>/<i>/<color>/<size>/<br>` rich-text теги. `SDFTextBatch` с `VertexSDFText` (pos+uv+color+weight) — отдельный batch для текста. CMake `fire2d_add_font()`. ASCII + Latin-1 supp + Cyrillic + явные chars по умолчанию
 - **UI EventSystem + Button (Unity-style)**: `IPointerHandler` интерфейс (Enter/Exit/Down/Up/Click), `EventSystem` GameObject опрашивает мышь и диспатчит через `Canvas::HitTest` + `Canvas::ScreenToCanvas` (инверсия CanvasScaler). `Selectable` базовый Component с state-machine (Normal/Selected/Hover/Pressed/Disabled) и автоматическим color-tint на targetGraphic. `Button : Selectable` + `std::function<void()> onClick`. EventSystem держит exclusive **Selected** state — последний кликнутый Selectable. `Scene::FindObjectsOfType<T>()` и `GetRootGameObjects()`. `Component::OnUpdate/OnLateUpdate` lifecycle hooks

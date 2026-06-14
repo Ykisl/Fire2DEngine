@@ -223,12 +223,34 @@ bool GLES3Device::Initialize(ProcLoaderFn loader) {
             glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &maxAniso);
             if (maxAniso > 1.0f) m_MaxAnisotropy = maxAniso;
         }
+
+        // Probe color-renderable RGBA16F (определяющий FBO-тест, не угадывание
+        // по имени расширения): desktop GL → true (core 3.0+), GLES3/WebGL2 →
+        // только с EXT_color_buffer_float. Linear post-цепочка берёт RGBA16F
+        // когда true, иначе RGBA8_SRGB fallback (без banding-фикса, но работает).
+        {
+            GLuint tex = 0, fbo = 0;
+            glGenTextures(1, &tex);
+            glBindTexture(GL_TEXTURE_2D, tex);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, 4, 4, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+            glGenFramebuffers(1, &fbo);
+            glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+            m_FloatColorRenderable =
+                (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glDeleteFramebuffers(1, &fbo);
+            glDeleteTextures(1, &tex);
+        }
     }
 
     m_Initialized = true;
     FIRE2D_INFO(std::string("GLES3Device initialized (maxTexture=")
                 + std::to_string(m_MaxTextureSize)
-                + ", maxAnisotropy=" + std::to_string(m_MaxAnisotropy) + ")");
+                + ", maxAnisotropy=" + std::to_string(m_MaxAnisotropy)
+                + ", floatRT=" + (m_FloatColorRenderable ? "yes" : "no") + ")");
     return true;
 }
 

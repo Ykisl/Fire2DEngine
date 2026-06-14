@@ -22,3 +22,4 @@ void RunLayoutTests();      // Horizontal/Vertical/Grid + ContentSizeFitter
 void RunRichTextTests();    // RichText ParseStyledText + DecodeUtf8Char
 void RunUiLogicTests();     // CanvasScaler KAT, HitTest, Selectable/Slider/Toggle
 void RunPathsTests();       // ProjectSettings (F2PS) + Platform paths (persistent/data/temp)
+void RunPostProcessTests(); // Camera InvViewProj + EngineConstants layout + PostProcessStack scheduling/API

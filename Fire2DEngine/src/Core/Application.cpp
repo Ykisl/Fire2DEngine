@@ -161,6 +161,11 @@ void Application::ApplyPendingSceneSwap() {
     // (включая onKill callback'и) до уничтожения сцены.
     Animation::TweenManager::Instance().KillAll();
 
+    // Post-эффекты могут держать материалы/текстуры старой сцены — чистим стек
+    // (дефолт; persistent кросс-сценовый стек — будущее расширение). Game-code
+    // переустанавливает эффекты в новой Scene::OnLoad при необходимости.
+    m_PostStack.Clear();
+
     if (m_Scene) {
         m_Scene->OnUnload();
         m_Scene->Clear();
@@ -468,64 +473,101 @@ void Application::RenderOnly() {
     const uint32_t H = m_Window->Height();
     const RHI::Viewport vp{ 0, 0, (int)W, (int)H };
 
-    // Linear-пайплайн: рисуем сцену в sRGB8 RT, затем present-pass с OETF.
-    // Если toggle OFF или RT не создался — fallback на прямой рендер в
-    // backbuffer (старый путь, байт-в-байт). Все три ноги (sRGB-текстуры,
-    // линеаризация цветов, present-encode) активны только вместе.
-    const bool linear = Graphics::ColorPipeline::LinearEnabled()
-                        && EnsureSceneRT(W, H);
+    // RT-путь активен если включён linear-пайплайн ЛИБО есть активные post-
+    // эффекты (пост форсит scene→RT независимо от linear-toggle). Формат RT:
+    // linear → RGBA8_SRGB (перцептуальный store, как раньше), non-linear+post
+    // → RGBA8 (сырой store, без sRGB-кодирования). Если RT не создался —
+    // fallback на legacy прямой рендер в backbuffer.
+    const bool linear   = Graphics::ColorPipeline::LinearEnabled();
+    const bool needPost = m_PostStack.HasActiveEffects();
+    const RHI::PixelFormat sceneFmt = linear ? RHI::PixelFormat::RGBA8_SRGB
+                                             : RHI::PixelFormat::RGBA8;
+    const bool useRT = (linear || needPost) && EnsureSceneRT(W, H, sceneFmt);
 
-    if (linear) {
-        m_Device->BindRenderTarget(m_SceneRT->Handle());  // auto-viewport = RT size
-        // clearColor линеаризуется (operand в linear-пространстве RT). Фаза 4
-        // визуально подтвердила: glClear на sRGB-attachment'е КОДИРУЕТ
-        // linear->sRGB на store (фон под linear ON идентичен OFF), поэтому
-        // передавать linear(clearColor) - верно (а не сырой sRGB).
-        m_Device->SetClearColor(Graphics::ColorPipeline::ToRender(m_Scene->clearColor));
-        m_Device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
-
-        m_Scene->Render();
-        OnRender();        // оверлей рисуется ВНУТРИ sceneRT (консистентно)
-
-        m_SceneRT->Resolve();
-        m_Device->BindRenderTarget(nullptr);
-        m_Device->SetViewport(vp);
-        PresentLinearFrame();
-    } else {
+    if (!useRT) {
+        // ── LEGACY-путь (linear OFF, нет post): байт-в-байт как раньше ──────
         m_Device->SetViewport(vp);
         m_Device->SetClearColor(m_Scene->clearColor);
         m_Device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
-
         // Сцена: SpriteBatch для SpriteRenderer'ов + OnRender для каждого объекта.
         m_Scene->Render();
         // Инфраструктурный оверлей (ImGui, debug) — Application-уровень.
         OnRender();
+        m_Window->SwapBuffers();
+        m_Rendering = false;
+        return;
     }
 
+    // ── RT-путь (linear ИЛИ активный post) ──────────────────────────────────
+    m_Device->BindRenderTarget(m_SceneRT->Handle());  // auto-viewport = RT size
+    // clearColor линеаризуется ТОЛЬКО под linear (operand в linear-пространстве
+    // sRGB8-RT; glClear кодирует linear→sRGB на store). Под non-linear RT —
+    // сырой clearColor (gamma-space store), как в legacy.
+    m_Device->SetClearColor(linear
+        ? Graphics::ColorPipeline::ToRender(m_Scene->clearColor)
+        : m_Scene->clearColor);
+    m_Device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
+
+    m_Scene->Render();
+    OnRender();        // оверлей рисуется ВНУТРИ sceneRT (консистентно)
+    m_SceneRT->Resolve();
+
+    // sceneRT сэмпл даёт linear под linear-пайплайном (RGBA8_SRGB авто-декод),
+    // иначе gamma-space (RGBA8). Пост-цепочка сохраняет это цвет-пространство.
+    Graphics::PostProcessResult finalFrame;
+    if (needPost) {
+        // INVARIANT: MainCamera остаётся камерой сцены (Execute гардит null) —
+        // EngineConstants (u_InvViewProj) во время post отражают мир сцены.
+        // Рабочий формат интермедиатов:
+        //  - linear + float-RT есть: RGBA16F — истинная linear-цепочка без
+        //    per-stage 8-бит requantization (нет banding в градиентах);
+        //  - linear, float-RT нет (GLES3/WebGL2 без EXT_color_buffer_float):
+        //    RGBA8_SRGB — тоже linear-цепочка (sRGB сэмпл авто-декодит / store
+        //    кодит), но 8-бит perceptual точность per stage. Не молчим о no-post;
+        //  - non-linear: RGBA8 (gamma-space, как сцена).
+        const RHI::PixelFormat workFmt =
+            linear ? (m_Device->SupportsColorRenderableFloat()
+                          ? RHI::PixelFormat::RGBA16F
+                          : RHI::PixelFormat::RGBA8_SRGB)
+                   : RHI::PixelFormat::RGBA8;
+        finalFrame = m_PostStack.Execute(m_SceneRT->AsTexture(), W, H, workFmt,
+                                         /*sceneIsLinear=*/linear);
+    } else {
+        finalFrame = { m_SceneRT->AsTexture(), /*isLinear=*/linear };
+    }
+
+    m_Device->BindRenderTarget(nullptr);
+    m_Device->SetViewport(vp);
+    PresentFrame(finalFrame);
     m_Window->SwapBuffers();
 
     m_Rendering = false;
 }
 
-bool Application::EnsureSceneRT(uint32_t w, uint32_t h) {
+bool Application::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFmt) {
     if (w == 0 || h == 0) return false;
-    if (m_SceneRT && m_SceneRT->Width() == w && m_SceneRT->Height() == h) {
+    if (m_SceneRT && m_SceneRT->Width() == w && m_SceneRT->Height() == h
+        && m_SceneRTFmt == colorFmt) {
         return true;
     }
     Graphics::RenderTextureOptions o;
-    o.colorFormat = RHI::PixelFormat::RGBA8_SRGB; // linear blend + perceptual 8-бит store
+    o.colorFormat = colorFmt;                      // linear → RGBA8_SRGB; non-linear+post → RGBA8
     o.hasDepth    = true;                          // паритет с backbuffer (depth clear)
     o.sampleCount = 1;                             // non-MSAA: избегаем флаки sRGB-MSAA (TODO MSAA)
-    o.filter      = RHI::TextureFilter::Nearest;   // present 1:1, без фильтрации
+    o.filter      = RHI::TextureFilter::Linear;    // present 1:1 (Linear==Nearest на integer-
+                                                   // aligned), но stage-0 post (рефракция/blur)
+                                                   // сэмплит со смещением — Linear интерполирует
     o.debugName   = "EngineSceneRT";
     m_SceneRT = Graphics::RenderTexture::Create(w, h, o);
-    if (!m_SceneRT) {
-        FIRE2D_WARN("Application: linear sceneRT creation failed - fallback на прямой backbuffer");
+    if (m_SceneRT) {
+        m_SceneRTFmt = colorFmt;
+    } else {
+        FIRE2D_WARN("Application: sceneRT creation failed - fallback на прямой backbuffer");
     }
     return m_SceneRT != nullptr;
 }
 
-void Application::PresentLinearFrame() {
+void Application::PresentFrame(const Graphics::PostProcessResult& result) {
     // Lazy-init present-ресурсов. Шейдер — движковый built-in LinearPresent
     // (HLSL → Fire2DShaderc → мульти-таргет .fgs). НИКАКОГО backend-специфичного
     // GLSL в Application — RHI-абстракция не протекает, present-pass портируется
@@ -542,12 +584,14 @@ void Application::PresentLinearFrame() {
             Rect{ -1.0f, -1.0f, 2.0f, 2.0f }, Fire2D::Color::White());
         m_PresentMesh->SetMaterial(m_PresentMat);
     }
-    if (!m_PresentMat || !m_PresentMesh || !m_SceneRT) return;
+    if (!m_PresentMat || !m_PresentMesh || !result.texture) return;
 
-    m_PresentMat->SetTexture("_MainTex", m_SceneRT->AsTexture(), 0);
-    // OETF в шейдере нужен только если backbuffer НЕ кодирует аппаратно
-    // (GLES3/WebGL2 = true → нужен; будущий _SRGB swapchain = false → skip).
-    m_PresentMat->SetFloat("_ApplyOETF", m_Device->BackbufferIsSrgbEncoded() ? 0.0f : 1.0f);
+    m_PresentMat->SetTexture("_MainTex", result.texture, 0);
+    // OETF (linear→sRGB) нужен ТОЛЬКО если сэмпл финальной текстуры linear
+    // (result.isLinear) И backbuffer НЕ кодирует аппаратно (GLES3/WebGL2).
+    // Non-linear post-цепочка отдаёт уже gamma-space значения → копия 1:1.
+    const bool applyOetf = result.isLinear && !m_Device->BackbufferIsSrgbEncoded();
+    m_PresentMat->SetFloat("_ApplyOETF", applyOetf ? 1.0f : 0.0f);
     m_PresentMesh->Draw();
 }
 

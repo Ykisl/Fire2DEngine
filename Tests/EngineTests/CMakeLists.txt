@@ -17,6 +17,7 @@ add_executable(TestEngine
     src/LayoutTests.cpp
     src/UiLogicTests.cpp
     src/PathsTests.cpp
+    src/PostProcessTests.cpp
 )
 target_include_directories(TestEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src

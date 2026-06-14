@@ -31,6 +31,9 @@ public:
     // FBO 0 в GLES3/WebGL2 - plain RGBA8, аппаратного sRGB-энкода нет →
     // present-pass linear-пайплайна кодирует OETF в шейдере сам.
     bool     BackbufferIsSrgbEncoded() const override { return false; }
+    // Probe'нуто в Initialize живым FBO-тестом (см. .cpp) — корректно и на
+    // desktop GL, и на GLES3/WebGL2 без угадывания по имени расширения.
+    bool     SupportsColorRenderableFloat() const override { return m_FloatColorRenderable; }
 
     std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&)       override;
     std::unique_ptr<IBuffer>       CreateBuffer      (const BufferDesc&)       override;
@@ -75,9 +78,10 @@ private:
     GLenum m_CurPrimitive = GL_TRIANGLES;
 
     // Device caps (queried once in Initialize).
-    uint32_t m_MaxTextureSize = 2048;
-    float    m_MaxAnisotropy  = 1.0f;
-    bool     m_HasAnisotropy  = false;
+    uint32_t m_MaxTextureSize       = 2048;
+    float    m_MaxAnisotropy        = 1.0f;
+    bool     m_HasAnisotropy        = false;
+    bool     m_FloatColorRenderable = false;   // RGBA16F как RT (probe в Initialize)
 
     GLenum m_IndexType    = GL_UNSIGNED_SHORT;
     GLuint m_CurProgram   = 0;
