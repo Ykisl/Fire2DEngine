@@ -9,6 +9,9 @@ add_executable(TestEngine
     src/IoTests.cpp
     src/ShaderBinaryTests.cpp
     src/AssetCacheTests.cpp
+    src/RichTextTests.cpp
+    src/RectTransformTests.cpp
+    src/SpriteAnimTests.cpp
 )
 target_include_directories(TestEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
