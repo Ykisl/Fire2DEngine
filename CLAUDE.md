@@ -52,9 +52,12 @@ Fire2D/
 │   └── UiDemo/             # Canvas/RectTransform/Image — HP-бар, corner icon, центр-logo
 │                           # (CanvasScaler автоматом подстраивает разрешение)
 ├── Tests/
-│   └── PhysicsTests/       # headless регрессионные тесты kinematic-коллизий
-│                           # (SweepCapsule/SweepAABB/TilemapCollider/slopes, 74 checks)
-│                           # exit code = failures; гонять после правок физики
+│   ├── Common/TestHarness.h # CHECK/CHECK_NEAR/Suite (общий, exit-code==failures)
+│   ├── PhysicsTests/       # headless регрессия kinematic-коллизий (271 check)
+│   │                       # exit code = failures; гонять после правок физики
+│   └── EngineTests/        # headless регрессия НЕ-физических подсистем (541 check):
+│                           # math/color/easing, IO-форматы, scene/anim/tween,
+│                           # tilemap, UI-layout/parsers. Гонять после правок этих.
 ├── Sandbox/src/Main.cpp    # пустая стартовая точка
 └── build/                  # артефакты
 ```
@@ -2176,6 +2179,13 @@ texel-bleeding при движении камеры. Никаких артефа
 `Fire2D::Canvas` + `RectTransform` + `Image` — UI-система в духе Unity uGUI.
 Все UI-элементы живут в **reference pixel** пространстве (логические 1920×1080
 или другое), `CanvasScaler` переводит их в screen pixels автоматически.
+
+> **TODO (арх-долг, namespace непоследователен):** Canvas/RectTransform/
+> Selectable/Button/Image/Text/Graphic/EventSystem/Slider/Scrollbar/Toggle
+> сейчас в голом `Fire2D`, а RichText/Utf8 и layout-группы — в `Fire2D::UI`.
+> Надо унести ВЕСЬ UI в `Fire2D::UI` (отдельная задача). До тех пор в коде/
+> тестах миксуй `using namespace Fire2D;` (Canvas/Selectable/…) с
+> `Fire2D::UI::` (layout-группы, RichText).
 
 ### Быстрый старт
 
