@@ -6,6 +6,9 @@ add_executable(TestEngine
     src/ColorTests.cpp
     src/SceneGraphTests.cpp
     src/TilemapTests.cpp
+    src/IoTests.cpp
+    src/ShaderBinaryTests.cpp
+    src/AssetCacheTests.cpp
 )
 target_include_directories(TestEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src

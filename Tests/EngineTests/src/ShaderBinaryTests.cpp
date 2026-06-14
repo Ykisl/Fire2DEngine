@@ -1,0 +1,53 @@
+// ParseShaderBinary (.fgs reflection) против ВСТРОЕННЫХ blob'ов движка -
+// реальные фикстуры, без hand-assembly. + StandardVertex2DLayout reflection.
+#include "TestHarness.h"
+#include "Suites.h"
+#include <Fire2D/Shading/ShaderAsset.h>
+#include <Fire2D/Graphics/VertexLayout.h>
+#include <Fire2D/Graphics/Vertex2D.h>
+#include <cstdint>
+
+namespace Fire2D::Shading {
+    extern const std::uint8_t kShader_Sprite[]; extern const std::size_t kShader_Sprite_Size;
+    extern const std::uint8_t kShader_Line[];   extern const std::size_t kShader_Line_Size;
+}
+
+using namespace Fire2D;
+
+void RunShaderBinaryTests() {
+    Test::Suite s("ShaderBinary");
+
+    // StandardVertex2DLayout reflection.
+    CHECK(Graphics::StandardVertex2DLayout().stride == sizeof(Graphics::Vertex2D));
+    CHECK(sizeof(Graphics::Vertex2D) == 32);
+
+    // ---------- Sprite built-in ----------
+    auto sprite = Shading::ParseShaderBinary(Shading::kShader_Sprite, Shading::kShader_Sprite_Size);
+    CHECK(sprite.has_value());
+    if (sprite) {
+        CHECK(sprite->name == "Sprite");
+        CHECK(!sprite->subShaders.empty());
+        CHECK(!sprite->subShaders[0].passes.empty());
+        const auto& pass = sprite->subShaders[0].passes[0];
+        CHECK(pass.vertexLayout.stride == 32);   // matches Vertex2D
+        bool hasMainTex = false;
+        for (const auto& sb : pass.samplers) if (sb.name == "_MainTex") hasMainTex = true;
+        CHECK(hasMainTex);
+        bool hasAlpha = false;
+        for (const auto& k : pass.keywords) if (k == "ALPHA_TEST") hasAlpha = true;
+        CHECK(hasAlpha);
+        bool hasTint = false;
+        for (const auto& p : sprite->properties) if (p.name == "_Tint") hasTint = true;
+        CHECK(hasTint);
+    }
+
+    // ---------- Line built-in ----------
+    auto line = Shading::ParseShaderBinary(Shading::kShader_Line, Shading::kShader_Line_Size);
+    CHECK(line.has_value());
+    if (line) CHECK(line->name == "Line");
+
+    // ---------- rejection ----------
+    const std::uint8_t bad[16] = { 'X','X','X','X','X','X','X','X', 0,0,0,0,0,0,0,0 };
+    CHECK(!Shading::ParseShaderBinary(bad, 16).has_value());   // bad magic
+    CHECK(!Shading::ParseShaderBinary(bad, 3).has_value());    // too short for magic
+}

@@ -28,6 +28,9 @@ int main(int, char**) {
     RunColorTests();
     RunSceneGraphTests();
     RunTilemapTests();
+    RunIoTests();
+    RunShaderBinaryTests();
+    RunAssetCacheTests();
 
     std::printf("\n%s: %d/%d checks passed, %d failed\n",
                 Test::g_Failures ? "RESULT" : "ALL PASS",
