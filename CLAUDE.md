@@ -872,6 +872,86 @@ VFS (mounted .fres), при промахе fallback на `std::ifstream(path)`. 
 
 ---
 
+## ProjectSettings + пути ФС (Unity Application.*Path-аналог)
+
+Куда игра пишет сейвы/настройки и где лежит exe — кросс-платформенно.
+
+### Пути (`Fire2D::Platform::` + зеркала на Application)
+
+```cpp
+// Из любого места (free-функции), либо app.PersistentDataPath() и т.п.:
+auto dir  = Fire2D::Platform::PersistentDataPath();   // сейвы/настройки, persists
+auto exe  = Fire2D::Platform::DataPath();              // каталог exe (рядом ассеты)
+auto tmp  = Fire2D::Platform::TemporaryCachePath();    // temp/cache
+
+std::ofstream save(dir + "/save.dat");                 // dir уже создан
+```
+
+- `PersistentDataPath` = `<OS-appdata>/<company>/<product>` (Win: `%APPDATA%/…`;
+  POSIX: `$XDG_DATA_HOME`|`~/.local/share`; web: `/persistent` — нужен IDBFS для
+  реального персиста). Создаётся при первом доступе.
+- company/product берутся из **ProjectSettings** (см. ниже).
+
+### ProjectSettings — запечённый при сборке конфиг
+
+Декларации `.projectsettings` пекутся `Fire2DSettingsc`'ом в бинарную структуру
+(F2PS) и **embed'ятся в бинарь** (как `kShader_*`/`kIcon_Default`). Рантайм
+читает запечённые поля — никакого файлового I/O. **Нет проектной декларации →
+code-дефолты** (`company="DefaultCompany"`, `product="App"`, `version="0.1.0"`).
+
+**Per-platform — отдельными файлами** (не блоками в одном). Папка проекта
+содержит базовый `ProjectConfig` + опциональные `<Platform>PlatformConfig`
+(`Windows`/`Web`/`Linux`); при сборке платформенный мёржится поверх базы.
+
+```
+ProjectSettings/
+    ProjectConfig.projectsettings        // база
+    WindowsPlatformConfig.projectsettings // оверрайд + платформенные поля
+    WebPlatformConfig.projectsettings
+    AppIcon.png                          // иконка тоже тут (поле icon)
+```
+```
+// ProjectConfig.projectsettings
+projectsettings {
+    company     "DefaultCompany"
+    product     "ProjectName"
+    version     "1.0.0"
+    copyright   "(c) DefaultCompany"
+    description "My game"
+    icon        "AppIcon.png"              // лежит в самой ProjectSettings/
+}
+// WebPlatformConfig.projectsettings — только отличия
+projectsettings { product "ProjectName (Web)" }
+```
+
+**Единый хелпер `fire2d_add_project`** — вся идентичность проекта из конфига:
+```cmake
+# runtime-блоб + иконка (поле icon) + метаданные .exe (Windows VERSIONINFO).
+fire2d_add_project(TARGET MyGame DIR ProjectSettings)
+```
+Делает три вещи из конфига:
+1. **Runtime** — `company/product/version` → persistentDataPath + `ProjectSettings::*`.
+2. **Иконка** — поле `icon` → `Fire2DIconc` (window-иконка + Windows `.exe .ico`).
+3. **Метаданные .exe (Windows)** — `company/product/version/copyright/description`
+   → VERSIONINFO → Explorer → Свойства → Подробно.
+
+Low-level: `fire2d_add_project_settings` (только runtime-блоб) и `fire2d_add_icon`
+(только иконка) остаются для случаев без конфига / движкового дефолта.
+
+```cpp
+// Рантайм:
+auto& co  = Fire2D::ProjectSettings::Company();   // "DefaultCompany"
+auto& pr  = Fire2D::ProjectSettings::Product();
+auto& ver = Fire2D::ProjectSettings::Version();
+auto custom = Fire2D::ProjectSettings::Get("myKey", "fallback");  // расширяемо
+```
+
+Application на старте логирует identity + persistentDataPath. App-identity НЕ
+живёт в `WindowDesc` (намеренно — это конфиг проекта, не параметр окна).
+Пример: `Demos/Sprites/ProjectSettings/` (ProjectConfig + WebPlatformConfig).
+
+---
+
 ## Asset bundles — .fres / .fpck + Fire2DPackc
 
 Игровые ассеты упаковываются offline в **`.fres`** (Fire2D Resource — точка

@@ -38,6 +38,7 @@ int main(int, char**) {
     RunTweenTests();
     RunLayoutTests();
     RunUiLogicTests();
+    RunPathsTests();
 
     std::printf("\n%s: %d/%d checks passed, %d failed\n",
                 Test::g_Failures ? "RESULT" : "ALL PASS",

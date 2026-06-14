@@ -102,6 +102,14 @@ public:
     AssetManager&       GetAssets() { return m_Assets; }
     AudioEngine&        GetAudio()  { return m_Audio; }
 
+    // --- Пути файловой системы (Unity Application.*Path-аналоги) -------------
+    // identity (company/product) ставится автоматически из WindowDesc в
+    // InitInfrastructure. Тонкие обёртки над Fire2D::Platform - можно звать и
+    // их напрямую (напр. из тула без Application).
+    const std::string& PersistentDataPath() const;   // сейвы/настройки, persists
+    const std::string& DataPath() const;              // каталог exe (рядом ассеты)
+    const std::string& TemporaryCachePath() const;    // temp/cache
+
 private:
     void Frame();
     void RenderOnly();

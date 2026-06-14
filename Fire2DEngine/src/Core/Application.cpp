@@ -17,6 +17,8 @@
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
 #include "Fire2D/Platform/PlatformTime.h"
+#include "Fire2D/Platform/PlatformPaths.h"
+#include "Fire2D/Core/ProjectSettings.h"
 
 #include <GLFW/glfw3.h>
 
@@ -39,6 +41,14 @@ Application::Application(const WindowDesc& desc)
 
 void Application::InitInfrastructure() {
     if (m_InfraReady) return;
+
+    // App identity для persistentDataPath берётся из запечённых ProjectSettings
+    // (company/product; дефолты DefaultCompany/App если проект их не подключил).
+    // Ставим рано - до любого кода, который может запросить путь сейвов.
+    Platform::SetAppIdentity(ProjectSettings::Company(), ProjectSettings::Product());
+    FIRE2D_INFO("ProjectSettings: " + ProjectSettings::Company() + "/" +
+                ProjectSettings::Product() + " v" + ProjectSettings::Version());
+    FIRE2D_INFO("persistentDataPath: " + Platform::PersistentDataPath());
 
     // Точный кадровый тайминг: разрешение системного таймера + high-res
     // waitable timer (Windows). Платформенный фасад - детали и fallback'и в
@@ -328,7 +338,7 @@ void Application::Frame() {
     // refresh'а) snap ниже дотягивает dt до полного интервала - totalReturned
     // обгоняет ступеньку, промежуточные кадры видят rawDt < 0. Отрицательный
     // dt в game-коде ломает таймеры (max(0, t - dt) НАДУВАЕТ их из нуля:
-    // в Buddy это давало самопроизвольный прыжок каждый второй refresh).
+    // на практике это давало самопроизвольный прыжок каждый второй refresh).
     // Клампим до 0 - carry самовыправится на следующей ступеньке.
     const double rawDt = std::max(0.0, realElapsed - m_TotalDtReturned);
     float dt = (float)rawDt;
@@ -547,6 +557,12 @@ void Application::EmscriptenFrameThunk(void* self) {
 
 void  Application::SetFixedStep(float dt) { Time::SetFixedDeltaTime(dt); }
 float Application::FixedStep() const      { return Time::FixedDeltaTime(); }
+
+// Пути файловой системы - тонкие обёртки над Fire2D::Platform (identity уже
+// проставлена в InitInfrastructure из WindowDesc).
+const std::string& Application::PersistentDataPath() const { return Platform::PersistentDataPath(); }
+const std::string& Application::DataPath() const           { return Platform::DataPath(); }
+const std::string& Application::TemporaryCachePath() const { return Platform::TemporaryCachePath(); }
 
 void Application::SetTargetFps(int fps) {
     m_TargetFps    = fps > 0 ? fps : 0;

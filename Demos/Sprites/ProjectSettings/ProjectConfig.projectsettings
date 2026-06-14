@@ -1,0 +1,12 @@
+// Базовый конфиг проекта (ProjectConfig). Запекается Fire2DSettingsc'ом в
+// бинарь (runtime), а fire2d_add_project ещё ставит иконку (поле icon) и
+// метаданные .exe (Windows VERSIONINFO). Платформенные оверрайды - отдельными
+// файлами <Platform>PlatformConfig.projectsettings.
+projectsettings {
+    company     "Fire2DSamples"
+    product     "SpritesDemo"
+    version     "1.0.0"
+    copyright   "(c) Fire2DSamples"
+    description "Fire2D sprite batching demo"
+    icon        "AppIcon.png"   // лежит рядом, в ProjectSettings/
+}

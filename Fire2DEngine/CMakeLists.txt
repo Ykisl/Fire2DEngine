@@ -4,6 +4,7 @@ set(FIRE2D_SOURCES
     src/Core/Application.cpp
     src/Core/AssetManager.cpp
     src/Core/Log.cpp
+    src/Core/ProjectSettings.cpp
     src/Core/Time.cpp
     src/Graphics/BuiltinShaders.cpp
     src/Graphics/EngineConstants.cpp
@@ -136,6 +137,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Math/ITransform.h
     include/Fire2D/Platform/Window.h
     include/Fire2D/Platform/PlatformTime.h
+    include/Fire2D/Platform/PlatformPaths.h
     include/Fire2D/UI/Button.h
     include/Fire2D/UI/Canvas.h
     include/Fire2D/UI/EventSystem.h
@@ -354,6 +356,15 @@ if(WIN32 AND NOT EMSCRIPTEN)
     target_sources(Fire2DEngine PRIVATE src/Platform/Win32/PlatformTime_Win32.cpp)
 else()
     target_sources(Fire2DEngine PRIVATE src/Platform/Generic/PlatformTime_Generic.cpp)
+endif()
+
+# Платформенный фасад путей (Fire2D::Platform - persistent/data/temp). Общая
+# композиция (PlatformPaths.cpp) всегда; per-OS примитивы - translation unit.
+target_sources(Fire2DEngine PRIVATE src/Platform/PlatformPaths.cpp)
+if(WIN32 AND NOT EMSCRIPTEN)
+    target_sources(Fire2DEngine PRIVATE src/Platform/Win32/PlatformPaths_Win32.cpp)
+else()
+    target_sources(Fire2DEngine PRIVATE src/Platform/Generic/PlatformPaths_Generic.cpp)
 endif()
 
 # -----------------------------------------------------------------------------

@@ -1,0 +1,5 @@
+// Web-оверрайд: мёржится поверх ProjectConfig при сборке под Emscripten.
+// Тут только отличающиеся/платформенные поля.
+projectsettings {
+    product "SpritesDemo (Web)"
+}

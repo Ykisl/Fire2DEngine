@@ -47,6 +47,7 @@ if(FIRE2D_BUILD_TOOLS AND NOT EMSCRIPTEN)
     add_subdirectory(Tools/Fire2DAtlasc)
     add_subdirectory(Tools/Fire2DSpritec)
     add_subdirectory(Tools/Fire2DIconc)
+    add_subdirectory(Tools/Fire2DSettingsc)
 endif()
 
 # RC-язык (windres) нужен fire2d_add_icon для линковки иконки в .exe на Windows.
@@ -72,6 +73,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSpriteAtlases.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSprites.cmake)
 # fire2d_add_icon() — иконка приложения (Fire2DIconc → .ico/.rc/.fico/favicon).
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DIcon.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DProjectSettings.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DProject.cmake)
 # fire2d_setup_target() — per-target output dir (bin/<name>/) + WIN32_EXECUTABLE.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTarget.cmake)
 
