@@ -34,6 +34,10 @@ int main(int, char**) {
     RunRichTextTests();
     RunRectTransformTests();
     RunSpriteAnimTests();
+    RunAnimatorTests();
+    RunTweenTests();
+    RunLayoutTests();
+    RunUiLogicTests();
 
     std::printf("\n%s: %d/%d checks passed, %d failed\n",
                 Test::g_Failures ? "RESULT" : "ALL PASS",

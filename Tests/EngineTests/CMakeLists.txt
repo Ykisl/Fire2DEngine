@@ -12,6 +12,10 @@ add_executable(TestEngine
     src/RichTextTests.cpp
     src/RectTransformTests.cpp
     src/SpriteAnimTests.cpp
+    src/AnimatorTests.cpp
+    src/TweenTests.cpp
+    src/LayoutTests.cpp
+    src/UiLogicTests.cpp
 )
 target_include_directories(TestEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
