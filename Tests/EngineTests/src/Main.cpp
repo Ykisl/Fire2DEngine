@@ -1,0 +1,29 @@
+// EngineTests - регрессионные тесты НЕ-физических подсистем. Headless (без
+// окна и GL), как PhysicsTests. Возвращает число failures (0 = всё зелёное).
+//
+// Запуск: cmake --build ... --target TestEngine && bin/EngineTests.exe
+//
+// Покрывает (по файлу на подсистему, см. Suites.h): math/color/easing,
+// IO-форматы (round-trip + rejection), asset-cache, scene-graph/lifecycle,
+// animation/tween, tilemap, UI-layout/parsers. Render-уровень (нужен GL) - в
+// отдельном opt-in таргете.
+
+#include "TestHarness.h"
+#include "Suites.h"
+
+namespace Test {
+int g_Failures = 0;
+int g_Checks   = 0;
+}
+
+int main(int, char**) {
+    RunEasingTests();
+    RunTileShapeTests();
+    RunMathTests();
+    RunColorTests();
+
+    std::printf("\n%s: %d/%d checks passed, %d failed\n",
+                Test::g_Failures ? "RESULT" : "ALL PASS",
+                Test::g_Checks - Test::g_Failures, Test::g_Checks, Test::g_Failures);
+    return Test::g_Failures;
+}

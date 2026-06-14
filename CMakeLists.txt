@@ -83,6 +83,7 @@ endif()
 
 if(FIRE2D_BUILD_TESTS AND NOT EMSCRIPTEN)
     add_subdirectory(Tests/PhysicsTests)
+    add_subdirectory(Tests/EngineTests)
 endif()
 
 if(FIRE2D_BUILD_DEMOS)

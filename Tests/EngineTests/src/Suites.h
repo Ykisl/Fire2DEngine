@@ -1,0 +1,23 @@
+#pragma once
+
+// Точки входа suite'ов EngineTests (по файлу на подсистему). Каждая определена
+// в своём .cpp, вызывается из Main.cpp. Добавляешь suite -> объявляешь тут +
+// вызываешь в Main + добавляешь .cpp в CMakeLists.
+
+void RunEasingTests();      // Animation::Easing - 16 кривых
+void RunTileShapeTests();   // Tilemap TileShape surface-height/edge-interval math
+void RunMathTests();        // Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, Mathf
+void RunColorTests();       // Color hex/lerp + sRGB<->linear + ColorPipeline
+void RunIoTests();          // Crc32 / Fpck / Fres / FileSystem / Manifest
+void RunShaderBinaryTests();// ParseShaderBinary (.fgs) + VertexLayout reflection
+void RunTextureDecodeTests();// .ftex DecodeFromMemory + PngDecode/FlipPixelsY
+void RunAssetCacheTests();  // AssetManager keep-alive + sprite registry + ReadAssetBytes
+void RunSceneGraphTests();  // Transform chain, component, Destroy cascade, lifecycle
+void RunTilemapTests();     // GridToWorld/WorldToGrid, LoadFromGrid Y-flip, chunk storage
+void RunSpriteAnimTests();  // SpriteAnimation + SpriteAnimator advance
+void RunAnimatorTests();    // Animator FSM
+void RunTweenTests();       // Tween core tick + LazyStart + Sequence
+void RunRectTransformTests();// RectTransform GetRect anchor/pivot/scale
+void RunLayoutTests();      // Horizontal/Vertical/Grid + ContentSizeFitter
+void RunRichTextTests();    // RichText ParseStyledText + DecodeUtf8Char
+void RunUiLogicTests();     // CanvasScaler KAT, HitTest, Selectable/Slider/Toggle

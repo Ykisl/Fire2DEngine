@@ -1,0 +1,13 @@
+add_executable(TestEngine
+    src/Main.cpp
+    src/EasingTests.cpp
+    src/TileShapeTests.cpp
+    src/MathTests.cpp
+    src/ColorTests.cpp
+)
+target_include_directories(TestEngine PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/../Common
+)
+target_link_libraries(TestEngine PRIVATE Fire2D::Engine)
+set_target_properties(TestEngine PROPERTIES OUTPUT_NAME "EngineTests")
