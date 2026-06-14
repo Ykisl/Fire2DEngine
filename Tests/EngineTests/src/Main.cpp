@@ -10,6 +10,7 @@
 
 #include "TestHarness.h"
 #include "Suites.h"
+#include <Fire2D/Core/Log.h>
 
 namespace Test {
 int g_Failures = 0;
@@ -17,10 +18,16 @@ int g_Checks   = 0;
 }
 
 int main(int, char**) {
+    // Движковые логи - шум в headless-тестах (напр. LineBatch без device при
+    // Scene::Update). Корректность проверяется через CHECK, не через лог.
+    Fire2D::SetLogLevel(Fire2D::LogLevel::Off);
+
     RunEasingTests();
     RunTileShapeTests();
     RunMathTests();
     RunColorTests();
+    RunSceneGraphTests();
+    RunTilemapTests();
 
     std::printf("\n%s: %d/%d checks passed, %d failed\n",
                 Test::g_Failures ? "RESULT" : "ALL PASS",

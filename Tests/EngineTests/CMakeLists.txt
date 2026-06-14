@@ -4,6 +4,8 @@ add_executable(TestEngine
     src/TileShapeTests.cpp
     src/MathTests.cpp
     src/ColorTests.cpp
+    src/SceneGraphTests.cpp
+    src/TilemapTests.cpp
 )
 target_include_directories(TestEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src

@@ -5,9 +5,15 @@
 
 namespace Fire2D {
 
-enum class LogLevel { Trace, Info, Warn, Error };
+enum class LogLevel { Trace, Info, Warn, Error, Off };
 
 FIRE2D_EXPORT void Log(LogLevel level, std::string_view msg);
+
+// Минимальный уровень вывода: сообщения с level < min отбрасываются. Дефолт
+// Trace (выводится всё - поведение без изменений). SetLogLevel(LogLevel::Off)
+// глушит полностью (headless-тесты, shipping-сборка с собственным логгером).
+FIRE2D_EXPORT void     SetLogLevel(LogLevel min);
+FIRE2D_EXPORT LogLevel GetLogLevel();
 
 } // namespace Fire2D
 
