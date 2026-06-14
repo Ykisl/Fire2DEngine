@@ -66,6 +66,23 @@ shader "MyShader" {
 }
 ```
 
+### Precision-типы (Unity-style: `fixed` / `half` / `float`)
+
+Можно писать в стиле Unity: `float`/`floatN`, `half`/`halfN` и `fixed`/`fixedN`
+(плюс матрицы `floatNxM`/`halfNxM`/`fixedNxM`) - порт Unity-шейдеров компилится
+без правок.
+
+- `float*` / `half*` - нативные HLSL-типы (glslang).
+- `fixed*` - НЕ стандартный HLSL (это Unity CG/ShaderLab); Fire2DShaderc
+  авто-инжектит алиас `fixed -> half`, поэтому `fixed4`/`fixed3`/... работают.
+- **Точность.** Итоговую precision на GLSL ES 3.00 выбирает SPIRV-Cross
+  (`precision mediump float;` по умолчанию + `highp` на матрицах/позициях/UBO),
+  а не тип автора - как Unity: на desktop всё фактически `float`, на mobile/web
+  возможна relaxed-точность. Аппаратного 16-бит `half`/lowp `fixed` это не даёт
+  (тип = подсказка, не точная арифметика). Нужна детерминированная точная
+  fixed-point математика - делай вручную на `int` (Q-формат); на GLES3 без
+  64-бит int следи за переполнением умножения.
+
 CMake:
 ```cmake
 fire2d_add_shader(TARGET MyGame SHADER Shaders/MyShader.shader MODE EXTERNAL)

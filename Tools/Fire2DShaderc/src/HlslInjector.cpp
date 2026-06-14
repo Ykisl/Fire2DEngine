@@ -39,6 +39,27 @@ std::string BuildHlslPrefix(const ShaderAsset& asset) {
     o << "#line 1 \"<auto-injected>\"\n";
     o << "// --- Auto-injected by Fire2DShaderc ----------------------------------\n";
 
+    // Unity-style precision-type алиасы. Стандартный HLSL не имеет `fixed`
+    // (это Unity CG/ShaderLab-тип); маппим его на нативный `half`, чтобы
+    // портированные Unity-шейдеры компилились без правок. `half`/`float` -
+    // нативные HLSL-типы, не трогаем. На нашем GLES3-таргете итоговую точность
+    // выбирает SPIRV-Cross (mediump default + highp на критичном) - это и есть
+    // Unity-подобное поведение (на desktop всё float, на mobile/web - relaxed).
+    // Макрос заменяет только цельный токен `fixed` (fixedFoo/myfixed не тронуты).
+    o << "#define fixed    half\n";
+    o << "#define fixed2   half2\n";
+    o << "#define fixed3   half3\n";
+    o << "#define fixed4   half4\n";
+    o << "#define fixed2x2 half2x2\n";
+    o << "#define fixed2x3 half2x3\n";
+    o << "#define fixed2x4 half2x4\n";
+    o << "#define fixed3x2 half3x2\n";
+    o << "#define fixed3x3 half3x3\n";
+    o << "#define fixed3x4 half3x4\n";
+    o << "#define fixed4x2 half4x2\n";
+    o << "#define fixed4x3 half4x3\n";
+    o << "#define fixed4x4 half4x4\n";
+
     // Column-major matrices - соответствует конвенции GLSL/GL/Vulkan/Metal.
     // По умолчанию HLSL хранит матрицы row-major, что после транспиляции даёт
     // `v * M` в GLSL вместо `M * v`. C++ Mat4::Data() возвращает column-major

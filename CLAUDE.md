@@ -1798,6 +1798,12 @@ opts.flipY     = false;
 inline-GLSL в C++ (`Shader::FromSource` удалён) - и движковые built-in'ы
 (Sprite/Line/SDF_Text), и пользовательские шейдеры идут одним путём.
 
+**Precision-типы (Unity-style):** `float*`/`half*` - нативные HLSL; `fixed*`
+авто-алиасится на `half` в HlslInjector (Unity CG-тип, в стандартном HLSL его
+нет) - порт Unity-шейдеров компилится. Точность на GLES3 ставит SPIRV-Cross
+(mediump default + highp на критичном), не тип автора - как Unity (desktop=float,
+mobile/web=relaxed; аппаратного 16-бит/lowp это не даёт). Детали - docs/Shaders.md.
+
 ```cmake
 # CMake: встроить blob в .exe (MODE EMBED по умолчанию) → kShader_MyShader[]
 fire2d_add_shader(TARGET MyDemo SHADER MyShader.shader)
