@@ -1,7 +1,7 @@
 // CCD (Continuous Collision Detection):
-// - SweepCCD: TOI sweep — slab method для Box obstacles (analytical),
+// - SweepCCD: TOI sweep - slab method для Box obstacles (analytical),
 //   bisection для Circle/Polygon.
-// - IntegrateCCD: integrate-ветка для Rigidbody2D с useCCD=true — iterative
+// - IntegrateCCD: integrate-ветка для Rigidbody2D с useCCD=true - iterative
 //   TOI sweep с bounce'ом вместо teleport'а (анти-tunneling для bullets).
 
 #include "Fire2D/Physics/BoxCollider.h"
@@ -22,12 +22,12 @@ namespace Fire2D {
 using namespace Math;
 
 // ===========================================================================
-// IntegrateCCD — CCD path в Phase 1 (вызывается из IntegrateBodies)
+// IntegrateCCD - CCD path в Phase 1 (вызывается из IntegrateBodies)
 // ===========================================================================
 
 void PhysicsWorld::IntegrateCCD(Rigidbody2D* rb, float dt) {
     // Найти sibling collider (для halfSize + self-ignore во время sweep'а).
-    // Если у body нет collider'а, CCD некуда применять — fallback teleport.
+    // Если у body нет collider'а, CCD некуда применять - fallback teleport.
     Collider* self = nullptr;
     for (Collider* c : m_Colliders) {
         if (c->gameObject == rb->gameObject) { self = c; break; }
@@ -42,7 +42,7 @@ void PhysicsWorld::IntegrateCCD(Rigidbody2D* rb, float dt) {
     }
 
     // halfSize фиксируется в начале (на основе initial bounds). Если body
-    // вращается во время CCD-итераций, halfSize стабилен — иначе bounds
+    // вращается во время CCD-итераций, halfSize стабилен - иначе bounds
     // меняются и sweep становится несогласованным.
     const Rect initialBounds = self->GetBounds();
     const Vec2 halfSize = { initialBounds.width  * 0.5f,
@@ -59,7 +59,7 @@ void PhysicsWorld::IntegrateCCD(Rigidbody2D* rb, float dt) {
 
         const Vec2 delta = { vel.x * remaining, vel.y * remaining };
 
-        // Sweep center — actual bounds center в данный момент (учитывает
+        // Sweep center - actual bounds center в данный момент (учитывает
         // collider offset + промежуточные позиции от прошлой итерации).
         const Rect curBounds = self->GetBounds();
         const Vec2 sweepCenter = {
@@ -70,7 +70,7 @@ void PhysicsWorld::IntegrateCCD(Rigidbody2D* rb, float dt) {
         const CCDHit hit = SweepCCD(sweepCenter, halfSize, delta, self);
 
         if (!hit.hit || hit.toi >= 1.0f) {
-            // No collision — full move.
+            // No collision - full move.
             const Vec2 pos = rb->gameObject->transform.position();
             rb->gameObject->transform.SetPosition({
                 pos.x + delta.x, pos.y + delta.y
@@ -78,7 +78,7 @@ void PhysicsWorld::IntegrateCCD(Rigidbody2D* rb, float dt) {
             return;
         }
 
-        // Advance до TOI с small back-off — иначе следующая итерация
+        // Advance до TOI с small back-off - иначе следующая итерация
         // мгновенно re-collide'ит в той же точке (toi=0 floods iter limit).
         const float advance = std::max(0.0f, hit.toi - kBackOff);
         const Vec2 pos = rb->gameObject->transform.position();
@@ -89,12 +89,12 @@ void PhysicsWorld::IntegrateCCD(Rigidbody2D* rb, float dt) {
 
         // --- CCD collision events ----------------------------------------
         // Эмитим OnCollisionEnter на обеих сторонах. Без этого CCD-bullet
-        // bounce'ался бы молча — Phase 4 narrowphase не находит overlap
+        // bounce'ался бы молча - Phase 4 narrowphase не находит overlap
         // (мы стоим на TOI - backoff, ВНЕ обстракции) и Phase 5 events не
         // выстреливают. Игра не могла бы реагировать на удар пули.
         //
         // Synthesize Contact: normal a→b convention (от self к obstacle).
-        // CCDHit.normal — от surface в сторону тела, инвертируем.
+        // CCDHit.normal - от surface в сторону тела, инвертируем.
         // penetration = 0 (мы остановились на TOI, никакого overlap'а).
         Contact ctc;
         ctc.a           = self;
@@ -105,7 +105,7 @@ void PhysicsWorld::IntegrateCCD(Rigidbody2D* rb, float dt) {
 
         auto* selfGO = self->gameObject;
         auto* hitGO  = hit.collider ? hit.collider->gameObject : nullptr;
-        // Если user в OnCollisionEnter сделает Destroy() — IsAlive guard
+        // Если user в OnCollisionEnter сделает Destroy() - IsAlive guard
         // защищает второй dispatch + остаток iter loop'а ниже.
         if (selfGO && selfGO->IsAlive()) selfGO->OnCollisionEnter(hit.collider, ctc);
         if (hitGO  && hitGO->IsAlive())  hitGO->OnCollisionEnter(self, ctc);
@@ -124,7 +124,7 @@ void PhysicsWorld::IntegrateCCD(Rigidbody2D* rb, float dt) {
 }
 
 // ===========================================================================
-// SweepCCD — swept AABB через slab (Box obstacle) + bisection (non-Box)
+// SweepCCD - swept AABB через slab (Box obstacle) + bisection (non-Box)
 // ===========================================================================
 //
 // Box obstacle → slab method: точное analytical TOI через Minkowski-expanded
@@ -134,7 +134,7 @@ void PhysicsWorld::IntegrateCCD(Rigidbody2D* rb, float dt) {
 // с static overlap test (CircleOBB / OBB-vs-Poly SAT) в midpoint. Универсально
 // и точно (precision ~ 2^-10 ≈ 1e-3), но дороже на ~10x чем slab. Нужно
 // чтобы тонкие пули не tunnel'или сквозь диагональные стенки polygon-террейна.
-// (Раньше polygon обстракцию аппроксимировали GetBounds — пуля видела
+// (Раньше polygon обстракцию аппроксимировали GetBounds - пуля видела
 // phantom-AABB вокруг ramp'а и могла "ударяться о воздух" или, наоборот,
 // проскакивать угол.)
 
@@ -160,7 +160,7 @@ bool SweptPointVsAABB(Vec2 A, Vec2 delta,
 
     for (int axis = 0; axis < 2; ++axis) {
         if (std::fabs(d[axis]) < 1e-9f) {
-            // No motion на оси — должен уже быть внутри.
+            // No motion на оси - должен уже быть внутри.
             if (a[axis] < mn[axis] || a[axis] > mx[axis]) return false;
             continue;
         }
@@ -196,7 +196,7 @@ bool SweptPointVsAABB(Vec2 A, Vec2 delta,
 }
 
 // Static overlap test: axis-aligned AABB на (center, halfSize) vs collider c.
-// Используется bisection'ом — на каждом midpoint спрашиваем "overlap?" yes/no.
+// Используется bisection'ом - на каждом midpoint спрашиваем "overlap?" yes/no.
 bool OverlapAABBVsCollider(Vec2 center, Vec2 halfSize, Collider* c) {
     detail::OBB ourOBB { center, halfSize, { 1.0f, 0.0f }, { 0.0f, 1.0f } };
     if (auto* comp = dynamic_cast<const ICompositeCollider*>(c)) {
@@ -211,7 +211,7 @@ bool OverlapAABBVsCollider(Vec2 center, Vec2 halfSize, Collider* c) {
         return detail::OBBOBB(ourOBB, detail::MakeOBB(bb));
     }
     if (auto* pb = dynamic_cast<PolygonCollider*>(c)) {
-        // AABB vertices (axis-aligned — тривиально).
+        // AABB vertices (axis-aligned - тривиально).
         const Vec2 obbVerts[4] = {
             { center.x - halfSize.x, center.y - halfSize.y },
             { center.x + halfSize.x, center.y - halfSize.y },
@@ -227,7 +227,7 @@ bool OverlapAABBVsCollider(Vec2 center, Vec2 halfSize, Collider* c) {
     return false;
 }
 
-// Bisection TOI: для не-Box obstacle. center+delta*t — позиция тела на t.
+// Bisection TOI: для не-Box obstacle. center+delta*t - позиция тела на t.
 // Кладёт toi/normal в out*. Возвращает false если miss (overlap=false на t=1).
 bool SweptAABBVsColliderBisect(Vec2 center, Vec2 halfSize, Vec2 delta,
                                 Collider* c, float& outToi, Vec2& outNormal)
@@ -237,7 +237,7 @@ bool SweptAABBVsColliderBisect(Vec2 center, Vec2 halfSize, Vec2 delta,
             { center.x + delta.x * t, center.y + delta.y * t }, halfSize, c);
     };
 
-    // Уже overlapping на t=0 — bullet родился внутри. toi=0 с anti-delta normal'ью.
+    // Уже overlapping на t=0 - bullet родился внутри. toi=0 с anti-delta normal'ью.
     if (overlapAt(0.0f)) {
         outToi = 0.0f;
         const float ml = std::sqrt(delta.x * delta.x + delta.y * delta.y);
@@ -279,7 +279,7 @@ bool SweptAABBVsColliderBisect(Vec2 center, Vec2 halfSize, Vec2 delta,
         for (int i = 1; i < n; ++i) {
             if (contacts[i].penetration > contacts[best].penetration) best = i;
         }
-        // Contact.normal = a→b (от body к obstacle). CCDHit.normal — от surface
+        // Contact.normal = a→b (от body к obstacle). CCDHit.normal - от surface
         // в сторону body = -contact.normal.
         outNormal = { -contacts[best].normal.x, -contacts[best].normal.y };
     } else {
@@ -310,7 +310,7 @@ PhysicsWorld::CCDHit PhysicsWorld::SweepCCD(
 
     // Grid query вместо O(N) прохода m_Colliders. Step делает RebuildGrid
     // в Phase 0 (до integrate), так что grid отражает post-last-frame
-    // positions — точно для static obstacles (главный CCD use case),
+    // positions - точно для static obstacles (главный CCD use case),
     // приблизительно для dynamic.
     std::vector<Collider*> candidates;
     m_Grid.Query(pathAABB, candidates);
@@ -362,7 +362,7 @@ PhysicsWorld::CCDHit PhysicsWorld::SweepCCD(
                 normal = bestN;   // RaycastNearest: наружу solid'а = к body
             }
         } else if (dynamic_cast<BoxCollider*>(c)) {
-            // Axis-aligned box obstacle — analytical slab method.
+            // Axis-aligned box obstacle - analytical slab method.
             const Rect b = c->GetBounds();
             const Vec2 boxMin = { b.x - halfSize.x,
                                   b.y - halfSize.y };
@@ -370,7 +370,7 @@ PhysicsWorld::CCDHit PhysicsWorld::SweepCCD(
                                   b.y + b.height + halfSize.y };
             hit = SweptPointVsAABB(center, delta, boxMin, boxMax, toi, normal);
         } else {
-            // Circle / Polygon obstacle — bisection TOI.
+            // Circle / Polygon obstacle - bisection TOI.
             hit = SweptAABBVsColliderBisect(center, halfSize, delta, c, toi, normal);
         }
 

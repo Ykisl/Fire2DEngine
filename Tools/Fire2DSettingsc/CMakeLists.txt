@@ -1,4 +1,4 @@
-# Fire2DSettingsc — offline кукер ProjectSettings: .projectsettings (текст,
+# Fire2DSettingsc - offline кукер ProjectSettings: .projectsettings (текст,
 # per-platform блоки) → F2PS-блоб → C++ байт-массив (embed как kShader_*/
 # kIcon_Default), регистрируется через ProjectSettings::SetBakedBlob (--register).
 

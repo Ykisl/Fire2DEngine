@@ -28,7 +28,7 @@
 //   fallback     = "fallback" string
 //
 // Все ключевые слова case-insensitive (ShaderLab-стиль). Имена properties
-// и пользовательских строк — case-sensitive.
+// и пользовательских строк - case-sensitive.
 // =========================================================================
 
 #include "ShaderParser.h"
@@ -42,7 +42,7 @@ namespace Fire2D::Shaderc {
 namespace {
 
 // -------------------------------------------------------------------------
-// Lexer-ish state — посимвольный курсор с трекингом line/column.
+// Lexer-ish state - посимвольный курсор с трекингом line/column.
 // -------------------------------------------------------------------------
 
 struct Cursor {
@@ -96,7 +96,7 @@ static void SkipWs(Cursor& c) {
 }
 
 // -------------------------------------------------------------------------
-// Атомарные парсеры. Возвращают bool «удалось» — если нет, ничего не сдвигают.
+// Атомарные парсеры. Возвращают bool «удалось» - если нет, ничего не сдвигают.
 // -------------------------------------------------------------------------
 
 static bool MatchChar(Cursor& c, char expected) {
@@ -200,7 +200,7 @@ static std::expected<ShaderProperty, ParseError> ParseProperty(Cursor& c) {
 
     EXPECT(MatchChar(c, ','), "expected ',' between display name and type");
 
-    // Тип property — может начинаться с цифры ("2D" для Texture2D).
+    // Тип property - может начинаться с цифры ("2D" для Texture2D).
     // Это исключение из обычной грамматики идентификаторов.
     SkipWs(c);
     std::string typeName;
@@ -253,7 +253,7 @@ static std::expected<ShaderProperty, ParseError> ParseProperty(Cursor& c) {
         p.defaultValue.value = *n;
     }
 
-    // Опциональный блок options после default — только для Texture2D-property.
+    // Опциональный блок options после default - только для Texture2D-property.
     // Синтаксис: { Filter=Nearest, Wrap=Repeat, Mips=Off } (запятые опц.).
     SkipWs(c);
     if (p.type == PropertyType::Texture2D && c.Peek() == '{') {
@@ -319,7 +319,7 @@ ParsePropertiesBlock(Cursor& c) {
 // -------------------------------------------------------------------------
 
 // Извлечь содержимое { ... } на текущем уровне как raw-текст.
-// Используется для hlslprogram — внутри может быть всё что угодно, не парсим.
+// Используется для hlslprogram - внутри может быть всё что угодно, не парсим.
 static std::expected<std::string, ParseError> ParseRawBlock(Cursor& c) {
     SkipWs(c);
     EXPECT(c.Peek() == '{', "expected '{' for raw block");
@@ -349,7 +349,7 @@ static std::expected<ShaderProgram, ParseError> ParseHlslProgram(Cursor& c) {
     p.language = ShaderLanguage::HLSL;
     p.source   = *std::move(raw);
 
-    // Сканируем #pragma директивы. Они влияют на семантику, остальное —
+    // Сканируем #pragma директивы. Они влияют на семантику, остальное -
     // обычный HLSL и попадёт в glslang как есть.
     std::string_view src = p.source;
     size_t i = 0;
@@ -392,11 +392,11 @@ static std::expected<ShaderProgram, ParseError> ParseHlslProgram(Cursor& c) {
                     }
                     if (!g.keywords.empty()) p.variants.push_back(std::move(g));
                 }
-                // Прочие #pragma — пропускаем (вернутся через source текст к компилятору).
+                // Прочие #pragma - пропускаем (вернутся через source текст к компилятору).
             }
             i = (lineEnd == std::string_view::npos) ? src.size() : lineEnd + 1;
         } else {
-            // Не директивная строка — пропускаем до конца строки.
+            // Не директивная строка - пропускаем до конца строки.
             const size_t lineEnd = src.find('\n', lineStart);
             i = (lineEnd == std::string_view::npos) ? src.size() : lineEnd + 1;
         }

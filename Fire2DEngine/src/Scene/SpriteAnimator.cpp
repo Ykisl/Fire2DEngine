@@ -45,7 +45,7 @@ void SpriteAnimator::ApplyFrame(int idx) {
     if (!m_Anim || idx < 0 || idx >= static_cast<int>(m_Anim->frames.size())) return;
     const auto& f = m_Anim->frames[idx];
     const auto* spr = Assets::GetSprite(f.spriteName);
-    if (!spr) return;  // sprite ещё не загружен — silent skip (попробуем в следующий кадр)
+    if (!spr) return;  // sprite ещё не загружен - silent skip (попробуем в следующий кадр)
     if (m_Image) m_Image->SetSprite(*spr);
     else if (m_SR) m_SR->SetSprite(*spr);
 }
@@ -59,7 +59,7 @@ void SpriteAnimator::OnUpdate(float dt) {
     const auto& frames = m_Anim->frames;
     const int   N      = static_cast<int>(frames.size());
 
-    // Forward advance (speed > 0) — может перешагнуть несколько frame'ов за dt.
+    // Forward advance (speed > 0) - может перешагнуть несколько frame'ов за dt.
     while (m_Time >= frames[m_FrameIdx].duration) {
         m_Time -= frames[m_FrameIdx].duration;
 
@@ -95,7 +95,7 @@ void SpriteAnimator::OnUpdate(float dt) {
         ApplyFrame(m_FrameIdx);
     }
 
-    // Reverse advance (speed < 0): m_Time ушло ниже нуля — откатываемся на
+    // Reverse advance (speed < 0): m_Time ушло ниже нуля - откатываемся на
     // предыдущий frame и заряжаем его длительность (зеркало forward-ветки).
     // Reverse-playback: `speed = -1` проигрывает анимацию в обратную сторону
     // (напр. ходьба "спиной вперёд" при движении против facing'а). prev-guard
@@ -105,7 +105,7 @@ void SpriteAnimator::OnUpdate(float dt) {
 
         switch (m_Anim->loopMode) {
             case Graphics::AnimationLoopMode::Once: {
-                if (m_FrameIdx > 0) --m_FrameIdx;   // на 0 — стоп (clamp ниже)
+                if (m_FrameIdx > 0) --m_FrameIdx;   // на 0 - стоп (clamp ниже)
                 break;
             }
             case Graphics::AnimationLoopMode::Loop: {
@@ -120,7 +120,7 @@ void SpriteAnimator::OnUpdate(float dt) {
             }
         }
 
-        if (m_FrameIdx == prev) {   // не сдвинулись (Once@0 / N==1) — стоп
+        if (m_FrameIdx == prev) {   // не сдвинулись (Once@0 / N==1) - стоп
             m_Time = 0.0f;
             break;
         }

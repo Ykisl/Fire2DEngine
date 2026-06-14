@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-// .fres (Fire2D Resource) — точка входа для игры. Содержит:
+// .fres (Fire2D Resource) - точка входа для игры. Содержит:
 //   1. Список .fpck (inline или external) с CRC для integrity-check.
 //   2. Глобальный path-index: для каждого asset path → (fpckIndex, entryIndex).
 //      Mount парсит только index, .fpck'и лениво подключаются по требованию.

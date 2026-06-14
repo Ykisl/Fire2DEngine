@@ -15,12 +15,12 @@ enum class TextAlign : uint8_t { Left,   Center, Right };
 enum class VertAlign : uint8_t { Top,    Middle, Bottom };
 
 // UI текст. Кладётся как Component на GameObject с RectTransform.
-// Если font.IsSdf() — рисуется через sdfTextBatch (Text шейдер со
-// smoothstep по distance), иначе — через обычный spriteBatch (растер).
+// Если font.IsSdf() - рисуется через sdfTextBatch (Text шейдер со
+// smoothstep по distance), иначе - через обычный spriteBatch (растер).
 //
 // Без word-wrap. Многострочный через `\n` или richText `<br>`.
 //
-// Rich text (включается флагом `richText`) — TMP-style инлайн-разметка:
+// Rich text (включается флагом `richText`) - TMP-style инлайн-разметка:
 //   <color=#FFAA00> ... </color>       цвет на участок (3/6/8 hex)
 //   <color=#FFAA00FF> ... </color>     с alpha
 //   <size=48> ... </size>              абсолютный pixel size

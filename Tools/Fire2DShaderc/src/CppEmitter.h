@@ -14,7 +14,7 @@ namespace Fire2D::Shaderc {
 //   Sprite          → kShader_Sprite        / kShader_Sprite_Size
 //   Sprite/Default  → kShader_Sprite_Default / ...
 //
-// Прямого .h-файла не генерим — потребители делают extern decl сами, чтобы
+// Прямого .h-файла не генерим - потребители делают extern decl сами, чтобы
 // не плодить генерируемые хедеры.
 std::string EmitCppByteArray(std::string_view shaderName,
                              const std::vector<uint8_t>& binBytes);

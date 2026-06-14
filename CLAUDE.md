@@ -1,4 +1,4 @@
-# Fire2D — справочник для Claude
+# Fire2D - справочник для Claude
 
 Этот файл загружается автоматически в каждый сеанс. Содержит всё необходимое
 для работы без чтения исходников с нуля.
@@ -51,7 +51,7 @@ Fire2D/
 │   ├── PostFxDemo/         # post-fx через PostProcessStack (WAVE/GRAYSCALE/VIGNETTE)
 │   ├── WaterDemo/          # headline post-fx: world-space вода (screen→world через
 │   │                       # u_InvViewProj, волна/absorption/каустика/рефракция)
-│   └── UiDemo/             # Canvas/RectTransform/Image — HP-бар, corner icon, центр-logo
+│   └── UiDemo/             # Canvas/RectTransform/Image - HP-бар, corner icon, центр-logo
 │                           # (CanvasScaler автоматом подстраивает разрешение)
 ├── Tests/
 │   ├── Common/TestHarness.h # CHECK/CHECK_NEAR/Suite (общий, exit-code==failures)
@@ -76,7 +76,7 @@ Fire2D/
 export PATH="/c/msys64/ucrt64/bin:$PATH"
 ```
 
-**Без этого g++.exe падает молча** (exit 1, stderr пустой) — конфликт DLL с другими MinGW в системе.
+**Без этого g++.exe падает молча** (exit 1, stderr пустой) - конфликт DLL с другими MinGW в системе.
 
 ### Команды
 
@@ -118,16 +118,16 @@ Math (Vec2/Mat4/Rect/Mathf…)
 
 ---
 
-## Application — инфраструктура
+## Application - инфраструктура
 
-Application — окно, RHI, game-loop, AssetManager. Игровая логика — в `GameObject`'ах внутри `Scene`.
+Application - окно, RHI, game-loop, AssetManager. Игровая логика - в `GameObject`'ах внутри `Scene`.
 
 ```cpp
 class Game : public Fire2D::Application {
 public:
     Game() : Application({"Title", 1280, 720}) {}
 
-    // OnPreInit — до создания Window/RHI/Audio. Здесь читай settings (.ini /
+    // OnPreInit - до создания Window/RHI/Audio. Здесь читай settings (.ini /
     // .json) и подменяй desc. desc уже содержит значения, переданные в ctor.
     void OnPreInit(WindowDesc& desc) override {
         auto s = ReadMySettings();          // твоя функция I/O
@@ -173,7 +173,7 @@ w.SetVSync(false);         // glfwSwapInterval
 w.SetTitle("New title");
 ```
 
-`Window::IsFullscreen()` / `IsVSync()` — текущее состояние.
+`Window::IsFullscreen()` / `IsVSync()` - текущее состояние.
 
 ### Жизненный цикл Application
 
@@ -182,7 +182,7 @@ Run()
  ├─ OnPreInit(desc)                       ← user settings → WindowDesc
  ├─ InitInfrastructure(desc)              ← Window + RHI + Audio + Scene
  ├─ OnInit()                              ← обычно: LoadScene(make_unique<StartScene>())
- ├─ ApplyPendingSceneSwap()               ← если LoadScene вызван в OnInit — применить сразу
+ ├─ ApplyPendingSceneSwap()               ← если LoadScene вызван в OnInit - применить сразу
  └─ loop Frame():
      ├─ [0..N] Scene::FixedUpdate(step):
      │    ├─ OnFixedUpdate у объектов
@@ -220,9 +220,9 @@ float FixedStep() const
 
 ---
 
-## Scene — полиморфная сущность
+## Scene - полиморфная сущность
 
-Каждая сцена — класс-наследник `Scene` с `OnLoad()`.
+Каждая сцена - класс-наследник `Scene` с `OnLoad()`.
 
 ```cpp
 class GameScene : public Fire2D::Scene {
@@ -237,14 +237,14 @@ public:
         Instantiate<SpawnManager>(player);
     }
 
-    void OnUnload() override { /* перед выгрузкой — сохранить state */ }
+    void OnUnload() override { /* перед выгрузкой - сохранить state */ }
 };
 ```
 
 **Методы:**
 
 ```cpp
-RHI::Color4f clearColor;                          // поле, не метод — обычная запись
+RHI::Color4f clearColor;                          // поле, не метод - обычная запись
 
 virtual void OnLoad()   = 0;                      // наполнение сцены
 virtual void OnUnload() = 0;                      // перед Clear
@@ -256,39 +256,39 @@ PhysicsWorld& GetPhysics()                        // физ-мир сцены
 void Clear()                                      // уничтожить все объекты
 std::size_t ObjectCount() const
 
-static std::unique_ptr<Scene> LoadFromFile(path); // ЗАГЛУШКА — логирует warning
+static std::unique_ptr<Scene> LoadFromFile(path); // ЗАГЛУШКА - логирует warning
 ```
 
 **Смена сцены:**
 
-- Из `Application::OnInit()` — `LoadScene(make_unique<X>())` применяется сразу до первого кадра.
-- Из `GameObject` — `GetScene()->GetApplication()->LoadScene(make_unique<X>())` применяется в конце кадра.
+- Из `Application::OnInit()` - `LoadScene(make_unique<X>())` применяется сразу до первого кадра.
+- Из `GameObject` - `GetScene()->GetApplication()->LoadScene(make_unique<X>())` применяется в конце кадра.
 - `OnLoad()` вызывается после того как старая сцена выгружена, `PhysicsWorld` новой зарегистрирован в `Physics::Current()`.
 
 ---
 
-## GameObject — базовый объект сцены
+## GameObject - базовый объект сцены
 
 ### Lifecycle
 
 ```cpp
 class Player : public Fire2D::GameObject {
 public:
-    // OnInit — сразу при Instantiate (m_Scene установлен). Аналог Awake.
+    // OnInit - сразу при Instantiate (m_Scene установлен). Аналог Awake.
     void OnInit() override {
         auto* sr = AddComponent<SpriteRenderer>();
         sr->texture = Assets::LoadTexture("player.png");
         AddComponent<CircleCollider>(0.5f);
     }
 
-    // OnStart — перед первым OnUpdate. Аналог Start.
+    // OnStart - перед первым OnUpdate. Аналог Start.
     void OnStart() override { /* cross-object setup */ }
 
     void OnFixedUpdate(float dt) override { /* физика, 50 Гц */ }
-    void OnUpdate(float dt) override      { /* каждый кадр — логика, ввод, движение */ }
-    void OnLateUpdate(float dt) override  { /* после ВСЕХ OnUpdate — camera, UI */ }
+    void OnUpdate(float dt) override      { /* каждый кадр - логика, ввод, движение */ }
+    void OnLateUpdate(float dt) override  { /* после ВСЕХ OnUpdate - camera, UI */ }
     void OnPreRender() override           { /* фоновый рендер ДО SpriteBatch (Tilemap) */ }
-    void OnRender() override              { /* рендер ПОСЛЕ SpriteBatch — эффекты поверх */ }
+    void OnRender() override              { /* рендер ПОСЛЕ SpriteBatch - эффекты поверх */ }
     void OnDestroy() override             { /* финализация */ }
 
     // Физ-события (из PhysicsWorld::Step).
@@ -315,20 +315,20 @@ GameObject* GetParent() const
 const std::vector<GameObject*>& GetChildren() const
 
 // Управление жизнью
-void   Destroy()                            // каскадно — + все дети
+void   Destroy()                            // каскадно - + все дети
 bool   IsAlive() const
 Scene* GetScene() const
 ```
 
 **Destroy каскадный:** `Destroy()` на родителе помечает всех детей.
 
-**PurgeDestroyed** корректно разрывает parent/child связи — никаких dangling pointers.
+**PurgeDestroyed** корректно разрывает parent/child связи - никаких dangling pointers.
 
 ---
 
-## Transform — Unity-style (local + world)
+## Transform - Unity-style (local + world)
 
-`GameObject::transform` — это НЕ `Transform2D`, а класс `Fire2D::Transform`:
+`GameObject::transform` - это НЕ `Transform2D`, а класс `Fire2D::Transform`:
 
 ```cpp
 class Transform {
@@ -343,7 +343,7 @@ public:
     float rotation() const;
     Vec2  scale() const;
 
-    // Мировые setters — конвертируют в local учитывая parent
+    // Мировые setters - конвертируют в local учитывая parent
     void SetPosition(Vec2 world);
     void SetRotation(float world);
 };
@@ -352,7 +352,7 @@ public:
 **Правило выбора:**
 - Работаешь в parent-относительной системе → `localPosition`
 - Работаешь в мире → `position()` / `SetPosition()`
-- Корневой объект (нет parent) — одно и то же
+- Корневой объект (нет parent) - одно и то же
 
 **Пример:**
 
@@ -381,7 +381,7 @@ sr->size    = { 1, 1 };
 sr->origin  = { 0.5f, 0.5f };
 sr->color   = { 1, 1, 1, 1 };
 sr->uvRect  = { 0, 0, 1, 1 };
-sr->flipX   = false;     // runtime mirror — Unity-style, свапает UV.x на draw
+sr->flipX   = false;     // runtime mirror - Unity-style, свапает UV.x на draw
 sr->flipY   = false;     // ... UV.y. Не трогает texture, без side-effects.
 
 // Pseudo-3D rotation (CPU-side в SpriteBatch, никаких custom-шейдеров):
@@ -392,19 +392,19 @@ sr->perspectiveStrength = 1.0f;  // 0 = ortho, 0.5..1.5 = nice perspective
 sr->enabled = true;
 ```
 
-`flipX/flipY` — типично для facing-direction: `sr->flipX = (velocity.x < 0)`.
+`flipX/flipY` - типично для facing-direction: `sr->flipX = (velocity.x < 0)`.
 `Image::flipX/flipY` работает идентично для UI.
 
 **Pseudo-3D `pitch/yaw` рендеринг.** SpriteBatch::Draw делает CPU-side 3D
-rotation (yaw → pitch → Z roll → perspective project → translate) — ничего
-не надо менять в шейдерах. Fast path при `pitch == yaw == 0` — никакого
+rotation (yaw → pitch → Z roll → perspective project → translate) - ничего
+не надо менять в шейдерах. Fast path при `pitch == yaw == 0` - никакого
 overhead'а если не используешь.
 
 ```cpp
 // Coin spin animation:
 sr->yaw = Time::Now() * 4.0f;   // постоянное вращение вокруг Y
 // На yaw=π спрайт показывает заднюю сторону (texture mirrored). Для разных
-// лиц карты — game-code меняет texture на yaw mod 2π между [π/2, 3π/2].
+// лиц карты - game-code меняет texture на yaw mod 2π между [π/2, 3π/2].
 
 // Boss leans toward camera:
 sr->pitch = Mathf::Sin(Time::Now() * 2.0f) * 0.3f;
@@ -413,7 +413,7 @@ sr->pitch = Mathf::Sin(Time::Now() * 2.0f) * 0.3f;
 Tween::ValueTo(sr->yaw, 3.14159f, 0.4f).SetEase(Easing::OutBack);
 ```
 
-Image (UI) имеет те же поля — менюшные animation'ы через `Tween::ValueTo`.
+Image (UI) имеет те же поля - менюшные animation'ы через `Tween::ValueTo`.
 
 Размер на экране = `sr->size * transform.scale()` (world).
 
@@ -502,7 +502,7 @@ void OnTriggerExit(Collider* other) override {}
 
 Фаерятся `PhysicsWorld::Step()` в `Scene::FixedUpdate` после пользовательских `OnFixedUpdate`. В v1 фаерятся для всех пересечений (независимо от `isTrigger`).
 
-### Queries — `Fire2D::Physics::` namespace
+### Queries - `Fire2D::Physics::` namespace
 
 ```cpp
 // Ближайший hit
@@ -516,10 +516,10 @@ if (hit) {
 auto hits = Physics::RaycastAll(origin, dir, 50.0f);
 for (auto& h : hits) h.gameObject->Destroy();       // пробивной лазер
 
-// Type-filter (Unity-style, фильтрует колайдеры чей gameObject — T)
+// Type-filter (Unity-style, фильтрует колайдеры чей gameObject - T)
 auto hit = Physics::Raycast<Enemy>(origin, dir, 50.0f);
 
-// По компоненту — T-Component: "колайдер, у чьего gameObject есть Rigidbody"
+// По компоненту - T-Component: "колайдер, у чьего gameObject есть Rigidbody"
 auto hit = Physics::Raycast<Rigidbody>(origin, dir);
 
 // Overlap-запросы
@@ -527,7 +527,7 @@ auto list = Physics::OverlapCircle(center, radius);
 auto list = Physics::OverlapBox(center, size);
 ```
 
-**`RaycastHit::As<T>()`** — удобный dyn_cast:
+**`RaycastHit::As<T>()`** - удобный dyn_cast:
 
 ```cpp
 if (auto* enemy = hit.As<Enemy>()) enemy->TakeDamage();
@@ -542,28 +542,28 @@ Physics::Current()->RaycastWhere(origin, dir, 50.0f, true,
 
 ### "Попал в себя"
 
-Unity решает через layerMask. У нас пока нет layers — два обходных пути:
-1. `Raycast<Enemy>` — отфильтровать по типу
-2. Offset: `origin = myPos + dir * myRadius` — сдвинуть старт за свой коллайдер
+Unity решает через layerMask. У нас пока нет layers - два обходных пути:
+1. `Raycast<Enemy>` - отфильтровать по типу
+2. Offset: `origin = myPos + dir * myRadius` - сдвинуть старт за свой коллайдер
 
 ### Broadphase
 
 `PhysicsWorld` использует uniform-grid broadphase ([Physics/UniformGrid.h](Fire2DEngine/include/Fire2D/Physics/UniformGrid.h))
-— spatial hash из cells, в которые вставляются AABB колайдеров. Cell size
+- spatial hash из cells, в которые вставляются AABB колайдеров. Cell size
 по умолчанию авто-пересчитывается раз в 60 кадров по среднему максимальному
-side AABB × 2 (типичный коллайдер попадает в 1–4 cells).
+side AABB × 2 (типичный коллайдер попадает в 1-4 cells).
 
 ```cpp
 auto& phys = scene.GetPhysics();
 phys.SetBroadphaseCellSize(1.5f);  // фиксированный, отключает auto
 phys.BroadphaseCellSize();         // текущий
 phys.IsBroadphaseAutoSized();      // bool
-phys.BroadphaseCellCount();        // сколько cells занято — для профайла
+phys.BroadphaseCellCount();        // сколько cells занято - для профайла
 ```
 
 Когда фиксировать вручную: если игра имеет известный профиль (платформер с
 тайлами 1×1, шутер с большими врагами 3×3), фикс может быть точнее чем auto.
-Если объекты сильно разного размера (большой босс + куча мелких пуль) —
+Если объекты сильно разного размера (большой босс + куча мелких пуль) -
 рассмотри отдельный bucket для крупных в будущем.
 
 `Step()` пересобирает grid каждый тик (объекты двигаются). `OverlapCircle/Box`
@@ -571,14 +571,14 @@ phys.BroadphaseCellCount();        // сколько cells занято — дл
 последнего Step). Cost = старого O(N) проходка; win появляется когда query
 покрывает малую часть мира.
 
-`Raycast` по ОБЫЧНЫМ колайдерам пока **не** использует broadphase-grid —
+`Raycast` по ОБЫЧНЫМ колайдерам пока **не** использует broadphase-grid -
 O(N) проходка (DDA по cells в TODO; для сцен в сотни-тысячи колайдеров
 это узкое место). Тайлмапа лучом уже обходится по grid-DDA
 (Tilemap::RaycastGrid) - O(длина луча в клетках).
 
 ### Rigidbody2D + collision response
 
-`Rigidbody2D` — физический тело-компонент. Без него collider считается
+`Rigidbody2D` - физический тело-компонент. Без него collider считается
 **static** (участвует в triggers и блокирует dynamic-тела, но сам не двигается).
 
 ```cpp
@@ -628,21 +628,21 @@ rb->ApplyImpulseAt({ 0, 5 }, worldHitPoint);     // off-center → linear + torq
 | false | false | * | yes | OnCollision* + physics resolve |
 | false | false | no | no | silent (только raycast'ы видят) |
 
-**Restitution rule:** если у обоих есть RB — `min(eA, eB)`; если только у
-одного (ball-vs-static-wall) — берётся его e (НЕ min с нулём от static!).
+**Restitution rule:** если у обоих есть RB - `min(eA, eB)`; если только у
+одного (ball-vs-static-wall) - берётся его e (НЕ min с нулём от static!).
 
-**Friction rule:** combined `μ = sqrt(μA * μB)` — оба коллайдера несут
+**Friction rule:** combined `μ = sqrt(μA * μB)` - оба коллайдера несут
 поле `friction`. Static collider (без RB) тоже имеет friction = 0.4 default,
 поэтому ball-vs-wall имеет нормальное трение. Установи `friction = 0` на
 любой стороне чтобы выключить трение в этой паре (например, ice).
 
-**Inertia:** `Rigidbody2D::inertia = 0` — sentinel "auto-compute". На первом
+**Inertia:** `Rigidbody2D::inertia = 0` - sentinel "auto-compute". На первом
 Step PhysicsWorld вызывает `RecomputeInertia()` который читает sibling
 CircleCollider (½mr²) или BoxCollider (m(w²+h²)/12). Composite-тела
 (несколько colliders) требуют ручного задания inertia.
 
 `OnCollisionEnter(other, Contact)` получает контакт с normal/penetration/point.
-`OnCollisionStay/Exit` — только collider counterpart.
+`OnCollisionStay/Exit` - только collider counterpart.
 
 **В v1.1 НЕ реализовано:** joints/constraints, CCD, polygon-colliders
 (только circle/box), sleeping bodies, sub-stepping, layer masks. Без них
@@ -659,11 +659,11 @@ block-solver (box-box LCP) либо TGS/sub-stepping а-ля Box2D v3, ИЛИ
 no drift / no collapse / settled / stable-over-time) написан и отложен -
 вернуться отдельной задачей. См. память fire2d-stack-stability.
 
-`Demos/PhysicsDemo` — шарики + boxes падают и сталкиваются. LMB = spawn ball,
+`Demos/PhysicsDemo` - шарики + boxes падают и сталкиваются. LMB = spawn ball,
 RMB = spawn box, R = reset. Boxes наглядно показывают angular dynamics
 (вращаются от off-center hits + тормозят на полу friction'ом).
 
-### SweepAABB — kinematic move-and-collide против physics colliders
+### SweepAABB - kinematic move-and-collide против physics colliders
 
 Для no-Tilemap workflow'а (polygon-chain terrain, Sonic-style склоны и т.п.):
 
@@ -681,21 +681,21 @@ if (hit.hit) {
 }
 ```
 
-Алгоритм — iterative position-based depenetration с manifold-level resolution:
+Алгоритм - iterative position-based depenetration с manifold-level resolution:
 1. Двигаем AABB на delta → target position.
 2. Broadphase: spatial-hash query вокруг path AABB.
 3. Для каждого candidate: `AABBVsColliderContact` narrowphase → 0..2 `Contact`-ов
    (face-on-face SAT может вернуть 2 точки с тем же normal'ом + pen'ом).
-4. **На пару (self, candidate) push'аем ОДИН раз по max-pen контакту** —
+4. **На пару (self, candidate) push'аем ОДИН раз по max-pen контакту** -
    нельзя суммировать per-contact push'ы (face-face SAT дал бы 2× over-correct'у
    → джиттер игрока на полу). Это manifold-level constraint resolution.
 5. Аккумулируем grounded/ceiling/wall флаги от ВСЕХ контактов (а не только
    primary). Player может одновременно стоять на полу + касаться стены.
-6. Повторяем до 4 итераций — на след. iter новые pen считаются по текущей
+6. Повторяем до 4 итераций - на след. iter новые pen считаются по текущей
    position'е.
 
-**Не CCD** — port'аем порядок "сначала двинули, потом резолвим". Для kinematic
-тел медленнее `halfSize*4` за кадр — достаточно. Для очень быстрых (>200 px/frame)
+**Не CCD** - port'аем порядок "сначала двинули, потом резолвим". Для kinematic
+тел медленнее `halfSize*4` за кадр - достаточно. Для очень быстрых (>200 px/frame)
 caller'у нужен sub-stepping (бить delta на chunks по halfSize).
 
 Поддерживает все типы коллайдеров: BoxCollider (OBB-OBB SAT), CircleCollider
@@ -703,7 +703,7 @@ caller'у нужен sub-stepping (бить delta на chunks по halfSize).
 TilemapCollider (per-tile контакты, internal-edge filtered).
 Триггеры по умолчанию пропускаются (`hitTriggers = false`).
 
-### SweepCapsule — kinematic capsule против physics colliders
+### SweepCapsule - kinematic capsule против physics colliders
 
 Vertical-capsule вариант SweepAABB - для platformer-персонажей со скруглённой
 подошвой (corner-climb, стабильное стояние на краю уступа):
@@ -749,7 +749,7 @@ Resolve-семантика (общая с `Tilemap::MoveCapsule`, отлажен
   вертикализации), валидна при grounded - наклон спрайта, проекция
   velocity на пол. На SweepAABB-пути всегда (0,1).
 
-### KinematicBody2D — game-driven body для player'а / NPC
+### KinematicBody2D - game-driven body для player'а / NPC
 
 Аналог Godot CharacterBody2D / Unity Rigidbody2D{Kinematic}. Тебя двигает
 game-code (velocity), engine делает только collision-resolve.
@@ -769,7 +769,7 @@ auto* col  = AddComponent<CapsuleCollider>(0.3f, 0.5f);
 auto* body = AddComponent<KinematicBody2D>();
 // body->shape авто-detect'ится из sibling Collider'а на OnStart.
 
-// В OnUpdate (game-code) — velocity:
+// В OnUpdate (game-code) - velocity:
 body->velocity.x = Input::AxisX() * runSpeed;
 if (!body->IsOnFloor()) body->velocity.y -= 25.0f * dt;       // gravity by hand
 if (body->IsOnFloor() && Input::IsKeyPressed(Key::Space)) {
@@ -794,11 +794,11 @@ body->maxFloorAngle = 30.0f * Deg2Rad;  // круче 30° - не пол, тел
 ```
 
 **Что body НЕ делает** (намеренно, это game logic):
-- Не применяет gravity. Хочешь — пишешь `velocity.y -= g*dt;` в OnUpdate.
+- Не применяет gravity. Хочешь - пишешь `velocity.y -= g*dt;` в OnUpdate.
 - Не делает Velocity Verlet. Default = простой Euler. Хочешь точный jump
-  apex на любом FPS — `body->autoMove = false` и вызови `MoveAndCollide`
+  apex на любом FPS - `body->autoMove = false` и вызови `MoveAndCollide`
   с `delta.y = v.y*dt - 0.5*g*dt*dt` сам.
-- Не делает jump-buffer / coyote / friction — всё это platformer-specific
+- Не делает jump-buffer / coyote / friction - всё это platformer-specific
   тюнинг, см. "Типичные ловушки". (Ground-stick для capsule-пути больше не
   нужен - ground probe в SweepCapsule держит grounded стабильно.)
 
@@ -832,17 +832,17 @@ API (без PhysicsWorld, tile-grid only) - тот же resolve-код под к
 
 ## AssetManager
 
-Кэш ассетов с `weak_ptr` — автоматическая выгрузка когда никто не держит.
+Кэш ассетов с `weak_ptr` - автоматическая выгрузка когда никто не держит.
 
-**Frame keep-alive (важно!)** — между двумя `LoadX` в одном кадре asset
+**Frame keep-alive (важно!)** - между двумя `LoadX` в одном кадре asset
 гарантированно жив, даже если caller отбросил shared_ptr. Каждый
 `Assets::LoadX` / `CacheX` кладёт strong-ref во внутренний список AssetManager'а;
 `Application::Frame()` чистит его в начале каждого нового кадра. Защищает от
 типичного бага: первый Load дропнут → weak_ptr expired → второй Load той же
 URI делает re-load с **default options** (filter Linear, mip count, sRGB
-flag сбрасываются — pixel-art становится blurry, и т.п.).
+flag сбрасываются - pixel-art становится blurry, и т.п.).
 
-Для удержания дольше одного кадра — храни shared_ptr где-то постоянно
+Для удержания дольше одного кадра - храни shared_ptr где-то постоянно
 (component field, scene member, или через `PreloadManifest` который сам
 держит strong-refs).
 
@@ -869,14 +869,14 @@ Assets::Current()->Clear();                           // всё
 Все `Load*` методы идут через `AssetManager::ReadAssetBytes(uri)` → сначала
 VFS (mounted .fres), при промахе fallback на `std::ifstream(path)`. Это значит:
 
-- если URI начинается с `fres://` — только VFS (нет disk-fallback)
-- если URI без префикса — пробуется и VFS (как logical path), и disk
+- если URI начинается с `fres://` - только VFS (нет disk-fallback)
+- если URI без префикса - пробуется и VFS (как logical path), и disk
 
 ---
 
 ## ProjectSettings + пути ФС (Unity Application.*Path-аналог)
 
-Куда игра пишет сейвы/настройки и где лежит exe — кросс-платформенно.
+Куда игра пишет сейвы/настройки и где лежит exe - кросс-платформенно.
 
 ### Пути (`Fire2D::Platform::` + зеркала на Application)
 
@@ -890,18 +890,18 @@ std::ofstream save(dir + "/save.dat");                 // dir уже созда�
 ```
 
 - `PersistentDataPath` = `<OS-appdata>/<company>/<product>` (Win: `%APPDATA%/…`;
-  POSIX: `$XDG_DATA_HOME`|`~/.local/share`; web: `/persistent` — нужен IDBFS для
+  POSIX: `$XDG_DATA_HOME`|`~/.local/share`; web: `/persistent` - нужен IDBFS для
   реального персиста). Создаётся при первом доступе.
 - company/product берутся из **ProjectSettings** (см. ниже).
 
-### ProjectSettings — запечённый при сборке конфиг
+### ProjectSettings - запечённый при сборке конфиг
 
 Декларации `.projectsettings` пекутся `Fire2DSettingsc`'ом в бинарную структуру
 (F2PS) и **embed'ятся в бинарь** (как `kShader_*`/`kIcon_Default`). Рантайм
-читает запечённые поля — никакого файлового I/O. **Нет проектной декларации →
+читает запечённые поля - никакого файлового I/O. **Нет проектной декларации →
 code-дефолты** (`company="DefaultCompany"`, `product="App"`, `version="0.1.0"`).
 
-**Per-platform — отдельными файлами** (не блоками в одном). Папка проекта
+**Per-platform - отдельными файлами** (не блоками в одном). Папка проекта
 содержит базовый `ProjectConfig` + опциональные `<Platform>PlatformConfig`
 (`Windows`/`Web`/`Linux`); при сборке платформенный мёржится поверх базы.
 
@@ -922,19 +922,19 @@ projectsettings {
     description "My game"
     icon        "AppIcon.png"              // лежит в самой ProjectSettings/
 }
-// WebPlatformConfig.projectsettings — только отличия
+// WebPlatformConfig.projectsettings - только отличия
 projectsettings { product "ProjectName (Web)" }
 ```
 
-**Единый хелпер `fire2d_add_project`** — вся идентичность проекта из конфига:
+**Единый хелпер `fire2d_add_project`** - вся идентичность проекта из конфига:
 ```cmake
 # runtime-блоб + иконка (поле icon) + метаданные .exe (Windows VERSIONINFO).
 fire2d_add_project(TARGET MyGame DIR ProjectSettings)
 ```
 Делает три вещи из конфига:
-1. **Runtime** — `company/product/version` → persistentDataPath + `ProjectSettings::*`.
-2. **Иконка** — поле `icon` → `Fire2DIconc` (window-иконка + Windows `.exe .ico`).
-3. **Метаданные .exe (Windows)** — `company/product/version/copyright/description`
+1. **Runtime** - `company/product/version` → persistentDataPath + `ProjectSettings::*`.
+2. **Иконка** - поле `icon` → `Fire2DIconc` (window-иконка + Windows `.exe .ico`).
+3. **Метаданные .exe (Windows)** - `company/product/version/copyright/description`
    → VERSIONINFO → Explorer → Свойства → Подробно.
 
 Low-level: `fire2d_add_project_settings` (только runtime-блоб) и `fire2d_add_icon`
@@ -949,15 +949,15 @@ auto custom = Fire2D::ProjectSettings::Get("myKey", "fallback");  // расши�
 ```
 
 Application на старте логирует identity + persistentDataPath. App-identity НЕ
-живёт в `WindowDesc` (намеренно — это конфиг проекта, не параметр окна).
+живёт в `WindowDesc` (намеренно - это конфиг проекта, не параметр окна).
 Пример: `Demos/Sprites/ProjectSettings/` (ProjectConfig + WebPlatformConfig).
 
 ---
 
-## Asset bundles — .fres / .fpck + Fire2DPackc
+## Asset bundles - .fres / .fpck + Fire2DPackc
 
-Игровые ассеты упаковываются offline в **`.fres`** (Fire2D Resource — точка
-входа) + один или несколько **`.fpck`** (Fire2D Package — bundle с контентом).
+Игровые ассеты упаковываются offline в **`.fres`** (Fire2D Resource - точка
+входа) + один или несколько **`.fpck`** (Fire2D Package - bundle с контентом).
 `.fpck` может лежать inline внутри `.fres` (default) или external отдельным
 файлом (для DLC/patches).
 
@@ -998,10 +998,10 @@ fire2d_add_pack(TARGET      DemoMyDemo
 # Опции: [OUTPUT path] [NAME logical] [EXTERNAL] [STRIP_EXT ...]
 ```
 
-`SOURCES` принимает несколько папок — мерж по relative path. Дубликаты
-overlay'ятся (последний выигрывает) — позволяет cooked'у перекрывать source.
+`SOURCES` принимает несколько папок - мерж по relative path. Дубликаты
+overlay'ятся (последний выигрывает) - позволяет cooked'у перекрывать source.
 
-**STRIP_EXT** в `fire2d_add_pack` по умолчанию = `.fnt .ftex` — cooked
+**STRIP_EXT** в `fire2d_add_pack` по умолчанию = `.fnt .ftex` - cooked
 artefacts хранятся в `.fres` БЕЗ расширения (Unity-style). Это значит:
 `assets/Sprites/Player.png` → `cooked/Sprites/Player.ftex` → entry в
 `.fres` = `Sprites/Player`, runtime пишет `Assets::LoadTexture("fres://Sprites/Player")`.
@@ -1012,14 +1012,14 @@ artefacts хранятся в `.fres` БЕЗ расширения (Unity-style).
 class Game : public Application {
 public:
     void OnInit() override {
-        // Bundle грузится сразу — header + global asset index
+        // Bundle грузится сразу - header + global asset index
         // (sub-ms). .fpck blob'ы открываются лениво при первом запросе.
         Assets::MountFres("MyDemo.fres");
         LoadScene(std::make_unique<MyScene>());
     }
 };
 
-// Внутри сцены — URI без расширений (cooked stripped):
+// Внутри сцены - URI без расширений (cooked stripped):
 auto tex  = Assets::LoadTexture("fres://Sprites/Player");   // .ftex
 auto font = Assets::LoadFont   ("fres://SegoeUI");          // .fnt
 auto clip = Assets::LoadAudioClip("fres://Audio/laser.ogg"); // .ogg (raw)
@@ -1027,13 +1027,13 @@ auto clip = Assets::LoadAudioClip("fres://Audio/laser.ogg"); // .ogg (raw)
 
 ### Формат
 
-`.fpck` — `Fire2D/IO/Fpck/`:
+`.fpck` - `Fire2D/IO/Fpck/`:
 - `FpckHeader` (32 B) + `FpckEntry[N]` (32 B каждая) + StringPool + DataBlob
 - Per-entry: `nameOffset/nameLen`, `codec` (Raw | Lz4), `crc32` (RAW data),
   `rawSize`, `compressedSize`, `dataOffset`
 - LZ4 (HC level 12) с auto-fallback на Raw если выигрыш < 5%
 
-`.fres` — `Fire2D/IO/Fres/`:
+`.fres` - `Fire2D/IO/Fres/`:
 - `FresHeader` (32 B) + `FresFpckEntry[F]` (40 B) + `FresAssetEntry[N]` (16 B)
   + StringPool [+ inline FPCK blobs]
 - `FresFpckEntry`: flags Inline/External, `crc32` всего .fpck, `fileOffset/Size`
@@ -1045,15 +1045,15 @@ CRC32 (IEEE 802.3) проверяется на двух уровнях: per-entr
 
 ### Vendored deps
 
-`Fire2DEngine/src/ThirdParty/lz4/` (v1.10.0) — единственный кодек в v1.
+`Fire2DEngine/src/ThirdParty/lz4/` (v1.10.0) - единственный кодек в v1.
 Build без интернета. zstd может добавиться позже как extra FpckCodec value
 (старые .fres продолжат читаться).
 
-### `.ftex` — pre-baked texture формат
+### `.ftex` - pre-baked texture формат
 
 PNG/JPG/TGA декодируются один раз `Fire2DTexc`'ом, на диск ложится плотный
 pixel blob + опциональный mipchain. Runtime берёт байты прямой memcpy в
-RHI — никакого stb_image-decode на старте игры.
+RHI - никакого stb_image-decode на старте игры.
 
 ```
 TextureHeader (28 B):
@@ -1069,17 +1069,17 @@ Mipchain bytes (dataSize):
 
 `Texture::FromMemory` распознаёт F2DT magic и грузит fast-path; иначе
 fall-through на stb_image (для raw PNG из dev-overlay). `RHI::TextureDesc`
-поддерживает `mipData[]` + `mipDataCount` — pre-baked mip levels заливаются
+поддерживает `mipData[]` + `mipDataCount` - pre-baked mip levels заливаются
 явно через `glTexImage2D` per-level (без `glGenerateMipmap`).
 
-**Y-orientation invariant**: pixel data во ВСЁМ engine space — **top-down**
+**Y-orientation invariant**: pixel data во ВСЁМ engine space - **top-down**
 (row 0 = top of image, PNG-natural). Это касается decoded PNG, `.ftex`
 mip-chains, font glyph atlases, и procedural-pixel buffers, которые
 передаются в `Texture::FromPixels`. Никаких per-call flip опций.
 
 RHI слой (`GLES3Device::CreateTexture` для OpenGL/GLES) flip'ает rows на
 upload (GL native UV = bottom-up). Future Vulkan/D3D/Metal/3DS backend'ы
-не флипают — их native UV-convention уже top-down (компенсируют через
+не флипают - их native UV-convention уже top-down (компенсируют через
 negative viewport / projection-Y).
 
 Единственный legal декодер: `Fire2D::IO::DecodePng(bytes, size)` (header
@@ -1089,11 +1089,11 @@ bottom-up buffer (например glReadPixels), используй `Fire2D::IO
 
 `FlipYBaked` flag в `TextureHeader::flags` оставлен для будущей backward
 compat (старые .ftex могут быть pre-flipped). Новые `.ftex` от
-Fire2DTexc/Spritec этот flag НЕ ставят — pixel data всегда top-down.
+Fire2DTexc/Spritec этот flag НЕ ставят - pixel data всегда top-down.
 
 ### UV convention для `Sprite::uvRect` / `Image.uvRect` / glyph UV
 
-**Принцип: engine-wide UV всегда top-down. Flip — только на device boundary.**
+**Принцип: engine-wide UV всегда top-down. Flip - только на device boundary.**
 
 - Все UV-writers (Tileset, Fire2DAtlasc, Fire2DFontc, AtlasCooker, ручное
   procedural) пишут в **top-down V** (PNG-natural, row 0 = top).
@@ -1117,12 +1117,12 @@ sprite.uvRect = { 0.0f, 2.0f/3.0f, 1.0f/3.0f, 1.0f/3.0f };
 ```
 
 Соответствующие UV-writers:
-- `Tileset::DefineFromGrid(col, row, ...)` — `row * tw / h` (top-down) ✓
-- `Fire2DAtlasc` (sprite atlas baker) — `uvY = p.y * invH` ✓
-- `Fire2DFontc` (font glyph baker) — `v0 = p.y * invH` ✓
-- Procedural / user code — пишет напрямую в top-down ✓
+- `Tileset::DefineFromGrid(col, row, ...)` - `row * tw / h` (top-down) ✓
+- `Fire2DAtlasc` (sprite atlas baker) - `uvY = p.y * invH` ✓
+- `Fire2DFontc` (font glyph baker) - `v0 = p.y * invH` ✓
+- Procedural / user code - пишет напрямую в top-down ✓
 
-**Low-level `Mesh::Vertex2D.uv` — НЕ под этой конвенцией.** Raw mesh primitives
+**Low-level `Mesh::Vertex2D.uv` - НЕ под этой конвенцией.** Raw mesh primitives
 (`Primitives::Quad`, custom mesh для PostFx) пишут UV в **GL-native bottom-up**:
 sprite-bottom vertex получает `uv.v = 0`, top → `uv.v = 1`. Это совпадает
 с shader sampling: `texture(_MainTex, uv)` после flip-on-upload даёт PNG-bottom
@@ -1147,12 +1147,12 @@ Fire2DPackc --input <dir> [--input <dir> ...] --output <file.fres>
             [--exclude-ext <.ext>] [--strip-ext <.ext>] [--verbose]
 ```
 
-### `.manifest` / `.fam` — prebake'нутый список ассетов для preload'а
+### `.manifest` / `.fam` - prebake'нутый список ассетов для preload'а
 
-Манифест — это список (asset path + type + group + priority + опции),
+Манифест - это список (asset path + type + group + priority + опции),
 который запекается отдельным `Fire2DManifestc` tool'ом и грузится в .fres
 наравне с обычными ассетами. На старте сцены / экрана один вызов
-`Assets::PreloadManifest("fres://main")` грузит все entries в кэш —
+`Assets::PreloadManifest("fres://main")` грузит все entries в кэш -
 дальнейшие `Assets::LoadX` мгновенные (cache-hit), никаких stutter'ов
 mid-gameplay.
 
@@ -1173,7 +1173,7 @@ CMake (через `fire2d_add_manifest` + дефолтный STRIP_EXT `.fam`):
 fire2d_add_manifest(TARGET     DemoX
                     ASSET      assets/main.manifest
                     OUTPUT_DIR "${_cooked}")
-# В fire2d_add_pack EXCLUDE_EXT добавь .manifest (source) — в .fres
+# В fire2d_add_pack EXCLUDE_EXT добавь .manifest (source) - в .fres
 # попадает только cooked .fam.
 ```
 
@@ -1191,7 +1191,7 @@ LoadScene(std::make_unique<MyScene>());
 #### Async preload + progress bar
 
 Для loading-сцен с прогресс-баром (фоновое декодирование текстур
-worker'ами + GL upload на main thread) — `IO::AsyncManifestLoader`:
+worker'ами + GL upload на main thread) - `IO::AsyncManifestLoader`:
 
 ```cpp
 class LoadingDriver : public GameObject {
@@ -1225,7 +1225,7 @@ private:
   (glTexImage2D per-mip) или `Font/Audio/Shader::FromMemory`, install в
   AssetManager-кэш через `Cache*` методы.
 - `Texture::DecodeFromMemory` thread-safe (отдельный stb flip-Y манерой,
-  без global state). FpckReader::ReadEntry — const. `FresMount::EnsureFpckOpen`
+  без global state). FpckReader::ReadEntry - const. `FresMount::EnsureFpckOpen`
   защищён mutex'ом для cold-load конкуренции.
 
 `AsyncManifestLoader` API: `Begin(uri, group, cb)`, `Tick(maxItems=4)`,
@@ -1233,7 +1233,7 @@ private:
 
 Layout `.fam` (F2DM blob): ManifestHeader (28 B) + ManifestEntry[N] (24 B
 каждая, с type/priority/path/group/fontPixelSize fields) + StringPool (UTF-8,
-deduped группы). Спека — `Fire2D/IO/Manifest/`.
+deduped группы). Спека - `Fire2D/IO/Manifest/`.
 
 ### Fire2DManifestc CLI
 
@@ -1241,12 +1241,12 @@ deduped группы). Спека — `Fire2D/IO/Manifest/`.
 Fire2DManifestc --input <file.manifest> --output <out.fam> [--verbose]
 ```
 
-### `.spriteatlas` / `.fsa` — bin-packed sprite atlas
+### `.spriteatlas` / `.fsa` - bin-packed sprite atlas
 
 Несколько source PNG'ов запекаются Fire2DAtlasc'ом в один атлас (через
 stb_rect_pack). Получается пара:
-- `<name>.fsa` (F2DA blob) — sprite info: UV rect, pixelSize, pivot для каждого
-- `<name>_atlas.ftex` (F2DT blob) — RGBA8 атласная картинка
+- `<name>.fsa` (F2DA blob) - sprite info: UV rect, pixelSize, pivot для каждого
+- `<name>_atlas.ftex` (F2DT blob) - RGBA8 атласная картинка
 
 Все спрайты внутри одного атласа = одна texture = **один draw call** на
 SpriteBatch. Это и есть смысл атласа.
@@ -1260,14 +1260,14 @@ spriteatlas "shapes" {
     max_size  2048     // max side атласа
 
     // Опционально: default pivot для всех sprites (0..1, Y вверх).
-    // Без него — 0.5 0.5 (центр). Bottom-center = 0.5 0.0 — типично для
+    // Без него - 0.5 0.5 (центр). Bottom-center = 0.5 0.0 - типично для
     // персонажей в платформере (origin = "ступни").
     default_pivot 0.5 0.0
 
-    // Вариант 1 — auto-scan: берёт все .png/.jpg из source dir
+    // Вариант 1 - auto-scan: берёт все .png/.jpg из source dir
     source "AtlasSrc/"
 
-    // Вариант 2 — explicit list (с опциональным inline pivot после path):
+    // Вариант 2 - explicit list (с опциональным inline pivot после path):
     sprite "Button"  "Sprites/button.png"
     sprite "Icon_HP" "Sprites/hp.png"   pivot 0.5 1.0   // top-center
 
@@ -1282,9 +1282,9 @@ spriteatlas "shapes" {
 named override (`pivot "n" X Y`) → `default_pivot` → встроенный 0.5 0.5.
 
 Pivot читает `AtlasSprite::pivot`. `SpriteRenderer::SetSprite(atlasSprite)`
-автоматически выставит `origin = sprite.pivot` — SpriteBatch использует его
+автоматически выставит `origin = sprite.pivot` - SpriteBatch использует его
 как привязку quad'а к `transform.position`. UI Image (`Image::SetSprite`)
-**игнорирует** sprite pivot — Canvas-positioning идёт через `RectTransform.pivot`
+**игнорирует** sprite pivot - Canvas-positioning идёт через `RectTransform.pivot`
 (Unity-equivalent).
 
 CMake:
@@ -1298,9 +1298,9 @@ fire2d_add_spriteatlases(TARGET     DemoX
 # .fsa внутри ссылается на "shapes_atlas" как texture path.
 ```
 
-Runtime (Unity-style — атлас implicit, sprite по имени):
+Runtime (Unity-style - атлас implicit, sprite по имени):
 ```cpp
-// 1. Атлас preload'ится через manifest либо LoadSpriteAtlas один раз —
+// 1. Атлас preload'ится через manifest либо LoadSpriteAtlas один раз -
 //    его sprite'ы auto-регистрируются в глобальном sprite registry.
 // 2. Использование без знания об атласе:
 const AtlasSprite* spr = Assets::GetSprite("circle");   // O(1) lookup
@@ -1308,7 +1308,7 @@ image->SetSprite(*spr);          // shortcut: texture + uvRect
 sr->SetSprite(*spr);             // SpriteRenderer: + origin = sprite.pivot
 ```
 
-Sprite имена **flat** (Unity-equivalent — `mySprite.name`). Дубликат имени
+Sprite имена **flat** (Unity-equivalent - `mySprite.name`). Дубликат имени
 из двух разных атласов: warning + last-win override (отвечает разработчик).
 
 Если хочется явный доступ к атласу:
@@ -1326,7 +1326,7 @@ UV получает **half-texel inset** по умолчанию (`inset true`) 
 на 0.5 texel'а внутрь, защита от texel-bleeding между sprites при Linear-
 фильтрации/zoom'е. `padding` (gutter между sprites) - отдельный конфиг.
 
-**Pixel-art / flicker на кромках — `extrude` (edge bleed).** `padding`
+**Pixel-art / flicker на кромках - `extrude` (edge bleed).** `padding`
 оставляет вокруг спрайта прозрачный зазор; при sub-pixel позиции, scale,
 Linear-фильтре или mip'е сэмплер читает чуть за UV-границей и хватает этот
 прозрачный (или соседний) texel → мигающая окантовка/щель. `extrude N`
@@ -1337,10 +1337,10 @@ Linear-фильтре или mip'е сэмплер читает чуть за UV
 | Контент | Рецепт |
 |---|---|
 | Pixel-art (Nearest) | `inset false` + `extrude 1` (2 при сильном upscale) |
-| Smooth/Linear, scale/rotate | `extrude 1..2` (лучше чем `inset` — не обрезает кромку) |
+| Smooth/Linear, scale/rotate | `extrude 1..2` (лучше чем `inset` - не обрезает кромку) |
 | Static UI, без zoom | дефолт (`inset true`, `extrude 0`) ок |
 
-`extrude 0` (default) — байт-в-байт старое поведение, нулевой overhead.
+`extrude 0` (default) - байт-в-байт старое поведение, нулевой overhead.
 Half-texel `inset` и `extrude` ортогональны; с `extrude` inset обычно не
 нужен (bleed решает ту же задачу без обрезки крайних рядов пикселей).
 
@@ -1359,10 +1359,10 @@ Fire2DAtlasc --input <file.spriteatlas>
              [--verbose]
 ```
 
-### `.sprite` / `.fspr` — standalone single sprite
+### `.sprite` / `.fspr` - standalone single sprite
 
 Для sprite'ов которые **не помещаются в атлас** (большие боссы, фоны,
-unique-art) — `.sprite` declaration source, аналог `.font`/`.spriteatlas`,
+unique-art) - `.sprite` declaration source, аналог `.font`/`.spriteatlas`,
 но описывает один image + sprite metadata (pivot, имя). Bake'ится
 Fire2DSpritec'ом в пару `.ftex` (image data) + `.fspr` (metadata).
 
@@ -1400,7 +1400,7 @@ Assets::PreloadManifest("fres://main");
 // или явно:
 Assets::LoadSprite("fres://Hero");
 
-// Использование — идентично атласному sprite'у:
+// Использование - идентично атласному sprite'у:
 const AtlasSprite* spr = Assets::GetSprite("Hero");   // имя из .sprite block
 sr->SetSprite(*spr);                                   // texture + uvRect + origin
 
@@ -1424,21 +1424,21 @@ Fire2DSpritec --input <file.sprite>
 
 ### Sprite Animation (code-only в v1)
 
-`Graphics::SpriteAnimation` — список frame'ов (sprite-имя + duration) +
+`Graphics::SpriteAnimation` - список frame'ов (sprite-имя + duration) +
 LoopMode (Once | Loop | PingPong). Резолв sprite'ов через global registry
 на каждом frame-swap'е (Assets::GetSprite).
 
-`SpriteAnimator` — Component, auto-обнаруживает sibling `Image` (UI) ИЛИ
+`SpriteAnimator` - Component, auto-обнаруживает sibling `Image` (UI) ИЛИ
 `SpriteRenderer` (world) на том же GameObject. Image имеет приоритет.
 
 ```cpp
-// Создание (code-only — нет .spriteanim файла пока):
+// Создание (code-only - нет .spriteanim файла пока):
 auto anim = Graphics::SpriteAnimation::FromNames(
     { "run_01", "run_02", "run_03", "run_04" },
     /*fps=*/12.0f,
     Graphics::AnimationLoopMode::Loop);
 
-// Per-frame durations — если нужны разные:
+// Per-frame durations - если нужны разные:
 // auto anim = Graphics::SpriteAnimation::FromFrames({{"a", 0.2f}, {"b", 0.5f}});
 
 // Использование:
@@ -1447,7 +1447,7 @@ go->AddComponent<Image>();  // или SpriteRenderer
 auto* sa = go->AddComponent<SpriteAnimator>();
 sa->Play(anim);
 sa->speed = 2.0f;             // ускорить
-sa->speed = -1.0f;            // reverse — проигрывать в обратную сторону
+sa->speed = -1.0f;            // reverse - проигрывать в обратную сторону
                               // (ходьба "спиной вперёд" при движении против facing'а)
 sa->onComplete = []{ ... };   // для Once: callback на конце
 sa->onCompleteEveryLoop = true; // для Loop/PingPong: на каждом цикле
@@ -1459,24 +1459,24 @@ sa->onCompleteEveryLoop = true; // для Loop/PingPong: на каждом ци�
   по LoopMode (вычитает duration → может перешагнуть несколько frame'ов
   за один dt)
 - На каждый swap'е: lookup `Assets::GetSprite(frame.spriteName)` →
-  `target->SetSprite(*spr)`. Если sprite не в registry — silent skip
+  `target->SetSprite(*spr)`. Если sprite не в registry - silent skip
   (попробуем след. кадр)
 
 API:
-- `Play(anim)` — reset cursor + autoplay первого frame
+- `Play(anim)` - reset cursor + autoplay первого frame
 - `Pause() / Resume() / Stop()`
-- `IsFinished()` — true только для Once после последнего frame
-- `CurrentFrame()` / `ElapsedTime()` / `Animation()` — accessors
+- `IsFinished()` - true только для Once после последнего frame
+- `CurrentFrame()` / `ElapsedTime()` / `Animation()` - accessors
 
 Format `.spriteanim` → `.fan` НЕ реализован в v1. Если понадобится
-manifest preload анимаций — добавим как separate phase.
+manifest preload анимаций - добавим как separate phase.
 
-### Animator — Unity-style FSM поверх SpriteAnimator
+### Animator - Unity-style FSM поверх SpriteAnimator
 
-`Animator` — компонент с state-machine: states (каждый — `SpriteAnimation`),
+`Animator` - компонент с state-machine: states (каждый - `SpriteAnimation`),
 transitions с predicate-conditions, типизированные parameters
 (Float / Bool / Int / Trigger). Драйверит sibling `SpriteAnimator`
-(вызывает `Play()` на смене state'а) — не дублирует frame-advance логику.
+(вызывает `Play()` на смене state'а) - не дублирует frame-advance логику.
 
 ```cpp
 auto idle = Graphics::SpriteAnimation::FromNames({"idle"},                1.0f);
@@ -1497,16 +1497,16 @@ fsm->AddTransition("idle", "walk",
 fsm->AddTransition("walk", "idle",
     [](const Animator& a) { return a.GetFloat("speed") <= 0.1f; });
 
-// Any-state transition (from = "") — стреляет из любого state'а.
+// Any-state transition (from = "") - стреляет из любого state'а.
 // Хорошо для одноразовых событий типа "получил удар", "умер".
 fsm->AddTransition("", "jump",
     [](const Animator& a) { return a.GetTrigger("jump"); });
 
-// Exit-time transition — ждёт пока state не отыграет N% длительности.
+// Exit-time transition - ждёт пока state не отыграет N% длительности.
 // Удобно чтобы attack-анимация всегда доигрывалась до конца.
 fsm->AddTransitionAfter("jump", "idle", /*exitTime01=*/1.0f);
 
-// State callbacks (optional) — SFX, particles на enter/exit.
+// State callbacks (optional) - SFX, particles на enter/exit.
 fsm->SetOnEnter("jump", []{ Audio::PlayOneShot(jumpSfx); });
 
 // В игровом OnUpdate:
@@ -1514,7 +1514,7 @@ fsm->SetFloat("speed", std::abs(velocity.x));
 if (Input::IsKeyPressed(Key::Space)) fsm->SetTrigger("jump");
 ```
 
-**Parameters:** Float / Bool / Int — обычные KV-store. **Trigger** —
+**Parameters:** Float / Bool / Int - обычные KV-store. **Trigger** -
 auto-reset bool: `SetTrigger("jump")` ставит флаг, любой fire'нувший
 transition его съест (Unity-style). Это удобно чтобы триггерить
 discrete-события без race condition'ов "успел ли transition прочитать
@@ -1522,23 +1522,23 @@ discrete-события без race condition'ов "успел ли transition �
 
 **Transition priority:** проверяются в порядке добавления; первый
 удовлетворённый fires. Any-state transitions (from="") и from-current
-mixed в одном списке — любой может выиграть, кто первый прошёл условия.
+mixed в одном списке - любой может выиграть, кто первый прошёл условия.
 
 **Lifecycle:**
-- `OnStart` (см. ниже Component lifecycle) — resolves sibling SpriteAnimator,
+- `OnStart` (см. ниже Component lifecycle) - resolves sibling SpriteAnimator,
   входит в `m_DefaultState`.
-- `OnUpdate` — advance `m_StateTime`, eval transitions.
+- `OnUpdate` - advance `m_StateTime`, eval transitions.
 - На transition: `OnExit` старого state'а → `Play()` на SpriteAnimator
   с новой анимацией → `OnEnter` нового state'а. Все triggers consumed.
 
 Файлы: `Scene/Animator.h`, `Scene/AnimatorState.h`, `Scene/AnimatorTransition.h`,
 `src/Scene/Animator.cpp`.
 
-### Tween — DOTween-style ease/move/fade
+### Tween - DOTween-style ease/move/fade
 
 Factory functions в `Fire2D::Animation::Tween::` возвращают chainable
 `TweenHandle`. `TweenManager` (singleton) тикается из `Application::Frame`
-до `Scene::Update` — tweened-значения актуальны в пользовательском
+до `Scene::Update` - tweened-значения актуальны в пользовательском
 OnUpdate.
 
 ```cpp
@@ -1569,28 +1569,28 @@ Tween::ValueTo(myProgress, 1.0f, 2.0f);
 **Factories (Fire2D/Animation/Tween.h):**
 
 World / general:
-- `Move(GameObject&, Vec2 target, dur)` — `transform.SetPosition`
-- `Scale(GameObject&, Vec2 target, dur)` — `transform.localScale`
-- `Rotate(GameObject&, float rad, dur)` — `transform.SetRotation`
+- `Move(GameObject&, Vec2 target, dur)` - `transform.SetPosition`
+- `Scale(GameObject&, Vec2 target, dur)` - `transform.localScale`
+- `Rotate(GameObject&, float rad, dur)` - `transform.SetRotation`
 - `Color(Image&, Color, dur)` / `Fade(Image&, alpha, dur)`
 - `ColorSR(SpriteRenderer&, ...)` / `FadeSR(SpriteRenderer&, ...)`
 - `ValueTo(float& value, target, dur)`
 
 UI (RectTransform):
-- `RectMove(RectTransform&, Vec2 anchored, dur)` — `anchoredPosition`
-- `RectScale(RectTransform&, Vec2 target, dur)` — `localScale`. GetRect()
-  применяет scale вокруг pivot point — визуально элемент растёт/уменьшается
+- `RectMove(RectTransform&, Vec2 anchored, dur)` - `anchoredPosition`
+- `RectScale(RectTransform&, Vec2 target, dur)` - `localScale`. GetRect()
+  применяет scale вокруг pivot point - визуально элемент растёт/уменьшается
   на месте, оставаясь приколочен анкорами. Подходит для pulse/bounce/hover
   эффектов на любом UI-элементе.
-- `RectSize(RectTransform&, Vec2 sizeDelta, dur)` — меняет `sizeDelta`
+- `RectSize(RectTransform&, Vec2 sizeDelta, dur)` - меняет `sizeDelta`
   (логический размер до scale'а). Тоже валидный путь, но RectScale обычно
   читабельнее и не ломает layout-математику родителя.
 
 Audio:
-- `Volume(shared_ptr<AudioSource>, target, dur)` — per-source volume fade.
+- `Volume(shared_ptr<AudioSource>, target, dur)` - per-source volume fade.
   Hold weak_ptr внутри → если source умер до конца, apply no-op. Идиомы:
   fade-in BGM, ducking под диалог, crossfade двух треков.
-- `MasterVolume(target, dur)` — global через `Audio::Current()->SetMasterVolume`.
+- `MasterVolume(target, dur)` - global через `Audio::Current()->SetMasterVolume`.
   Pause-menu fade-to-silence / game-over.
 
 **Easing:** Linear, In/Out/InOut Quad/Cubic/Sine/Expo, OutBack, OutElastic,
@@ -1602,10 +1602,10 @@ owner. Если owner destroyed (`IsAlive() == false`) → tween auto-killed
 автоматически Application'ом.
 
 **LoopType:**
-- `Restart` — elapsed обнуляется, начинается с frame 0
-- `Yoyo` — direction инвертируется (forward → backward → forward)
+- `Restart` - elapsed обнуляется, начинается с frame 0
+- `Yoyo` - direction инвертируется (forward → backward → forward)
 
-#### Sequence (composite tween — parallel/sequential)
+#### Sequence (composite tween - parallel/sequential)
 
 ```cpp
 Sequence()
@@ -1619,11 +1619,11 @@ Sequence()
     .OnComplete([]{ ... });
 ```
 
-- `Append(handle)` — child stage за концом предыдущего step'а
-- `AppendInterval(s)` — пустая пауза
-- `AppendCallback(cb)` — inline-callback в timeline'е
-- `Insert(time, handle)` — child запускается в abs `time` от начала
-  (используется для parallel — несколько Insert на одинаковое время)
+- `Append(handle)` - child stage за концом предыдущего step'а
+- `AppendInterval(s)` - пустая пауза
+- `AppendCallback(cb)` - inline-callback в timeline'е
+- `Insert(time, handle)` - child запускается в abs `time` от начала
+  (используется для parallel - несколько Insert на одинаковое время)
 - `InsertCallback(time, cb)`
 - Chained config: `SetDelay`, `SetLoops`, `OnComplete`, `OnKill`
 - State: `Pause/Resume/Kill/IsActive`
@@ -1632,20 +1632,20 @@ Sequence детачит child из TweenManager и тикает сам по time
 SequenceImpl хранит `std::vector<SequenceStep>`; внутри Tick'а
 проматывает каждый step с computed `seqTime - step.startTime`.
 
-**Yoyo loop для Sequence в v1 не support'ится** — children apply lambdas
+**Yoyo loop для Sequence в v1 не support'ится** - children apply lambdas
 не reverse-aware. Используй Restart для обоих.
 
 #### Lazy start-capture
 
-Tween factories снимают `start` value **лениво** — при первом `apply(t)`
+Tween factories снимают `start` value **лениво** - при первом `apply(t)`
 вызове, а не при создании TweenImpl. Это критично для Sequence: все child
 tweens создаются ДО Play sequence'а, и eager-capture дал бы snapshot ДО
 первого stage'а; second-stage "back to original" получил бы `start == target ==
 исходное` → instant-snap без анимации.
 
-Реализация: `LazyStart<T>` (Animation/LazyStart.h) — `shared_ptr` обёртка
+Реализация: `LazyStart<T>` (Animation/LazyStart.h) - `shared_ptr` обёртка
 с `{value, captured=false}`, capture'нная в apply lambda. На первый apply
-снимается текущее значение target'а. `TweenImpl::resetLazy` — callback,
+снимается текущее значение target'а. `TweenImpl::resetLazy` - callback,
 который Sequence вызывает в `ResetSteps` на loop restart, чтобы каждая
 итерация снова сняла актуальное current-значение. Standalone tween loops
 resetLazy НЕ вызывают (поведение идентично eager-capture: start фиксирован
@@ -1702,19 +1702,19 @@ Vec2::Perpendicular(v)
 Vec2::Zero()  Vec2::One()  Vec2::Up()  Vec2::Down()  Vec2::Left()  Vec2::Right()
 ```
 
-`using Vector2 = Vec2;` — можно писать любой.
+`using Vector2 = Vec2;` - можно писать любой.
 
 ### Другие типы
 
-- `Vec3/4`, `Mat3/4`, `Quat` — как раньше
-- `Transform2D` — структура (position/rotation/scale). Используется низкоуровневыми API; `GameObject` использует обёртку `Transform` с иерархией.
-- `Rect` — (x, y, width, height), Y-вверх. `.Left()/.Right()/.Bottom()/.Top()/.Center()/.Size()/.Contains/.Intersects`
+- `Vec3/4`, `Mat3/4`, `Quat` - как раньше
+- `Transform2D` - структура (position/rotation/scale). Используется низкоуровневыми API; `GameObject` использует обёртку `Transform` с иерархией.
+- `Rect` - (x, y, width, height), Y-вверх. `.Left()/.Right()/.Bottom()/.Top()/.Center()/.Size()/.Contains/.Intersects`
 
 ---
 
 ## Color
 
-`Fire2D::Color` (top-level namespace) — линейный RGBA [0..1]. Один тип на весь
+`Fire2D::Color` (top-level namespace) - линейный RGBA [0..1]. Один тип на весь
 движок: UI/SpriteRenderer/Text/Selectable/vertex types/debug draw/Material
 все используют `Color`. Бинарно совместим с `Math::Vec4` (4 float'а r/g/b/a),
 есть implicit `operator Vec4()` для vertex buffer'ов и `Material::SetVec4`.
@@ -1759,7 +1759,7 @@ IsKeyPressed(Key::Space)  // нажата в этом кадре
 IsKeyReleased(Key::Escape)
 
 IsMouseDown(MouseButton::Left)
-IsMousePressed(MouseButton::Left)    // "щелчок" — только кадр нажатия
+IsMousePressed(MouseButton::Left)    // "щелчок" - только кадр нажатия
 IsMouseReleased(MouseButton::Left)
 Vec2  pos   = MousePosition();       // пиксели, Y вниз
 Vec2  delta = MouseDelta();
@@ -1775,7 +1775,7 @@ GetRightTrigger(0)
 
 ---
 
-## Graphics — низкоуровневое
+## Graphics - низкоуровневое
 
 ### Texture
 
@@ -1789,13 +1789,13 @@ opts.minFilter = RHI::TextureFilter::Nearest;       // или Linear
 opts.flipY     = false;
 ```
 
-Предпочитай `Assets::LoadTexture(path)` — через кэш.
+Предпочитай `Assets::LoadTexture(path)` - через кэш.
 
 ### Shader + Material
 
 Шейдеры авторятся **только** как `.shader` (HLSL) и пекутся Fire2DShaderc'ом
 в мульти-таргет `.fgs` blob (см. [docs/Shaders.md](docs/Shaders.md)). Никакого
-inline-GLSL в C++ (`Shader::FromSource` удалён) — и движковые built-in'ы
+inline-GLSL в C++ (`Shader::FromSource` удалён) - и движковые built-in'ы
 (Sprite/Line/SDF_Text), и пользовательские шейдеры идут одним путём.
 
 ```cmake
@@ -1804,7 +1804,7 @@ fire2d_add_shader(TARGET MyDemo SHADER MyShader.shader)
 ```
 
 ```cpp
-// EMBED-путь — один хелпер на blob (Shader::FromMemory = ParseShaderBinary+FromBinary):
+// EMBED-путь - один хелпер на blob (Shader::FromMemory = ParseShaderBinary+FromBinary):
 namespace Fire2D::Shading {
     extern const std::uint8_t kShader_MyShader[];
     extern const std::size_t  kShader_MyShader_Size;
@@ -1822,15 +1822,15 @@ mat->SetTexture("_MainTex", texture, 0);
 mat->Apply();  // биндит pipeline + MaterialConstants UBO
 ```
 
-**Built-in шейдеры движка** — готовые гетеры (кэшированы, нужен активный device),
+**Built-in шейдеры движка** - готовые гетеры (кэшированы, нужен активный device),
 не надо вручную таскать `kShader_*`:
 
 ```cpp
 using namespace Fire2D::Graphics;
 auto mat = std::make_shared<Material>(BuiltinShaders::Sprite());  // texture*color*_Tint
-// BuiltinShaders::Line()          — линии/Debug/ShapeRenderer (_MainTex=white)
-// BuiltinShaders::LinearPresent() — present-pass linear-пайплайна (OETF blit)
-// BuiltinShaders::SDFText(layout) — SDF-текст (вершина шире Vertex2D → layout явно)
+// BuiltinShaders::Line()          - линии/Debug/ShapeRenderer (_MainTex=white)
+// BuiltinShaders::LinearPresent() - present-pass linear-пайплайна (OETF blit)
+// BuiltinShaders::SDFText(layout) - SDF-текст (вершина шире Vertex2D → layout явно)
 ```
 
 ### Mesh + Primitives
@@ -1849,7 +1849,7 @@ auto circ = P::Circle({0, 0}, 1.0f, 32, {1, 1, 0, 1});
 
 ### SpriteBatch (низкоуровневый, ручной)
 
-Используй когда нужен полный контроль (кастомные системы частиц). Для обычных объектов — `AddComponent<SpriteRenderer>`.
+Используй когда нужен полный контроль (кастомные системы частиц). Для обычных объектов - `AddComponent<SpriteRenderer>`.
 
 ```cpp
 Graphics::SpriteBatch batch(2000);
@@ -1869,7 +1869,7 @@ precision highp float;
 layout(location = 0) in vec2 a_Pos;
 layout(location = 1) in vec2 a_UV;
 layout(location = 2) in vec4 a_Color;
-uniform mat4 u_ViewProj;   // engine built-in — ставится автоматически
+uniform mat4 u_ViewProj;   // engine built-in - ставится автоматически
 out vec2 v_UV;
 out vec4 v_Color;
 void main() {
@@ -1889,13 +1889,13 @@ void main() { o_Color = texture(u_MainTex, v_UV) * v_Color * u_Tint; }
 
 **Engine built-in uniforms** (ставятся в `Shader::Bind()` автоматически из MainCamera):
 - `mat4 u_ViewProj`, `u_View`, `u_Projection`
-- `mat4 u_InvViewProj` — inverse(ViewProj), clip(NDC)→world. Для post-fx screen→world
+- `mat4 u_InvViewProj` - inverse(ViewProj), clip(NDC)→world. Для post-fx screen→world
   (вода и т.п.): `float2 world = mul(u_InvViewProj, float4(uv*2-1, 0, 1)).xy`
 - `vec2 u_CameraPos`
 
 ---
 
-## Post-processing — game-level fullscreen эффекты
+## Post-processing - game-level fullscreen эффекты
 
 Стек fullscreen post-эффектов между рендером сцены и present'ом (ping-pong RT,
 единый OETF-барьер на present). Headline-кейс: вода, мапящая screen-UV→world.
@@ -1906,11 +1906,11 @@ void main() { o_Color = texture(u_MainTex, v_UV) * v_Color * u_Tint; }
 class GameScene : public Scene {
     void OnLoad() override {
         // ... камера, объекты ...
-        // ВАЖНО: в OnLoad, НЕ в Application::OnInit — первый swap сцены чистит
+        // ВАЖНО: в OnLoad, НЕ в Application::OnInit - первый swap сцены чистит
         // стек (auto-clear). Эффект из OnInit пропадёт.
         if (auto shader = Assets::LoadShader("fres://Water")) {
             auto mat = std::make_shared<Graphics::Material>(shader);
-            mat->SetFloat("_WaterLevel", 1.0f);          // per-frame uniform'ы — через mat
+            mat->SetFloat("_WaterLevel", 1.0f);          // per-frame uniform'ы - через mat
             auto* fx = GetApplication()->AddPostEffect(mat, "water");  // → MaterialEffect*
         }
     }
@@ -1948,38 +1948,38 @@ Blit ОБЯЗАН писать в `ctx.destination()`. `stack.Add(make_shared<My
 
 - Интермедиаты держат **linear** цвет: RGBA16F под linear-пайплайном (нет per-stage
   banding), RGBA8_SRGB fallback если backend не умеет float-RT (probe в Initialize,
-  лог `floatRT=yes/no`), RGBA8 (gamma) под non-linear. OETF — РОВНО на present.
+  лог `floatRT=yes/no`), RGBA8 (gamma) под non-linear. OETF - РОВНО на present.
 - Порядок = порядок `Add` (reorder: `MoveBefore/MoveAfter/ToFront/ToBack` по
   `PostEffect*`). `SetEnabled(false)` исключает из цепочки. `Find(name)` для дебага.
 - Файлы: `Graphics/PostProcess/{PostEffect,MaterialEffect,PostProcessContext,
   PostProcessStack,PostBlitter}`. Демо: `Demos/WaterDemo` (headline), `Demos/PostFxDemo`
   (WAVE/GRAYSCALE/VIGNETTE через стек).
 - **NB shader ABI v9**: добавление `u_InvViewProj` подняло `kShaderBinaryVersion`
-  8→9. In-tree rebuild регенерит все `.fgs`; downstream `.fres`-бандлы — перекукить.
+  8→9. In-tree rebuild регенерит все `.fgs`; downstream `.fres`-бандлы - перекукить.
 
 ---
 
-## Audio — miniaudio + TinySoundFont (SF2 synth)
+## Audio - miniaudio + TinySoundFont (SF2 synth)
 
 Движок звука построен на двух single-header библиотеках:
-- **miniaudio** — audio device (WASAPI/WebAudio/ALSA/CoreAudio), декодеры MP3/OGG/WAV/FLAC
-- **TinySoundFont (tsf.h)** + **TinyMidiLoader (tml.h)** — SF2 synth + MIDI parser
+- **miniaudio** - audio device (WASAPI/WebAudio/ALSA/CoreAudio), декодеры MP3/OGG/WAV/FLAC
+- **TinySoundFont (tsf.h)** + **TinyMidiLoader (tml.h)** - SF2 synth + MIDI parser
 
-Цель — **маленький размер билда**: вместо MP3/OGG файлов (мегабайты), игра грузит SF2 soundbank (1–5 МБ один на всю игру) + MIDI-треки (десятки КБ на трек).
+Цель - **маленький размер билда**: вместо MP3/OGG файлов (мегабайты), игра грузит SF2 soundbank (1-5 МБ один на всю игру) + MIDI-треки (десятки КБ на трек).
 
 ### API
 
 ```cpp
-// Процедурный beep — никакие файлы не нужны (для UI-кликов и отладки)
+// Процедурный beep - никакие файлы не нужны (для UI-кликов и отладки)
 auto beep = AudioClip::MakeSineBeep(440.0f /*Hz*/, 0.2f /*sec*/);
 Audio::PlayOneShot(beep);
 
-// Файл — WAV/OGG/MP3/FLAC (декодируется в память). Все loaders идут через
-// AssetManager::ReadAssetBytes — поддержка fres://-URI и disk fallback.
+// Файл - WAV/OGG/MP3/FLAC (декодируется в память). Все loaders идут через
+// AssetManager::ReadAssetBytes - поддержка fres://-URI и disk fallback.
 auto laser = Assets::LoadAudioClip("fres://Audio/laser.ogg");
 Audio::PlayOneShot(laser, 0.7f /*volume*/);
 
-// SoundFont live synth — тоже через VFS.
+// SoundFont live synth - тоже через VFS.
 auto sf = Assets::LoadSoundFont("fres://piano.sf2");
 Audio::Current()->AddSource(sf->CreateSource());  // без этого voices не услышишь
 
@@ -1994,7 +1994,7 @@ auto midi = sf->PlayMidi("fres://song.mid", /*loop=*/true);
 Audio::Current()->AddSource(midi);
 midi->Stop();
 
-// Streaming music — длинные треки (3+ минуты) БЕЗ полного decode в RAM.
+// Streaming music - длинные треки (3+ минуты) БЕЗ полного decode в RAM.
 // AudioClip декодит в память (~30 МБ для 5-минутного 48kHz stereo), Music
 // держит закодированные bytes и декодит по chunk'ам в audio callback.
 auto music = Assets::LoadMusic("fres://Music/track1.ogg");
@@ -2002,7 +2002,7 @@ Audio::Current()->AddSource(music);
 music->SetLoop(true);
 music->Play();
 
-// Position query — sample-accurate (для синхронизации с rhythm-нотами,
+// Position query - sample-accurate (для синхронизации с rhythm-нотами,
 // субтитрами, beat-визуализациями).
 double t  = music->CurrentTime();      // секунды от начала текущего playthrough
 double dur = music->Duration();        // секунды (0 если streaming codec не знает)
@@ -2010,7 +2010,7 @@ double dur = music->Duration();        // секунды (0 если streaming c
 music->Pause();      // silence в Render, decoder не двигается
 music->Play();       // resume
 music->Seek(60.0);   // прыжок на 1:00
-music->Stop();       // финал — engine удалит source со следующим callback
+music->Stop();       // финал - engine удалит source со следующим callback
 ```
 
 ### Управление через Application
@@ -2020,16 +2020,16 @@ AudioEngine& audio = app->GetAudio();
 audio.SetMasterVolume(0.8f);
 audio.AddSource(myCustomSource);
 audio.RemoveSource(ptr);
-// audio.SampleRate() — обычно 48000
+// audio.SampleRate() - обычно 48000
 ```
 
-### AudioSource — собственный источник
+### AudioSource - собственный источник
 
 Наследуйся если нужен кастомный синтез (процедурные эффекты, трекер и т.п.):
 ```cpp
 class MySrc : public AudioSource {
     uint32_t Render(float* out, uint32_t frames) override {
-        // out — interleaved stereo float32 LR, sampleRate = AudioEngine::SampleRate()
+        // out - interleaved stereo float32 LR, sampleRate = AudioEngine::SampleRate()
     }
     bool IsFinished() const override { return ...; }
     void Stop() override {}
@@ -2039,15 +2039,15 @@ Audio::Current()->AddSource(std::make_shared<MySrc>());
 
 ### Threading
 
-- Audio callback — RT-thread miniaudio
+- Audio callback - RT-thread miniaudio
 - `AudioEngine::m_Mutex` защищает список источников (brief hold во время микса)
 - `SoundFont::m_Mutex` защищает все tsf-вызовы (NoteOn/NoteOff из game thread vs tsf_render из audio thread)
-- Contention низкий — tsf_render занимает ~мс. Для тысяч событий/сек потребуется SPSC-очередь, но в v1 не нужно
+- Contention низкий - tsf_render занимает ~мс. Для тысяч событий/сек потребуется SPSC-очередь, но в v1 не нужно
 
 ### Ограничения v1
 
 - MIDI events фаерятся в начале audio-блока, не sample-accurate (на буфере ~10мс незаметно)
-- Нет streaming music — всё декодируется в память (короткие SFX < 30 сек)
+- Нет streaming music - всё декодируется в память (короткие SFX < 30 сек)
 - Нет 3D-spatial, effects (reverb, filter)
 - Один master-микс, нет шин/ducking
 
@@ -2058,7 +2058,7 @@ Audio::Current()->AddSource(std::make_shared<MySrc>());
 ### Immediate-mode debug overlay
 
 ```cpp
-// Вызывай из OnUpdate, OnLateUpdate, OnRender — откуда угодно внутри кадра.
+// Вызывай из OnUpdate, OnLateUpdate, OnRender - откуда угодно внутри кадра.
 // Каждый вызов живёт ОДИН кадр, буфер очищается автоматически.
 Debug::DrawLine(a, b, color, thickness);           // отрезок
 Debug::DrawBox(rect, color, thickness);            // AABB
@@ -2069,9 +2069,9 @@ Debug::DrawArrow(from, to, color);                 // стрелка
 Debug::DrawCross(center, size, color);             // крестик +
 ```
 
-Рисуется **поверх всего** — последняя фаза Scene::Render. Thickness в мировых единицах (мин. 0.02–0.05 чтобы было видно).
+Рисуется **поверх всего** - последняя фаза Scene::Render. Thickness в мировых единицах (мин. 0.02-0.05 чтобы было видно).
 
-### LineRenderer — компонент
+### LineRenderer - компонент
 
 ```cpp
 auto* lr = AddComponent<LineRenderer>();
@@ -2096,7 +2096,7 @@ batch.End(); // flush draw call
 
 ---
 
-## Tilemap — chunked sparse grid + per-tile logic
+## Tilemap - chunked sparse grid + per-tile logic
 
 Для платформеров, top-down игр, tile-based уровней. Хранение sparse через chunks
 (32×32), рендер batched с frustum culling, per-tile поведение через `TileBehavior`.
@@ -2120,7 +2120,7 @@ ts->DefineFromGrid(TILE_SLOPE_R, 4, 0, 16, true, nullptr, 0,
 ts->DefineFromGrid(TILE_SLOPE_L, 5, 0, 16, true, nullptr, 0,
                     TileShape::SlopeUpLeft);    // ◣
 
-// Tilemap — GameObject, не Component (нужен OnPreRender)
+// Tilemap - GameObject, не Component (нужен OnPreRender)
 auto* map = Instantiate<Tilemap>(ts);
 map->LoadFromGrid({ {1,1,1}, {1,0,2} });  // row 0 = верх
 // или map->LoadCSV("level1.csv");
@@ -2133,12 +2133,12 @@ class SpikeBehavior : public TileBehavior {
     void OnEnter(Tilemap& m, int tx, int ty, GameObject* other) override {
         if (auto* p = dynamic_cast<Player*>(other)) p->Die();
     }
-    // Также OnStay, OnExit, OnTileUpdate (если нужен тик — override WantsTick() → true)
+    // Также OnStay, OnExit, OnTileUpdate (если нужен тик - override WantsTick() → true)
 };
 ```
 
 Один экземпляр behavior на тип тайла (Flyweight). Per-tile state (например
-"эта монета уже собрана") — через `map->SetTile(x, y, 0)` (удалить тайл).
+"эта монета уже собрана") - через `map->SetTile(x, y, 0)` (удалить тайл).
 
 ### API
 
@@ -2309,7 +2309,7 @@ one-way полностью твёрдым (неверно снизу) - испо
 
 ### Атлас-совет
 
-`DefineFromGrid` автоматически применяет **half-texel inset** к UV — защита от
+`DefineFromGrid` автоматически применяет **half-texel inset** к UV - защита от
 texel-bleeding при движении камеры. Никаких артефактов на границах тайлов.
 
 Для процедурных атласов ставь `opts.flipY = true` (source row 0 = верх на экране).
@@ -2318,19 +2318,19 @@ texel-bleeding при движении камеры. Никаких артефа
 
 - Slopes: фиксированные углы (floor 45°/22.5°/63.4°, ceiling 45°/22.5°; произвольные углы, steep-ceiling, rotated tiles - TODO)
 - Нет Tiled JSON loader (только CSV и LoadFromGrid)
-- `OnTileUpdate` обходит все занятые клетки — дорого на большой карте (отсекается через `WantsTick()`)
+- `OnTileUpdate` обходит все занятые клетки - дорого на большой карте (отсекается через `WantsTick()`)
 
 ---
 
-## UI — Canvas / Graphic / Image / Text + SDF (Unity-style, TMP-inspired)
+## UI - Canvas / Graphic / Image / Text + SDF (Unity-style, TMP-inspired)
 
-`Fire2D::Canvas` + `RectTransform` + `Image` — UI-система в духе Unity uGUI.
+`Fire2D::Canvas` + `RectTransform` + `Image` - UI-система в духе Unity uGUI.
 Все UI-элементы живут в **reference pixel** пространстве (логические 1920×1080
 или другое), `CanvasScaler` переводит их в screen pixels автоматически.
 
 > **TODO (арх-долг, namespace непоследователен):** Canvas/RectTransform/
 > Selectable/Button/Image/Text/Graphic/EventSystem/Slider/Scrollbar/Toggle
-> сейчас в голом `Fire2D`, а RichText/Utf8 и layout-группы — в `Fire2D::UI`.
+> сейчас в голом `Fire2D`, а RichText/Utf8 и layout-группы - в `Fire2D::UI`.
 > Надо унести ВЕСЬ UI в `Fire2D::UI` (отдельная задача). До тех пор в коде/
 > тестах миксуй `using namespace Fire2D;` (Canvas/Selectable/…) с
 > `Fire2D::UI::` (layout-группы, RichText).
@@ -2355,9 +2355,9 @@ auto* img = btn->AddComponent<Image>();
 img->color = { 0.3f, 0.6f, 1.0f, 1.0f };       // без texture → закрашенный rect
 ```
 
-### ITransform — общий контракт
+### ITransform - общий контракт
 
-`Math::ITransform` объявляет `position()/rotation()/scale()/SetPosition()` —
+`Math::ITransform` объявляет `position()/rotation()/scale()/SetPosition()` -
 реализован И обычным `Transform` (на GameObject), И `RectTransform`. Можно писать
 код, который работает с любым видом трансформа.
 
@@ -2381,11 +2381,11 @@ img->color = { 0.3f, 0.6f, 1.0f, 1.0f };       // без texture → закра�
 ### Иерархия
 
 `SetParent` на уровне GameObject. RectTransform смотрит у parent.GameObject
-есть ли свой RectTransform — если да, использует его rect. Если нет (родитель
-— сам Canvas или ванильный GameObject) — берёт `Canvas::ReferenceRect()`
-({0,0,refW,refH}). Fallback на отсутствие Canvas — 1920×1080.
+есть ли свой RectTransform - если да, использует его rect. Если нет (родитель
+- сам Canvas или ванильный GameObject) - берёт `Canvas::ReferenceRect()`
+({0,0,refW,refH}). Fallback на отсутствие Canvas - 1920×1080.
 
-### CanvasScaler — режимы
+### CanvasScaler - режимы
 
 Unity-equivalent. `Canvas::uiScaleMode` + `Canvas::screenMatchMode` определяют,
 как reference resolution мапится на screen pixels:
@@ -2393,36 +2393,36 @@ Unity-equivalent. `Canvas::uiScaleMode` + `Canvas::screenMatchMode` опреде
 | Mode | Что делает | Use case |
 |---|---|---|
 | `ConstantPixelSize` | `scale = scaleFactor`, canvas = screen pixels. UI всегда одного пиксельного размера независимо от разрешения | Pixel-perfect UI, retro |
-| `ScaleWithScreenSize` + `MatchWidthOrHeight` | `scale = exp(lerp(log(sW), log(sH), match))`, где `sW = screenW/refW`, `sH = screenH/refH`. `match=0` — фиксируем ширину, `match=1` — высоту, `0.5` — log-blend | Большинство 2D игр |
-| `ScaleWithScreenSize` + `Expand` | `scale = min(sW, sH)` — канвас расширяется ≥ reference. Reference всегда виден целиком, по одной оси лишнее место | Гарантия, что весь UI всегда виден |
-| `ScaleWithScreenSize` + `Shrink` | `scale = max(sW, sH)` — канвас сжимается ≤ reference. Reference обрезается по одной оси | Когда лучше отрезать края, чем шкалить |
+| `ScaleWithScreenSize` + `MatchWidthOrHeight` | `scale = exp(lerp(log(sW), log(sH), match))`, где `sW = screenW/refW`, `sH = screenH/refH`. `match=0` - фиксируем ширину, `match=1` - высоту, `0.5` - log-blend | Большинство 2D игр |
+| `ScaleWithScreenSize` + `Expand` | `scale = min(sW, sH)` - канвас расширяется ≥ reference. Reference всегда виден целиком, по одной оси лишнее место | Гарантия, что весь UI всегда виден |
+| `ScaleWithScreenSize` + `Shrink` | `scale = max(sW, sH)` - канвас сжимается ≤ reference. Reference обрезается по одной оси | Когда лучше отрезать края, чем шкалить |
 
-`canvasW/H = screenW/H / scale` — фактический размер canvas-space.
+`canvasW/H = screenW/H / scale` - фактический размер canvas-space.
 UI камера: `SetViewSize(canvasH)`, position = `(canvasW/2, canvasH/2)`.
 
-CanvasScaler разворачивается **каждый кадр** — UI пересобирается при ресайзе автоматически.
+CanvasScaler разворачивается **каждый кадр** - UI пересобирается при ресайзе автоматически.
 
-`Constant Physical Size` (DPI-based) — НЕ реализован, нужен для мобильных.
+`Constant Physical Size` (DPI-based) - НЕ реализован, нужен для мобильных.
 
 ### Render flow
 
-Canvas — `GameObject`, рендерится в фазе `OnRender` после Scene SpriteBatch:
+Canvas - `GameObject`, рендерится в фазе `OnRender` после Scene SpriteBatch:
 1. Save MainCamera
 2. Конфигурирует UI-камеру (CanvasScaler) → MakeMain
-3. Рекурсивно обходит дочерние GameObject — каждый с `Image + RectTransform`
+3. Рекурсивно обходит дочерние GameObject - каждый с `Image + RectTransform`
    рисуется через внутренний SpriteBatch
 4. Восстанавливает прежний MainCamera
 
-Несколько Canvas в сцене — порядок по `Canvas::sortOrder` (TODO: сейчас рисуются
-в порядке Instantiate). Внутри одного Canvas — порядок отрисовки = порядок
+Несколько Canvas в сцене - порядок по `Canvas::sortOrder` (TODO: сейчас рисуются
+в порядке Instantiate). Внутри одного Canvas - порядок отрисовки = порядок
 обхода детей (Unity convention).
 
 ### Демо
 
-`Demos/UiDemo/` — HP-бар (растянут по нижнему краю, ширина пульсирует через
+`Demos/UiDemo/` - HP-бар (растянут по нижнему краю, ширина пульсирует через
 `Mathf::PingPong`, цвет green→yellow→red), score-иконка в правом верхнем углу
 (круг, pulse-анимация через localScale), центральный logo (медленно вращается
-через localRotation). Поресайзь окно — углы остаются на местах. Клавиши 1..6
+через localRotation). Поресайзь окно - углы остаются на местах. Клавиши 1..6
 переключают режимы CanvasScaler:
 
 | Key | Mode |
@@ -2436,7 +2436,7 @@ Canvas — `GameObject`, рендерится в фазе `OnRender` после 
 
 ### Text (SDF, TMP-style)
 
-`Graphics::Font` грузит `.fnt` — формат, который генерит `Tools/Fire2DFontc`
+`Graphics::Font` грузит `.fnt` - формат, который генерит `Tools/Fire2DFontc`
 из обычного TTF/OTF offline. Аналог Fire2DShaderc для шрифтов: stb_truetype
 живёт только в инструменте, runtime читает плотный blob.
 
@@ -2460,7 +2460,7 @@ font "SegoeUI" {
 }
 ```
 
-CMake: `fire2d_add_font(TARGET DemoUiDemo ASSET assets/SegoeUI.font)` — пёкёт
+CMake: `fire2d_add_font(TARGET DemoUiDemo ASSET assets/SegoeUI.font)` - пёкёт
 `<basename>.fnt` рядом с .exe. В runtime: `Assets::LoadFont("SegoeUI.fnt")`.
 
 **SDF в шейдере** (`SDF_Text.shader`, EMBED в движок): атлас хранит signed
@@ -2473,7 +2473,7 @@ distance, `0.5` = кромка. Фрагмент: `alpha = smoothstep(edge - w, 
 bold-fontа, корректная толщина пропорциональна разрешению.
 
 **`<i>` через CPU-shear top vertices:** `SDFTextBatch::Draw` сдвигает верхние
-вершины quad'а на `italicSkew` (≈ tan(15°) × height). Цена — никакой.
+вершины quad'а на `italicSkew` (≈ tan(15°) × height). Цена - никакой.
 
 ### Rich-text теги (включается флагом `Text::richText`)
 
@@ -2490,7 +2490,7 @@ bold-fontа, корректная толщина пропорциональна 
 
 ### Архитектура
 
-`Canvas` минимален — только camera/scaler/tree walk. Не знает про конкретные
+`Canvas` минимален - только camera/scaler/tree walk. Не знает про конкретные
 Image/Text. Видит общий базовый класс `Graphic`:
 
 ```cpp
@@ -2504,12 +2504,12 @@ public:
 `sdfTextBatch` (с VertexSDFText). Каждый `Graphic` сам кладёт в нужный.
 Image/Text реализуют `Render()`, всё логика построения меша внутри них.
 
-Это аналог Unity uGUI `Graphic` base class — Canvas просто оркеструет, а
+Это аналог Unity uGUI `Graphic` base class - Canvas просто оркеструет, а
 каждый UI-элемент сам отвечает за свою отрисовку.
 
 ### EventSystem + Button (Unity-style pointer events)
 
-`Fire2D::EventSystem` — GameObject, который каждый кадр опрашивает мышь и
+`Fire2D::EventSystem` - GameObject, который каждый кадр опрашивает мышь и
 диспатчит указательные события. Создаётся `Instantiate<EventSystem>()` в
 сцене. Без него UI рендерится, но ни на что не реагирует.
 
@@ -2536,17 +2536,17 @@ class IPointerHandler {
 5. На press: down → hovered, запоминаем pressTarget
 6. На release: up → pressTarget; click → только если up на том же rect'е
 
-**Selectable** (UI/Selectable.h) — базовый интерактивный Component с
+**Selectable** (UI/Selectable.h) - базовый интерактивный Component с
 state-machine (Normal/Hover/Pressed/Disabled) и автоматическим color-tint'ом
 на `targetGraphic` (опционально). Аналог Unity Selectable.
 
-**Button** (UI/Button.h) — `Selectable + std::function<void()> onClick`. В
-UiDemo есть кнопка "Reset scaler" — пример полного цикла.
+**Button** (UI/Button.h) - `Selectable + std::function<void()> onClick`. В
+UiDemo есть кнопка "Reset scaler" - пример полного цикла.
 
 ### Scene helpers
 
-- `scene.FindObjectsOfType<T>()` — Unity-style, dynamic_cast по всем m_Objects
-- `scene.GetRootGameObjects()` — все объекты без parent'а
+- `scene.FindObjectsOfType<T>()` - Unity-style, dynamic_cast по всем m_Objects
+- `scene.GetRootGameObjects()` - все объекты без parent'а
 
 ### Ограничения
 
@@ -2558,7 +2558,7 @@ UiDemo есть кнопка "Reset scaler" — пример полного ци
 - Нет sprite атласа для UI
 - Нет CanvasScaler в режиме `Constant Physical Size` (DPI-based, для mobile)
 - Text: нет word-wrap, нет underline/strikethrough, нет inline `<sprite>`
-- EventSystem обрабатывает только мышь (touch + gamepad — TBD)
+- EventSystem обрабатывает только мышь (touch + gamepad - TBD)
 
 ---
 
@@ -2566,61 +2566,61 @@ UiDemo есть кнопка "Reset scaler" — пример полного ци
 
 ### Конструктор GameObject
 
-**НЕ** вызывай `GetScene()` / `Instantiate` / `Destroy` в конструкторе — `m_Scene` там ещё nullptr. Используй `OnInit()` — там он уже установлен.
+**НЕ** вызывай `GetScene()` / `Instantiate` / `Destroy` в конструкторе - `m_Scene` там ещё nullptr. Используй `OnInit()` - там он уже установлен.
 
 ### Raycast попадает в себя
 
 Луч стартует внутри своего коллайдера → `RayCircle` возвращает точку выхода. Варианты:
-- `Raycast<Enemy>` — type-filter
-- `origin = myPos + dir * myRadius` — offset
+- `Raycast<Enemy>` - type-filter
+- `origin = myPos + dir * myRadius` - offset
 
 ### Циркулярные зависимости классов в демо
 
-Если `Player::OnUpdate` использует `Physics::Raycast<Enemy>`, а Enemy определён после Player — вынеси `OnUpdate` out-of-line (декларация в классе, определение после Enemy).
+Если `Player::OnUpdate` использует `Physics::Raycast<Enemy>`, а Enemy определён после Player - вынеси `OnUpdate` out-of-line (декларация в классе, определение после Enemy).
 
 ### PATH перед сборкой
 
-`export PATH="/c/msys64/ucrt64/bin:$PATH"` — иначе g++ молча падает.
+`export PATH="/c/msys64/ucrt64/bin:$PATH"` - иначе g++ молча падает.
 
 ### Clear color
 
-Не `Application::SetClearColor` (удалено). Пиши `GetScene().clearColor = {...};` — поле сцены.
+Не `Application::SetClearColor` (удалено). Пиши `GetScene().clearColor = {...};` - поле сцены.
 
 ### Rect::Intersects включает edge-touching
 
 `<`/`>` в сравнениях → два AABB с `a.Right() == b.Left()` считаются пересекающимися.
 В `OverlapSolidTiles` это означает, что тайл, которого игрок только касается
-гранью, тоже попадает в результат. Если резолвишь коллизию — проверяй
+гранью, тоже попадает в результат. Если резолвишь коллизию - проверяй
 `overlap > EPS` на ОБЕИХ осях, иначе получишь ложный push в углах.
 `Tilemap::MoveAABB` уже это учитывает.
 
 ### Jitter движения при FixedUpdate + SmoothDamp-камера
 
 50 Гц physics vs 60/144 Гц render → позиция рисуется не на каждом кадре по-новому.
-Для платформеров — двигай объекты в `OnUpdate` (variable dt, clamp до 0.05s),
-а не в `OnFixedUpdate`. Камера в `OnLateUpdate` — гарантированно после всех
+Для платформеров - двигай объекты в `OnUpdate` (variable dt, clamp до 0.05s),
+а не в `OnFixedUpdate`. Камера в `OnLateUpdate` - гарантированно после всех
 OnUpdate. Классический Unity-паттерн. `OnFixedUpdate` оставь для физики
 с силами/пружинами (там детерминизм нужен).
 
 ### Tilemap перекрывает спрайты
 
 Если использовать `OnRender` для Tilemap, он рисуется ПОСЛЕ SpriteBatch и
-накрывает персонажей. Нужен `OnPreRender` — фаза ДО SpriteBatch специально
+накрывает персонажей. Нужен `OnPreRender` - фаза ДО SpriteBatch специально
 для фонов. `Fire2D::Tilemap` уже использует её автоматически.
 
-### IsKeyPressed — fast tap на низком FPS
+### IsKeyPressed - fast tap на низком FPS
 
 Input latch в движке решает проблему: GLFW может доставить press+release в
 одном `PollEvents()`. Старый state-diff (`now && !prev`) терял такой tap.
-Текущая реализация — event-latch: callback защёлкивает флаг при press,
-release не сбрасывает его. Очистка — в `BeginFrame` следующего кадра.
+Текущая реализация - event-latch: callback защёлкивает флаг при press,
+release не сбрасывает его. Очистка - в `BeginFrame` следующего кадра.
 Гарантия: **0% потери нажатий на любом FPS**.
 
 ### Grounded мерцает на высоком FPS
 
 `MoveAABB.grounded` = true только если Y-push случился (overlap > EPS).
 На 500+ FPS gravity×dt² даёт delta < EPS → collision пропускается →
-grounded мерцает. Решение: **ground stick** — когда grounded и не прыгаем,
+grounded мерцает. Решение: **ground stick** - когда grounded и не прыгаем,
 velocity.y = -2 (не gravity×dt). Гарантирует overlap >> EPS.
 
 ```cpp
@@ -2630,7 +2630,7 @@ if (grounded && velocity.y <= 0) velocity.y = -2.0f; // ground stick
 ### FPS-зависимая высота прыжка (Euler vs Verlet)
 
 Semi-implicit Euler (`v -= g*dt; pos += v*dt`) даёт `pos += v*dt - g*dt²`.
-Накапливается ошибка `-0.5*g*dt` на кадр — апекс прыжка ЗАВИСИТ от FPS
+Накапливается ошибка `-0.5*g*dt` на кадр - апекс прыжка ЗАВИСИТ от FPS
 (30fps: 1.83м, 144fps: 1.97м, истинный: 2.0м). Решение: **Velocity Verlet**:
 
 ```cpp
@@ -2642,8 +2642,8 @@ v.y -= g * dt;
 
 ### Jump buffer + coyote time (канонические паттерны)
 
-- **Jump buffer 120мс**: нажатие Space запоминается, если приземлишься в окне — прыжок сработает.
-- **Coyote time 100мс**: grounded "запоминается" после схода с края — можно прыгнуть в воздухе.
+- **Jump buffer 120мс**: нажатие Space запоминается, если приземлишься в окне - прыжок сработает.
+- **Coyote time 100мс**: grounded "запоминается" после схода с края - можно прыгнуть в воздухе.
 
 ```cpp
 if (IsKeyPressed(Key::Space)) jumpBuffer = 0.12f;
@@ -2655,9 +2655,9 @@ if (jumpBuffer > 0 && coyoteTimer > 0) { Jump(); jumpBuffer = coyoteTimer = 0; }
 ### Atlas bleeding (белые полоски на тайлах)
 
 При движении камеры UV иногда округляются в соседний texel атласа из-за
-floating-point. Решение — half-texel inset: сужаем UV на 0.5 пикселя
+floating-point. Решение - half-texel inset: сужаем UV на 0.5 пикселя
 внутрь с каждой стороны. `Tileset::DefineFromGrid` делает это автоматически.
-Если делаешь UV вручную — применяй inset сам.
+Если делаешь UV вручную - применяй inset сам.
 
 ---
 
@@ -2677,29 +2677,29 @@ floating-point. Решение — half-texel inset: сужаем UV на 0.5 п
 - **AssetManager**: weak-ref кэш текстур/AudioClip/SoundFont, Assets:: глобальный доступ
 - **Физика**: Collider/CircleCollider/BoxCollider, PhysicsWorld (uniform-grid broadphase, auto cell size), `OnTrigger*`, `Raycast/RaycastAll`, `Raycast<T>/RaycastAll<T>`, `OverlapCircle/Box`, `RaycastHit::As<T>()`, `RaycastWhere` (с предикатом)
 - **Audio**: AudioEngine на miniaudio, AudioClip (WAV/OGG/MP3/FLAC/procedural), OneShotSource, SoundFont на TinySoundFont (live NoteOn/NoteOff), MidiTrack на TinyMidiLoader
-- **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` — kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** — представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`). **Floor normal + maxFloorAngle**: `GetFloorNormal()/GetFloorAngle()` (настоящая нормаль опоры), `maxFloorAngle` (Godot floor_max_angle - круче лимита тело сползает). **Grid-DDA Raycast**: `Tilemap::RaycastGrid` (Amanatides-Woo, box + slope-клинья) - тайлы видны Physics::Raycast/RaycastAll через ICompositeCollider::RaycastNearest. **Ceiling/steep тайлы**: своды пещер (solid выше кромки, скольжение головой, верх свода - пол) + 63.4° slide-зоны (solid-интервалы граней через TileShape_EdgeSolidInterval - все фильтры швов category-aware). **Rigidbody2D vs tilemap**: Step narrowphase собирает пары динамических тел с composite (Circle через capsule-путь, Box/Polygon через `CollectConvexContacts` - per-tile SAT manifold с фильтром швов) - мячи катятся по склонам, ящики лежат/скользят, OnCollision* фаерятся. **One-way (jump-through) платформы**: `TileDef::oneWay` - solid только сверху (приземление/стояние авто по `oneWayRefBottom`, проход снизу/с боков, прозрачны для рейкастов); drop-through через `KinematicBody2D::DropThroughOneWay()` (таймер) + ручной `ignoreOneWay`
-- **CapsuleCollider + SweepCapsule**: vertical pill для platformer-персонажей — corner-climb, стабильное стояние на краю уступа (floor-вертикализация), sub-stepping против tunneling'а, jam-detection, ground probe (Unity isGrounded parity). KinematicBody2D авто-dispatch'ит shape → SweepCapsule/SweepAABB, единый PhysicsWorld путь (tilemap поле удалено)
+- **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` - kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** - представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`). **Floor normal + maxFloorAngle**: `GetFloorNormal()/GetFloorAngle()` (настоящая нормаль опоры), `maxFloorAngle` (Godot floor_max_angle - круче лимита тело сползает). **Grid-DDA Raycast**: `Tilemap::RaycastGrid` (Amanatides-Woo, box + slope-клинья) - тайлы видны Physics::Raycast/RaycastAll через ICompositeCollider::RaycastNearest. **Ceiling/steep тайлы**: своды пещер (solid выше кромки, скольжение головой, верх свода - пол) + 63.4° slide-зоны (solid-интервалы граней через TileShape_EdgeSolidInterval - все фильтры швов category-aware). **Rigidbody2D vs tilemap**: Step narrowphase собирает пары динамических тел с composite (Circle через capsule-путь, Box/Polygon через `CollectConvexContacts` - per-tile SAT manifold с фильтром швов) - мячи катятся по склонам, ящики лежат/скользят, OnCollision* фаерятся. **One-way (jump-through) платформы**: `TileDef::oneWay` - solid только сверху (приземление/стояние авто по `oneWayRefBottom`, проход снизу/с боков, прозрачны для рейкастов); drop-through через `KinematicBody2D::DropThroughOneWay()` (таймер) + ручной `ignoreOneWay`
+- **CapsuleCollider + SweepCapsule**: vertical pill для platformer-персонажей - corner-climb, стабильное стояние на краю уступа (floor-вертикализация), sub-stepping против tunneling'а, jam-detection, ground probe (Unity isGrounded parity). KinematicBody2D авто-dispatch'ит shape → SweepCapsule/SweepAABB, единый PhysicsWorld путь (tilemap поле удалено)
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnPreRender (фоны) / OnRender (эффекты) / OnDestroy / OnTrigger*
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий
-- **Input latch**: `IsKeyPressed/Released` через event-latch (не state-diff) — не теряет fast-tap на низком FPS
-- **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) — `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_View/u_Projection/u_InvViewProj/u_CameraPos/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы. **Binary v9** (`kShaderBinaryVersion`): добавление `u_InvViewProj` (EngineConstants 288→352)
+- **Input latch**: `IsKeyPressed/Released` через event-latch (не state-diff) - не теряет fast-tap на низком FPS
+- **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) - `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_View/u_Projection/u_InvViewProj/u_CameraPos/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы. **Binary v9** (`kShaderBinaryVersion`): добавление `u_InvViewProj` (EngineConstants 288→352)
 - **Post-processing (game-level fullscreen)**: `Graphics::PostProcessStack` (ping-pong RT A/B + temp-пул + scheduling) + `Application::AddPostEffect(mat)` → `MaterialEffect*` / `PostProcess()` / `ClearPostEffects()`. `PostEffect` база (multi-pass через `PostProcessContext::AcquireTemp/Blit`, `source()/sceneColor()/destination()`). Активные эффекты форсят scene→RT независимо от linear-toggle; интермедиаты RGBA16F (linear, нет banding) / RGBA8_SRGB fallback (device probe `SupportsColorRenderableFloat`) / RGBA8 (gamma); единый OETF на present (из `isLinear`). Built-in `u_InvViewProj` (screen→world) + `Camera2D::InverseViewProjection()`. Пост-шейдеры: passthrough VS + `PostFx.hlsli` (`PostUvToWorld`). Auto-clear стека при смене сцены. Демо: WaterDemo (headline), PostFxDemo (мигрирован). См. секцию "Post-processing" выше
 - **UI**: `Canvas` (GameObject + CanvasScaler: ConstantPixelSize, ScaleWithScreenSize × {MatchWidthOrHeight log-blend, Expand, Shrink}), `RectTransform` (Unity-style anchors/pivot/sizeDelta/anchoredPosition), `Math::ITransform` интерфейс. `Graphic` базовый Component + `GraphicContext` (Canvas не знает про конкретные UI-элементы). `Image` (texture + color + uvRect). `Text` (UTF-8, multi-line, rich-text парсер). Resize-aware каждый кадр. Демо `Demos/UiDemo/`
-- **SDF Text (TMP-style)**: offline `.font` declarative asset → `Tools/Fire2DFontc` → `.fnt` (header + glyphs + R8 atlas, формат v2). `Graphics::Font` runtime читает blob, заливает atlas. `SDF_Text.shader` (EMBED) — `smoothstep` по distance + per-vertex `weight` для **настоящего** bold через сдвиг SDF порога (без bold-fontа). `<b>/<i>/<color>/<size>/<br>` rich-text теги. `SDFTextBatch` с `VertexSDFText` (pos+uv+color+weight) — отдельный batch для текста. CMake `fire2d_add_font()`. ASCII + Latin-1 supp + Cyrillic + явные chars по умолчанию
-- **UI EventSystem + Button (Unity-style)**: `IPointerHandler` интерфейс (Enter/Exit/Down/Up/Click), `EventSystem` GameObject опрашивает мышь и диспатчит через `Canvas::HitTest` + `Canvas::ScreenToCanvas` (инверсия CanvasScaler). `Selectable` базовый Component с state-machine (Normal/Selected/Hover/Pressed/Disabled) и автоматическим color-tint на targetGraphic. `Button : Selectable` + `std::function<void()> onClick`. EventSystem держит exclusive **Selected** state — последний кликнутый Selectable. `Scene::FindObjectsOfType<T>()` и `GetRootGameObjects()`. `Component::OnUpdate/OnLateUpdate` lifecycle hooks
+- **SDF Text (TMP-style)**: offline `.font` declarative asset → `Tools/Fire2DFontc` → `.fnt` (header + glyphs + R8 atlas, формат v2). `Graphics::Font` runtime читает blob, заливает atlas. `SDF_Text.shader` (EMBED) - `smoothstep` по distance + per-vertex `weight` для **настоящего** bold через сдвиг SDF порога (без bold-fontа). `<b>/<i>/<color>/<size>/<br>` rich-text теги. `SDFTextBatch` с `VertexSDFText` (pos+uv+color+weight) - отдельный batch для текста. CMake `fire2d_add_font()`. ASCII + Latin-1 supp + Cyrillic + явные chars по умолчанию
+- **UI EventSystem + Button (Unity-style)**: `IPointerHandler` интерфейс (Enter/Exit/Down/Up/Click), `EventSystem` GameObject опрашивает мышь и диспатчит через `Canvas::HitTest` + `Canvas::ScreenToCanvas` (инверсия CanvasScaler). `Selectable` базовый Component с state-machine (Normal/Selected/Hover/Pressed/Disabled) и автоматическим color-tint на targetGraphic. `Button : Selectable` + `std::function<void()> onClick`. EventSystem держит exclusive **Selected** state - последний кликнутый Selectable. `Scene::FindObjectsOfType<T>()` и `GetRootGameObjects()`. `Component::OnUpdate/OnLateUpdate` lifecycle hooks
 - **UI Toggle/Slider/Scrollbar**: `Toggle` (checkbox + checkmark Graphic + onValueChanged), `Slider` (min/max/value + handle + drag через Component::OnUpdate, horizontal/vertical), `Scrollbar` (value/size 0..1 + auto-sized handle thumb, drag-grab-offset). Все базируются на Selectable
-- **UI Layout Groups + ContentSizeFitter**: `HorizontalLayoutGroup`/`VerticalLayoutGroup`/`GridLayoutGroup` (GameObject'ы, раскладывают детей в OnLateUpdate, hash-based dirty tracking). `ILayoutElement` интерфейс (PreferredSize). `ContentSizeFitter` Component сам подсасывает к lifecycle через Component::OnLateUpdate, читает ILayoutElement, пишет в RectTransform.sizeDelta. **LayoutGroup НИЧЕГО НЕ ЗНАЕТ про ContentSizeFitter** — чистая инверсия зависимости
+- **UI Layout Groups + ContentSizeFitter**: `HorizontalLayoutGroup`/`VerticalLayoutGroup`/`GridLayoutGroup` (GameObject'ы, раскладывают детей в OnLateUpdate, hash-based dirty tracking). `ILayoutElement` интерфейс (PreferredSize). `ContentSizeFitter` Component сам подсасывает к lifecycle через Component::OnLateUpdate, читает ILayoutElement, пишет в RectTransform.sizeDelta. **LayoutGroup НИЧЕГО НЕ ЗНАЕТ про ContentSizeFitter** - чистая инверсия зависимости
 
 ### Не реализовано
 
 - **Rigidbody + collision response** (пока только триггеры, нет физ-отклика)
 - Layer masks / collision matrix
-- Raycast broadphase для ОБЫЧНЫХ колайдеров — Raycast/RaycastAll по ним всё ещё O(N) (тайлы уже grid-DDA)
+- Raycast broadphase для ОБЫЧНЫХ колайдеров - Raycast/RaycastAll по ним всё ещё O(N) (тайлы уже grid-DDA)
 - UI Phase 4: Layout Groups (Horizontal/Vertical/Grid), Slider/Toggle/Scrollbar/Dropdown, World-Space Canvas, sprite атлас для UI, `Canvas::sortOrder` в рендере, word-wrap, `<u>`/`<s>`/`<sprite>` теги, touch/gamepad input в EventSystem
 - Tween / Animation
 - Input axes (Unity GetAxis)
 - Частицы как компонент (ParticleSystem)
-- `Scene::LoadFromFile` — парсер JSON/binary (сейчас заглушка)
+- `Scene::LoadFromFile` - парсер JSON/binary (сейчас заглушка)
 - Box2D (когда нужна полная физика)
 - Audio: streaming music, 3D-spatial, effects (reverb/filter), шины/ducking, sample-accurate MIDI dispatch
 - Tilemap: произвольные углы склонов / steep-ceiling (floor 45/22.5/63.4 и ceiling 45/22.5 есть), rotated/animated tiles, Tiled JSON loader

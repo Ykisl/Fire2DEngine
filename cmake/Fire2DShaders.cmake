@@ -1,4 +1,4 @@
-# Fire2DShaders.cmake — интеграция .shader-компиляции в билд-систему.
+# Fire2DShaders.cmake - интеграция .shader-компиляции в билд-систему.
 #
 # Использование:
 #
@@ -57,7 +57,7 @@ function(fire2d_add_shader)
 
     if(NOT IS_ABSOLUTE "${F2DS_SHADER}")
         # Резолвим относительно CALLER'а (CMakeLists вызывающего fire2d_add_shader),
-        # не top-level project. Это нужно когда Fire2D подключён как submodule —
+        # не top-level project. Это нужно когда Fire2D подключён как submodule -
         # CMAKE_SOURCE_DIR указывает на parent project, не на Fire2D.
         set(_input "${CMAKE_CURRENT_SOURCE_DIR}/${F2DS_SHADER}")
     else()
@@ -96,13 +96,13 @@ function(fire2d_add_shader)
             COMMENT "Fire2DShaderc[external]: ${F2DS_SHADER} → ${_basename}.fgs"
             VERBATIM
         )
-        # Заводим dummy-target, цепляем зависимость к executable'у — чтобы
+        # Заводим dummy-target, цепляем зависимость к executable'у - чтобы
         # build тянул bin при сборке target'а.
         set(_helper "${F2DS_TARGET}_${_basename}_fgs")
         add_custom_target(${_helper} DEPENDS "${_out_bin}")
         add_dependencies(${F2DS_TARGET} ${_helper})
 
-        # Публикуем .fgs как extra dep для fire2d_add_pack — если pack
+        # Публикуем .fgs как extra dep для fire2d_add_pack - если pack
         # вызван на этом же таргете, он добавит .fgs в свои DEPENDS и
         # ninja гарантирует правильный build order (shader → pack).
         set_property(TARGET ${F2DS_TARGET} APPEND

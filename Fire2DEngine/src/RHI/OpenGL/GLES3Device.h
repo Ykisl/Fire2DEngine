@@ -24,14 +24,14 @@ public:
     // на upload чтобы сохранить top-down convention для CPU-side pixel data.
     TextureOrigin Origin() const override { return TextureOrigin::BottomLeft; }
 
-    // Caps — заполнены в Initialize() по живому GL-контексту, кэшированы.
+    // Caps - заполнены в Initialize() по живому GL-контексту, кэшированы.
     uint32_t MaxTextureSize() const override { return m_MaxTextureSize; }
     bool     SupportsTextureFormat(PixelFormat fmt) const override;
     float    MaxAnisotropy() const override { return m_MaxAnisotropy; }
     // FBO 0 в GLES3/WebGL2 - plain RGBA8, аппаратного sRGB-энкода нет →
     // present-pass linear-пайплайна кодирует OETF в шейдере сам.
     bool     BackbufferIsSrgbEncoded() const override { return false; }
-    // Probe'нуто в Initialize живым FBO-тестом (см. .cpp) — корректно и на
+    // Probe'нуто в Initialize живым FBO-тестом (см. .cpp) - корректно и на
     // desktop GL, и на GLES3/WebGL2 без угадывания по имени расширения.
     bool     SupportsColorRenderableFloat() const override { return m_FloatColorRenderable; }
 
@@ -59,7 +59,7 @@ public:
     void SetUniform1i  (const char* name, int32_t v) override;  // sampler unit binding
 
     // Вызывается из ~GLES3Pipeline. Чистит кеш bound-state, если он указывал
-    // на разрушаемый pipeline — иначе остался бы dangling pointer / stale
+    // на разрушаемый pipeline - иначе остался бы dangling pointer / stale
     // GLuint program, и следующий BindVertexBuffer/SetUniform мог бы упасть.
     void NotifyPipelineDestroyed(GLES3Pipeline* p);
 
@@ -87,7 +87,7 @@ private:
     GLuint m_CurProgram   = 0;
     GLES3Pipeline* m_CurPipeline = nullptr;
 
-    // DWM timing state (Windows only — на других платформах поля unused).
+    // DWM timing state (Windows only - на других платформах поля unused).
     // Mutable потому что lazy-probe в const GetTime().
     mutable bool    m_DwmProbed    = false;
     mutable bool    m_DwmAvailable = false;

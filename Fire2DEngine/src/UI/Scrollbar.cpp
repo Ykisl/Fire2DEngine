@@ -63,7 +63,7 @@ void Scrollbar::OnLateUpdate(float /*dt*/) {
     const float t = IsReversed(direction) ? (1.0f - clampedValue) : clampedValue;
 
     if (IsHorizontal(direction)) {
-        // Anchor (0, 0) до (0, 1) — растягиваем по высоте track'а.
+        // Anchor (0, 0) до (0, 1) - растягиваем по высоте track'а.
         // Pivot (0, 0.5). anchoredPosition.x = t * (W - thumbW).
         handleRect->anchorMin = { 0.0f, 0.0f };
         handleRect->anchorMax = { 0.0f, 1.0f };
@@ -106,9 +106,9 @@ void Scrollbar::UpdateFromMouse(bool initialGrab) {
     const float thumbHalf = axisLen * clampedSize * 0.5f;
 
     if (initialGrab) {
-        // Если кликнули внутрь thumb'а — запоминаем grab-offset, чтобы при
+        // Если кликнули внутрь thumb'а - запоминаем grab-offset, чтобы при
         // drag'е значение не "телепортировалось". Если кликнули в пустую
-        // часть track'а — центрируем thumb на mouse.
+        // часть track'а - центрируем thumb на mouse.
         const float thumbCenter = thumbHalf + value * free;
         const float dist = mouseOnTrack - thumbCenter;
         if (std::abs(dist) <= thumbHalf) {

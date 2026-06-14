@@ -61,7 +61,7 @@ void Slider::OnPointerDown() {
 }
 
 void Slider::OnUpdate(float /*dt*/) {
-    // Component::OnUpdate. ЛКМ отпущена — заканчиваем drag.
+    // Component::OnUpdate. ЛКМ отпущена - заканчиваем drag.
     if (m_Dragging && !Input::IsMouseDown(Input::MouseButton::Left)) {
         m_Dragging = false;
         return;

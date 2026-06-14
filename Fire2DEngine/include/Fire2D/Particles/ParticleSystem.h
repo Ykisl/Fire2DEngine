@@ -22,26 +22,26 @@
 
 namespace Fire2D::Particles {
 
-// ParticleSystem — GameObject, как Canvas/Tilemap. Owns pool частиц
+// ParticleSystem - GameObject, как Canvas/Tilemap. Owns pool частиц
 // (плотный vector, swap-and-pop при смерти), tick'ает на OnUpdate
 // (variable dt), рендерится в OnRender через свой SpriteBatch.
 //
-// Создание: `Instantiate<ParticleSystem>()` — потом конфигурируй модули
+// Создание: `Instantiate<ParticleSystem>()` - потом конфигурируй модули
 // напрямую (`ps->emission.ratePerSecond = 10;`). Для "trail на движущемся
-// объекте" — добавь как child через `SetParent(parentGO)`.
+// объекте" - добавь как child через `SetParent(parentGO)`.
 //
 // Жизненный цикл:
-//   - Play()  — стартует эмиссию (m_State = Playing), сбрасывает таймеры
-//   - Stop()  — останавливает эмиссию (живые частицы доигрывают)
-//   - Pause() — замораживает всё
-//   - Emit(n) — burst на месте (игнорирует state — можно burst'ить когда
+//   - Play()  - стартует эмиссию (m_State = Playing), сбрасывает таймеры
+//   - Stop()  - останавливает эмиссию (живые частицы доигрывают)
+//   - Pause() - замораживает всё
+//   - Emit(n) - burst на месте (игнорирует state - можно burst'ить когда
 //     system не playing, для triggered effects)
 //
 // Конфигурация: пользователь напрямую правит поля .emission, .shape, .init,
-// .velocityOverLifetime и т.д. Все модули — config-structs (см. ParticleModules.h).
+// .velocityOverLifetime и т.д. Все модули - config-structs (см. ParticleModules.h).
 //
 // Worldspace: частицы хранят position в world coords. Если emitter
-// двигается во время эмиссии — старые частицы остаются на своих местах.
+// двигается во время эмиссии - старые частицы остаются на своих местах.
 // (simulationSpace=Local пока не реализован.)
 class FIRE2D_EXPORT ParticleSystem : public GameObject {
 public:
@@ -82,7 +82,7 @@ public:
     bool IsAlive()   const { return !m_Particles.empty(); }
     State GetState() const { return m_State; }
 
-    // Burst — emit N частиц немедленно. Работает в любом state.
+    // Burst - emit N частиц немедленно. Работает в любом state.
     void Emit(int count);
     // Emit с переопределённой позицией (world). Используется SubEmitter'ом.
     void EmitAt(int count, Math::Vec2 worldPos, Math::Vec2 inheritVel);
@@ -110,10 +110,10 @@ private:
     float                 m_Time  = 0.0f;        // время текущего duration-цикла
     float                 m_EmitAccumulator = 0; // dt-аккумулятор для ratePerSecond
 
-    // Per-system PRNG — детерминированный, fast.
+    // Per-system PRNG - детерминированный, fast.
     std::mt19937 m_Rng{ 0x12345 };
 
-    // SpriteBatch — каждая система рисует своим батчем (разные текстуры/blend).
+    // SpriteBatch - каждая система рисует своим батчем (разные текстуры/blend).
     Graphics::SpriteBatch m_Batch{ 1024 };
 };
 

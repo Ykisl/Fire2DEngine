@@ -7,14 +7,14 @@
 #include <string>
 #include <cstdint>
 
-// Опаковый tml_message — TinyMidiLoader message node.
+// Опаковый tml_message - TinyMidiLoader message node.
 struct tml_message;
 
 namespace Fire2D {
 
 class SoundFont;
 
-// MidiTrack — проигрывает MIDI-файл через SoundFont.
+// MidiTrack - проигрывает MIDI-файл через SoundFont.
 // Как AudioSource: добавляется в AudioEngine и рендерит stereo сэмплы.
 //
 // Использование:

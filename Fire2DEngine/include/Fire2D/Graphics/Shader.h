@@ -15,10 +15,10 @@ namespace Fire2D::Graphics {
 using namespace Math;
 
 // Высокоуровневая обёртка: vertex + fragment шейдеры + pipeline в одной
-// сущности. Скрывает RHI-бойлерплейт и текущее устройство — прикладной
+// сущности. Скрывает RHI-бойлерплейт и текущее устройство - прикладной
 // код работает с цельной «программой» без ссылок на device.
 //
-// Единственный путь создания — из распарсенного .fgs (Fire2DShaderc собирает
+// Единственный путь создания - из распарсенного .fgs (Fire2DShaderc собирает
 // его из .shader HLSL в мульти-таргет blob). Никакого backend-специфичного
 // GLSL/MSL/HLSL в C++: и движковые built-in'ы (Sprite/Line/SDF_Text), и
 // пользовательские шейдеры авторятся одинаково через .shader → fire2d_add_shader.
@@ -28,7 +28,7 @@ public:
     //
     // Vertex layout по умолчанию берётся из reflection (записан в .fgs
     // packager'ом из SPIR-V VS-stage_inputs). Если нужно custom packing
-    // (padding, interleaved data) — передай свой; пустой attributes означает
+    // (padding, interleaved data) - передай свой; пустой attributes означает
     // «использовать reflected».
     //
     // Возвращает nullptr, если в asset нет подходящего target'а под
@@ -45,7 +45,7 @@ public:
         const RHI::VertexLayout& overrideLayout = {});
 
     // Удобный shortcut: распарсить .fgs-blob из памяти + создать pipeline.
-    // Схлопывает ParseShaderBinary + FromBinary — для embed'нутых .fgs-массивов
+    // Схлопывает ParseShaderBinary + FromBinary - для embed'нутых .fgs-массивов
     // из fire2d_add_shader (kShader_*). Layout по умолчанию из reflection.
     static std::shared_ptr<Shader> FromMemory(
         const std::uint8_t*      data,
@@ -58,18 +58,18 @@ public:
 
     // Пересобрать все pipeline'ы из нового asset'а. Старые pipeline'ы
     // освобождаются, новые встают на их места. Все Material'ы, держащие
-    // shared_ptr<Shader>, продолжают работать — внутри они дёргают новые
+    // shared_ptr<Shader>, продолжают работать - внутри они дёргают новые
     // pipeline'ы автоматически.
     //
     // Возвращает false при любой ошибке (asset невалиден / pipeline link
-    // не прошёл и т.п.) — в этом случае старые pipeline'ы остаются на месте,
+    // не прошёл и т.п.) - в этом случае старые pipeline'ы остаются на месте,
     // и шейдер продолжает работать как до вызова.
     bool ReloadPipelines(const Shading::ShaderAsset& asset);
 
     // Делает указанный pass этого шейдера активным.
-    //   passIdx     — индекс pass'а (см. PassCount()). 0 — первый/единственный.
-    //   keywordMask — multi_compile-маска (см. KeywordBit).
-    // Без аргументов — baseline pass 0 / mask 0.
+    //   passIdx     - индекс pass'а (см. PassCount()). 0 - первый/единственный.
+    //   keywordMask - multi_compile-маска (см. KeywordBit).
+    // Без аргументов - baseline pass 0 / mask 0.
     void Bind()                                                  { Bind(0, 0); }
     void Bind(uint64_t keywordMask)                              { Bind(0, keywordMask); }
     void Bind(uint32_t passIdx, uint64_t keywordMask);
@@ -78,13 +78,13 @@ public:
     uint32_t PassCount() const { return (uint32_t)m_PassPipelines.size(); }
 
     // Возвращает bit position keyword'а в keywordMask (1 << index).
-    // 0, если keyword не объявлен в .shader — Enable/Disable на таком имени
+    // 0, если keyword не объявлен в .shader - Enable/Disable на таком имени
     // не делают ничего (можно безопасно вызывать).
     uint64_t KeywordBit(std::string_view name) const;
 
     // --- Глобальные keyword'ы --------------------------------------------
     // Влияют на ВСЕ Material'ы / Shader'ы при выборе variant'а. Полезно для
-    // game-wide настроек: QUALITY_LOW, FOG_ON, HDR — один вызов меняет
+    // game-wide настроек: QUALITY_LOW, FOG_ON, HDR - один вызов меняет
     // поведение всей сцены без перебора материалов.
     //
     // Если конкретный шейдер не объявил keyword в multi_compile, для него
@@ -99,7 +99,7 @@ public:
     // Все прочие uniform'ы идут через EngineConstants/MaterialConstants UBO.
     void SetInt(const char* name, int v);
 
-    // Baseline pipeline (pass 0, mask=0). Для специфичного variant'а — Bind(...).
+    // Baseline pipeline (pass 0, mask=0). Для специфичного variant'а - Bind(...).
     RHI::IPipeline*               Pipeline()   const {
         if (m_PassPipelines.empty() || m_PassPipelines[0].empty()) return nullptr;
         return m_PassPipelines[0][0].get();
@@ -107,22 +107,22 @@ public:
     const std::vector<Shading::UboField>&  MaterialFields() const { return m_MaterialFields; }
     uint32_t                      MaterialUboSize() const { return m_MaterialUboSize; }
     const std::vector<Shading::SamplerBinding>& Samplers() const { return m_Samplers; }
-    // Property metadata из .shader — Material использует для автозаполнения
+    // Property metadata из .shader - Material использует для автозаполнения
     // дефолтов при создании.
     const std::vector<Shading::ShaderProperty>& Properties() const { return m_Properties; }
 
 private:
     Shader() = default;
 
-    // Структура: внешний array — pass, внутренний — variant (keywordMask).
+    // Структура: внешний array - pass, внутренний - variant (keywordMask).
     // Для multi-pass шейдера m_PassPipelines.size() = N, каждый внутренний
-    // массив длины 2^K где K — число keyword'ов в pass'е.
+    // массив длины 2^K где K - число keyword'ов в pass'е.
     std::vector<std::vector<std::unique_ptr<RHI::IShader>>>   m_PassVertexShaders;
     std::vector<std::vector<std::unique_ptr<RHI::IShader>>>   m_PassFragmentShaders;
     std::vector<std::vector<std::unique_ptr<RHI::IPipeline>>> m_PassPipelines;
     // MVP: keywords/properties/UBO-layout общие для всех pass'ов одного
     // шейдера (HLSL prefix инжектится одинаково). Если когда-то понадобятся
-    // per-pass keywords — добавим внешний массив.
+    // per-pass keywords - добавим внешний массив.
     std::vector<std::string>                     m_Keywords;     // bit → name
 
     // UBO-reflection: Material'у нужны эти поля, чтобы знать куда писать

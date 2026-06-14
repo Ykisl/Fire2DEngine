@@ -19,7 +19,7 @@ using namespace Fire2D::Math;
 
 namespace {
 
-// Тестовый эффект без GL — только участвует в списке/порядке/активности стека.
+// Тестовый эффект без GL - только участвует в списке/порядке/активности стека.
 struct DummyEffect : Graphics::PostEffect {
     void Render(Graphics::PostProcessContext&) override {}
 };

@@ -11,11 +11,11 @@
 
 namespace Fire2D::Graphics {
 
-// SpriteAnimation — последовательность frame'ов (имя sprite + duration) +
+// SpriteAnimation - последовательность frame'ов (имя sprite + duration) +
 // поведение конца (Once/Loop/PingPong).
 //
 // Sprite'ы резолвятся через global registry в runtime (Assets::GetSprite).
-// Sprite не обязан быть в кэше во время создания SpriteAnimation —
+// Sprite не обязан быть в кэше во время создания SpriteAnimation -
 // SpriteAnimator делает lookup при каждом swap'е frame'а.
 //
 // Создание (code-only в v1):
@@ -32,13 +32,13 @@ public:
     AnimationLoopMode                  loopMode = AnimationLoopMode::Loop;
 
     // Все frame'ы получают одинаковый duration = 1/fps. По умолчанию
-    // Loop — самый частый случай.
+    // Loop - самый частый случай.
     static std::shared_ptr<SpriteAnimation> FromNames(
         std::initializer_list<std::string> names,
         float                              fps      = 12.0f,
         AnimationLoopMode                  loopMode = AnimationLoopMode::Loop);
 
-    // Per-frame durations — если нужны разные.
+    // Per-frame durations - если нужны разные.
     static std::shared_ptr<SpriteAnimation> FromFrames(
         std::vector<SpriteAnimationFrame>  frames,
         AnimationLoopMode                  loopMode = AnimationLoopMode::Loop);

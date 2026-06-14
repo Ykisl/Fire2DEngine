@@ -8,11 +8,11 @@ namespace Fire2D::Graphics {
 // (соединениям между двумя segment'ами), не к endpoint'ам и не к
 // одиночным AddLine.
 //
-// - Miter:  classic mitered join — vertex выезжает в intersection двух
+// - Miter:  classic mitered join - vertex выезжает в intersection двух
 //           offset segment'ов. Для очень острых углов clamp'ится через
 //           miterLimit (иначе spike может уйти бесконечно далеко).
 //           Default для большинства геометрии.
-// - Bevel:  flat cut — corner заменяется отрезком, прямой треугольник
+// - Bevel:  flat cut - corner заменяется отрезком, прямой треугольник
 //           заливает gap на outer side. Безопасно для любых углов,
 //           без spike'ов.
 // - Round:  arc fan между двумя normal'ями. Самое плавное, но генерит

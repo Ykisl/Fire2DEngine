@@ -8,7 +8,7 @@ namespace Fire2D::IO {
 
 // Header .fsa blob'а (Fire Sprite Atlas). После него идут sprite entries
 // и string pool. Сам атласный pixel-blob лежит в **отдельном** .ftex
-// файле — texturePathOffset/Len ссылается на его entry в string pool
+// файле - texturePathOffset/Len ссылается на его entry в string pool
 // (relative URI без префикса fres://; Fire2DAtlasc по умолчанию пишет
 // "<basename>_atlas").
 struct FsaHeader {

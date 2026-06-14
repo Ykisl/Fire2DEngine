@@ -26,7 +26,7 @@ bool AssetManager::ReadAssetBytes(const std::string& uriOrPath,
     // 1. VFS (mounted .fres'ы).
     if (IO::FileSystem::Instance().ReadAsset(uriOrPath, out)) return true;
 
-    // 2. Disk fallback. URL-префикс "fres://" с диска не читается — там
+    // 2. Disk fallback. URL-префикс "fres://" с диска не читается - там
     // путь не file-system'ный.
     constexpr std::string_view kFresPrefix = "fres://";
     if (uriOrPath.size() >= kFresPrefix.size() &&
@@ -49,7 +49,7 @@ std::shared_ptr<Graphics::Texture> AssetManager::LoadTexture(
     auto it = m_Textures.find(path);
     if (it != m_Textures.end()) {
         if (auto existing = it->second.lock()) return existing;
-        // протухла — перезагрузим
+        // протухла - перезагрузим
     }
     std::vector<uint8_t> bytes;
     if (!ReadAssetBytes(path, bytes)) {
@@ -95,7 +95,7 @@ void AssetManager::CacheSpriteAtlas(const std::string& key, std::shared_ptr<Grap
     m_SpriteAtlases[key] = a;
     m_FrameKeepAlive.push_back(a);
     // Auto-register все sprite'ы атласа в global registry (Unity-style).
-    // Этот путь хитов из manifest preload через ManifestLoader/Async — без
+    // Этот путь хитов из manifest preload через ManifestLoader/Async - без
     // него GetSprite("name") вернёт nullptr.
     for (const auto& [name, sprite] : a->Sprites()) {
         RegisterSprite(name, sprite);
@@ -133,7 +133,7 @@ std::shared_ptr<Graphics::Shader> AssetManager::LoadShader(
     }
     // Hot-reload требует доступ к asset metadata (sourcePath/deps), поэтому
     // здесь делаем парсинг сами вместо Shader::FromFile. Bytes идут через
-    // ReadAssetBytes — поддержка VFS .fres mount'ов.
+    // ReadAssetBytes - поддержка VFS .fres mount'ов.
     std::vector<uint8_t> bytes;
     if (!ReadAssetBytes(path, bytes)) {
         FIRE2D_WARN(("AssetManager::LoadShader: cannot read " + path).c_str());
@@ -206,7 +206,7 @@ void AssetManager::TrackShaderForHotReload(
 {
     if (asset.sourcePath.empty()) return;          // no metadata, can't watch
     std::error_code ec;
-    if (!fs::exists(asset.sourcePath, ec)) return; // shipped build — no source
+    if (!fs::exists(asset.sourcePath, ec)) return; // shipped build - no source
 
     WatchedShader w;
     w.binPath    = binPath;
@@ -235,7 +235,7 @@ bool AssetManager::TryHotReload(WatchedShader& w) {
         return false;
     }
     // 2. Запустить subprocess: shaderc --emit-bin <source> -o <binPath>
-    // Используем std::system — простой кросс-платформенный путь. На Windows
+    // Используем std::system - простой кросс-платформенный путь. На Windows
     // обворачиваем в дополнительные кавычки чтобы пробелы в путях не ломали.
     std::string cmd;
 #if defined(_WIN32)
@@ -258,7 +258,7 @@ bool AssetManager::TryHotReload(WatchedShader& w) {
         return false;
     }
     auto sh = w.shader.lock();
-    if (!sh) return false;            // Shader был отпущен — больше не нужен
+    if (!sh) return false;            // Shader был отпущен - больше не нужен
     if (!sh->ReloadPipelines(*newAsset)) {
         FIRE2D_WARN(("Hot-reload: ReloadPipelines failed for " + w.binPath).c_str());
         return false;
@@ -282,7 +282,7 @@ bool AssetManager::TryHotReload(WatchedShader& w) {
 void AssetManager::TickHotReload() {
     if (!m_HotReloadEnabled || m_HotReloadList.empty()) return;
 
-    // Дросселим до ~2 проверок в секунду — не нужно стат'ить файлы каждый кадр.
+    // Дросселим до ~2 проверок в секунду - не нужно стат'ить файлы каждый кадр.
     using clk = std::chrono::steady_clock;
     static auto s_last = clk::now() - std::chrono::seconds(10);
     if (clk::now() - s_last < std::chrono::milliseconds(500)) return;
@@ -310,7 +310,7 @@ void AssetManager::TickHotReload() {
 }
 
 std::shared_ptr<Music> AssetManager::LoadMusic(const std::string& path) {
-    // Без кэша — Music хранит state (position/playing/loop), один shared
+    // Без кэша - Music хранит state (position/playing/loop), один shared
     // instance из кэша создал бы baddies. Каждый Load → новый инстанс.
     std::vector<uint8_t> bytes;
     if (!ReadAssetBytes(path, bytes)) {
@@ -377,7 +377,7 @@ std::shared_ptr<Graphics::SpriteAtlas> AssetManager::LoadSpriteAtlas(const std::
     }
     auto atlas = Graphics::SpriteAtlas::FromMemory(bytes.data(), bytes.size());
     if (!atlas) return nullptr;
-    // Через CacheSpriteAtlas — single source of truth для auto-register.
+    // Через CacheSpriteAtlas - single source of truth для auto-register.
     CacheSpriteAtlas(path, atlas);
     return atlas;
 }
@@ -437,7 +437,7 @@ void AssetManager::RegisterSprite(const std::string& name, const Graphics::Atlas
     auto it = m_Sprites.find(name);
     if (it != m_Sprites.end()) {
         // Re-register тем же sprite'ом (повторный preload, или Cache из
-        // двух разных мест) — silent, не спамим warning'ом.
+        // двух разных мест) - silent, не спамим warning'ом.
         const auto& cur = it->second;
         if (cur.texture == sprite.texture &&
             cur.uvRect.x == sprite.uvRect.x && cur.uvRect.y == sprite.uvRect.y &&
@@ -446,7 +446,7 @@ void AssetManager::RegisterSprite(const std::string& name, const Graphics::Atlas
             return;
         }
         FIRE2D_WARN(("AssetManager: duplicate sprite name '" + name +
-                     "' — last-win override").c_str());
+                     "' - last-win override").c_str());
     }
     m_Sprites[name] = sprite;
 }
@@ -502,7 +502,7 @@ std::shared_ptr<Graphics::Texture> GetOrCreateTexture(
 {
     if (!s_Current) {
         FIRE2D_ERROR("Assets::GetOrCreateTexture: no current AssetManager");
-        return factory(); // fallback — просто создадим без кэша
+        return factory(); // fallback - просто создадим без кэша
     }
     return s_Current->GetOrCreateTexture(key, factory);
 }

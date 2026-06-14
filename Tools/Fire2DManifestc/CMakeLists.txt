@@ -1,4 +1,4 @@
-# Fire2DManifestc — offline компилятор .manifest текста в .manifest.bin
+# Fire2DManifestc - offline компилятор .manifest текста в .manifest.bin
 # blob (F2DM формат). Парсер минималистичный (line-based), без vendored
 # parser-зависимостей.
 

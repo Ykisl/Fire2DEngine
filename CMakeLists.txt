@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Экспорт compile_commands.json — чтобы IDE (VS Code / clangd) видели
+# Экспорт compile_commands.json - чтобы IDE (VS Code / clangd) видели
 # правильные флаги (в т.ч. -std=c++20) и не ругались на std::span.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -57,25 +57,25 @@ if(WIN32 AND NOT EMSCRIPTEN)
     enable_language(RC)
 endif()
 
-# fire2d_add_shader() — для билда .shader → встроенный C++ массив байт.
+# fire2d_add_shader() - для билда .shader → встроенный C++ массив байт.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DShaders.cmake)
-# fire2d_add_font() — для билда .ttf → .fnt атлас (offline pre-bake).
+# fire2d_add_font() - для билда .ttf → .fnt атлас (offline pre-bake).
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DFonts.cmake)
-# fire2d_add_pack() — для билда assets/ → .fres bundle.
+# fire2d_add_pack() - для билда assets/ → .fres bundle.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DPack.cmake)
-# fire2d_add_textures() — bulk PNG/JPG → .ftex pre-bake.
+# fire2d_add_textures() - bulk PNG/JPG → .ftex pre-bake.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTextures.cmake)
-# fire2d_add_manifest() — text .manifest → binary .fam (Fire Asset Manifest).
+# fire2d_add_manifest() - text .manifest → binary .fam (Fire Asset Manifest).
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DManifest.cmake)
-# fire2d_add_spriteatlases() — bake .spriteatlas → .fsa + _atlas.ftex.
+# fire2d_add_spriteatlases() - bake .spriteatlas → .fsa + _atlas.ftex.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSpriteAtlases.cmake)
-# fire2d_add_sprite() / fire2d_add_sprites() — bake .sprite → .ftex + .fspr.
+# fire2d_add_sprite() / fire2d_add_sprites() - bake .sprite → .ftex + .fspr.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSprites.cmake)
-# fire2d_add_icon() — иконка приложения (Fire2DIconc → .ico/.rc/.fico/favicon).
+# fire2d_add_icon() - иконка приложения (Fire2DIconc → .ico/.rc/.fico/favicon).
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DIcon.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DProjectSettings.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DProject.cmake)
-# fire2d_setup_target() — per-target output dir (bin/<name>/) + WIN32_EXECUTABLE.
+# fire2d_setup_target() - per-target output dir (bin/<name>/) + WIN32_EXECUTABLE.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTarget.cmake)
 
 add_subdirectory(Fire2DEngine)

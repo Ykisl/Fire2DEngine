@@ -33,7 +33,7 @@ struct FIRE2D_EXPORT RaycastHit {
     explicit operator bool() const { return collider != nullptr; }
 
     // Удобство: hit.As<Enemy>() или hit.As<SpriteRenderer>().
-    // Для GameObject-наследников — dynamic_cast, для Component-наследников — GetComponent<T>().
+    // Для GameObject-наследников - dynamic_cast, для Component-наследников - GetComponent<T>().
     template<typename T>
     T* As() const {
         if constexpr (std::is_base_of_v<GameObject, T>)
@@ -48,7 +48,7 @@ struct FIRE2D_EXPORT RaycastHit {
     }
 };
 
-// PhysicsWorld — одна на сцену. Управляет списком колайдеров,
+// PhysicsWorld - одна на сцену. Управляет списком колайдеров,
 // на каждый FixedUpdate делает broad+narrowphase и фаерит события.
 class FIRE2D_EXPORT PhysicsWorld {
 public:
@@ -61,7 +61,7 @@ public:
 
     // Обнаружение пересечений + диспетчеризация OnTriggerEnter/Stay/Exit.
     // Вызывается Scene::FixedUpdate после OnFixedUpdate у объектов.
-    // dt — fixed step (обычно 1/50). Используется для integrate forces для
+    // dt - fixed step (обычно 1/50). Используется для integrate forces для
     // Rigidbody2D объектов перед narrowphase.
     void Step(float dt);
 
@@ -104,18 +104,18 @@ public:
     // collider'ами через **axis-separated** position-based depenetration
     // (X-фаза → Y-фаза). Returns final position + контактные флаги для game-кода.
     //
-    // Это **не TOI sweep** — порядок: двинули по X → депенетрейшн → двинули
+    // Это **не TOI sweep** - порядок: двинули по X → депенетрейшн → двинули
     // по Y → депенетрейшн. Каждая фаза проецирует contact push на свою ось:
-    // X-фаза берёт X-компонент normal'а, Y-фаза — Y-компонент. Это
+    // X-фаза берёт X-компонент normal'а, Y-фаза - Y-компонент. Это
     // конструктивно устраняет SAT corner-snag (когда min-overlap SAT выбирает
     // "не ту" ось push'а при пересечении внешнего угла row'а тайлов).
     //
     // Для медленных kinematic body (<halfSize * 4 за frame) этого достаточно.
     // Для очень быстрых требуется sub-stepping в caller'е (или CCD в будущем).
     //
-    // ignore — пропустить этот collider (типично — sibling collider того
+    // ignore - пропустить этот collider (типично - sibling collider того
     // же GameObject'а, чтобы не push'аться от собственного коллайдера).
-    // hitTriggers — true фаерит overlap против triggers, но всё равно НЕ
+    // hitTriggers - true фаерит overlap против triggers, но всё равно НЕ
     // push'ит (просто не игнорирует в результате). Default false:
     // triggers пропускаются.
     struct SweepAABBHit {
@@ -194,9 +194,9 @@ public:
                                     bool ignoreOneWay = false) const;
 
     // --- CCD (Continuous Collision Detection) ------------------------------
-    // SweepCCD — **TOI sweep**, в отличие от SweepAABB (position-based
+    // SweepCCD - **TOI sweep**, в отличие от SweepAABB (position-based
     // depenetration). Возвращает earliest time-of-impact ∈ [0, 1] вдоль
-    // delta'ы и normal поверхности на TOI. Если miss — toi=1, hit=false.
+    // delta'ы и normal поверхности на TOI. Если miss - toi=1, hit=false.
     //
     // Используется PhysicsWorld'ом для bodies с Rigidbody2D::useCCD=true,
     // защищает от tunneling'а на больших скоростях. Может также вызываться
@@ -228,7 +228,7 @@ public:
     std::size_t BroadphaseCellCount() const   { return m_Grid.CellCount(); }
 
 private:
-    // Пара коллайдеров в порядке возрастания указателя — чтобы (a,b) и (b,a)
+    // Пара коллайдеров в порядке возрастания указателя - чтобы (a,b) и (b,a)
     // считались одним контактом.
     struct PairKey {
         Collider* a;
@@ -275,7 +275,7 @@ private:
 
     // Warm-start cache: previous-frame accumulated jn/jt per pair (summed
     // across manifold points). Используется solver'ом как initial estimate
-    // для контактов — стэки сразу стартуют с правильным contact-impulse'ом
+    // для контактов - стэки сразу стартуют с правильным contact-impulse'ом
     // и не "проседают" каждый frame от нуля. Контакты не найденные на
     // текущем frame'е стираются. Размер ≈ кол-во активных контактов.
     struct ContactCache {
@@ -285,13 +285,13 @@ private:
     std::map<PairKey, ContactCache> m_ContactCache;
 
     // Grid и bounds-кэш. mutable потому что Overlap'ы (const) пересобирают
-    // grid под актуальные позиции — объекты могли двигаться с последнего Step.
+    // grid под актуальные позиции - объекты могли двигаться с последнего Step.
     mutable UniformGrid       m_Grid;
     mutable std::vector<Rect> m_Bounds;
     int                       m_AutoSizeCountdown = 0;
 
     // Перезаливает m_Grid и m_Bounds из текущих m_Colliders. Вызывается из
-    // Step и Overlap* — гарантирует свежие позиции.
+    // Step и Overlap* - гарантирует свежие позиции.
     void RebuildGrid() const;
 };
 
@@ -331,11 +331,11 @@ FIRE2D_EXPORT PhysicsWorld::SweepAABBHit SweepCapsule(
 // --- Template-версии с фильтром по типу (Unity-style) ----------------------
 //
 //   auto hit = Physics::Raycast<Enemy>(origin, dir, 50.0f);
-//       — вернёт ближайший hit, чей gameObject является Enemy (или наследником).
+//       - вернёт ближайший hit, чей gameObject является Enemy (или наследником).
 //   auto hit = Physics::Raycast<Rigidbody>(origin, dir);
-//       — T-Component: пропускает только колайдеры, у чьего gameObject есть Rigidbody.
+//       - T-Component: пропускает только колайдеры, у чьего gameObject есть Rigidbody.
 //
-// Реализация — фильтр на базе RaycastWhere/RaycastAllWhere.
+// Реализация - фильтр на базе RaycastWhere/RaycastAllWhere.
 
 namespace detail {
     template<typename T>

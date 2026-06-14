@@ -17,15 +17,15 @@
 namespace Fire2D::Graphics {
 using namespace Math;
 
-// Material — шейдер + кэш uniform'ов + (в будущем) текстуры и
+// Material - шейдер + кэш uniform'ов + (в будущем) текстуры и
 // render state. Несколько мешей могут шарить один Material (тогда они
-// рисуются одним «краской» — одинаковый шейдер и одинаковые значения).
+// рисуются одним «краской» - одинаковый шейдер и одинаковые значения).
 //
 // Порядок в Apply():
-//   1. Shader::Bind() — уже подтягивает engine-built-ins (u_ViewProj и т.п.).
+//   1. Shader::Bind() - уже подтягивает engine-built-ins (u_ViewProj и т.п.).
 //   2. Накатываются кэшированные пользовательские uniform'ы.
 // Поэтому пользовательские значения могут переопределить built-in'ы, если
-// имя совпадает (что обычно не нужно — built-ins специально именуются u_*).
+// имя совпадает (что обычно не нужно - built-ins специально именуются u_*).
 class FIRE2D_EXPORT Material {
 public:
     explicit Material(std::shared_ptr<Shader> shader);
@@ -33,7 +33,7 @@ public:
     Shader*                 GetShader() const    { return m_Shader.get(); }
     std::shared_ptr<Shader> GetShaderPtr() const { return m_Shader; }
 
-    // Сеттеры uniform'ов — значения сохраняются и применяются на Apply().
+    // Сеттеры uniform'ов - значения сохраняются и применяются на Apply().
     // Повторный вызов по тому же имени перезаписывает.
     void SetFloat (std::string name, float v)        { m_Floats[std::move(name)] = v; }
     void SetVec2  (std::string name, Vec2  v)        { m_Vec2s [std::move(name)] = v; }
@@ -49,13 +49,13 @@ public:
     void SetColor (std::string name, Fire2D::Color c) { SetVec4(std::move(name), ColorPipeline::ToRender(c)); }
     void SetMatrix(std::string name, const Mat4& m)   { SetMat4(std::move(name), m); }
 
-    // Привязать текстуру к sampler-uniform'у. Юнит — номер текстурного
+    // Привязать текстуру к sampler-uniform'у. Юнит - номер текстурного
     // слота (0..N); если несколько текстур конфликтуют, явно задайте разные.
     // Apply() биндит текстуру к юниту и пишет в sampler-uniform его номер.
     void SetTexture(std::string name, std::shared_ptr<Texture> tex, int unit = 0);
 
     // Управление multi_compile-keyword'ами. Если keyword не объявлен в
-    // .shader-файле, вызов — no-op (бит не существует). Состояние
+    // .shader-файле, вызов - no-op (бит не существует). Состояние
     // запоминается и применяется в Apply() через выбор variant'а.
     void EnableKeyword (std::string_view name);
     void DisableKeyword(std::string_view name);
@@ -70,7 +70,7 @@ public:
     void ApplyPass(uint32_t passIdx);
 
     // Shortcut: один pass (idx=0). Для multi-pass нужно явно вызывать
-    // ApplyPass(i) с draw между ними — обычно это делает Mesh::Draw сам.
+    // ApplyPass(i) с draw между ними - обычно это делает Mesh::Draw сам.
     void Apply() { ApplyPass(0); }
 
 private:

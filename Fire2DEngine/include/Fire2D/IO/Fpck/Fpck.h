@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-// .fpck (Fire2D Package) — bundle с произвольным набором ассетов. Один
+// .fpck (Fire2D Package) - bundle с произвольным набором ассетов. Один
 // project обычно паковывает все assets/ в один .fpck (опционально несколько
 // при group-split). Лежит либо отдельным файлом, либо inline внутри .fres.
 //
@@ -17,7 +17,7 @@
 //   StringPool                  (UTF-8 имена, stringPoolSize байт)
 //   Data blob                   (per-entry compressed bytes)
 //
-// All offsets — абсолютные от начала файла (для inline-внутри-.fres всё
+// All offsets - абсолютные от начала файла (для inline-внутри-.fres всё
 // добавляется к смещению inline-блока).
 
 namespace Fire2D::IO {

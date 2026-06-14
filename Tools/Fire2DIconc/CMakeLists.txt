@@ -1,4 +1,4 @@
-# Fire2DIconc — offline кукер иконок: один PNG → платформенные артефакты.
+# Fire2DIconc - offline кукер иконок: один PNG → платформенные артефакты.
 #
 # Декодирует source через stb_image (Fire2D::IO::DecodePng), area-average
 # resize в нужные размеры, пишет:

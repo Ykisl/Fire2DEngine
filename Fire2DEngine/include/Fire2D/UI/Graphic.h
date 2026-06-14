@@ -10,7 +10,7 @@ class RectTransform;
 class SDFTextBatch;
 
 // Контекст рендера, который Canvas передаёт каждому Graphic. Содержит
-// батчи для разных типов отрисовки — Graphic выбирает подходящий, кладёт
+// батчи для разных типов отрисовки - Graphic выбирает подходящий, кладёт
 // туда свой меш и возвращается.
 struct GraphicContext {
     Graphics::SpriteBatch* spriteBatch  = nullptr; // обычные текстуры (Image и т.п.)
@@ -20,8 +20,8 @@ struct GraphicContext {
 // Базовый Component для всего, что Canvas умеет рисовать (Image, Text, и
 // будущие RawImage / Slider fill / etc). Аналог Unity uGUI Graphic.
 //
-// RectTransform + Graphic — два независимых компонента на GameObject'е:
-// первый задаёт прямоугольник, второй — что и как туда нарисовать.
+// RectTransform + Graphic - два независимых компонента на GameObject'е:
+// первый задаёт прямоугольник, второй - что и как туда нарисовать.
 // Canvas обходит дерево, для каждого узла ищет Graphic и вызывает Render.
 class FIRE2D_EXPORT Graphic : public Component {
 public:

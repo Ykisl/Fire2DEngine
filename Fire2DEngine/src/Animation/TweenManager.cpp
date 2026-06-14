@@ -30,7 +30,7 @@ void TweenManager::SubmitSequence(std::shared_ptr<SequenceImpl> seq) {
 }
 
 void TweenManager::Tick(float dt) {
-    // Drain в копию — пользовательские callback'и могут добавить новые
+    // Drain в копию - пользовательские callback'и могут добавить новые
     // tween'ы или Kill существующие. Iterate по snapshot.
     auto snapshot = m_Tweens;
     for (auto& impl : snapshot) {
@@ -44,7 +44,7 @@ void TweenManager::Tick(float dt) {
             }),
         m_Tweens.end());
 
-    // Sequences тикаются отдельно — у них своё child-driving поведение.
+    // Sequences тикаются отдельно - у них своё child-driving поведение.
     auto seqSnapshot = m_Sequences;
     for (auto& seq : seqSnapshot) {
         TickSequence(*seq, dt);
@@ -80,7 +80,7 @@ void TweenManager::TickOne(TweenImpl& t, float dt) {
     // 0. State checks.
     if (t.state == TweenState::Completed || t.state == TweenState::Killed) return;
 
-    // 1. Lifetime — если owner мёртв, kill.
+    // 1. Lifetime - если owner мёртв, kill.
     if (t.owner && !t.owner->IsAlive()) {
         t.state = TweenState::Killed;
         if (t.onKill) t.onKill();
@@ -146,14 +146,14 @@ void TweenManager::TickOne(TweenImpl& t, float dt) {
 namespace {
 
 // Применяет одну step за текущий elapsed seq-time. Использует state в step:
-//   step.fired — для callback'ов: уже выстрелил
-//   step.childDone — для child: уже apply'нул финальное значение и onComplete
+//   step.fired - для callback'ов: уже выстрелил
+//   step.childDone - для child: уже apply'нул финальное значение и onComplete
 void ApplyStep(SequenceStep& step, float seqTime) {
     if (step.child) {
         // Child tween.
         const float childTime = seqTime - step.startTime;
         if (childTime < 0.0f) {
-            // Ещё не стартовал. Если перешагнули обратно — reset.
+            // Ещё не стартовал. Если перешагнули обратно - reset.
             if (step.childDone) {
                 step.childDone = false;
             }
@@ -170,14 +170,14 @@ void ApplyStep(SequenceStep& step, float seqTime) {
             }
             return;
         }
-        // В середине — apply с eased t.
+        // В середине - apply с eased t.
         step.childDone = false; // re-enter возможен из loops
         const float linearT = step.duration > 0.0f ? childTime / step.duration : 1.0f;
         const float easedT  = ApplyEasing(step.child->easing, linearT);
         if (step.child->apply)    step.child->apply(easedT);
         if (step.child->onUpdate) step.child->onUpdate(easedT);
     } else {
-        // Callback step (или pure interval — без callback).
+        // Callback step (или pure interval - без callback).
         if (step.callback && !step.fired && seqTime >= step.startTime) {
             step.callback();
             step.fired = true;
@@ -212,7 +212,7 @@ void TweenManager::TickSequence(SequenceImpl& s, float dt) {
     s.elapsed += dt;
 
     if (s.totalDuration <= 0.0f) {
-        // Пустая Sequence (только мгновенные callback'и) — выстреливаем всё и завершаемся.
+        // Пустая Sequence (только мгновенные callback'и) - выстреливаем всё и завершаемся.
         for (auto& step : s.steps) ApplyStep(step, 0.0f);
         if (s.onComplete) s.onComplete();
         s.state = TweenState::Completed;
@@ -235,7 +235,7 @@ void TweenManager::TickSequence(SequenceImpl& s, float dt) {
             s.state = TweenState::Completed;
             return;
         }
-        // Loop restart (Yoyo для Sequence в v1 не support'ится — children
+        // Loop restart (Yoyo для Sequence в v1 не support'ится - children
         // не reverse-aware, выглядит сломанно. Используем Restart для обоих).
         ResetSteps(s);
         s.elapsed = 0.0f;

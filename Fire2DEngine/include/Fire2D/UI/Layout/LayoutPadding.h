@@ -2,7 +2,7 @@
 
 namespace Fire2D::UI {
 
-// Внутренние отступы layout-группы. Все значения — в canvas pixel'ах.
+// Внутренние отступы layout-группы. Все значения - в canvas pixel'ах.
 struct LayoutPadding {
     float left   = 0.0f;
     float right  = 0.0f;

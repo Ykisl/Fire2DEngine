@@ -1,7 +1,7 @@
-// WaterDemo — headline-демо game-level post-processing: world-space вода.
+// WaterDemo - headline-демо game-level post-processing: world-space вода.
 //
 // Сцена намеренно ВЕРТИКАЛЬНО АСИММЕТРИЧНА (небо/облака/солнце сверху, дно/
-// камни/кораллы/рыбы под водой) — так регрессия V-flip или double-encode сразу
+// камни/кораллы/рыбы под водой) - так регрессия V-flip или double-encode сразу
 // видна (симметричная сцена их бы скрыла).
 //
 // Движок даёт: PostProcessStack + fullscreen-blit + built-in u_InvViewProj.
@@ -9,7 +9,7 @@
 // относительно волнистой поверхности и применяет absorption + каустику +
 // рефракцию. См. Water.shader / PostFx.hlsli.
 //
-// Управление: 1 — toggle water on/off (до/после).
+// Управление: 1 - toggle water on/off (до/после).
 
 #include <Fire2D/Fire2D.h>
 
@@ -32,7 +32,7 @@ GameObject* SpawnQuad(Scene* sc, Vec2 pos, Vec2 size, Color col) {
     return go;
 }
 
-// Рыба плавает туда-сюда — оживляет сцену и показывает рефракцию под водой.
+// Рыба плавает туда-сюда - оживляет сцену и показывает рефракцию под водой.
 class Fish : public GameObject {
 public:
     Fish(Vec2 home, float range, float speed, Color col)
@@ -47,8 +47,8 @@ public:
     }
     void OnUpdate(float dt) override {
         m_T += dt * m_Speed;
-        // (flipX опущен намеренно: рыба — сплошной white-quad × tint, свап UV
-        // на однородной текстуре не виден. С реальным спрайтом — sr->flipX.)
+        // (flipX опущен намеренно: рыба - сплошной white-quad × tint, свап UV
+        // на однородной текстуре не виден. С реальным спрайтом - sr->flipX.)
         transform.SetPosition({ m_Home.x + std::sin(m_T) * m_Range,
                                 m_Home.y + std::sin(m_T * 2.0f) * 0.2f });
     }
@@ -67,7 +67,7 @@ public:
             FIRE2D_INFO(std::string("Water: ") + (m_Fx->IsEnabled() ? "ON" : "OFF"));
         }
         // Параметры зоны можно менять per-frame (mat->SetFloat(...)); здесь
-        // статичны — волны идут через u_Time в шейдере.
+        // статичны - волны идут через u_Time в шейдере.
     }
 private:
     Graphics::MaterialEffect* m_Fx;

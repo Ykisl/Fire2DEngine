@@ -1,4 +1,4 @@
-# Fire2DIcon.cmake — иконка приложения под целевую платформу.
+# Fire2DIcon.cmake - иконка приложения под целевую платформу.
 #
 # Usage:
 #   fire2d_add_icon(TARGET <exe>

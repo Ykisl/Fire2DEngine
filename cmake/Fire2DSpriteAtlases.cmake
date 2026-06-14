@@ -1,4 +1,4 @@
-# Fire2DSpriteAtlases.cmake — bake .spriteatlas → .fsa + _atlas.ftex пара.
+# Fire2DSpriteAtlases.cmake - bake .spriteatlas → .fsa + _atlas.ftex пара.
 #
 # Usage:
 #   fire2d_add_spriteatlases(TARGET     <exe-target>

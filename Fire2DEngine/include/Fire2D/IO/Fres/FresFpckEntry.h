@@ -7,7 +7,7 @@ namespace Fire2D::IO {
 #pragma pack(push, 1)
 
 // Описание одного .fpck в .fres: где он лежит (inline / external),
-// его размер и CRC для integrity. Имя — в общем string pool, по
+// его размер и CRC для integrity. Имя - в общем string pool, по
 // nameOffset/nameLen.
 struct FresFpckEntry {
     uint32_t nameOffset;   // в string pool. Для External = относ. путь к .fpck

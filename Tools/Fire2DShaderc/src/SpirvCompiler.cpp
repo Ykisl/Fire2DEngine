@@ -1,10 +1,10 @@
 // glslang HLSL frontend → SPIR-V.
 //
 // glslang API верхнего уровня:
-//   1. TShader — описание одного source (стадия + источник + опции).
-//   2. TShader::parse() — лексика+парсинг+семантический анализ.
-//   3. TProgram::link()  — собирает все стадии (нам пока — одна стадия за раз).
-//   4. GlslangToSpv() — выдаёт SPIR-V для каждой собранной стадии.
+//   1. TShader - описание одного source (стадия + источник + опции).
+//   2. TShader::parse() - лексика+парсинг+семантический анализ.
+//   3. TProgram::link()  - собирает все стадии (нам пока - одна стадия за раз).
+//   4. GlslangToSpv() - выдаёт SPIR-V для каждой собранной стадии.
 
 #include "SpirvCompiler.h"
 
@@ -26,7 +26,7 @@ EShLanguage ToGlslangStage(SpirvStage s) {
     return EShLangVertex;
 }
 
-// Преамбула для шейдера — #define'ы из active keyword'ов variant'а.
+// Преамбула для шейдера - #define'ы из active keyword'ов variant'а.
 // glslang принимает их как один блок текста перед источником.
 std::string BuildPreamble(const std::vector<std::string>& defines) {
     std::ostringstream o;
@@ -52,7 +52,7 @@ CompileHlslToSpirv(std::string_view hlslSource,
     const EShLanguage   gStage   = ToGlslangStage(stage);
     glslang::TShader    shader(gStage);
 
-    // glslang требует строку с null-терминатором — переложим в std::string.
+    // glslang требует строку с null-терминатором - переложим в std::string.
     const std::string src(hlslSource);
     const char* srcCStr = src.c_str();
     const int   srcLen  = (int)src.size();
@@ -63,7 +63,7 @@ CompileHlslToSpirv(std::string_view hlslSource,
     shader.setEntryPoint(std::string(entryPoint).c_str());
     shader.setSourceEntryPoint(std::string(entryPoint).c_str());
 
-    // HLSL frontend. Vulkan 1.0 / SPIR-V 1.0 — самый совместимый таргет;
+    // HLSL frontend. Vulkan 1.0 / SPIR-V 1.0 - самый совместимый таргет;
     // SPIRV-Cross умеет на него.
     shader.setEnvInput (glslang::EShSourceHlsl, gStage, glslang::EShClientVulkan, 100);
     shader.setEnvClient(glslang::EShClientVulkan,  glslang::EShTargetVulkan_1_0);

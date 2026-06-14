@@ -1,15 +1,15 @@
-// Fire2D post-fx helper — стандартный fullscreen VS + screen→world.
+// Fire2D post-fx helper - стандартный fullscreen VS + screen→world.
 //
 // Канонический хелпер для game-level post-эффектов. Копируй этот файл рядом
 // со своим пост-шейдером и `#include "PostFx.hlsli"`. (Engine-wide shared
-// include через search-path — задокументированный follow-up; пока копия рядом
+// include через search-path - задокументированный follow-up; пока копия рядом
 // с шейдером.)
 //
 // Пост-шейдеры ДОЛЖНЫ использовать passthrough clip-space VS: fullscreen quad
 // движкового PostProcessStack уже в NDC, поэтому НЕ умножаем на u_ViewProj.
 // Стек держит камеру СЦЕНЫ главной во время post-проходов, поэтому built-in'ы
 // EngineConstants (u_InvViewProj / u_Time / u_Resolution) валидны и отражают
-// мир сцены — это и даёт screen→world для воды/искажений/world-space эффектов.
+// мир сцены - это и даёт screen→world для воды/искажений/world-space эффектов.
 
 struct FullscreenVsIn {
     float2 pos   : POSITION;
@@ -20,7 +20,7 @@ struct FullscreenVsIn {
 struct FullscreenVsOut {
     float4 pos   : SV_POSITION;
     float2 uv    : TEXCOORD0;
-    float4 color : COLOR;        // прокидывается — иначе COLOR-вход вырежется и
+    float4 color : COLOR;        // прокидывается - иначе COLOR-вход вырежется и
                                  // reflected vertex layout не совпадёт с quad'ом
 };
 

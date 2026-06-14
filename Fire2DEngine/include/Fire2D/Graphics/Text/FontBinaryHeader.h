@@ -23,7 +23,7 @@ struct FontBinaryHeader {
     uint32_t glyphCount;
 
     uint32_t flags;         // битмаска (см. FontBinaryFlags.h)
-    int32_t  sdfPadding;    // pixels — spread SDF атласа (0 для raster)
+    int32_t  sdfPadding;    // pixels - spread SDF атласа (0 для raster)
 };
 static_assert(sizeof(FontBinaryHeader) == 48, "FontBinaryHeader layout");
 

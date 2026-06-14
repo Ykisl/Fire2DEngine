@@ -13,14 +13,14 @@ namespace Fire2D {
 class Image;
 class SpriteRenderer;
 
-// SpriteAnimator — компонент, проигрывающий SpriteAnimation на sibling
+// SpriteAnimator - компонент, проигрывающий SpriteAnimation на sibling
 // Image (UI) ИЛИ SpriteRenderer (world). Auto-detect'ит target по
 // GetComponent<>() при первом OnUpdate'е.
 //
 // Каждый кадр:
-//   1. Если playing — advance time (с учётом speed).
+//   1. Если playing - advance time (с учётом speed).
 //   2. Compute current frame index (по loopMode).
-//   3. Если frame изменился — Assets::GetSprite(name) → SetSprite на target.
+//   3. Если frame изменился - Assets::GetSprite(name) → SetSprite на target.
 //
 // Использование:
 //   auto anim = Graphics::SpriteAnimation::FromNames(
@@ -36,12 +36,12 @@ public:
     bool  playing = true;
 
     // Callback при достижении конца Once-animation'а (или каждого цикла
-    // Loop/PingPong — флаг ниже). Optional.
+    // Loop/PingPong - флаг ниже). Optional.
     std::function<void()> onComplete;
     bool onCompleteEveryLoop = false;
 
     // Установить активную анимацию + reset cursor → frame 0.
-    // animation может быть nullptr — тогда Animator no-op'ит.
+    // animation может быть nullptr - тогда Animator no-op'ит.
     void Play(std::shared_ptr<const Graphics::SpriteAnimation> anim);
 
     void Pause()  { playing = false; }
@@ -72,7 +72,7 @@ private:
     int   m_Dir      = 1;     // PingPong direction
     bool  m_Finished = false;
 
-    // Resolved sibling — кэшируется при первом OnUpdate. Только один из
+    // Resolved sibling - кэшируется при первом OnUpdate. Только один из
     // них non-null (Image имеет приоритет если оба).
     Image*          m_Image = nullptr;
     SpriteRenderer* m_SR    = nullptr;

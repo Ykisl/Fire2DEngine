@@ -18,11 +18,11 @@
 namespace Fire2D::IO {
 
 // Асинхронная preload-обёртка над .manifest. Worker'ы читают bytes из VFS
-// + decode'ят Texture entries (stb_image — самое дорогое). Main thread в
+// + decode'ят Texture entries (stb_image - самое дорогое). Main thread в
 // Tick() забирает готовые items, делает GL upload и install в AssetManager
 // cache. Прогресс-callback вызывается из Tick() (на main thread → UI-safe).
 //
-// Использование (типично — в loading-сцене):
+// Использование (типично - в loading-сцене):
 //
 //   Application::OnInit():
 //       m_Loader.Begin("fres://main", [](float p, std::string_view name) {
@@ -44,15 +44,15 @@ public:
     AsyncManifestLoader& operator=(const AsyncManifestLoader&) = delete;
 
     // Парсит manifest blob, для каждой entry submits decode-job в pool.
-    // Возвращает false если manifest не загрузился. groupFilter — пустой
+    // Возвращает false если manifest не загрузился. groupFilter - пустой
     // = все entries.
     bool Begin(const std::string& manifestUri,
                 std::string_view  groupFilter,
                 ProgressCallback   onProgress);
 
     // Main-thread tick: drains готовые items из worker queue, делает upload
-    // + cache-install. maxItems — сколько обработать за один Tick (default
-    // 4 — чтобы один тяжёлый GL-upload не задушил frame'тайм).
+    // + cache-install. maxItems - сколько обработать за один Tick (default
+    // 4 - чтобы один тяжёлый GL-upload не задушил frame'тайм).
     // Вызовет onProgress callback после каждого обработанного item.
     void Tick(uint32_t maxItems = 4);
 
@@ -63,7 +63,7 @@ public:
     uint32_t Total()            const;
 
     // Прекратить новые decode'ы. Уже-в-flight worker tasks завершатся (их
-    // результаты будут проигнорированы). После Cancel — IsDone == true.
+    // результаты будут проигнорированы). После Cancel - IsDone == true.
     void Cancel();
 
 private:
@@ -75,15 +75,15 @@ private:
         // true если worker успешно прочитал/распарсил.
         bool                 decodeOk  = false;
 
-        // Для Texture entries — pre-decoded на worker'е (mip levels).
+        // Для Texture entries - pre-decoded на worker'е (mip levels).
         Graphics::Texture::DecodedTexture textureDecoded;
 
-        // Для Font/Audio/Shader/Raw — raw bytes, install идёт на main через
+        // Для Font/Audio/Shader/Raw - raw bytes, install идёт на main через
         // соответствующий FromMemory.
         std::vector<uint8_t> rawBytes;
     };
 
-    // Shared state: workers захватывают по shared_ptr — пережит loader-
+    // Shared state: workers захватывают по shared_ptr - пережит loader-
     // destruction если кто-то ещё в полёте.
     struct State {
         std::mutex             mutex;

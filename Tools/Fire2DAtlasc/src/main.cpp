@@ -1,4 +1,4 @@
-// Fire2DAtlasc — пёкет text .spriteatlas в .fsa + .ftex (атласная
+// Fire2DAtlasc - пёкет text .spriteatlas в .fsa + .ftex (атласная
 // картинка) пару. Использует stb_image для decode source PNG и
 // stb_rect_pack для bin-packing'а.
 //
@@ -13,21 +13,21 @@
 //       // Без него default = 0.5 0.5 (центр).
 //       default_pivot 0.5 0.0   // bottom-center
 //
-//       // Вариант 1 — explicit sprite list; pivot опционально (override default):
+//       // Вариант 1 - explicit sprite list; pivot опционально (override default):
 //       sprite "Button"  "Sprites/button.png"
 //       sprite "Icon_HP" "Sprites/hp.png"           pivot 0.5 1.0
 //
-//       // Вариант 2 — auto-scan source dir (берёт все .png/.jpg/.tga):
+//       // Вариант 2 - auto-scan source dir (берёт все .png/.jpg/.tga):
 //       source "Sprites/ui/"   // путь относительно .spriteatlas файла
 //
 //       // Override pivot для конкретного имени (работает и с source-scanned,
-//       // и с explicit). Имя — то же что у sprite/file stem.
+//       // и с explicit). Имя - то же что у sprite/file stem.
 //       pivot "Logo" 0.5 0.5
 //   }
 //
 // Output:
-//   <out_dir>/<name>.fsa             — F2DA blob (sprite info + texture ref)
-//   <out_dir>/<name>_atlas.ftex   — F2DT blob (атласная картинка RGBA8)
+//   <out_dir>/<name>.fsa             - F2DA blob (sprite info + texture ref)
+//   <out_dir>/<name>_atlas.ftex   - F2DT blob (атласная картинка RGBA8)
 //
 // CLI:
 //   Fire2DAtlasc --input <file.spriteatlas>
@@ -80,7 +80,7 @@ struct CliArgs {
 
 void PrintUsage() {
     std::cerr <<
-        "Fire2DAtlasc — compile .spriteatlas into .fsa + .ftex\n\n"
+        "Fire2DAtlasc - compile .spriteatlas into .fsa + .ftex\n\n"
         "Usage:\n"
         "  Fire2DAtlasc --input <file.spriteatlas>\n"
         "               --output-fsa     <out.fsa>\n"
@@ -231,7 +231,7 @@ bool ParseDecl(const std::string& src, ParsedDecl& out, std::string& err) {
             out.defaultPivotY = std::stof(tokens[i + 2]);
             i += 3;
         } else if (key == "pivot") {
-            // pivot "name" X Y — override по имени sprite'а.
+            // pivot "name" X Y - override по имени sprite'а.
             if (i + 3 >= tokens.size() || tokens[i + 1].empty() || tokens[i + 1].front() != '"') {
                 err = "pivot needs \"name\" X Y";
                 return false;
@@ -280,7 +280,7 @@ struct SourceImage {
 bool LoadSourceImage(const fs::path& path, const std::string& name,
                       SourceImage& out, std::string& err) {
     // Read bytes, decode via single canonical DecodePng (returns top-down,
-    // image-natural — engine convention). RHI слой компенсирует под native
+    // image-natural - engine convention). RHI слой компенсирует под native
     // UV каждого backend'а на upload'е.
     std::ifstream f(path, std::ios::binary | std::ios::ate);
     if (!f) { err = "cannot open " + path.string(); return false; }
@@ -408,7 +408,7 @@ bool PackImages(std::vector<SourceImage>&& images, int padding, int extrude,
     return true;
 }
 
-// --- Сериализация .ftex (F2DT) — minimal Raw RGBA8 без mipchain ----------
+// --- Сериализация .ftex (F2DT) - minimal Raw RGBA8 без mipchain ----------
 
 std::vector<uint8_t> SerializeTextureBlob(int w, int h, const std::vector<uint8_t>& pixels) {
     TextureHeader header{};
@@ -532,7 +532,7 @@ int main(int argc, char** argv) {
     const fs::path baseDir = args.input.parent_path();
 
     // Резолв pivot для одного sprite'а по приоритету:
-    //   1. inline (`sprite "n" "p" pivot X Y`) — для explicit
+    //   1. inline (`sprite "n" "p" pivot X Y`) - для explicit
     //   2. named override (`pivot "n" X Y`)
     //   3. default_pivot
     auto resolvePivot = [&](const std::string& name,
@@ -588,7 +588,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // Stable sort — diff-friendly between builds.
+    // Stable sort - diff-friendly between builds.
     std::sort(images.begin(), images.end(),
               [](const SourceImage& a, const SourceImage& b) { return a.name < b.name; });
 

@@ -6,25 +6,25 @@
 
 namespace Fire2D {
 
-// Rigidbody2D — компонент физического тела. PhysicsWorld::Step:
+// Rigidbody2D - компонент физического тела. PhysicsWorld::Step:
 //   1. Integrate forces  →  linear + angular velocity
 //   2. Integrate velocity →  transform.position + rotation
 //   3. Collision detect через broadphase + narrowphase (Contact)
 //   4. Resolve collisions (position correction + normal impulse + friction
 //      impulse с torque-вкладом)
 //
-// Без Rigidbody2D collider считается **static** — он участвует в triggers
+// Без Rigidbody2D collider считается **static** - он участвует в triggers
 // и блокирует dynamic-объекты, но сам не двигается.
 //
 // V1.1 реализовано: angular dynamics (rotation от off-center impulse),
-// tangent friction (Coulomb, μ = sqrt(μA * μB) — см. Collider::friction),
+// tangent friction (Coulomb, μ = sqrt(μA * μB) - см. Collider::friction),
 // torque accumulator, ApplyImpulseAt.
 //
-// Inertia: по умолчанию `inertia = 0` — sentinel "auto-compute from
+// Inertia: по умолчанию `inertia = 0` - sentinel "auto-compute from
 // sibling collider" (CircleCollider: ½mr², BoxCollider: m(w²+h²)/12).
 // Переопредели вручную после создания тела для специальных случаев.
 //
-// `velocity`, `interpolation`, prev-snapshot для render-interp — наследуются
+// `velocity`, `interpolation`, prev-snapshot для render-interp - наследуются
 // из Body2D.
 class FIRE2D_EXPORT Rigidbody2D : public Body2D {
 public:
@@ -34,7 +34,7 @@ public:
 
     // --- Угловая динамика ---------------------------------------------------
     float      angularVelocity = 0.0f;  // рад/с
-    // Moment of inertia (kg·m² в 2D — скаляр). 0 = auto-compute из sibling
+    // Moment of inertia (kg·m² в 2D - скаляр). 0 = auto-compute из sibling
     // Collider при первом Step (см. RecomputeInertia). Установи вручную
     // если нужен custom (например, тяжёлая база у character'а).
     float      inertia         = 0.0f;
@@ -55,7 +55,7 @@ public:
     bool isKinematic = false;
 
     // --- CCD ----------------------------------------------------------------
-    // useCCD = true — Continuous Collision Detection. Вместо teleport'а
+    // useCCD = true - Continuous Collision Detection. Вместо teleport'а
     // `pos += vel*dt` тело sweep'ится вдоль delta'ы и блокируется на первом
     // hit'е (TOI), потом bounce'ается по restitution и продолжает оставшееся
     // время. Защищает от tunneling'а: пуля летящая 100 м/с не пройдёт сквозь
@@ -63,18 +63,18 @@ public:
     //
     // Использовать для bullets / fast projectiles / тонких пластин. Цена:
     // 4× iter + broadphase query на CCD-тело. НЕ для всех bodies (overkill,
-    // обычные тела двигаются медленнее halfSize'а за кадр — tunneling
+    // обычные тела двигаются медленнее halfSize'а за кадр - tunneling
     // невозможен).
     //
     // CCD работает против static colliders (полно-honest TOI через slab
     // method для AABB-AABB). Полигоны/circles аппроксимируются их
-    // GetBounds() — теряется точность на диагональных углах, но catches
-    // 95% случаев "пуля сквозь стену". Dynamic-dynamic CCD НЕ реализован —
+    // GetBounds() - теряется точность на диагональных углах, но catches
+    // 95% случаев "пуля сквозь стену". Dynamic-dynamic CCD НЕ реализован -
     // если CCD-body не задело static, дальше идёт обычный resolve pass
     // (где он может встретить динамическое тело).
     bool  useCCD       = false;
     // Минимальная скорость, ниже которой CCD путь не активируется
-    // (slow bodies → normal integrate, дешевле). По умолчанию 0 — всегда
+    // (slow bodies → normal integrate, дешевле). По умолчанию 0 - всегда
     // sweep если useCCD=true.
     float ccdMinSpeed  = 0.0f;
 
@@ -88,7 +88,7 @@ public:
         if (mass > 0.0f && !isKinematic) velocity += impulse * (1.0f / mass);
     }
 
-    // Off-center impulse: пушит линейно + закручивает. worldPoint — мировая
+    // Off-center impulse: пушит линейно + закручивает. worldPoint - мировая
     // точка приложения; вектор плеча r = worldPoint - centerOfMass.
     // torque = cross_2d(r, impulse).
     void ApplyImpulseAt(Math::Vec2 impulse, Math::Vec2 worldPoint);
@@ -105,7 +105,7 @@ public:
     float  AccumTorque() const           { return m_AccumTorque; }
     void ClearAccumulators()             { m_AccumForce = { 0.0f, 0.0f }; m_AccumTorque = 0.0f; }
 
-    // Inverse mass / inertia — convenience для resolve (static = inf = inv 0).
+    // Inverse mass / inertia - convenience для resolve (static = inf = inv 0).
     float InvMass()    const { return mass > 0.0f && !isKinematic ? 1.0f / mass : 0.0f; }
     float InvInertia() const { return inertia > 0.0f && !isKinematic ? 1.0f / inertia : 0.0f; }
 

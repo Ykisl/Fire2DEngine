@@ -67,7 +67,7 @@ Vec2 ClosestPointOnOBB(const OBB& b, Vec2 p) {
              b.center.y + lx * b.axisX.y + ly * b.axisY.y };
 }
 
-// Reference edge на box `b` — edge чья outward normal ближе всего к `n`.
+// Reference edge на box `b` - edge чья outward normal ближе всего к `n`.
 inline void FindReferenceEdge(const OBB& b, Vec2 n,
                               Vec2& outV0, Vec2& outV1, Vec2& outNormal)
 {
@@ -90,7 +90,7 @@ inline void FindReferenceEdge(const OBB& b, Vec2 n,
     outNormal = normals[best];
 }
 
-// Incident edge на box `b` — edge с outward normal максимально против `n`
+// Incident edge на box `b` - edge с outward normal максимально против `n`
 // (т.е. dot минимален).
 inline void FindIncidentEdge(const OBB& b, Vec2 n, Vec2& outV0, Vec2& outV1) {
     Vec2 v[4]; OBBToVertices(b, v);
@@ -136,7 +136,7 @@ Vec2 PolyCentroid(const PolygonView& p) {
     return { c.x * inv, c.y * inv };
 }
 
-// Reference edge — edge с outward normal ближе всего к target n.
+// Reference edge - edge с outward normal ближе всего к target n.
 void FindReferenceEdgePoly(const PolygonView& p, Vec2 n,
                             Vec2& outV0, Vec2& outV1, Vec2& outNormal)
 {
@@ -153,7 +153,7 @@ void FindReferenceEdgePoly(const PolygonView& p, Vec2 n,
     outNormal = bestN;
 }
 
-// Incident edge — edge с outward normal максимально opposite target n.
+// Incident edge - edge с outward normal максимально opposite target n.
 void FindIncidentEdgePoly(const PolygonView& p, Vec2 n, Vec2& outV0, Vec2& outV1) {
     int best = 0;
     Vec2 bestN = EdgeNormalCCW(p.verts[0], p.verts[1 % p.count]);
@@ -192,7 +192,7 @@ int OBBOBBContact(const OBB& a, const OBB& b, Contact out[kMaxContactsPerPair]) 
     const Vec2 ab{ b.center.x - a.center.x, b.center.y - a.center.y };
     if (ab.x * n.x + ab.y * n.y < 0.0f) { n.x = -n.x; n.y = -n.y; }
 
-    // Reference box: тот чья ось дала min overlap. Reference face — face
+    // Reference box: тот чья ось дала min overlap. Reference face - face
     // с наружной нормалью совпадающей с n (push direction).
     const bool refIsA = (minIdx < 2);
     const OBB& refBox = refIsA ? a : b;
@@ -205,11 +205,11 @@ int OBBOBBContact(const OBB& a, const OBB& b, Contact out[kMaxContactsPerPair]) 
     Vec2 incV0, incV1;
     FindIncidentEdge(incBox, refN, incV0, incV1);
 
-    // Tangent reference edge — для двух side-plane clip'ов.
+    // Tangent reference edge - для двух side-plane clip'ов.
     Vec2 refTan{ refV1.x - refV0.x, refV1.y - refV0.y };
     const float refLen = std::sqrt(refTan.x * refTan.x + refTan.y * refTan.y);
     if (refLen < 1e-8f) {
-        // Degenerate — fallback на center-avg single-point.
+        // Degenerate - fallback на center-avg single-point.
         const Vec2 pA = ClosestPointOnOBB(a, b.center);
         const Vec2 pB = ClosestPointOnOBB(b, a.center);
         out[0].normal      = n;
@@ -245,7 +245,7 @@ int OBBOBBContact(const OBB& a, const OBB& b, Contact out[kMaxContactsPerPair]) 
         ++nOut;
     }
     if (nOut == 0) {
-        // Все clipped over reference plane — fallback single-point.
+        // Все clipped over reference plane - fallback single-point.
         const Vec2 pA = ClosestPointOnOBB(a, b.center);
         const Vec2 pB = ClosestPointOnOBB(b, a.center);
         out[0].normal      = n;
@@ -310,7 +310,7 @@ int PolyPolyContact(const PolygonView& a, const PolygonView& b,
     Vec2 refTan{ refV1.x - refV0.x, refV1.y - refV0.y };
     const float refLen = std::sqrt(refTan.x * refTan.x + refTan.y * refTan.y);
     if (refLen < 1e-8f) {
-        // Degenerate — single-point fallback.
+        // Degenerate - single-point fallback.
         out[0].normal      = n;
         out[0].penetration = minOverlap;
         out[0].point       = { (ca.x + cb.x) * 0.5f, (ca.y + cb.y) * 0.5f };

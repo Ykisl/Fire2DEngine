@@ -13,32 +13,32 @@
 namespace Fire2D {
 
 // Способ масштабирования UI под текущее разрешение экрана.
-//   ConstantPixelSize — 1 reference px = 1 screen px (плюс scaleFactor).
-//   ScaleWithScreenSize — UI масштабируется относительно referenceResolution.
+//   ConstantPixelSize - 1 reference px = 1 screen px (плюс scaleFactor).
+//   ScaleWithScreenSize - UI масштабируется относительно referenceResolution.
 enum class UiScaleMode {
     ConstantPixelSize,
     ScaleWithScreenSize,
 };
 
 // Под-режим для ScaleWithScreenSize: как именно вписывать reference в экран.
-//   MatchWidthOrHeight — slider [0..1] выбирает, к чему привязываться (log-blend).
-//   Expand             — канвас расширяется, чтобы reference умещался целиком.
-//   Shrink             — канвас сжимается, reference может частично уйти за края.
+//   MatchWidthOrHeight - slider [0..1] выбирает, к чему привязываться (log-blend).
+//   Expand             - канвас расширяется, чтобы reference умещался целиком.
+//   Shrink             - канвас сжимается, reference может частично уйти за края.
 enum class ScreenMatchMode {
     MatchWidthOrHeight,
     Expand,
     Shrink,
 };
 
-// Корневой UI-узел. Сам по себе GameObject — добавляешь его в сцену через
+// Корневой UI-узел. Сам по себе GameObject - добавляешь его в сцену через
 // Instantiate<Canvas>(), потом всё UI делаешь его дочерним:
 //   obj->SetParent(canvas);
 //
 // CanvasScaler переводит reference pixels в screen pixels. UI-элементы
-// (RectTransform) задают свои якоря/sizeDelta в reference pixels — движок
+// (RectTransform) задают свои якоря/sizeDelta в reference pixels - движок
 // сам выравнивает под текущее окно.
 //
-// Рендерится в фазе OnRender — после SpriteBatch сцены, до Debug-overlay.
+// Рендерится в фазе OnRender - после SpriteBatch сцены, до Debug-overlay.
 // Несколько Canvas'ов в сцене сортируются по sortOrder (выше = поверх).
 class FIRE2D_EXPORT Canvas : public GameObject {
 public:
@@ -46,7 +46,7 @@ public:
     UiScaleMode      uiScaleMode      = UiScaleMode::ScaleWithScreenSize;
 
     // Для ConstantPixelSize: масштаб user-supplied. UI размером N reference
-    // pixels будет N*scaleFactor screen pixels (default 1.0 — 1:1).
+    // pixels будет N*scaleFactor screen pixels (default 1.0 - 1:1).
     float            scaleFactor      = 1.0f;
 
     // Логическое разрешение для ScaleWithScreenSize.
@@ -58,10 +58,10 @@ public:
     // Для screenMatchMode == MatchWidthOrHeight:
     //   0 = match width (по ширине; высота адаптируется)
     //   1 = match height (по высоте; ширина адаптируется)
-    //   0.5 = log-blend (Unity default — компромисс)
+    //   0.5 = log-blend (Unity default - компромисс)
     float            matchWidthOrHeight = 0.5f;
 
-    // При нескольких Canvas — выше sortOrder рисуется поверх.
+    // При нескольких Canvas - выше sortOrder рисуется поверх.
     int              sortOrder = 0;
 
     Canvas();
@@ -85,7 +85,7 @@ public:
     // реализующий IPointerHandler. nullptr если ничего не попали.
     GameObject* HitTest(Math::Vec2 canvasPoint) const;
 
-    // Используется EventSystem'ом — экранный размер последнего кадра.
+    // Используется EventSystem'ом - экранный размер последнего кадра.
     uint32_t ScreenWidth()  const { return m_LastScreenW; }
     uint32_t ScreenHeight() const { return m_LastScreenH; }
 

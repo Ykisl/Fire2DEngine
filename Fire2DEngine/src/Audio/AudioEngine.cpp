@@ -10,7 +10,7 @@
 
 namespace Fire2D {
 
-// miniaudio-колбэк — статическая функция с правильной сигнатурой.
+// miniaudio-колбэк - статическая функция с правильной сигнатурой.
 static void MiniaudioCallback(ma_device* device, void* output, const void* /*input*/, ma_uint32 frames) {
     auto* self = static_cast<AudioEngine*>(device->pUserData);
     self->OnData(static_cast<float*>(output), frames);
@@ -29,8 +29,8 @@ bool AudioEngine::Init(uint32_t sampleRate) {
     cfg.sampleRate        = sampleRate;
     cfg.dataCallback      = &MiniaudioCallback;
     cfg.pUserData         = this;
-    // noPreSilencedOutputBuffer — miniaudio обнулит буфер сам в начале колбэка,
-    // если мы оставим стандарт. Нам удобнее микшировать в обнулённый — не трогаем.
+    // noPreSilencedOutputBuffer - miniaudio обнулит буфер сам в начале колбэка,
+    // если мы оставим стандарт. Нам удобнее микшировать в обнулённый - не трогаем.
 
     auto* device = new ma_device{};
     if (ma_device_init(nullptr, &cfg, device) != MA_SUCCESS) {
@@ -124,8 +124,8 @@ void AudioEngine::OnData(float* output, uint32_t frames) {
     std::memset(output, 0, sizeof(float) * frames * 2);
 
     // Локальный буфер для рендера источника (stereo).
-    // 4096 frames * 2 = 8192 float = 32 KB на стеке — в пределах нормы.
-    // Если буфер больше 4096 — делаем chunk-render (miniaudio обычно < 1024).
+    // 4096 frames * 2 = 8192 float = 32 KB на стеке - в пределах нормы.
+    // Если буфер больше 4096 - делаем chunk-render (miniaudio обычно < 1024).
     constexpr uint32_t kChunk = 4096;
     float tmp[kChunk * 2];
 

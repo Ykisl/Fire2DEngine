@@ -10,7 +10,7 @@
 
 namespace Fire2D::Animation {
 
-// Публичный handle для Sequence — composite tween, состоящий из child
+// Публичный handle для Sequence - composite tween, состоящий из child
 // tween'ов разложенных по timeline. Поддерживает sequential Append и
 // parallel Insert(time).
 //
@@ -22,7 +22,7 @@ public:
 
     // --- Building (sequential) -----------------------------------------------
     // Child tween добавляется ПОСЛЕ предыдущего step'а. Handle детачится из
-    // TweenManager — Sequence тикает его сам.
+    // TweenManager - Sequence тикает его сам.
     SequenceHandle& Append        (TweenHandle child);
     // Пауза между step'ами. Накопительно сдвигает следующие Append'ы.
     SequenceHandle& AppendInterval(float seconds);

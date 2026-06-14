@@ -28,7 +28,7 @@ struct StyledLine {
 
 // Распарсить text в массив строк со стилями.
 //
-// Поддерживаемые теги (LIFO-стек на color/size; b/i — счётчик глубины):
+// Поддерживаемые теги (LIFO-стек на color/size; b/i - счётчик глубины):
 //   <color=#RGB> / <color=#RRGGBB> / <color=#RRGGBBAA>     </color>
 //   <size=N>     <size=+N>         <size=-N>                </size>
 //   <b> / </b>           per-vertex SDF-weight (TMP-style)

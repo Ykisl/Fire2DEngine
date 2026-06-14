@@ -17,7 +17,7 @@
 namespace Fire2D::RHI {
 
 // Абстрактное устройство рендеринга. Все вызовы графического API скрыты
-// за этим интерфейсом — верхний код не знает, какой бэкенд работает
+// за этим интерфейсом - верхний код не знает, какой бэкенд работает
 // (GLES3/WebGL2 сейчас; в будущем SPIR-V/WebGPU/PICA и т.п.).
 class FIRE2D_EXPORT IRenderDevice {
 public:
@@ -34,7 +34,7 @@ public:
 
     // Texture sampling origin convention для bound texture в shader'е (см.
     // TextureOrigin.h). Затрагивает interop с native API'ями (custom GL
-    // passes, third-party UI, readback в PNG, editor previews) — caller
+    // passes, third-party UI, readback в PNG, editor previews) - caller
     // должен компенсировать V-coord если semantics его API расходится.
     //
     // - GLES3 / WebGL2: BottomLeft
@@ -45,7 +45,7 @@ public:
     // top-down engine convention pixel data).
     bool IsYFlipped() const { return Origin() == TextureOrigin::BottomLeft; }
 
-    // Device limits / format support — заполняются backend'ом при Initialize
+    // Device limits / format support - заполняются backend'ом при Initialize
     // (контекст уже текущий). Дефолты консервативные, чтобы будущие backend'ы
     // и тестовые заглушки работали без переопределения.
 
@@ -73,10 +73,10 @@ public:
     virtual bool BackbufferIsSrgbEncoded() const { return false; }
 
     // Можно ли РЕНДЕРИТЬ (не только сэмплить) в half-float (RGBA16F) RT. На
-    // desktop GL — да (core 3.0+); на GLES3/WebGL2 — только с EXT_color_buffer_
+    // desktop GL - да (core 3.0+); на GLES3/WebGL2 - только с EXT_color_buffer_
     // float. Linear post-цепочка использует RGBA16F чтобы избежать per-stage
     // 8-бит requantization (banding); при false caller'у нужен RGBA8(_SRGB)
-    // fallback. Консервативный default false — заглушки/тесты безопасны.
+    // fallback. Консервативный default false - заглушки/тесты безопасны.
     virtual bool SupportsColorRenderableFloat() const { return false; }
 
     // --- Resource creation ------------------------------------------------
@@ -97,13 +97,13 @@ public:
     // текстуры в SpriteBatch (srcColor=One). Default no-op для backend'ов,
     // которые не реализуют (premul просто не сработает - best-effort).
     virtual void SetBlendState(const BlendState& blend) { (void)blend; }
-    // Сделать render target активным. nullptr — отрисовка идёт в backbuffer
+    // Сделать render target активным. nullptr - отрисовка идёт в backbuffer
     // (window default framebuffer). Auto-устанавливает viewport под размер RT;
     // для backbuffer'а пользователь сам вызывает SetViewport.
     virtual void BindRenderTarget(IRenderTarget* rt) = 0;
 
-    // Для MSAA RT — резолвит multisample color в обычную texture (которую
-    // отдаёт ColorTexture()). Для не-MSAA — no-op. Вызывать после того, как
+    // Для MSAA RT - резолвит multisample color в обычную texture (которую
+    // отдаёт ColorTexture()). Для не-MSAA - no-op. Вызывать после того, как
     // вся отрисовка в RT завершена, перед использованием ColorTexture()
     // в шейдере.
     virtual void ResolveRenderTarget(IRenderTarget* rt) = 0;
@@ -131,7 +131,7 @@ public:
 
     // --- Frame timing -----------------------------------------------------
     // Monotonic time источник для frame pacing (Application::Frame использует
-    // для measure dt). По умолчанию — std::chrono::steady_clock (CPU
+    // для measure dt). По умолчанию - std::chrono::steady_clock (CPU
     // high-res, эквивалентно glfwGetTime по качеству). Backend'ы с accurate
     // present timestamp API переопределяют, возвращая display-anchored время
     // последнего презентованного кадра:
@@ -150,7 +150,7 @@ public:
     // Capability hint: true если GetTime() возвращает display-anchored present
     // timestamp (а не CPU clock). Application'у это позволяет skip'нуть
     // compensated dt-snap когда backend сам отдаёт ground truth. На GLES3
-    // Windows — false; на будущем D3D11/Vulkan/GLX Linux — true.
+    // Windows - false; на будущем D3D11/Vulkan/GLX Linux - true.
     virtual bool HasAccuratePresentTime() const { return false; }
 
     // Диагностика: true если ПОСЛЕДНИЙ вызов GetTime() вернул display-

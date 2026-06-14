@@ -1,10 +1,10 @@
 // Демонстрация Rigidbody2D + collision response. 20 шариков падают сверху,
 // сталкиваются друг с другом и стенками. Гравитация, restitution (bounce),
-// linear drag — всё работает через PhysicsWorld.
+// linear drag - всё работает через PhysicsWorld.
 //
 // Управление:
-//   ЛКМ — спавнит новый шарик в позиции мыши.
-//   R   — сбрасывает сцену.
+//   ЛКМ - спавнит новый шарик в позиции мыши.
+//   R   - сбрасывает сцену.
 
 #include <Fire2D/Fire2D.h>
 #include <Fire2D/Physics/Rigidbody2D.h>
@@ -38,7 +38,7 @@ std::shared_ptr<Graphics::Texture> MakeCircleTex() {
     return Graphics::Texture::FromPixels(px.data(), N, N, RHI::PixelFormat::RGBA8, Graphics::TextureOptions{});
 }
 
-// Box-текстура — квадрат с тёмным крестом, чтобы было видно вращение.
+// Box-текстура - квадрат с тёмным крестом, чтобы было видно вращение.
 std::shared_ptr<Graphics::Texture> MakeBoxTex() {
     constexpr int N = 64;
     std::vector<uint32_t> px(N * N);
@@ -60,7 +60,7 @@ std::shared_ptr<Graphics::Texture> MakeBoxTex() {
 // (мелкий мяч не расталкивает большой ящик).
 constexpr float kDensity = 1.5f;
 
-// Стенка — static collider (без Rigidbody2D). Используется для bounds.
+// Стенка - static collider (без Rigidbody2D). Используется для bounds.
 class Wall : public GameObject {
 public:
     Wall(Vec2 center, Vec2 halfSize, Color color)
@@ -81,7 +81,7 @@ private:
     Color m_Color;
 };
 
-// Шарик — динамическое тело.
+// Шарик - динамическое тело.
 class Ball : public GameObject {
 public:
     Ball(Vec2 pos, float radius, Color color)
@@ -96,17 +96,17 @@ public:
 
         auto* col = AddComponent<CircleCollider>(m_Radius);
         col->isTrigger = false;
-        col->friction  = 0.3f;     // среднее трение — круги катятся, но замедляются
+        col->friction  = 0.3f;     // среднее трение - круги катятся, но замедляются
 
         auto* rb = AddComponent<Rigidbody2D>();
         rb->mass        = Pi * m_Radius * m_Radius * kDensity;   // area * density
-        rb->restitution = 0.6f;     // меньше bounce — drama от вращения, не от прыжков
+        rb->restitution = 0.6f;     // меньше bounce - drama от вращения, не от прыжков
         rb->linearDrag  = 0.02f;
         rb->angularDrag = 0.05f;    // вращение тоже затухает
         rb->gravity     = { 0.0f, -25.0f };
     }
 
-    // Реакция на collision — flash цвет на короткое время.
+    // Реакция на collision - flash цвет на короткое время.
     void OnCollisionEnter(Collider* /*other*/, const Contact& /*c*/) override {
         auto* sr = GetComponent<SpriteRenderer>();
         if (!sr) return;
@@ -125,7 +125,7 @@ private:
     std::shared_ptr<Graphics::Texture> m_Tex;
 };
 
-// Convex polygon body — пентагон / гексагон, демонстрирует PolygonCollider.
+// Convex polygon body - пентагон / гексагон, демонстрирует PolygonCollider.
 // Visualized через Debug::DrawLine (outline), без sprite.
 class Polygon : public GameObject {
 public:
@@ -153,7 +153,7 @@ public:
         auto* col = GetComponent<PolygonCollider>();
         if (!col) return;
         const auto wv = col->WorldVertices();
-        // Closed polyline с Miter join — чистые углы вместо рваных сегментов.
+        // Closed polyline с Miter join - чистые углы вместо рваных сегментов.
         Debug::DrawPolyline(wv.data(), wv.size(), m_Color, 0.06f, /*closed=*/true);
     }
 
@@ -164,7 +164,7 @@ private:
     Color m_Color;
 };
 
-// Bullet — маленький быстрый CCD-body. Без CCD проскочил бы сквозь стену
+// Bullet - маленький быстрый CCD-body. Без CCD проскочил бы сквозь стену
 // между fixed-step'ами. С CCD sweep'ится по пути, bounce'ается на restitution.
 class Bullet : public GameObject {
 public:
@@ -175,7 +175,7 @@ public:
         transform.SetPosition(m_Pos);
         auto* sr = AddComponent<SpriteRenderer>();
         sr->texture = MakeCircleTex();
-        sr->size    = { 0.18f, 0.18f };  // тонкая пуля — без CCD точно бы tunnel'ила
+        sr->size    = { 0.18f, 0.18f };  // тонкая пуля - без CCD точно бы tunnel'ила
         sr->color   = m_Color;
 
         auto* col = AddComponent<CircleCollider>(0.09f);
@@ -184,14 +184,14 @@ public:
 
         auto* rb = AddComponent<Rigidbody2D>();
         rb->mass        = Pi * 0.09f * 0.09f * kDensity;   // area * density (~0.04)
-        rb->restitution = 0.95f;       // высокий bounce — пуля прыгает
-        rb->linearDrag  = 0.0f;        // никакого drag — летим вечно
+        rb->restitution = 0.95f;       // высокий bounce - пуля прыгает
+        rb->linearDrag  = 0.0f;        // никакого drag - летим вечно
         rb->useGravity  = false;       // bullet'ы не падают
         rb->velocity    = m_Vel;
 
         // CCD: чтобы пуля на 80+ м/с не tunnel'ила.
         rb->useCCD      = true;
-        rb->ccdMinSpeed = 20.0f;       // ниже — обычный teleport (дешевле)
+        rb->ccdMinSpeed = 20.0f;       // ниже - обычный teleport (дешевле)
     }
 private:
     Vec2  m_Pos;
@@ -200,7 +200,7 @@ private:
     std::shared_ptr<Graphics::Texture> m_Tex;
 };
 
-// Box body — динамический box, заметно вращается от off-center hits.
+// Box body - динамический box, заметно вращается от off-center hits.
 class Box : public GameObject {
 public:
     Box(Vec2 pos, Vec2 size, Color color, float initialAngle = 0.0f)
@@ -217,7 +217,7 @@ public:
 
         auto* col = AddComponent<BoxCollider>(m_Size);
         col->isTrigger = false;
-        col->friction  = 0.6f;     // выше чем у мячиков — для красивого stacking
+        col->friction  = 0.6f;     // выше чем у мячиков - для красивого stacking
 
         auto* rb = AddComponent<Rigidbody2D>();
         rb->mass        = m_Size.x * m_Size.y * kDensity;  // area * density
@@ -242,7 +242,7 @@ public:
         if (!cam) return;
         const Vec2 mouseWorld = cam->ScreenToWorld(Input::MousePosition());
 
-        // LMB — спавн шарика.
+        // LMB - спавн шарика.
         if (Input::IsMousePressed(Input::MouseButton::Left)) {
             std::uniform_real_distribution<float> rRad(0.25f, 0.6f);
             std::uniform_real_distribution<float> rCol(0.4f, 1.0f);
@@ -250,7 +250,7 @@ public:
             const Color col{ rCol(m_Rng), rCol(m_Rng), rCol(m_Rng), 1.0f };
             GetScene()->Instantiate<Ball>(mouseWorld, r, col);
         }
-        // RMB — спавн box'а (демонстрирует angular dynamics).
+        // RMB - спавн box'а (демонстрирует angular dynamics).
         if (Input::IsMousePressed(Input::MouseButton::Right)) {
             std::uniform_real_distribution<float> rSize(0.6f, 1.2f);
             std::uniform_real_distribution<float> rCol(0.4f, 1.0f);
@@ -259,7 +259,7 @@ public:
             const Color col{ rCol(m_Rng), rCol(m_Rng), rCol(m_Rng), 1.0f };
             GetScene()->Instantiate<Box>(mouseWorld, sz, col, rAng(m_Rng));
         }
-        // MMB — спавн polygon'а (пентагон / гексагон / heptagon).
+        // MMB - спавн polygon'а (пентагон / гексагон / heptagon).
         if (Input::IsMousePressed(Input::MouseButton::Middle)) {
             std::uniform_int_distribution<int>   rSides(5, 7);
             std::uniform_real_distribution<float> rR(0.4f, 0.7f);
@@ -267,7 +267,7 @@ public:
             const Color col{ rCol(m_Rng), rCol(m_Rng), rCol(m_Rng), 1.0f };
             GetScene()->Instantiate<Polygon>(mouseWorld, rSides(m_Rng), rR(m_Rng), col);
         }
-        // B — выстрелить CCD-пулю из центра к курсору на 80 м/с.
+        // B - выстрелить CCD-пулю из центра к курсору на 80 м/с.
         // Без CCD пуля проскочила бы стену; с CCD bounce'ается.
         if (Input::IsKeyPressed(Input::Key::B)) {
             const Vec2 dir = mouseWorld.Normalized();
@@ -296,7 +296,7 @@ public:
         auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(kWorldHalfH * 2.0f);
         cam->MakeMain();
 
-        // Стенки — пол, потолок, лево, право.
+        // Стенки - пол, потолок, лево, право.
         const Color wallC = { 0.25f, 0.32f, 0.45f, 1.0f };
         Instantiate<Wall>(Vec2{ 0.0f, -kWorldHalfH },         Vec2{ kWorldHalfW + 1.0f, 0.5f }, wallC);  // floor
         Instantiate<Wall>(Vec2{ 0.0f,  kWorldHalfH },         Vec2{ kWorldHalfW + 1.0f, 0.5f }, wallC);  // ceiling
@@ -316,7 +316,7 @@ public:
                 rRad(rng),
                 Color{ rCol(rng), rCol(rng), rCol(rng), 1.0f });
         }
-        // Начальные polygons — пентагоны / гексагоны.
+        // Начальные polygons - пентагоны / гексагоны.
         std::uniform_int_distribution<int> rSides(5, 7);
         std::uniform_real_distribution<float> rPolyR(0.4f, 0.65f);
         for (int i = 0; i < 4; ++i) {
@@ -326,7 +326,7 @@ public:
                 rPolyR(rng),
                 Color{ rCol(rng), rCol(rng), rCol(rng), 1.0f });
         }
-        // Начальные boxes — большие, вращаются от ударов.
+        // Начальные boxes - большие, вращаются от ударов.
         std::uniform_real_distribution<float> rSize(0.7f, 1.3f);
         std::uniform_real_distribution<float> rAng(-Pi * 0.25f, Pi * 0.25f);
         for (int i = 0; i < 5; ++i) {
@@ -349,7 +349,7 @@ std::unique_ptr<Scene> Spawner::MakePhysicsScene() {
 
 class Game : public Application {
 public:
-    Game() : Application({ "Fire2D — Rigidbody2D (LMB=ball RMB=box MMB=polygon B=bullet R=reset)", 1280, 720 }) {}
+    Game() : Application({ "Fire2D - Rigidbody2D (LMB=ball RMB=box MMB=polygon B=bullet R=reset)", 1280, 720 }) {}
     void OnInit() override { LoadScene(Spawner::MakePhysicsScene()); }
 };
 

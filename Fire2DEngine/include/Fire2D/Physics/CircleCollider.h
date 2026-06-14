@@ -14,7 +14,7 @@ public:
     CircleCollider() = default;
     explicit CircleCollider(float r) : radius(r) {}
 
-    // Радиус с учётом мирового масштаба объекта (берём наибольший по осям —
+    // Радиус с учётом мирового масштаба объекта (берём наибольший по осям -
     // для симметричного круга использовать неравный scale не очень осмысленно).
     float EffectiveRadius() const {
         const Vec2 s = gameObject->transform.scale();

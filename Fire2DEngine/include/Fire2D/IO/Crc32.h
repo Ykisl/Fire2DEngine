@@ -25,8 +25,8 @@ inline constexpr Crc32Table kCrc32Table{};
 
 } // namespace detail
 
-// CRC32 IEEE 802.3 — для integrity-check .fpck/.fres entries.
-// Header-only constexpr table — нужен и Engine'у, и tools, без линковки.
+// CRC32 IEEE 802.3 - для integrity-check .fpck/.fres entries.
+// Header-only constexpr table - нужен и Engine'у, и tools, без линковки.
 class Crc32 {
 public:
     void Reset() { m_State = 0xFFFFFFFFu; }

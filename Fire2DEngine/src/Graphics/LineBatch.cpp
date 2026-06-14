@@ -31,7 +31,7 @@ void LineBatch::EnsureInitialized() {
         return;
     }
 
-    // Default material — общий кэшированный Line built-in (alpha-blend живёт
+    // Default material - общий кэшированный Line built-in (alpha-blend живёт
     // в .shader-файле).
     if (!m_DefaultMaterial) {
         auto shader = BuiltinShaders::Line();
@@ -80,7 +80,7 @@ void LineBatch::Begin() {
     EnsureInitialized();
     m_InBatch   = true;
     m_LineCount = 0;
-    // Restore default material at batch start — каждый Begin начинается с известного.
+    // Restore default material at batch start - каждый Begin начинается с известного.
     m_Material  = m_DefaultMaterial;
 }
 
@@ -184,7 +184,7 @@ void LineBatch::AddCircle(Vec2 center, float radius, Fire2D::Color color, float 
     AddPolyline(pts.data(), pts.size(), color, thickness, /*closed=*/true);
 }
 
-// Legacy color-based AddPolyline — delegate в Stroke-overload.
+// Legacy color-based AddPolyline - delegate в Stroke-overload.
 void LineBatch::AddPolyline(const Vec2* pts, size_t count, Fire2D::Color color,
                               float thickness, bool closed,
                               LineJoin join, float miterLimit, int roundSegments)
@@ -214,7 +214,7 @@ void LineBatch::AddPolyline(const Vec2* pts, size_t count, const Stroke& stroke,
         SetMaterial(stroke.material);
     } else {
         SetMaterial(m_DefaultMaterial);
-        // Каждый AddPolyline rebind'ит texture на default material'е —
+        // Каждый AddPolyline rebind'ит texture на default material'е -
         // защита от cross-shape texture leak'а (несколько rope-systems с
         // разными текстурами в одном кадре). Flush per-texture-change
         // встроен через property-set дороже но safe.
@@ -320,7 +320,7 @@ void LineBatch::AddPolyline(const Vec2* pts, size_t count, const Stroke& stroke,
         const size_t vb = (i + 1) % count;
         const size_t arcA = i;
         const size_t arcB = i + 1;   // safe: arc has count+1 entries for closed, count for open (segCount-1+1 = count-1+1 = count, out-of-bounds!)
-        // Wait — open polyline arcB на последнем сегменте = count-1, arc[count-1] OK.
+        // Wait - open polyline arcB на последнем сегменте = count-1, arc[count-1] OK.
         const Vec2 startOff = offsetStart(va, i);
         const Vec2 endOff   = offsetEnd(vb, i);
         const Vec2 pa = pts[va];
@@ -405,7 +405,7 @@ void LineBatch::AddArrow(Vec2 from, Vec2 to, Fire2D::Color color, float thicknes
     if (len < 1e-6f) return;
     d.x /= len; d.y /= len;
     const float headSize = std::min(len * 0.3f, thickness * 6.0f);
-    const float c = std::cos(2.5f);   // ~143° — отвод лучей стрелки
+    const float c = std::cos(2.5f);   // ~143° - отвод лучей стрелки
     const float s = std::sin(2.5f);
     const Vec2 l{ d.x * c - d.y * s, d.x * s + d.y * c };
     const Vec2 r{ d.x * c + d.y * s, -d.x * s + d.y * c };

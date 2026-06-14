@@ -17,7 +17,7 @@ using namespace Math;
 
 class Material;
 
-// LineBatch — батчер линейных примитивов (lines) как thin-quads.
+// LineBatch - батчер линейных примитивов (lines) как thin-quads.
 // Каждая линия = 2 треугольника (4 вершины, 6 индексов). Один draw call
 // на Flush(). u_ViewProj берётся из MainCamera автоматически.
 //
@@ -49,10 +49,10 @@ public:
     // Повёрнутый OBB (центр, полуразмер, rotation в радианах).
     void AddOBB(Vec2 center, Vec2 halfSize, float rotation, Fire2D::Color color, float thickness = 0.03f);
 
-    // Окружность через polyline (больше segments — плавнее).
+    // Окружность через polyline (больше segments - плавнее).
     void AddCircle(Vec2 center, float radius, Fire2D::Color color, float thickness = 0.03f, int segments = 24);
 
-    // Ломаная из точек с честными corner join'ами. closed — замкнуть.
+    // Ломаная из точек с честными corner join'ами. closed - замкнуть.
     //
     // Join mode определяет как обрабатываются interior vertex'ы:
     //   - Miter: vertex выезжает в intersection двух offset edges. miterLimit
@@ -69,8 +69,8 @@ public:
                      int roundSegments = 6);
 
     // Полная Stroke-overload: поддерживает texture/material/tileLength/gradient.
-    // Если stroke.material != null — устанавливается через SetMaterial (flush).
-    // Иначе если stroke.texture != null — default material + texture override
+    // Если stroke.material != null - устанавливается через SetMaterial (flush).
+    // Иначе если stroke.texture != null - default material + texture override
     // (тоже flush). Per-vertex color интерполируется stroke.color → stroke.endColor
     // вдоль длины. UV.U = arcLength / tileLength (tileLength>0) или нормализованный
     // 0..1 (tileLength=0, stretch).

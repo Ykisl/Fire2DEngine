@@ -26,7 +26,7 @@ struct MaterialUboReflection {
 // MaterialConstants (пустой properties без не-текстурных полей), возвращает
 // пустой результат с totalSize=0.
 //
-// Samplers здесь не рефлексируются — их binding'и детерминированы порядком
+// Samplers здесь не рефлексируются - их binding'и детерминированы порядком
 // Texture2D-properties в AST (см. BinaryPackager).
 std::expected<MaterialUboReflection, SpirvError>
 ExtractMaterialUbo(const SpirvBlob& spirv);
@@ -34,7 +34,7 @@ ExtractMaterialUbo(const SpirvBlob& spirv);
 // Извлекает vertex layout из VS-стадии SPIR-V. resources.stage_inputs даёт
 // атрибуты с location'ами и SPIRType'ом; offset'ы и stride рассчитываются
 // автоматически (tight pack по возрастанию location). Если пользователь
-// хочет custom packing (padding, interleaved data) — может передать свой
+// хочет custom packing (padding, interleaved data) - может передать свой
 // VertexLayout в Shader::FromBinary как override.
 std::expected<RHI::VertexLayout, SpirvError>
 ExtractVertexLayout(const SpirvBlob& vertexSpirv);

@@ -19,7 +19,7 @@ namespace Fire2D {
 //   auto* tog = go->AddComponent<Toggle>();
 //   tog->targetGraphic = bg;
 //   tog->onValueChanged = [](bool on) { ... };
-//   // checkmark — отдельный Image (child или sibling)
+//   // checkmark - отдельный Image (child или sibling)
 //   tog->checkmark = checkmarkImage;
 //   tog->SetIsOn(true);  // или просто tog->isOn = true перед первым кадром
 class FIRE2D_EXPORT Toggle : public Selectable {

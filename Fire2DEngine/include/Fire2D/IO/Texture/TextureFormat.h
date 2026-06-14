@@ -5,7 +5,7 @@
 namespace Fire2D::IO {
 
 // Формат пикселей в .ftex blob'е. Mapping в RHI::PixelFormat происходит
-// на runtime при upload'е. Сейчас в v1 — только uncompressed; BC1/BC3/BC7/
+// на runtime при upload'е. Сейчас в v1 - только uncompressed; BC1/BC3/BC7/
 // ETC2 добавятся как новые значения, старые .ftex продолжат читаться.
 enum class TextureFormat : uint16_t {
     Unknown = 0,

@@ -4,7 +4,7 @@
 
 namespace Fire2D::RHI {
 
-// По умолчанию depth-тест выключен — типичный 2D-движок рисует в порядке
+// По умолчанию depth-тест выключен - типичный 2D-движок рисует в порядке
 // очереди (painter's algorithm). Включи если нужен 3D или depth-prepass.
 struct DepthState {
     bool      testEnabled  = false;

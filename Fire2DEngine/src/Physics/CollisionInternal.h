@@ -1,7 +1,7 @@
 #pragma once
 
 // Internal shared API между PhysicsWorld.cpp / Narrowphase.cpp / Queries.cpp.
-// НЕ в include/ — это implementation detail.
+// НЕ в include/ - это implementation detail.
 
 #include "Fire2D/Math/Constants.h"
 #include "Fire2D/Math/Rect.h"
@@ -15,12 +15,12 @@
 namespace Fire2D::detail {
 using namespace Math;
 
-// OBB — oriented bounding box. axisX/axisY — unit-векторы локальной системы.
+// OBB - oriented bounding box. axisX/axisY - unit-векторы локальной системы.
 struct OBB {
     Vec2 center;
     Vec2 halfSize;
     Vec2 axisX;   // (cos, sin)
-    Vec2 axisY;   // (-sin, cos) — перпендикуляр
+    Vec2 axisY;   // (-sin, cos) - перпендикуляр
 };
 
 OBB MakeOBB(const class BoxCollider* b);
@@ -34,7 +34,7 @@ bool OBBOBB     (const OBB& a, const OBB& b);
 bool CircleOBB  (Vec2 cc, float cr, const OBB& b);
 bool OBBRect    (const OBB& b, Rect queryBox);
 
-// PolygonView — non-owning view на convex polygon vertices в world-space.
+// PolygonView - non-owning view на convex polygon vertices в world-space.
 // Используется narrowphase для polygon-polygon и circle-polygon. OBB
 // конвертируется в PolygonView (4 vertices) чтобы переиспользовать
 // poly-poly SAT.
@@ -47,8 +47,8 @@ struct PolygonView {
 // Convention: normal a→b (push direction).
 //
 // Manifold возвращает 0..2 точек. Для CircleCircle/CirclePoly всегда ≤1.
-// Для OBB-OBB и Poly-Poly face-face — может быть 2 (на краях зоны касания);
-// face-vertex или vertex-vertex — 1. Multiple points критичны для angular
+// Для OBB-OBB и Poly-Poly face-face - может быть 2 (на краях зоны касания);
+// face-vertex или vertex-vertex - 1. Multiple points критичны для angular
 // dynamics: без них face-on-face контакт даёт friction в одной точке
 // посередине → бокс/полигон не перестаёт вращаться в покое.
 constexpr int kMaxContactsPerPair = 2;
@@ -57,15 +57,15 @@ int CircleCircleContact(Vec2 ca, float ra, Vec2 cb, float rb,
                          Contact out[kMaxContactsPerPair]);
 int OBBOBBContact      (const OBB& a, const OBB& b,
                          Contact out[kMaxContactsPerPair]);
-// circleIsA = true если в pair (a, b) circle — это a; нужно для правильного
+// circleIsA = true если в pair (a, b) circle - это a; нужно для правильного
 // направления normal.
 int CircleOBBContact   (Vec2 cc, float cr, const OBB& b,
                          Contact out[kMaxContactsPerPair], bool circleIsA);
 
-// Convex polygon vs convex polygon — SAT + Sutherland-Hodgman face clip.
+// Convex polygon vs convex polygon - SAT + Sutherland-Hodgman face clip.
 int PolyPolyContact    (const PolygonView& a, const PolygonView& b,
                          Contact out[kMaxContactsPerPair]);
-// circle vs convex polygon. circleIsA — circle это `a` в pair.
+// circle vs convex polygon. circleIsA - circle это `a` в pair.
 int CirclePolyContact  (Vec2 cc, float cr, const PolygonView& p,
                          Contact out[kMaxContactsPerPair], bool circleIsA);
 
@@ -75,7 +75,7 @@ int TestContact(class Collider* a, class Collider* b,
                  Contact out[kMaxContactsPerPair]);
 
 // AABB-vs-Collider contact (для SweepAABB-style kinematic queries). Снаружи
-// нет реального Collider'а для AABB — мы синтезируем axis-aligned OBB и
+// нет реального Collider'а для AABB - мы синтезируем axis-aligned OBB и
 // диспатчим под тип b (Circle/Box/Polygon). Convention normal a→b: то есть
 // направлен ОТ AABB (= a) К b. Caller должен push'ить AABB вдоль -normal *
 // penetration чтобы избавиться от overlap'а.

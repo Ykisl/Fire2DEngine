@@ -7,11 +7,11 @@
 namespace Fire2D {
 using namespace Math;
 
-// BoxCollider — OBB (oriented bounding box). Учитывает transform.rotation()
+// BoxCollider - OBB (oriented bounding box). Учитывает transform.rotation()
 // и transform.scale() объекта. Без поворота (rotation=0) ведёт себя как AABB.
 //
-// Narrowphase — SAT (separating-axis theorem) для Box-Box.
-// Circle-OBB / Ray-OBB — через преобразование в локальную систему box'а.
+// Narrowphase - SAT (separating-axis theorem) для Box-Box.
+// Circle-OBB / Ray-OBB - через преобразование в локальную систему box'а.
 class FIRE2D_EXPORT BoxCollider : public Collider {
 public:
     Vec2 size = { 1.0f, 1.0f };
@@ -31,7 +31,7 @@ public:
         return gameObject->transform.rotation();
     }
 
-    // Охватывающий AABB — для broadphase. Для повёрнутого box'а это
+    // Охватывающий AABB - для broadphase. Для повёрнутого box'а это
     // прямоугольник, обёрнутый вокруг OBB по осям мира.
     Rect GetBounds() const override {
         const Vec2 c  = WorldCenter();

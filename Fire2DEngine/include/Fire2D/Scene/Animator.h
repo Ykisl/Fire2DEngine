@@ -14,13 +14,13 @@ namespace Fire2D {
 
 class SpriteAnimator;
 
-// Animator — Unity-style state machine для управления sprite-анимациями.
+// Animator - Unity-style state machine для управления sprite-анимациями.
 // Состоит из States (каждый ссылается на SpriteAnimation) и Transitions
-// (условные переходы между states). Драйверит sibling SpriteAnimator —
+// (условные переходы между states). Драйверит sibling SpriteAnimator -
 // при смене state вызывает SpriteAnimator::Play(newAnimation).
 //
-// Parameters (Float / Bool / Int / Trigger) — типизированные значения,
-// которые читают предикаты transition. Trigger — auto-reset bool:
+// Parameters (Float / Bool / Int / Trigger) - типизированные значения,
+// которые читают предикаты transition. Trigger - auto-reset bool:
 // SetTrigger(name) → следующий transition consume'ит → sбрасывается в false.
 //
 // Lifecycle:
@@ -65,7 +65,7 @@ public:
     void SetFloat  (std::string name, float v) { m_Floats[std::move(name)] = v; }
     void SetBool   (std::string name, bool  v) { m_Bools [std::move(name)] = v; }
     void SetInt    (std::string name, int   v) { m_Ints  [std::move(name)] = v; }
-    // Trigger — auto-reset bool, sбрасывается после первого fired transition.
+    // Trigger - auto-reset bool, sбрасывается после первого fired transition.
     void SetTrigger(std::string name) { m_Triggers.insert(std::move(name)); }
     void ResetTrigger(const std::string& name) { m_Triggers.erase(name); }
 

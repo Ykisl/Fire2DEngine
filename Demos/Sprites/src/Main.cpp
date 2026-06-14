@@ -1,4 +1,4 @@
-// Демо «Sprite Batch» — тысячи спрайтов одним draw call.
+// Демо «Sprite Batch» - тысячи спрайтов одним draw call.
 
 #include <Fire2D/Fire2D.h>
 #include <cstdint>
@@ -82,7 +82,7 @@ public:
     }
 
     void OnUpdate(float dt) override {
-        // L — live-переключатель linear-пайплайна для сравнения ON/OFF.
+        // L - live-переключатель linear-пайплайна для сравнения ON/OFF.
         if (Input::IsKeyPressed(Input::Key::L)) {
             Graphics::ColorPipeline::SetLinearEnabled(!Graphics::ColorPipeline::LinearEnabled());
             UpdateStatusTitle();
@@ -126,7 +126,7 @@ private:
 
 class SpritesDemo : public Application {
 public:
-    SpritesDemo() : Application(WindowDesc{ "Fire2D — Sprites (linear)", 1280, 720 }) {}
+    SpritesDemo() : Application(WindowDesc{ "Fire2D - Sprites (linear)", 1280, 720 }) {}
     void OnInit() override {
         // Фаза 4: первый адоптер linear color-пайплайна. Текстура белая
         // (sRGB-нога no-op), зато 5000 полупрозрачных спрайтов = чистый тест

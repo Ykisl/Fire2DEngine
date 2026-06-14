@@ -11,13 +11,13 @@ enum class CullMode : uint8_t {
 };
 
 // Направление обхода вершин, считающееся «лицевой» стороной.
-// OpenGL по умолчанию — CCW (counter-clockwise).
+// OpenGL по умолчанию - CCW (counter-clockwise).
 enum class FrontFace : uint8_t {
     CCW,
     CW,
 };
 
-// Дефолт — Off: для 2D-спрайтов отсечение по граням бесполезно
+// Дефолт - Off: для 2D-спрайтов отсечение по граням бесполезно
 // (спрайты всегда фронтально к камере).
 struct CullState {
     CullMode  mode      = CullMode::Off;

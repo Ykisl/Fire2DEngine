@@ -7,8 +7,8 @@ namespace Fire2D::UI {
 
 namespace {
 
-// Найти ILayoutElement на том же GameObject'е — либо как сам GameObject
-// (LayoutGroup — multiple inheritance), либо как Component (Text/Image
+// Найти ILayoutElement на том же GameObject'е - либо как сам GameObject
+// (LayoutGroup - multiple inheritance), либо как Component (Text/Image
 // в будущем).
 ILayoutElement* FindLayoutElementOnSelf(GameObject* go) {
     if (!go) return nullptr;
@@ -30,10 +30,10 @@ void ContentSizeFitter::OnLateUpdate(float /*dt*/) {
 
     const Math::Vec2 pref = element->PreferredSize();
 
-    // Dirty-чек: если preferred не изменилась с прошлого кадра — не трогаем
+    // Dirty-чек: если preferred не изменилась с прошлого кадра - не трогаем
     // sizeDelta. Сама PreferredSize() уже посчиталась (это O(N) по детям и
     // без сторонних оракулов это unavoidable), но избегаем лишних писаний
-    // в sizeDelta — а значит и зря-вычисленных rehash'ей в LayoutGroup.
+    // в sizeDelta - а значит и зря-вычисленных rehash'ей в LayoutGroup.
     if (m_HasLast && pref.x == m_LastPref.x && pref.y == m_LastPref.y) return;
     m_LastPref = pref;
     m_HasLast  = true;

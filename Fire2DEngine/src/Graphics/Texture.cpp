@@ -32,7 +32,7 @@ std::shared_ptr<Texture> Texture::FromPixels(
     }
     // Контракт: pixels в **engine top-down convention** (row 0 = top of image,
     // PNG-natural). RHI слой (GLES3Device::CreateTexture) flip'ает на upload
-    // для GL backend'а. Если у тебя bottom-up буфер (редкий случай) — вызови
+    // для GL backend'а. Если у тебя bottom-up буфер (редкий случай) - вызови
     // `Fire2D::IO::FlipPixelsY` перед передачей сюда.
 
     RHI::TextureDesc d{};
@@ -55,7 +55,7 @@ std::shared_ptr<Texture> Texture::FromPixels(
 }
 
 std::shared_ptr<Texture> Texture::FromFile(std::string_view path, const TextureOptions& opts) {
-    // Читаем bytes с диска (без VFS — это direct disk-path API, для VFS
+    // Читаем bytes с диска (без VFS - это direct disk-path API, для VFS
     // используй Assets::LoadTexture → AssetManager::ReadAssetBytes).
     std::string path_str(path);
     std::ifstream f(path_str, std::ios::binary | std::ios::ate);
@@ -156,13 +156,13 @@ std::shared_ptr<Texture> Texture::FromTextureBlob(
 }
 
 std::shared_ptr<Texture> Texture::FromMemory(const void* data, size_t size, const TextureOptions& opts) {
-    // Detect F2DT magic — это pre-baked .ftex, fast-path без decode'а.
+    // Detect F2DT magic - это pre-baked .ftex, fast-path без decode'а.
     if (size >= sizeof(IO::TextureHeader) &&
         std::memcmp(data, IO::kTextureBinaryMagic, 4) == 0) {
         return FromTextureBlob(data, size, opts);
     }
 
-    // PNG/JPG/TGA/BMP — через canonical DecodePng (всегда flip к GL convention).
+    // PNG/JPG/TGA/BMP - через canonical DecodePng (всегда flip к GL convention).
     auto img = IO::DecodePng(data, size);
     if (!img.ok()) {
         FIRE2D_ERROR(std::string("Texture::FromMemory decode failed: ") +
@@ -231,7 +231,7 @@ Texture::DecodedTexture Texture::DecodeFromMemory(
         return out;
     }
 
-    // PNG/JPG/TGA/BMP — DecodePng thread-safe (manual flip, не global stbi).
+    // PNG/JPG/TGA/BMP - DecodePng thread-safe (manual flip, не global stbi).
     auto img = IO::DecodePng(data, size);
     if (!img.ok()) {
         FIRE2D_ERROR(std::string("Texture::DecodeFromMemory: ") +
@@ -292,10 +292,10 @@ std::shared_ptr<Texture> Texture::CreateFromDecoded(
 namespace {
 
 // Создать 1×1 RGBA8 текстуру с заданным цветом, кешировать через weak_ptr.
-// Вся «жирная часть» — путь через FromPixels — одинаковая, поэтому фабрики
+// Вся «жирная часть» - путь через FromPixels - одинаковая, поэтому фабрики
 // различаются только пакованным RGBA-словом.
 std::shared_ptr<Texture> Make1x1(uint32_t rgba) {
-    // 1×1 — flip symmetric, opts default'а хватает.
+    // 1×1 - flip symmetric, opts default'а хватает.
     return Texture::FromPixels(&rgba, 1, 1, RHI::PixelFormat::RGBA8, TextureOptions{});
 }
 
@@ -325,7 +325,7 @@ std::shared_ptr<Texture> Texture::Gray() {
 
 std::shared_ptr<Texture> Texture::Normal() {
     static std::weak_ptr<Texture> s_Cached;
-    // (0.5, 0.5, 1, 1) — нейтральная нормаль в tangent-space (z up).
+    // (0.5, 0.5, 1, 1) - нейтральная нормаль в tangent-space (z up).
     return CachedSolid(0xFFFF8080u, s_Cached);
 }
 

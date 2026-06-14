@@ -9,7 +9,7 @@
 
 namespace Fire2D {
 
-// OnAttach, SnapshotPreStep, RenderPositionOverride, RenderRotationOverride —
+// OnAttach, SnapshotPreStep, RenderPositionOverride, RenderRotationOverride -
 // унаследованы от Body2D, ничего здесь не нужно переопределять.
 
 void Rigidbody2D::ApplyImpulseAt(Math::Vec2 impulse, Math::Vec2 worldPoint) {
@@ -30,10 +30,10 @@ void Rigidbody2D::RecomputeInertia() {
         inertia = 0.0f;
         return;
     }
-    // Берём первый sibling-collider — пользователи обычно держат один.
+    // Берём первый sibling-collider - пользователи обычно держат один.
     // Для composite (несколько colliders на одном объекте) пользователь
     // должен задать inertia вручную; auto-compute это конвенция для
-    // типичного case "одно тело — один shape".
+    // типичного case "одно тело - один shape".
     if (auto* circle = gameObject->GetComponent<CircleCollider>()) {
         const float r = circle->EffectiveRadius();
         inertia = 0.5f * mass * r * r;
@@ -48,7 +48,7 @@ void Rigidbody2D::RecomputeInertia() {
     }
     if (auto* poly = gameObject->GetComponent<PolygonCollider>()) {
         // Polygon moment of inertia (около centroid'а, предполагаем что local
-        // origin = centroid — для PolygonCollider::Regular это так автоматом).
+        // origin = centroid - для PolygonCollider::Regular это так автоматом).
         // Formula:
         //   A   = ½·|Σ cross(v_i, v_{i+1})|
         //   I/ρ = (1/12)·Σ |cross(v_i, v_{i+1})| · (v_i·v_i + v_i·v_{i+1} + v_{i+1}·v_{i+1})
@@ -76,7 +76,7 @@ void Rigidbody2D::RecomputeInertia() {
         else              inertia = 0.0f;
         return;
     }
-    // Нет collider'а — нечего вращать осмысленно; оставляем 0 (что эквивалентно
+    // Нет collider'а - нечего вращать осмысленно; оставляем 0 (что эквивалентно
     // "бесконечная инерция, угловые impulse'ы игнорируются").
 }
 

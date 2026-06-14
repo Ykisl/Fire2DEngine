@@ -35,7 +35,7 @@ namespace Fire2D {
 Application::Application(const WindowDesc& desc)
     : m_PendingDesc(desc) {
     // Никакая infrastructure не создаётся в constructor'е. Дано пользователю
-    // override'ить OnPreInit(WindowDesc&) и поменять settings — Window/RHI
+    // override'ить OnPreInit(WindowDesc&) и поменять settings - Window/RHI
     // создаются позже в Run() → InitInfrastructure().
 }
 
@@ -66,9 +66,9 @@ void Application::InitInfrastructure() {
     Graphics::SetCurrentDevice(m_Device.get());
     Assets::SetCurrent(&m_Assets);
 
-    // Звуковой движок — старт до сцены, чтобы OnLoad мог использовать Audio.
+    // Звуковой движок - старт до сцены, чтобы OnLoad мог использовать Audio.
     if (!m_Audio.Init()) {
-        FIRE2D_WARN("AudioEngine init failed — звук будет недоступен");
+        FIRE2D_WARN("AudioEngine init failed - звук будет недоступен");
     }
     Audio::SetCurrent(&m_Audio);
 
@@ -80,9 +80,9 @@ void Application::InitInfrastructure() {
     });
 
     FIRE2D_INFO("Fire2D Application initialized");
-    // RHI-provided time source — на backend'ах с accurate present timestamps
+    // RHI-provided time source - на backend'ах с accurate present timestamps
     // (D3D11/Vulkan/GLX Linux) даёт display-anchored время, на fallback'ах
-    // (текущий GLES3 Windows) — std::chrono::steady_clock. См. IRenderDevice::
+    // (текущий GLES3 Windows) - std::chrono::steady_clock. См. IRenderDevice::
     // GetTime / HasAccuratePresentTime для capability quering.
     m_AppStartTime    = m_Device->GetTime();
     m_TotalDtReturned = 0.0;
@@ -122,7 +122,7 @@ void Application::InitInfrastructure() {
 
 void Application::UpdateTargetInterval() {
     // Priority: explicit targetFps > monitor refresh. Если ни того ни другого
-    // нет — snap полностью отключён, raw dt forward'ится.
+    // нет - snap полностью отключён, raw dt forward'ится.
     if (m_TargetFps > 0) {
         m_TargetInterval = 1.0 / (double)m_TargetFps;
     } else if (m_RefreshRate > 0.0) {
@@ -157,12 +157,12 @@ void Application::LoadScene(std::unique_ptr<Scene> scene) {
 void Application::ApplyPendingSceneSwap() {
     if (!m_PendingScene) return;
 
-    // Tween'ы могут держать GameObject* из старой сцены — kill all
+    // Tween'ы могут держать GameObject* из старой сцены - kill all
     // (включая onKill callback'и) до уничтожения сцены.
     Animation::TweenManager::Instance().KillAll();
 
-    // Post-эффекты могут держать материалы/текстуры старой сцены — чистим стек
-    // (дефолт; persistent кросс-сценовый стек — будущее расширение). Game-code
+    // Post-эффекты могут держать материалы/текстуры старой сцены - чистим стек
+    // (дефолт; persistent кросс-сценовый стек - будущее расширение). Game-code
     // переустанавливает эффекты в новой Scene::OnLoad при необходимости.
     m_PostStack.Clear();
 
@@ -180,15 +180,15 @@ void Application::ApplyPendingSceneSwap() {
 void Application::Frame() {
     // Frame pacing. Wait до целевого present-time ДО dt-measure: game-code
     // увидит уже capped dt. Sleep большую часть, busy-wait последние ~1.5ms
-    // — Windows sleep_for имеет ±1ms погрешность. При hitch'е (debug pause,
+    // - Windows sleep_for имеет ±1ms погрешность. При hitch'е (debug pause,
     // поток отвлёкся надолго) re-sync, не догоняя frame'а burst'ом.
     //
     // Интервал: явный targetFps cap, либо software-vsync fallback. vsync=true
     // обязан ЗНАЧИТЬ vsync: драйвер может форсить swapInterval в 0 (NVIDIA/
-    // AMD панель "Vertical sync: Off") — без этого wait'а игра спамит тысячи
+    // AMD панель "Vertical sync: Off") - без этого wait'а игра спамит тысячи
     // present'ов через DWM: рваный present-pacing (визуальный статтер при
     // корректной симуляции) и чёрные вспышки (композитор ловит back buffer
-    // до отрисовки). Когда драйверный vsync работает — swap уже отсинхронил
+    // до отрисовки). Когда драйверный vsync работает - swap уже отсинхронил
     // нас к refresh'у, wait здесь ≈ 0, оверхеда нет.
     // --- Детект драйверного vsync-override ---------------------------------
     // Wall-clock интервал между входами в Frame() (независим от GetTime и
@@ -322,7 +322,7 @@ void Application::Frame() {
 
     // Очистить strong-refs на ассеты, загруженные в ПРЕДЫДУЩЕМ кадре.
     // Логика: всё что было загружено через Assets::LoadX в кадре N, живо
-    // как минимум до начала кадра N+1 — у game-code'а full frame чтобы
+    // как минимум до начала кадра N+1 - у game-code'а full frame чтобы
     // сохранить shared_ptr куда-то постоянно. Защищает от weak-cache trap
     // (см. AssetManager::EndFrameKeepAlive).
     m_Assets.EndFrameKeepAlive();
@@ -333,9 +333,9 @@ void Application::Frame() {
     // Делаем то что Unity на D3D получает бесплатно: snap к ближайшему
     // N*(1/refreshRate) если в tolerance. Drift копится в rawDt =
     // realElapsed - totalReturned, поэтому сумма всех dt сходится к
-    // wall-clock — таймеры/cooldown'ы не плывут (5s timer срабатывает ровно
+    // wall-clock - таймеры/cooldown'ы не плывут (5s timer срабатывает ровно
     // через 5s wall-clock). Frame drop (33ms кадр) snap'ается к 2*interval
-    // — корректно как двойной шаг, не сбрасывает carry.
+    // - корректно как двойной шаг, не сбрасывает carry.
     const double tNow       = m_Device->GetTime();
     const double realElapsed = tNow - m_AppStartTime;
     // rawDt может выйти ОТРИЦАТЕЛЬНЫМ: VBLANK-anchored GetTime - ступенчатая
@@ -388,13 +388,13 @@ void Application::Frame() {
         }
     }
     m_TotalDtReturned += (double)dt;
-    // Экспортируем dt как Time::DeltaTime() — Unity-equivalent для game-code'а.
+    // Экспортируем dt как Time::DeltaTime() - Unity-equivalent для game-code'а.
     Time::SetDeltaTime(dt);
     // Передаём dt в GraphicsContext, чтобы Shader::Bind мог заполнить
     // u_DeltaTime в EngineConstants UBO.
     Graphics::SetFrameDeltaTime(dt);
 
-    // Hot-reload шейдеров — дросселено внутри (полл раз в 0.5s), no-op
+    // Hot-reload шейдеров - дросселено внутри (полл раз в 0.5s), no-op
     // если EnableShaderHotReload не был вызван пользователем.
     m_Assets.TickHotReload();
 
@@ -409,19 +409,19 @@ void Application::Frame() {
         return;
     }
 
-    // Tween advance — раньше Scene::Update, чтобы tweened-значения
+    // Tween advance - раньше Scene::Update, чтобы tweened-значения
     // (position/color/etc) были актуальны на момент пользовательских OnUpdate.
     Animation::TweenManager::Instance().Tick(dt);
 
-    // Фиксированный шаг — вызывает OnFixedUpdate у объектов 0..N раз за кадр.
-    // Source of truth — Time::FixedDeltaTime() (Unity-style).
+    // Фиксированный шаг - вызывает OnFixedUpdate у объектов 0..N раз за кадр.
+    // Source of truth - Time::FixedDeltaTime() (Unity-style).
     const float fixedStep = Time::FixedDeltaTime();
 
     // dt-snap: если измеренный dt близок к целому числу fixedStep'ов, кормим
     // accumulator РОВНО этим числом. Стабилизирует leftover ≈ 0 при
     // physics_rate == render_rate, убирая alpha-дрейф от того, что реальный
     // monitor refresh не идеально совпадает с fixedStep (59.94 vs 60.000,
-    // ±vsync slip). Game logic (Scene::Update, tweens) видит исходный dt —
+    // ±vsync slip). Game logic (Scene::Update, tweens) видит исходный dt -
     // snap'аем только то, что идёт в physics integrator.
     // Tol 2ms: > typical vsync jitter (±0.5ms), < явный hitch (5ms+) который
     // маскировать нельзя.
@@ -445,19 +445,19 @@ void Application::Frame() {
         m_FixedAccum -= fixedStep;
     }
 
-    // Render-time interpolation alpha — доля следующего fixed step'а,
+    // Render-time interpolation alpha - доля следующего fixed step'а,
     // накопившаяся к моменту рендера. SpriteBatch и camera follow используют
     // для lerp(prev, cur, alpha) → плавное движение независимо от variance
     // compute-dt vs uniform vsync display rate (классическая Glenn Fiedler
     // "Fix Your Timestep!" interpolation).
     Graphics::SetRenderAlpha(m_FixedAccum / fixedStep);
 
-    // Переменный шаг — вызывает OnUpdate у объектов один раз.
+    // Переменный шаг - вызывает OnUpdate у объектов один раз.
     m_Scene->Update(dt);
 
     RenderOnly();
 
-    // Смена сцены — в конце кадра, после рендера.
+    // Смена сцены - в конце кадра, после рендера.
     ApplyPendingSceneSwap();
 }
 
@@ -476,7 +476,7 @@ void Application::RenderOnly() {
     // RT-путь активен если включён linear-пайплайн ЛИБО есть активные post-
     // эффекты (пост форсит scene→RT независимо от linear-toggle). Формат RT:
     // linear → RGBA8_SRGB (перцептуальный store, как раньше), non-linear+post
-    // → RGBA8 (сырой store, без sRGB-кодирования). Если RT не создался —
+    // → RGBA8 (сырой store, без sRGB-кодирования). Если RT не создался -
     // fallback на legacy прямой рендер в backbuffer.
     const bool linear   = Graphics::ColorPipeline::LinearEnabled();
     const bool needPost = m_PostStack.HasActiveEffects();
@@ -491,7 +491,7 @@ void Application::RenderOnly() {
         m_Device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
         // Сцена: SpriteBatch для SpriteRenderer'ов + OnRender для каждого объекта.
         m_Scene->Render();
-        // Инфраструктурный оверлей (ImGui, debug) — Application-уровень.
+        // Инфраструктурный оверлей (ImGui, debug) - Application-уровень.
         OnRender();
         m_Window->SwapBuffers();
         m_Rendering = false;
@@ -501,7 +501,7 @@ void Application::RenderOnly() {
     // ── RT-путь (linear ИЛИ активный post) ──────────────────────────────────
     m_Device->BindRenderTarget(m_SceneRT->Handle());  // auto-viewport = RT size
     // clearColor линеаризуется ТОЛЬКО под linear (operand в linear-пространстве
-    // sRGB8-RT; glClear кодирует linear→sRGB на store). Под non-linear RT —
+    // sRGB8-RT; glClear кодирует linear→sRGB на store). Под non-linear RT -
     // сырой clearColor (gamma-space store), как в legacy.
     m_Device->SetClearColor(linear
         ? Graphics::ColorPipeline::ToRender(m_Scene->clearColor)
@@ -516,13 +516,13 @@ void Application::RenderOnly() {
     // иначе gamma-space (RGBA8). Пост-цепочка сохраняет это цвет-пространство.
     Graphics::PostProcessResult finalFrame;
     if (needPost) {
-        // INVARIANT: MainCamera остаётся камерой сцены (Execute гардит null) —
+        // INVARIANT: MainCamera остаётся камерой сцены (Execute гардит null) -
         // EngineConstants (u_InvViewProj) во время post отражают мир сцены.
         // Рабочий формат интермедиатов:
-        //  - linear + float-RT есть: RGBA16F — истинная linear-цепочка без
+        //  - linear + float-RT есть: RGBA16F - истинная linear-цепочка без
         //    per-stage 8-бит requantization (нет banding в градиентах);
         //  - linear, float-RT нет (GLES3/WebGL2 без EXT_color_buffer_float):
-        //    RGBA8_SRGB — тоже linear-цепочка (sRGB сэмпл авто-декодит / store
+        //    RGBA8_SRGB - тоже linear-цепочка (sRGB сэмпл авто-декодит / store
         //    кодит), но 8-бит perceptual точность per stage. Не молчим о no-post;
         //  - non-linear: RGBA8 (gamma-space, как сцена).
         const RHI::PixelFormat workFmt =
@@ -556,7 +556,7 @@ bool Application::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFm
     o.sampleCount = 1;                             // non-MSAA: избегаем флаки sRGB-MSAA (TODO MSAA)
     o.filter      = RHI::TextureFilter::Linear;    // present 1:1 (Linear==Nearest на integer-
                                                    // aligned), но stage-0 post (рефракция/blur)
-                                                   // сэмплит со смещением — Linear интерполирует
+                                                   // сэмплит со смещением - Linear интерполирует
     o.debugName   = "EngineSceneRT";
     m_SceneRT = Graphics::RenderTexture::Create(w, h, o);
     if (m_SceneRT) {
@@ -568,11 +568,11 @@ bool Application::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFm
 }
 
 void Application::PresentFrame(const Graphics::PostProcessResult& result) {
-    // Lazy-init present-ресурсов. Шейдер — движковый built-in LinearPresent
+    // Lazy-init present-ресурсов. Шейдер - движковый built-in LinearPresent
     // (HLSL → Fire2DShaderc → мульти-таргет .fgs). НИКАКОГО backend-специфичного
-    // GLSL в Application — RHI-абстракция не протекает, present-pass портируется
-    // на Vulkan/D3D/Metal автоматически. VS — passthrough (a_Pos уже clip-space,
-    // без камеры/u_ViewProj), FS — OETF.
+    // GLSL в Application - RHI-абстракция не протекает, present-pass портируется
+    // на Vulkan/D3D/Metal автоматически. VS - passthrough (a_Pos уже clip-space,
+    // без камеры/u_ViewProj), FS - OETF.
     if (!m_PresentMat) {
         auto shader = Graphics::BuiltinShaders::LinearPresent();
         if (!shader) {
@@ -625,7 +625,7 @@ void Application::Run() {
     // 3. Сценовый init.
     OnInit();
 
-    // Если OnInit вызвал LoadScene — применить сразу, до первого кадра.
+    // Если OnInit вызвал LoadScene - применить сразу, до первого кадра.
     ApplyPendingSceneSwap();
 
 #ifdef __EMSCRIPTEN__

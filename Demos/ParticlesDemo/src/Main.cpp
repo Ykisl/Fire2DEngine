@@ -1,15 +1,15 @@
-// ParticlesDemo — три эффекта в одной сцене:
+// ParticlesDemo - три эффекта в одной сцене:
 //
-// 1. Падающие листья (continuous) — emitter растянут по верху экрана,
+// 1. Падающие листья (continuous) - emitter растянут по верху экрана,
 //    низкая gravity, sin-ветер по X, rotation, fade-out gradient,
 //    4 цветных варианта sprite'а.
 //
-// 2. Фонтан со splash через SubEmitter — emitter снизу в центре, Cone
+// 2. Фонтан со splash через SubEmitter - emitter снизу в центре, Cone
 //    направлен вверх, высокая начальная скорость, gravity. На событии
 //    Death каждая капля spawn'ит mini-splash через SubEmitter (5 капелек
 //    в стороны, очень короткая lifetime).
 //
-// 3. Burst на клик — LMB прямой Emit(30) в позицию мыши на отдельной
+// 3. Burst на клик - LMB прямой Emit(30) в позицию мыши на отдельной
 //    leaf-системе. Имитация "пробежал сквозь кучу листьев".
 
 #include <Fire2D/Fire2D.h>
@@ -46,7 +46,7 @@ std::shared_ptr<Graphics::Texture> MakeCircleTex(uint32_t rgb, int N = 32) {
         RHI::PixelFormat::RGBA8, Graphics::TextureOptions{});
 }
 
-// Лист — продолговатый овал. axisRatio < 1 → вытянут по Y, > 1 → по X.
+// Лист - продолговатый овал. axisRatio < 1 → вытянут по Y, > 1 → по X.
 std::shared_ptr<Graphics::Texture> MakeLeafTex(uint32_t rgb, float axisRatio = 0.55f) {
     constexpr int N = 32;
     std::vector<uint32_t> px(N * N);
@@ -67,7 +67,7 @@ std::shared_ptr<Graphics::Texture> MakeLeafTex(uint32_t rgb, float axisRatio = 0
 
 // --- Scene ------------------------------------------------------------------
 
-// Cursor — GameObject который слушает мышь и дёргает burst.
+// Cursor - GameObject который слушает мышь и дёргает burst.
 class CursorEmitter : public GameObject {
 public:
     explicit CursorEmitter(ParticleSystem* burst) : m_Burst(burst) {}
@@ -203,7 +203,7 @@ public:
 
         fountain->render.textures = { MakeCircleTex(0x00FFFFFF, 16) };
 
-        // SubEmitter: на смерть капли — splash burst.
+        // SubEmitter: на смерть капли - splash burst.
         fountain->subEmitters.enabled = true;
         fountain->subEmitters.emitters.push_back(SubEmitter{
             .target          = splash,
@@ -264,7 +264,7 @@ private:
 
 class Game : public Application {
 public:
-    Game() : Application(WindowDesc{ "Fire2D — Particles Demo", 1280, 720 }) {}
+    Game() : Application(WindowDesc{ "Fire2D - Particles Demo", 1280, 720 }) {}
     void OnInit() override { LoadScene(std::make_unique<DemoScene>()); }
 };
 

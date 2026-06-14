@@ -10,7 +10,7 @@ namespace Fire2D::IO {
 
 // Header .ftex blob'а. После него идёт mipchain: mip0 = первые
 // width*height*bpp байт, mip1 = (width/2)*(height/2)*bpp, и т.д. mipCount раз.
-// Если mipCount == 1 — только mip 0.
+// Если mipCount == 1 - только mip 0.
 struct TextureHeader {
     char          magic[4];      // 'F2DT'
     uint16_t      version;       // == kTextureBinaryVersion

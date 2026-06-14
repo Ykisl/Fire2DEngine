@@ -1,4 +1,4 @@
-# Fire2DProjectSettings.cmake — запечь ProjectSettings проекта в бинарь.
+# Fire2DProjectSettings.cmake - запечь ProjectSettings проекта в бинарь.
 #
 # Usage:
 #   fire2d_add_project_settings(TARGET <exe>

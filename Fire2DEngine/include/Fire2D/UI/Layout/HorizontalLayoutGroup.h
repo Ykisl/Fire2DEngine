@@ -11,7 +11,7 @@ namespace Fire2D::UI {
 // Использует sizeDelta каждого ребёнка как его "натуральный" размер
 // (не override'ит). Вертикально центрирует по interior-area.
 //
-// alignment — горизонтальное выравнивание блока детей внутри container'а:
+// alignment - горизонтальное выравнивание блока детей внутри container'а:
 // Left = pack от левого края, Center = центрирован, Right = от правого.
 class FIRE2D_EXPORT HorizontalLayoutGroup : public LayoutGroup {
 public:

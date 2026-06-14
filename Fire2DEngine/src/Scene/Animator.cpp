@@ -86,7 +86,7 @@ void Animator::EnterState(const std::string& stateName) {
     if (it->second.onEnter) it->second.onEnter();
 }
 
-// EvalTransitions — проверяет all-state потом from-current; первый
+// EvalTransitions - проверяет all-state потом from-current; первый
 // удовлетворённый transition выполняется. Возвращает true если перешли.
 bool Animator::EvalTransitions() {
     const float dur = CurrentStateDuration();
@@ -103,7 +103,7 @@ bool Animator::EvalTransitions() {
         if (t.condition && !t.condition(*this)) continue;
 
         EnterState(t.to);
-        // Consume все triggers — fire'нувший transition их съедает,
+        // Consume все triggers - fire'нувший transition их съедает,
         // даже если condition напрямую их не читал (Unity-style).
         m_Triggers.clear();
         return true;
@@ -117,7 +117,7 @@ void Animator::OnStart() {
     if (gameObject) {
         m_Player = gameObject->GetComponent<SpriteAnimator>();
         if (!m_Player) {
-            FIRE2D_WARN("Animator requires sibling SpriteAnimator on same GameObject — "
+            FIRE2D_WARN("Animator requires sibling SpriteAnimator on same GameObject - "
                          "no animation will play.");
         }
     }

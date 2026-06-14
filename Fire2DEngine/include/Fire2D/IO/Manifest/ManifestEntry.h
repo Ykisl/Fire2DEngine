@@ -11,10 +11,10 @@ namespace Fire2D::IO {
 // Один ассет в манифесте. Path и group хранятся в общем string pool
 // блобa, поля offset/len ссылаются туда.
 //
-// Priority — relative порядок загрузки (выше = раньше). При sequential
+// Priority - relative порядок загрузки (выше = раньше). При sequential
 // preload entries сортируются по убыванию priority.
 //
-// fontPixelSize — only для type == Font. Иначе 0.
+// fontPixelSize - only для type == Font. Иначе 0.
 struct ManifestEntry {
     ManifestAssetType type;
     uint16_t          priority;       // 0..65535 (выше = раньше)

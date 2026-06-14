@@ -31,7 +31,7 @@ using Math::Vec2;
 //   };
 //
 // Любое изменение layout'а ломает совместимость с уже скомпилированными
-// .fgs — поднимай Shading::kShaderBinaryVersion в этом случае.
+// .fgs - поднимай Shading::kShaderBinaryVersion в этом случае.
 struct EngineConstantsLayout {
     Mat4 u_ViewProj      {};   // offset 0   (64 bytes)
     Mat4 u_View          {};   // offset 64  (64 bytes)
@@ -43,19 +43,19 @@ struct EngineConstantsLayout {
     Math::Vec4 u_Resolution {};   // offset 240 (16 bytes)
     Math::Vec4 u_SinTime    {};   // offset 256 (16 bytes)
     Math::Vec4 u_CosTime    {};   // offset 272 (16 bytes)
-    Mat4 u_InvViewProj   {};   // offset 288 (64 bytes) — screen→world для post-fx
+    Mat4 u_InvViewProj   {};   // offset 288 (64 bytes) - screen→world для post-fx
     // total 352 bytes
 };
 
 // u_CosTime кончается на 288 (= 18*16, выровнено по 16); std140-выравнивание
 // mat4 = 16, поэтому u_InvViewProj ложится на offset 288 БЕЗ вставленного
-// паддинга — все прежние offset'ы неизменны, новый размер 352 (кратно 16).
+// паддинга - все прежние offset'ы неизменны, новый размер 352 (кратно 16).
 static_assert(sizeof(EngineConstantsLayout) == 352,
               "EngineConstants layout must be exactly 352 bytes for std140");
 static_assert(offsetof(EngineConstantsLayout, u_InvViewProj) == 288,
               "u_InvViewProj must append at offset 288 (zero std140 padding)");
 
-// Binding point — то же значение, что Fire2DShaderc записал в шейдер.
+// Binding point - то же значение, что Fire2DShaderc записал в шейдер.
 inline constexpr uint32_t kEngineConstantsBinding   = 0;
 inline constexpr uint32_t kMaterialConstantsBinding = 1;
 

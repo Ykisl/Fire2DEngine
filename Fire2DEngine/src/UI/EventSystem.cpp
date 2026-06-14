@@ -60,7 +60,7 @@ void EventSystem::OnUpdate(float /*dt*/) {
         }
 
         // Эксклюзивный фокус: новый Selectable под кликом перехватывает
-        // выделение. Если кликнули в пустоту — снимаем все выделения.
+        // выделение. Если кликнули в пустоту - снимаем все выделения.
         Selectable* newSel = m_PressTarget
             ? m_PressTarget->GetComponent<Selectable>()
             : nullptr;

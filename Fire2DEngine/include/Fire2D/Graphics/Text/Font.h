@@ -14,7 +14,7 @@ namespace Fire2D::Graphics {
 // Растровый или SDF шрифт. Атлас и метрики пекутся offline инструментом
 // Tools/Fire2DFontc и хранятся в .fnt-файле (см. Graphics/Text/FontBinary.h).
 // В runtime движок только загружает blob, разворачивает glyph table и
-// заливает atlas в GPU — никакого stb_truetype, никакой ttf-обработки.
+// заливает atlas в GPU - никакого stb_truetype, никакой ttf-обработки.
 //
 // При рендере текста любого fontSize'а UI слой шкалирует glyph quads
 // относительно baseSize, под который пёкся атлас.
@@ -22,7 +22,7 @@ class FIRE2D_EXPORT Font {
 public:
     using Glyph = FontGlyph;
 
-    // Загрузка .fnt-файла. pixelSize игнорируется — он определяется при bake.
+    // Загрузка .fnt-файла. pixelSize игнорируется - он определяется при bake.
     // Аргумент оставлен для симметрии с AssetManager::LoadFont (ключ кэша).
     static std::shared_ptr<Font> FromFile  (std::string_view path,
                                             float pixelSize = 64.0f);
@@ -40,7 +40,7 @@ public:
 
     const std::shared_ptr<Texture>& Atlas()     const { return m_Atlas;    }
 
-    // True если атлас — SDF (distance field), false если простой растер.
+    // True если атлас - SDF (distance field), false если простой растер.
     // UI слой использует это для выбора шейдера (SDF_Text vs Sprite).
     bool  IsSdf()      const { return m_IsSdf;  }
     int   SdfPadding() const { return m_SdfPadding; }

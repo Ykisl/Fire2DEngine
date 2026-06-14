@@ -7,7 +7,7 @@ namespace Fire2D::Animation {
 // Зачем: Tween factories строят apply lambda сразу при создании TweenImpl,
 // но в составе Sequence все children создаются ДО запуска sequence'а. Если
 // захватить `start` eager'но в factory, second-stage children получат
-// snapshot ДО первого stage'а — и анимация второго stage'а получит
+// snapshot ДО первого stage'а - и анимация второго stage'а получит
 // start == target == исходное значение, instant-snap без анимации.
 //
 // Решение: оборачиваем start в shared_ptr<LazyStart<T>>, lambda при первом

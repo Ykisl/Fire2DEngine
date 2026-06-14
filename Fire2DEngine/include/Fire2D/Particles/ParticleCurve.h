@@ -6,10 +6,10 @@
 namespace Fire2D::Particles {
 
 // Multi-key piecewise-linear curve. Keys отсортированы по time∈[0,1],
-// value — произвольный float. Используется для VelocityOverLifetime
+// value - произвольный float. Используется для VelocityOverLifetime
 // (scale-множитель), SizeOverLifetime, RotationOverLifetime.
 //
-// Eval(t) — линейная интерполяция между соседними keys; вне диапазона
+// Eval(t) - линейная интерполяция между соседними keys; вне диапазона
 // clamp'ится к крайним. Пустая curve возвращает 1.0 (identity множитель).
 //
 // Конструкторы: либо AddKey(t, v) в порядке роста t, либо передать
@@ -24,15 +24,15 @@ public:
     ParticleCurve() = default;
     ParticleCurve(std::initializer_list<ParticleKey> keys);
 
-    // Constant curve — все значения = v.
+    // Constant curve - все значения = v.
     static ParticleCurve Constant(float v);
-    // Линейная — start → end.
+    // Линейная - start → end.
     static ParticleCurve Linear(float start, float end);
 
     void AddKey(float time, float value);
     void Clear() { m_Keys.clear(); }
 
-    // t ∈ [0,1] — за пределами clamp. Возвращает 1.0 если curve пуста.
+    // t ∈ [0,1] - за пределами clamp. Возвращает 1.0 если curve пуста.
     float Evaluate(float t) const;
 
     bool Empty() const { return m_Keys.empty(); }

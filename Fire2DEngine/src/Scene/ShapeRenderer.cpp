@@ -27,7 +27,7 @@ Vec2 EvalQuadBezier(float t, Vec2 p0, Vec2 c1, Vec2 p2) {
              u * u * p0.y + 2.0f * u * t * c1.y + t * t * p2.y };
 }
 
-// Centripetal Catmull-Rom (α=0.5) — стандартная формула. Возвращает
+// Centripetal Catmull-Rom (α=0.5) - стандартная формула. Возвращает
 // интерполированную точку на сегменте [p1, p2] для t ∈ [0, 1].
 Vec2 EvalCatmullRom(float t, Vec2 p0, Vec2 p1, Vec2 p2, Vec2 p3) {
     constexpr float alpha = 0.5f;
@@ -208,7 +208,7 @@ void ShapeRenderer::RenderTo(Graphics::LineBatch& batch) const {
         world.reserve(local.size());
         for (const Vec2& p : local) world.push_back(toWorld(p));
 
-        // Stroke-overload — поддерживает gradient/texture/material/tileLength.
+        // Stroke-overload - поддерживает gradient/texture/material/tileLength.
         batch.AddPolyline(world.data(), world.size(), shape.stroke, closed);
     }
 }

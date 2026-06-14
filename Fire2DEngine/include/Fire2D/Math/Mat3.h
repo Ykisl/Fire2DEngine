@@ -71,7 +71,7 @@ struct Mat3 {
         };
     }
 
-    // Применить как 2D-трансформ: результат — Vec2, w=1 подразумевается.
+    // Применить как 2D-трансформ: результат - Vec2, w=1 подразумевается.
     Vec2 TransformPoint(Vec2 p) const {
         Vec3 r = (*this) * Vec3{ p.x, p.y, 1.0f };
         return { r.x, r.y };

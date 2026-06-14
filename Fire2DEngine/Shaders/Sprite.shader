@@ -1,11 +1,11 @@
 // Стандартный спрайтовый шейдер: текстура * vertex-color * tint.
 // Опционально alpha-test через ALPHA_TEST keyword.
 //
-// Пользователь пишет обычный HLSL без cbuffer/register — Fire2DShaderc
+// Пользователь пишет обычный HLSL без cbuffer/register - Fire2DShaderc
 // автоматически оборачивает:
-//   • built-ins (u_ViewProj, u_Time, ...) — в cbuffer EngineConstants
-//   • properties (_Tint, _Cutoff)         — в cbuffer MaterialConstants
-//   • Texture2D-properties (_MainTex)     — отдельные SRV + SamplerState
+//   • built-ins (u_ViewProj, u_Time, ...) - в cbuffer EngineConstants
+//   • properties (_Tint, _Cutoff)         - в cbuffer MaterialConstants
+//   • Texture2D-properties (_MainTex)     - отдельные SRV + SamplerState
 // слоты (b0/b1/t0/s0/...) тоже расставляются компилятором.
 
 shader "Sprite" {

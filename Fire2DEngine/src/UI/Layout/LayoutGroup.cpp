@@ -28,7 +28,7 @@ uint64_t LayoutGroup::ComputeInputHash() const {
     h = MixF32(h, padding.bottom);
     h = MixF32(h, spacing);
 
-    // Размер собственного rect'а — если parent resize'нулся ИЛИ нас
+    // Размер собственного rect'а - если parent resize'нулся ИЛИ нас
     // самих обновил ContentSizeFitter, хеш изменится → relayout.
     if (auto* rt = GetComponent<RectTransform>()) {
         const auto r = rt->GetRect();
@@ -49,7 +49,7 @@ uint64_t LayoutGroup::ComputeInputHash() const {
 
 void LayoutGroup::OnLateUpdate(float /*dt*/) {
     // ContentSizeFitter (и другие Component'ы-модификаторы) уже отработали
-    // ДО нас в Scene::Update LateUpdate-фазе — наш RectTransform.sizeDelta
+    // ДО нас в Scene::Update LateUpdate-фазе - наш RectTransform.sizeDelta
     // уже актуален. Просто читаем и раскладываем детей.
     const uint64_t h = ComputeInputHash();
     if (m_HasHash && h == m_LastHash) return;

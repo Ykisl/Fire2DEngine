@@ -4,7 +4,7 @@
 namespace Fire2D::RHI {
 
 GLES3Pipeline::~GLES3Pipeline() {
-    // Сначала уведомить device — он обнулит m_CurPipeline если он на нас,
+    // Сначала уведомить device - он обнулит m_CurPipeline если он на нас,
     // иначе после glDeleteProgram осталось бы dangling указание на этот
     // pipeline и stale GLuint program в device's state cache.
     if (m_Owner) m_Owner->NotifyPipelineDestroyed(this);

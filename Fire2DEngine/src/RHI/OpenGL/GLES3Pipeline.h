@@ -30,7 +30,7 @@ public:
 
     ~GLES3Pipeline() override;
 
-    // Установка владельца — при разрушении pipeline'а оповестит device,
+    // Установка владельца - при разрушении pipeline'а оповестит device,
     // чтобы тот обнулил кешированный m_CurPipeline / m_CurProgram. Без
     // этого мог бы остаться dangling pointer и stale GLuint program.
     void SetOwner(GLES3Device* owner) { m_Owner = owner; }

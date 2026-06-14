@@ -1,11 +1,11 @@
-// ShapesDemo — production vector graphics через ShapeRenderer.
+// ShapesDemo - production vector graphics через ShapeRenderer.
 //
 // Демонстрирует:
 //   - Cubic / quadratic Bezier с разной segments-плотностью
 //   - Centripetal Catmull-Rom spline через подвижные точки (анимация)
 //   - Closed polyline с разными join modes (Miter / Bevel / Round)
 //   - Circle / Box / OBB с тонкими stroke'ами
-//   - Local-space shapes — крутятся / двигаются вместе с GameObject
+//   - Local-space shapes - крутятся / двигаются вместе с GameObject
 
 #include <Fire2D/Fire2D.h>
 #include <Fire2D/Scene/ShapeRenderer.h>
@@ -20,7 +20,7 @@ using namespace Fire2D::Graphics;
 
 namespace {
 
-// Процедурная "верёвка" — тёмные/светлые полосы поперёк (V), tiled по U.
+// Процедурная "верёвка" - тёмные/светлые полосы поперёк (V), tiled по U.
 std::shared_ptr<Graphics::Texture> MakeRopeTex() {
     constexpr int W = 32;
     constexpr int H = 16;
@@ -43,7 +43,7 @@ std::shared_ptr<Graphics::Texture> MakeRopeTex() {
         RHI::PixelFormat::RGBA8, opts);
 }
 
-// Анимированный owner — крутится, чтобы было видно local-space transform.
+// Анимированный owner - крутится, чтобы было видно local-space transform.
 class Spinner : public GameObject {
 public:
     explicit Spinner(float speed) : m_Speed(speed) {}
@@ -56,12 +56,12 @@ private:
     float m_Speed;
 };
 
-// Catmull-Rom через bobbing points'ы — показывает плавную кривую.
+// Catmull-Rom через bobbing points'ы - показывает плавную кривую.
 class WigglyCurve : public GameObject {
 public:
     void OnInit() override {
         m_Sr = AddComponent<ShapeRenderer>();
-        // Initial placeholder — обновляется в OnUpdate.
+        // Initial placeholder - обновляется в OnUpdate.
         m_Sr->AddCatmullRom({ {-4,0}, {-2,0}, {0,0}, {2,0}, {4,0} }, /*closed=*/false, 24,
             Stroke{ .color = { 0.4f, 0.9f, 1.0f, 1.0f }, .thickness = 0.08f });
     }
@@ -90,7 +90,7 @@ public:
         auto* cam = camGO->AddComponent<Camera>(12.0f);
         cam->MakeMain();
 
-        // ---- Cubic Bezier — гладкая S-кривая, neon-cyan -------------------
+        // ---- Cubic Bezier - гладкая S-кривая, neon-cyan -------------------
         {
             auto* go = Instantiate<GameObject>();
             go->transform.SetPosition({ -6, 3 });
@@ -99,7 +99,7 @@ public:
                 Stroke{ .color = Color{ 0.3f, 1.0f, 0.9f, 1.0f }, .thickness = 0.08f });
         }
 
-        // ---- Quadratic Bezier — arc -------------------------------------
+        // ---- Quadratic Bezier - arc -------------------------------------
         {
             auto* go = Instantiate<GameObject>();
             go->transform.SetPosition({ 1, 3 });
@@ -108,7 +108,7 @@ public:
                 Stroke{ .color = Color{ 1.0f, 0.7f, 0.3f, 1.0f }, .thickness = 0.07f });
         }
 
-        // ---- Catmull-Rom — анимированный wiggly trail --------------------
+        // ---- Catmull-Rom - анимированный wiggly trail --------------------
         {
             auto* go = Instantiate<WigglyCurve>();
             go->transform.SetPosition({ 0, -3 });
@@ -146,7 +146,7 @@ public:
                         .join = LineJoin::Round, .roundSegments = 8 });
         }
 
-        // ---- Крутящийся "магический круг" — Circle + OBB + дополн.детали --
+        // ---- Крутящийся "магический круг" - Circle + OBB + дополн.детали --
         {
             auto* go = Instantiate<Spinner>(0.7f);
             go->transform.SetPosition({ 6, -1 });
@@ -171,7 +171,7 @@ public:
             }
         }
 
-        // ---- Большая closed Catmull-Rom — органичная capsule shape ------
+        // ---- Большая closed Catmull-Rom - органичная capsule shape ------
         {
             auto* go = Instantiate<Spinner>(-0.3f);
             go->transform.SetPosition({ 6, 3 });
@@ -193,13 +193,13 @@ public:
                 Stroke{ .color = Color{ 0.3f, 0.3f, 0.4f, 1 }, .thickness = 0.02f });
         }
 
-        // ---- Tiled rope — Catmull-Rom + rope texture (tileLength) -------
+        // ---- Tiled rope - Catmull-Rom + rope texture (tileLength) -------
         {
             auto ropeTex = MakeRopeTex();
             auto* go = Instantiate<GameObject>();
             go->transform.SetPosition({ -10, 4.5f });
             auto* sr = go->AddComponent<ShapeRenderer>();
-            // Подвешенная "цепь" из 6 точек — slight catenary sag
+            // Подвешенная "цепь" из 6 точек - slight catenary sag
             sr->AddCatmullRom(
                 { { 0.0f, 0.0f }, { 1.5f, -0.4f }, { 3.0f, -0.7f },
                   { 4.5f, -0.7f }, { 6.0f, -0.4f }, { 7.5f, 0.0f } },
@@ -212,7 +212,7 @@ public:
                         .tileLength = 0.4f });   // повтор каждые 0.4 world units
         }
 
-        // ---- Color gradient вдоль линии — laser-like (без texture) ------
+        // ---- Color gradient вдоль линии - laser-like (без texture) ------
         {
             auto* go = Instantiate<GameObject>();
             go->transform.SetPosition({ -10, 1.5f });
@@ -229,7 +229,7 @@ public:
 
 class Game : public Application {
 public:
-    Game() : Application({ "Fire2D — Vector Shapes (Bezier / CatmullRom / Joins)", 1280, 720 }) {}
+    Game() : Application({ "Fire2D - Vector Shapes (Bezier / CatmullRom / Joins)", 1280, 720 }) {}
     void OnInit() override { LoadScene(std::make_unique<DemoScene>()); }
 };
 

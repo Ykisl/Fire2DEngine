@@ -1,21 +1,21 @@
-// Fire2DPackc — assets/ → .fres (+ inline или external .fpck).
+// Fire2DPackc - assets/ → .fres (+ inline или external .fpck).
 //
 // Usage:
 //   Fire2DPackc --input <dir> [--input <dir> ...]  --output <file.fres>
 //               [--external]              .fpck отдельным файлом рядом
 //                                          (default: inline в .fres)
 //               [--name <logical>]        логическое имя .fpck (default "assets")
-//               [--codec lz4|raw]         (default lz4 — авто-fallback на raw
+//               [--codec lz4|raw]         (default lz4 - авто-fallback на raw
 //                                          если файл уже сжат)
 //               [--exclude-ext <.ext>]    исключить файлы с этим расширением
-//                                          (можно несколько раз). default — нет.
-//               [--strip-ext <.ext>]      для файлов с этим расширением — хранить
+//                                          (можно несколько раз). default - нет.
+//               [--strip-ext <.ext>]      для файлов с этим расширением - хранить
 //                                          в .fres имя без extension (cooked
 //                                          artifacts типа .fnt/.ftex)
 //               [--verbose]               детальный лог
 //
 // Multi-input: ассеты сливаются в один логический namespace. Если одинаковое
-// относительное имя встретилось в нескольких input dirs — побеждает ПОСЛЕДНИЙ
+// относительное имя встретилось в нескольких input dirs - побеждает ПОСЛЕДНИЙ
 // (позволяет cooked-папке overlay'ить source-папку).
 
 #include "Fire2D/IO/Crc32.h"
@@ -50,13 +50,13 @@ struct CliArgs {
     std::string              fpckName  = "assets";
     bool                     forceRaw  = false;
     bool                     verbose   = false;
-    std::vector<std::string> excludeExts; // ".font", ".tmp" — lowercased
-    std::vector<std::string> stripExts;   // ".fnt", ".ftex" — lowercased
+    std::vector<std::string> excludeExts; // ".font", ".tmp" - lowercased
+    std::vector<std::string> stripExts;   // ".fnt", ".ftex" - lowercased
 };
 
 void PrintUsage() {
     std::cerr <<
-        "Fire2DPackc — pack assets/ folder into .fres + .fpck\n\n"
+        "Fire2DPackc - pack assets/ folder into .fres + .fpck\n\n"
         "Usage:\n"
         "  Fire2DPackc --input <dir> [--input <dir> ...] --output <file.fres>\n"
         "              [--external] [--name <logical>]\n"
@@ -222,7 +222,7 @@ std::vector<AssetFile> ScanFolders(const std::vector<fs::path>& roots,
     return out;
 }
 
-// Попробовать lz4-сжать; если выигрыш < 5% — оставить raw.
+// Попробовать lz4-сжать; если выигрыш < 5% - оставить raw.
 StagedEntry StageEntry(const AssetFile& af, bool forceRaw) {
     StagedEntry s;
     s.name    = af.relPath;

@@ -2,7 +2,7 @@
 
 namespace Fire2D::Input {
 
-// Абстрактная схема Xbox-подобного геймпада — базис, в который маппятся
+// Абстрактная схема Xbox-подобного геймпада - базис, в который маппятся
 // все реальные устройства (DualSense, Switch Pro, 3DS и т.п.). Сами
 // физические названия остаются через алиасы ниже.
 enum class GamepadButton : int {
@@ -25,7 +25,7 @@ enum class GamepadAxis : int {
 
 // --- DualSense (PS5) -------------------------------------------------------
 // Расположение кнопок: Triangle(top)/Circle(right)/Cross(bottom)/Square(left).
-// На Xbox-схеме: A=bottom, B=right, X=left, Y=top — совпадает один-в-один.
+// На Xbox-схеме: A=bottom, B=right, X=left, Y=top - совпадает один-в-один.
 namespace DualSense {
     inline constexpr GamepadButton Cross    = GamepadButton::A;
     inline constexpr GamepadButton Circle   = GamepadButton::B;
@@ -54,9 +54,9 @@ namespace N3DS {
     inline constexpr GamepadButton R      = GamepadButton::RB;
     inline constexpr GamepadButton Start  = GamepadButton::Start;
     inline constexpr GamepadButton Select = GamepadButton::Back;
-    // Circle Pad (аналоговый слайдер) — LeftX/LeftY.
-    // C-Stick на New 3DS — RightX/RightY.
-    // ZL/ZR — LeftTrigger/RightTrigger как оси 0/1.
+    // Circle Pad (аналоговый слайдер) - LeftX/LeftY.
+    // C-Stick на New 3DS - RightX/RightY.
+    // ZL/ZR - LeftTrigger/RightTrigger как оси 0/1.
 }
 
 } // namespace Fire2D::Input

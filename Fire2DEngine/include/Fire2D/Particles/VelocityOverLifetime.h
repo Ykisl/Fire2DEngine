@@ -16,7 +16,7 @@ struct VelocityOverLifetime {
     Math::Vec2 force = { 0, 0 };
 
     // Sinusoidal wind по X-оси: vel.x += sinAmp * sin(particle.seed + sinFreq * age).
-    // Для падающих листьев — классика. 0 = выключено.
+    // Для падающих листьев - классика. 0 = выключено.
     float      sinAmplitude = 0.0f;
     float      sinFrequency = 1.0f;
 

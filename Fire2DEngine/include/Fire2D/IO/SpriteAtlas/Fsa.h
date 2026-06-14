@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-// .fsa (Fire Sprite Atlas) — prebake'нутая мета-инфо для группы спрайтов,
+// .fsa (Fire Sprite Atlas) - prebake'нутая мета-инфо для группы спрайтов,
 // упакованных в один атлас (`<name>_atlas.ftex`). Запекается
 // Fire2DAtlasc'ом из текстового `.spriteatlas` файла.
 //
@@ -16,7 +16,7 @@
 //   StringPool                  (UTF-8: name'ы спрайтов + path атласной текстуры)
 //
 // Runtime: SpriteAtlas::FromMemory парсит blob, грузит attached texture
-// через Assets::LoadTexture(texturePath) — texture path хранится в pool
+// через Assets::LoadTexture(texturePath) - texture path хранится в pool
 // в формате "<name>_atlas" (URI-friendly stem, без префикса).
 
 namespace Fire2D::IO {

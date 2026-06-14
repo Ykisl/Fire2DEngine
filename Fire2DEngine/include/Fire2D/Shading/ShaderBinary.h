@@ -4,11 +4,11 @@
 // Бинарный формат .fgs
 // =========================================================================
 //
-// Файл — поток байт little-endian, без выравнивания. Сериализация/
-// десериализация — пошаговая, через хелперы Read/WriteU32 etc.
+// Файл - поток байт little-endian, без выравнивания. Сериализация/
+// десериализация - пошаговая, через хелперы Read/WriteU32 etc.
 //
 // Этот заголовок shared между Fire2DShaderc (writer) и runtime loader
-// (reader). Если меняем формат — поднимаем kShaderBinaryVersion.
+// (reader). Если меняем формат - поднимаем kShaderBinaryVersion.
 //
 // Layout файла:
 //
@@ -47,7 +47,7 @@
 //           Variants:
 //             Count: u32
 //             For each:
-//               KeywordMask : u64 (биты — какие keywords активны)
+//               KeywordMask : u64 (биты - какие keywords активны)
 //               TargetCount : u32
 //               For each target:
 //                 Target  : u8  (ShaderBinaryTarget)
@@ -64,28 +64,28 @@ namespace Fire2D::Shading {
 
 inline constexpr char     kShaderBinaryMagic[8] = { 'F','2','D','S','H','A','D','R' };
 // v2: добавлен per-pass массив keyword'ов (mapping bit → name) перед списком
-//     variants. Variants теперь — все 2^N комбинаций (cartesian product групп).
+//     variants. Variants теперь - все 2^N комбинаций (cartesian product групп).
 // v3: полная сериализация StencilState (ref/mask/ops), не только present-bit.
 // v4: EngineConstants UBO расширен полем u_Time (vec4 в Unity-стиле).
-//     Все .fgs v3 валидируют шейдеры с другим cbuffer layout — не
+//     Все .fgs v3 валидируют шейдеры с другим cbuffer layout - не
 //     совместимы с runtime'ом, нужно переcompile'ить.
-// v5: + u_DeltaTime, u_Resolution, u_SinTime, u_CosTime — расширенный набор
+// v5: + u_DeltaTime, u_Resolution, u_SinTime, u_CosTime - расширенный набор
 //     built-in переменных. Layout EngineConstants теперь 288 байт.
 // v6: per-pass vertex layout (auto-reflected из SPIR-V). Runtime больше не
 //     требует передавать StandardVertex2DLayout вручную.
-// v7: метаданные для hot-reload — source .shader path и список зависимых
+// v7: метаданные для hot-reload - source .shader path и список зависимых
 //     .hlsli файлов (абсолютные пути на build-машине). Записываются в конце
 //     файла после fallback'а.
-// v8: per-Texture2D-property options (Filter/Wrap/Mips) — для control'а как
+// v8: per-Texture2D-property options (Filter/Wrap/Mips) - для control'а как
 //     default-текстура загружается через Assets::LoadTexture.
-// v9: + u_InvViewProj (float4x4) в EngineConstants — inverse(ViewProj) для
+// v9: + u_InvViewProj (float4x4) в EngineConstants - inverse(ViewProj) для
 //     screen→world в post-fx шейдерах. Layout EngineConstants теперь 352 байта.
 //     Все v8 .fgs объявляют старый 288-байтный cbuffer против 352-байтного
 //     backing-буфера → невалидны, пересобрать ассеты (Fire2DShaderc).
 inline constexpr uint32_t kShaderBinaryVersion  = 9;
 
 // Под какую платформу скомпилирован blob. Один pass может нести blob'ы под
-// несколько targets — runtime выбирает соответствующий своему IRenderDevice.
+// несколько targets - runtime выбирает соответствующий своему IRenderDevice.
 enum class ShaderBinaryTarget : uint8_t {
     Unknown = 0,
     GLSL_ES_300 = 1,   // текущий бэкенд GLES3 / WebGL2
@@ -95,7 +95,7 @@ enum class ShaderBinaryTarget : uint8_t {
     HLSL        = 5,   // Direct3D
 };
 
-// Тип property — синхронизирован с Shaderc::PropertyType.
+// Тип property - синхронизирован с Shaderc::PropertyType.
 enum class SerializedPropertyType : uint8_t {
     Float     = 0,
     Range     = 1,
@@ -115,7 +115,7 @@ enum class SerializedUboFieldType : uint8_t {
 };
 
 // Vertex attribute formats. Зеркалит RHI::VertexFormat, сохранять в bin'е
-// явно — чтобы при изменении RHI enum'а старые .bin не интерпретировались
+// явно - чтобы при изменении RHI enum'а старые .bin не интерпретировались
 // неверно.
 enum class SerializedVertexFormat : uint8_t {
     Float32     = 0,

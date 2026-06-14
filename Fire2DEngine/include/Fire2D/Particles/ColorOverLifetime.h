@@ -7,7 +7,7 @@
 namespace Fire2D::Particles {
 
 // Color-over-lifetime: gradient по age/lifetime. Финальный цвет =
-// startColor * gradient.Evaluate(t). Если gradient пуст — identity (white).
+// startColor * gradient.Evaluate(t). Если gradient пуст - identity (white).
 struct ColorOverLifetime {
     bool             enabled  = false;
     ParticleGradient gradient = ParticleGradient::Constant(Fire2D::Color::White());

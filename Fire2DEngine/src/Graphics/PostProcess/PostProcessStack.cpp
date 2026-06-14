@@ -163,7 +163,7 @@ PostProcessResult PostProcessStack::Execute(const std::shared_ptr<Texture>& scen
                                             uint32_t w, uint32_t h,
                                             RHI::PixelFormat workingFmt,
                                             bool sceneIsLinear) {
-    // Активная цепочка (по порядку, отфильтрованная). N мал — фильтруем
+    // Активная цепочка (по порядку, отфильтрованная). N мал - фильтруем
     // каждый кадр, без dirty-cache (SetEnabled на эффекте стек не наблюдает).
     std::vector<PostEffect*> active;
     active.reserve(m_Effects.size());
@@ -212,7 +212,7 @@ PostProcessResult PostProcessStack::Execute(const std::shared_ptr<Texture>& scen
         ctx.m_Format     = workingFmt;
         active[k]->Render(ctx);
         cur = dst->AsTexture();   // вход следующей ступени (dst уже Resolve'нут в Blit)
-        // temps эффекта — dead scratch после Render (его durable-выход =
+        // temps эффекта - dead scratch после Render (его durable-выход =
         // destination(), ping-pong буфер); освобождаем для следующей ступени.
         for (auto& t : m_Temps) t.inUse = false;
     }

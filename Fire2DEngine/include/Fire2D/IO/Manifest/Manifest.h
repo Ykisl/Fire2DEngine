@@ -6,7 +6,7 @@
 
 #include <cstdint>
 
-// .manifest (Fire2D Manifest) — prebake'нутый список ассетов для preload'а.
+// .manifest (Fire2D Manifest) - prebake'нутый список ассетов для preload'а.
 // Один манифест на сцену / экран / фазу игры. Runtime парсит, потом
 // `Manifest::Preload()` грузит все entries в AssetManager-кэш заранее
 // (чтобы избежать stutter mid-gameplay).

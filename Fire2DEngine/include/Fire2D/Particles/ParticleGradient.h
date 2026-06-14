@@ -8,9 +8,9 @@ namespace Fire2D::Particles {
 
 // Multi-key gradient. Keys отсортированы по time∈[0,1], color = RGBA.
 // Используется для ColorOverLifetime. Линейная интерполяция компонентов
-// (предполагается линейное RGB-пространство — Fire2D::Color уже линейный).
+// (предполагается линейное RGB-пространство - Fire2D::Color уже линейный).
 //
-// Eval(t) для пустого gradient возвращает белый (identity множитель —
+// Eval(t) для пустого gradient возвращает белый (identity множитель -
 // рендер умножит на per-particle color).
 struct ParticleColorKey {
     float          time;
@@ -26,7 +26,7 @@ public:
     // start → end.
     static ParticleGradient Linear(const Fire2D::Color& start,
                                     const Fire2D::Color& end);
-    // Типичный fade-out — color остаётся, alpha 1→0.
+    // Типичный fade-out - color остаётся, alpha 1→0.
     static ParticleGradient FadeOut(const Fire2D::Color& c);
 
     void AddKey(float time, const Fire2D::Color& color);

@@ -1,4 +1,4 @@
-// Fire2DTexc — offline: PNG/JPG/TGA/BMP → .ftex (Fire2D Texture).
+// Fire2DTexc - offline: PNG/JPG/TGA/BMP → .ftex (Fire2D Texture).
 //
 // Usage:
 //   Fire2DTexc --input <png> --output <name.ftex>
@@ -9,7 +9,7 @@
 //              [--verbose]
 //
 // Engine convention: pixel data в .ftex лежит **top-down** (row 0 = top
-// of image, PNG-natural — как мы видим картинку). RHI слой адаптирует под
+// of image, PNG-natural - как мы видим картинку). RHI слой адаптирует под
 // native UV-convention backend'а на upload'е. Никаких per-tool flip опций.
 
 #include "Fire2D/IO/Image/PngDecode.h"
@@ -49,7 +49,7 @@ struct CliArgs {
 
 void PrintUsage() {
     std::cerr <<
-        "Fire2DTexc — compile PNG/JPG/TGA into .ftex blob\n\n"
+        "Fire2DTexc - compile PNG/JPG/TGA into .ftex blob\n\n"
         "Usage:\n"
         "  Fire2DTexc --input <image> --output <name.ftex>\n"
         "             [--mipmaps] [--srgb] [--premul]\n"
@@ -82,7 +82,7 @@ bool ParseCli(int argc, char** argv, CliArgs& out) {
 }
 
 // Box-filter downsample 2× по каждой оси. (w,h) -> (max(w/2,1), max(h/2,1)).
-// channels — bytes per pixel (1 или 4).
+// channels - bytes per pixel (1 или 4).
 std::vector<uint8_t> Downsample2x(const uint8_t* src,
                                     uint32_t srcW, uint32_t srcH,
                                     uint32_t channels) {
@@ -197,7 +197,7 @@ int main(int argc, char** argv) {
     header.flags    = 0;
     if (args.srgb)          header.flags |= static_cast<uint16_t>(TextureFlags::SRgb);
     if (args.premultiplied) header.flags |= static_cast<uint16_t>(TextureFlags::PremulAlpha);
-    // FlipYBaked НЕ устанавливаем — engine convention: pixel data всегда
+    // FlipYBaked НЕ устанавливаем - engine convention: pixel data всегда
     // top-down (PNG-natural). RHI слой адаптирует под native UV-convention
     // backend'а (GL flips on upload, Vulkan/D3D as-is).
     header.width    = w;

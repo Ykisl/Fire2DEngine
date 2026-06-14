@@ -13,7 +13,7 @@
 
 namespace Fire2D {
 
-// Music — streaming-источник для длинной фоновой музыки (3-5 мин трека).
+// Music - streaming-источник для длинной фоновой музыки (3-5 мин трека).
 // В отличие от AudioClip, который декодит весь файл в RAM (~30 МБ для 5
 // минут 48kHz stereo float), Music держит закодированные bytes и декодит
 // по chunk'ам прямо в audio callback'е через miniaudio ma_decoder.
@@ -29,13 +29,13 @@ namespace Fire2D {
 //
 // Thread safety:
 //   - Render() вызывается из audio-thread'а.
-//   - Play/Pause/Stop/Seek/SetLoop — из game-thread'а.
+//   - Play/Pause/Stop/Seek/SetLoop - из game-thread'а.
 //   - Внутренний mutex защищает ma_decoder между ними. Хват короткий
 //     (только в Render и в control-методах); RT-impact ничтожен.
 class FIRE2D_EXPORT Music : public AudioSource {
 public:
     // Загрузить из in-memory blob'а (типично от Assets::LoadMusic через VFS).
-    // Bytes ХРАНЯТСЯ внутри Music — decoder читает их on-demand. Caller
+    // Bytes ХРАНЯТСЯ внутри Music - decoder читает их on-demand. Caller
     // может отпустить свой буфер сразу после возврата.
     //
     // targetSampleRate = 0 → берёт sample-rate из текущего AudioEngine (для
@@ -44,7 +44,7 @@ public:
                                               uint32_t targetSampleRate = 0);
 
     // Загрузить с диска (direct streaming через ma_decoder_init_file).
-    // Файл держится open'ным всю жизнь Music — не удаляй с диска до Stop.
+    // Файл держится open'ным всю жизнь Music - не удаляй с диска до Stop.
     static std::shared_ptr<Music> FromFile(const std::string& path,
                                             uint32_t targetSampleRate = 0);
 
@@ -67,7 +67,7 @@ public:
     bool IsLoop() const     { return m_Loop.load(); }
 
     // --- Position queries (для синхронизации с визуалом / нотами) ---------
-    // CurrentTime / CurrentFrame — позиция в текущем playthrough'е. После
+    // CurrentTime / CurrentFrame - позиция в текущем playthrough'е. После
     // wrap'а лупа сбрасывается в 0.
     double   CurrentTime() const;
     uint64_t CurrentFrame() const { return m_Cursor.load(); }

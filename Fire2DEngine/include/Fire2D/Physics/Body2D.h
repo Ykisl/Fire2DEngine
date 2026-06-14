@@ -7,31 +7,31 @@
 
 namespace Fire2D {
 
-// Body2D — общий базовый класс для 2D-телесных компонентов: `Rigidbody2D`
+// Body2D - общий базовый класс для 2D-телесных компонентов: `Rigidbody2D`
 // (дин. физика с forces/gravity) и `KinematicBody2D` (game-driven с
 // MoveAndCollide). Содержит state и логику которые им общи:
 //
-//   • `velocity` — линейная скорость в world units per second.
-//   • `interpolation` (BodyInterpolation enum) — Unity-style опция render-time
+//   • `velocity` - линейная скорость в world units per second.
+//   • `interpolation` (BodyInterpolation enum) - Unity-style опция render-time
 //     interpolation между snapshot'нутыми prev и current world transform.
 //   • prev_world snapshot (`m_PrevPos` / `m_PrevRot`) + `SnapshotPreStep()`.
 //     Body-specific update'ы (PhysicsWorld::Step для Rigidbody, OnFixedUpdate
 //     для Kinematic) зовут SnapshotPreStep перед движением, чтобы render-lerp
 //     имел корректную prev-точку.
-//   • `RenderPositionOverride` / `RenderRotationOverride` — virtual из
+//   • `RenderPositionOverride` / `RenderRotationOverride` - virtual из
 //     Component, возвращают lerp(prev, cur, alpha) если interpolation ==
 //     Interpolate. `GameObject::RenderPosition(alpha)` собирает result через
 //     polymorphic dispatch, Scene::Render использует для SpriteBatch'а.
 //
-// **Подклассы не должны переопределять RenderPositionOverride / OnAttach** —
-// дефолтная импл подходит. Если очень нужно — вызывайте Body2D::OnAttach()
+// **Подклассы не должны переопределять RenderPositionOverride / OnAttach** -
+// дефолтная импл подходит. Если очень нужно - вызывайте Body2D::OnAttach()
 // в начале своего override'а чтобы initial snapshot не потерять.
 class FIRE2D_EXPORT Body2D : public Component {
 public:
     // Текущая скорость в мировых единицах в секунду.
     Math::Vec2 velocity { 0.0f, 0.0f };
 
-    // Render-time interpolation mode. Default = None (как Unity Rigidbody2D —
+    // Render-time interpolation mode. Default = None (как Unity Rigidbody2D -
     // нужен явный intent). Set Interpolate для smooth motion при variance
     // display refresh, ценой 1-step input lag.
     BodyInterpolation interpolation = BodyInterpolation::None;
@@ -43,8 +43,8 @@ public:
 
     // Сохранить current world position/rotation как новую prev-точку. Зовут
     // body-specific update'ы перед движением:
-    //   • Rigidbody2D — PhysicsWorld::Step вызывает в начале каждого fixed step'а.
-    //   • KinematicBody2D — само вызывает в начале OnFixedUpdate'а.
+    //   • Rigidbody2D - PhysicsWorld::Step вызывает в начале каждого fixed step'а.
+    //   • KinematicBody2D - само вызывает в начале OnFixedUpdate'а.
     void SnapshotPreStep();
 
     // Render-time interpolation overrides (Component virtuals). Возвращают

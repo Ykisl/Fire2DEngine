@@ -3,7 +3,7 @@
 // Демонстрирует:
 //   • Built-in переменные: u_Time, u_Resolution (заполняются автоматически).
 //   • multi_compile keyword'ы: WAVE / GRAYSCALE / VIGNETTE (8 вариантов).
-//   • #include — выносим color utilities в Color.hlsli, импортим их сюда.
+//   • #include - выносим color utilities в Color.hlsli, импортим их сюда.
 
 shader "PostFx" {
 
@@ -37,7 +37,7 @@ shader "PostFx" {
                 struct VsOut {
                     float4 pos   : SV_POSITION;
                     float2 uv    : TEXCOORD0;
-                    float4 color : COLOR;     // прокидываем — иначе COLOR-вход вырежется
+                    float4 color : COLOR;     // прокидываем - иначе COLOR-вход вырежется
                                               // и reflected layout не совпадёт с quad
                 };
 

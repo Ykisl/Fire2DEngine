@@ -19,18 +19,18 @@ using namespace Math;
 class GameObject; // forward
 class Scene;      // forward
 
-// Transform — как в Unity.
+// Transform - как в Unity.
 //
 //   Локальная система (прямой доступ к полям, как Unity transform.localPosition):
 //       localPosition, localRotation, localScale
 //
 //   Мировая система (вычисляется по цепочке родителей, как Unity transform.position):
-//       position(),   rotation(),   scale()          — геттеры
-//       SetPosition(v), SetRotation(r), SetScale(v)  — сеттеры (конвертируют в local)
+//       position(),   rotation(),   scale()          - геттеры
+//       SetPosition(v), SetRotation(r), SetScale(v)  - сеттеры (конвертируют в local)
 //
 // Если у объекта нет родителя: local == world.
 //
-// Реализует ITransform — тот же контракт, что у RectTransform для UI.
+// Реализует ITransform - тот же контракт, что у RectTransform для UI.
 class FIRE2D_EXPORT Transform : public ITransform {
 public:
     Vec2  localPosition = { 0.0f, 0.0f };
@@ -53,7 +53,7 @@ private:
     GameObject* m_Owner = nullptr;
 };
 
-// Базовый объект сцены — аналог GameObject в Unity.
+// Базовый объект сцены - аналог GameObject в Unity.
 //
 // Иерархия:
 //   child->SetParent(parent);
@@ -88,14 +88,14 @@ public:
 
     // Unity-style component lookup: dynamic_cast match, не typeid-exact.
     //
-    // GetComponent<T>() — FirstOrNull: первый component на объекте который
+    // GetComponent<T>() - FirstOrNull: первый component на объекте который
     //   dynamic_cast<T*> успешно. Ищет и подклассы тоже:
     //     • GetComponent<BoxCollider>()  → найдёт BoxCollider
     //     • GetComponent<Collider>()     → найдёт BoxCollider (родитель совпал!)
     //     • GetComponent<Graphic>()      → найдёт Image или Text
     //     • GetComponent<IPointerHandler>() → найдёт Button (через interface)
     //
-    // GetComponents<T>() — std::vector<T*> ВСЕХ компонентов проходящих
+    // GetComponents<T>() - std::vector<T*> ВСЕХ компонентов проходящих
     //   dynamic_cast<T*>. Если на объекте Image + Text + Button, то
     //   GetComponents<Graphic>() вернёт {Image, Text} (и не Button, у него нет
     //   Graphic). Порядок implementation-defined (unordered_map).
@@ -126,7 +126,7 @@ public:
         return result;
     }
 
-    // Итерация по всем компонентам объекта. Порядок — implementation-defined
+    // Итерация по всем компонентам объекта. Порядок - implementation-defined
     // (unordered_map). Используется Scene::Update для рассылки OnUpdate/
     // OnLateUpdate каждому Component'у.
     template<typename F>
@@ -138,9 +138,9 @@ public:
         for (const auto& [tid, c] : m_Components) fn(*c);
     }
 
-    // Render-time world position/rotation. Walk components — если какой-то
+    // Render-time world position/rotation. Walk components - если какой-то
     // (типично Rigidbody2D/KinematicBody2D с interpolation=Interpolate)
-    // переопределяет — возвращает override. Иначе — `transform.position()`.
+    // переопределяет - возвращает override. Иначе - `transform.position()`.
     //
     // Это центральная точка интеграции: Scene::Render вызывает только
     // `obj->RenderPosition(alpha)` / `RenderRotation(alpha)` без знания о
@@ -189,29 +189,29 @@ public:
     virtual void OnStart()               {}
     virtual void OnFixedUpdate(float dt) { (void)dt; }
     virtual void OnUpdate(float dt)      { (void)dt; }
-    // OnLateUpdate — после того как ВСЕ OnUpdate завершены. Аналог Unity.
+    // OnLateUpdate - после того как ВСЕ OnUpdate завершены. Аналог Unity.
     // Используй для camera-follow, UI-привязок и вещей, которые должны читать
     // финальные позиции других объектов в этом кадре.
     virtual void OnLateUpdate(float dt)  { (void)dt; }
-    // OnPreRender — рисуется ДО SpriteBatch всех SpriteRenderer'ов. Для фонов:
+    // OnPreRender - рисуется ДО SpriteBatch всех SpriteRenderer'ов. Для фонов:
     // tilemap, parallax, skybox. Иначе тайлмап рисовался бы поверх персонажей.
     virtual void OnPreRender()           {}
-    // OnRender — рисуется ПОСЛЕ SpriteBatch. Для передних эффектов / debug-draw.
+    // OnRender - рисуется ПОСЛЕ SpriteBatch. Для передних эффектов / debug-draw.
     virtual void OnRender()              {}
     virtual void OnDestroy()             {}
 
     // --- Collision / Trigger events (из PhysicsWorld) ---------------------
-    // other — коллайдер другого объекта (other->gameObject даёт сам объект).
+    // other - коллайдер другого объекта (other->gameObject даёт сам объект).
     //
-    // Trigger events — для isTrigger=true коллайдеров. НЕТ физического
+    // Trigger events - для isTrigger=true коллайдеров. НЕТ физического
     // отклика, объекты проходят сквозь друг друга, только события.
     virtual void OnTriggerEnter(class Collider* other) { (void)other; }
     virtual void OnTriggerStay (class Collider* other) { (void)other; }
     virtual void OnTriggerExit (class Collider* other) { (void)other; }
 
-    // Collision events — для isTrigger=false коллайдеров с хотя бы одним
+    // Collision events - для isTrigger=false коллайдеров с хотя бы одним
     // Rigidbody2D. Физический отклик (push apart + impulse) применяется
-    // автоматически. Contact передаётся в Enter; для Stay/Exit — только
+    // автоматически. Contact передаётся в Enter; для Stay/Exit - только
     // collider counterpart.
     virtual void OnCollisionEnter(class Collider* other, const struct Contact& contact) {
         (void)other; (void)contact;

@@ -10,12 +10,12 @@ namespace Fire2D {
 // Linear RGBA цвет [0..1] на канал. Используется ВСЮДУ где речь о цвете:
 // Image/Text/SpriteRenderer/Selectable/vertex colors/debug draw/Material и т.д.
 //
-// Бинарно совместим с Math::Vec4 (4 contiguous float'а в порядке r,g,b,a) —
+// Бинарно совместим с Math::Vec4 (4 contiguous float'а в порядке r,g,b,a) -
 // implicit конверт в Vec4 для legacy mesh / Material::SetVec4 паттернов.
 // Vec4 → Color НЕ implicit (semantic gap: Vec4 это абстрактный вектор,
-// а Color — конкретный rgba; конвертировать стоит явно если нужно).
+// а Color - конкретный rgba; конвертировать стоит явно если нужно).
 //
-// Named константы (Color::White(), Color::Red(), ...) — static constexpr
+// Named константы (Color::White(), Color::Red(), ...) - static constexpr
 // функции вместо variables. constexpr-friendly, инлайнятся в литерал,
 // нет проблем с incomplete-type при определении static member своего же
 // типа inside-class.
@@ -29,7 +29,7 @@ struct Color {
     constexpr Color(float r_, float g_, float b_, float a_ = 1.0f)
         : r(r_), g(g_), b(b_), a(a_) {}
 
-    // Implicit Vec4 — vertex buffer'ы и Material::SetVec4 продолжают работать.
+    // Implicit Vec4 - vertex buffer'ы и Material::SetVec4 продолжают работать.
     constexpr operator Math::Vec4() const { return { r, g, b, a }; }
 
     // Exact bit-equality. Для tolerance-сравнения используй ApproxEquals.
@@ -41,7 +41,7 @@ struct Color {
     }
 
     // --- Hex factory ---
-    // 0xRRGGBBAA. Пример: Color::Hex(0x80C0FFFF)  — light blue, opaque.
+    // 0xRRGGBBAA. Пример: Color::Hex(0x80C0FFFF)  - light blue, opaque.
     static constexpr Color Hex(std::uint32_t rgba) {
         return {
             ((rgba >> 24) & 0xFFu) / 255.0f,

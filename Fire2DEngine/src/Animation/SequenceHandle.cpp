@@ -55,7 +55,7 @@ SequenceHandle& SequenceHandle::AppendCallback(std::function<void()> cb) {
     step.duration  = 0.0f;
     step.callback  = std::move(cb);
     m_Impl->steps.push_back(std::move(step));
-    // duration не меняем — callback мгновенный.
+    // duration не меняем - callback мгновенный.
     UpdateDuration(*m_Impl);
     return *this;
 }

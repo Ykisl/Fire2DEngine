@@ -1,4 +1,4 @@
-// Fire2DIconc — offline кукер иконок. Один source PNG → платформенные
+// Fire2DIconc - offline кукер иконок. Один source PNG → платформенные
 // артефакты (выбор по присутствующим --out флагам):
 //
 //   --window-icon <out.fico>  плотный F2DI-блоб top-down RGBA8 (16/32/48) для

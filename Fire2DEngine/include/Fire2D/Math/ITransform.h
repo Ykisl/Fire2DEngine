@@ -11,7 +11,7 @@ namespace Fire2D {
 // для UI. Позволяет писать код, который работает с любой системой координат
 // (мировой Sprite или UI-канвас).
 //
-// Hierarchy (parent/child) НЕ часть этого интерфейса — она живёт на уровне
+// Hierarchy (parent/child) НЕ часть этого интерфейса - она живёт на уровне
 // GameObject. RectTransform лазит в GameObject::GetParent()->GetComponent<RectTransform>()
 // чтобы найти свой "родительский rect".
 class FIRE2D_EXPORT ITransform {
@@ -25,8 +25,8 @@ public:
     virtual void SetPosition(Math::Vec2 world) = 0;
     virtual void SetRotation(float world)      = 0;
 
-    // Размер в world-units. Для обычного Transform смысла не имеет — { 0, 0 }.
-    // Для RectTransform — текущий размер прямоугольника после resolve anchors.
+    // Размер в world-units. Для обычного Transform смысла не имеет - { 0, 0 }.
+    // Для RectTransform - текущий размер прямоугольника после resolve anchors.
     virtual Math::Vec2 size() const { return { 0.0f, 0.0f }; }
 };
 

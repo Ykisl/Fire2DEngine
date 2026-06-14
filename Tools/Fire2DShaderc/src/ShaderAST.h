@@ -13,7 +13,7 @@
 //       fallback "Other"
 //   }
 //
-// Все строки — std::string (а не string_view), т.к. AST переживает
+// Все строки - std::string (а не string_view), т.к. AST переживает
 // исходный буфер: исходник прочитан и распарсен, дальше работаем с AST.
 // =========================================================================
 
@@ -45,7 +45,7 @@ enum class PropertyType : uint8_t {
     Texture2D, // _X("display", 2D)           = "white"
 };
 
-// Дефолтное значение property — типизированный variant. Парсер кладёт
+// Дефолтное значение property - типизированный variant. Парсер кладёт
 // сюда то, что нашёл после `=`.
 struct PropertyDefault {
     std::variant<
@@ -56,7 +56,7 @@ struct PropertyDefault {
     > value;
 };
 
-// Опции загрузки для Texture2D-property — задаются в .shader как
+// Опции загрузки для Texture2D-property - задаются в .shader как
 // `{ Filter=Nearest, Wrap=Repeat, Mips=Off }` после default-значения.
 // Применяются ТОЛЬКО к дефолтной текстуре (file path / built-in white);
 // текстуры, переданные через Material::SetTexture, используют свои opts.
@@ -73,7 +73,7 @@ struct ShaderProperty {
     std::string  displayName;           // "Main Texture"
     PropertyType type = PropertyType::Float;
 
-    // Только для Range — границы слайдера.
+    // Только для Range - границы слайдера.
     float rangeMin = 0.0f;
     float rangeMax = 1.0f;
 
@@ -84,7 +84,7 @@ struct ShaderProperty {
 };
 
 // -------------------------------------------------------------------------
-// Render state — отдельные секции в pass. На runtime собирается в RHI::RenderState.
+// Render state - отдельные секции в pass. На runtime собирается в RHI::RenderState.
 // Парсим в string'ах чтобы не тащить enum'ы RHI в shaderc.
 // -------------------------------------------------------------------------
 
@@ -134,7 +134,7 @@ enum class ShaderLanguage : uint8_t {
     GLSL,    // legacy/fallback, если когда-то понадобится
 };
 
-// multi_compile группа — N keywords. Один из них активен в каждом variant.
+// multi_compile группа - N keywords. Один из них активен в каждом variant.
 // Пустая строка "_" означает «ни один не активен» (Unity convention).
 struct VariantGroup {
     std::vector<std::string> keywords;  // ["_", "ALPHA_TEST"]  → 2 варианта

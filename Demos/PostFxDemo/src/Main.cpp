@@ -1,12 +1,12 @@
 // Демо post-processing'а через ДВИЖКОВЫЙ post-process стек (Application::
 // AddPostEffect). Раньше демо вручную создавало RT, рендерило в него и блитило
-// fullscreen-quad'ом — теперь это делает движок: сцена рисуется как обычно,
+// fullscreen-quad'ом - теперь это делает движок: сцена рисуется как обычно,
 // а зарегистрированный MaterialEffect прогоняется между сценой и present'ом.
 //
 // Управление:
-//   W — toggle WAVE keyword       (синусоидальное искажение, u_Time)
-//   G — toggle GRAYSCALE keyword  (черно-белый)
-//   V — toggle VIGNETTE keyword   (затемнение углов, использует u_Resolution)
+//   W - toggle WAVE keyword       (синусоидальное искажение, u_Time)
+//   G - toggle GRAYSCALE keyword  (черно-белый)
+//   V - toggle VIGNETTE keyword   (затемнение углов, использует u_Resolution)
 
 #include <Fire2D/Fire2D.h>
 
@@ -77,7 +77,7 @@ public:
         sr->size    = { 1.6f, 1.6f };
 
         // Post-эффект: PostFx.shader из PostFxDemo.fres. Эффекты добавляем в
-        // OnLoad (не в Application::OnInit) — там стек уже очищен свопом сцены.
+        // OnLoad (не в Application::OnInit) - там стек уже очищен свопом сцены.
         Graphics::MaterialEffect* fx = nullptr;
         if (auto shader = Assets::LoadShader("fres://PostFx")) {
             auto mat = std::make_shared<Graphics::Material>(shader);
@@ -99,7 +99,7 @@ public:
     void OnInit() override {
         // Bundle с .fgs шейдером, печётся CMake'ом (PostFxDemo.fres).
         Assets::MountFres("PostFxDemo.fres");
-        // Hot-reload .shader/.hlsli рядом с демо (на shipping без shaderc — no-op).
+        // Hot-reload .shader/.hlsli рядом с демо (на shipping без shaderc - no-op).
         Assets::Current()->EnableShaderHotReload(true);
         LoadScene(std::make_unique<PostFxScene>());
     }

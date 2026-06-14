@@ -1,4 +1,4 @@
-# Fire2DManifest.cmake — bake text .manifest → binary .fam (Fire Asset
+# Fire2DManifest.cmake - bake text .manifest → binary .fam (Fire Asset
 # Manifest, F2DM blob). Полностью аналогично fire2d_add_font для .font/.fnt.
 #
 # Usage:
@@ -7,7 +7,7 @@
 #                       OUTPUT_DIR   <cooked-dir>
 #                       [ASSETS_ROOT <dir>])
 #
-# ASSETS_ROOT (опционально) — корень assets для резолва `base "./"` директивы
+# ASSETS_ROOT (опционально) - корень assets для резолва `base "./"` директивы
 # в манифесте. Без него `base "./"` degenerates в no-prefix. Default не
 # подставляется (по умолчанию manifest entries берутся as-is = root-relative).
 #

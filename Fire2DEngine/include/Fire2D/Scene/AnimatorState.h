@@ -8,7 +8,7 @@
 
 namespace Fire2D {
 
-// AnimatorState — узел state-machine'а Animator'а. Хранит ссылку на
+// AnimatorState - узел state-machine'а Animator'а. Хранит ссылку на
 // SpriteAnimation, которая будет проигрываться когда state активен.
 // Optional OnEnter/OnExit callbacks для side-effects (SFX, particles).
 struct AnimatorState {

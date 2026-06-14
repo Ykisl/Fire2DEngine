@@ -18,7 +18,7 @@ enum class StencilOp : uint8_t {
 
 // Действия, выполняемые по результатам теста для одной стороны грани.
 // На практике 2D-движок использует одни и те же операции для front и back
-// (см. StencilState::front/back ниже — оба инициализированы одинаково).
+// (см. StencilState::front/back ниже - оба инициализированы одинаково).
 struct StencilFaceOps {
     CompareOp compare     = CompareOp::Always;
     StencilOp failOp      = StencilOp::Keep;  // stencil test failed
@@ -26,7 +26,7 @@ struct StencilFaceOps {
     StencilOp passOp      = StencilOp::Keep;  // оба прошли
 };
 
-// По умолчанию stencil выключен. Типичный 2D-юзкейс — UI-маски (как
+// По умолчанию stencil выключен. Типичный 2D-юзкейс - UI-маски (как
 // Unity RectMask2D): один pass пишет ref в stencil, остальные пассы
 // рисуют только там, где stencil == ref.
 struct StencilState {

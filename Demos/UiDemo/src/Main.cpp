@@ -1,19 +1,19 @@
 // Демо UI-системы: Canvas, RectTransform, Image, CanvasScaler.
 //
 // На экране:
-//   - HP-бар, растянутый по нижнему краю — анимация заполнения 0..1.
-//   - Круглая иконка в правом верхнем углу — пинн к (1,1).
-//   - Центральный logo-rect — медленно вращается.
+//   - HP-бар, растянутый по нижнему краю - анимация заполнения 0..1.
+//   - Круглая иконка в правом верхнем углу - пинн к (1,1).
+//   - Центральный logo-rect - медленно вращается.
 //
 // Переключение режимов CanvasScaler:
-//   1 — ConstantPixelSize (1 ref-px = 1 screen-px)
-//   2 — ScaleWithScreenSize + Match Width
-//   3 — ScaleWithScreenSize + Match Height  (по умолчанию)
-//   4 — ScaleWithScreenSize + Match log-blend (0.5)
-//   5 — ScaleWithScreenSize + Expand
-//   6 — ScaleWithScreenSize + Shrink
+//   1 - ConstantPixelSize (1 ref-px = 1 screen-px)
+//   2 - ScaleWithScreenSize + Match Width
+//   3 - ScaleWithScreenSize + Match Height  (по умолчанию)
+//   4 - ScaleWithScreenSize + Match log-blend (0.5)
+//   5 - ScaleWithScreenSize + Expand
+//   6 - ScaleWithScreenSize + Shrink
 //
-// Меняй размер окна и нажимай 1-6 — видно, как каждый режим реагирует.
+// Меняй размер окна и нажимай 1-6 - видно, как каждый режим реагирует.
 
 #include <Fire2D/Fire2D.h>
 #include <Fire2D/IO/AsyncManifestLoader.h>
@@ -29,7 +29,7 @@ using namespace Fire2D::Math;
 
 namespace {
 
-// Круглая текстура с мягким альфа-краем — для score-иконки.
+// Круглая текстура с мягким альфа-краем - для score-иконки.
 std::shared_ptr<Graphics::Texture> MakeCircleTex() {
     constexpr int N = 64;
     std::vector<uint32_t> px(N * N);
@@ -50,9 +50,9 @@ std::shared_ptr<Graphics::Texture> MakeCircleTex() {
 
 } // namespace
 
-// Заполнение HP-бара — анимация 0..1..0 через Mathf::PingPong.
+// Заполнение HP-бара - анимация 0..1..0 через Mathf::PingPong.
 // Меняет sizeDelta.x → ширина rect'а пульсирует, цвет красно-оранжевый.
-// Максимальную ширину забирает из parent RectTransform каждый кадр —
+// Максимальную ширину забирает из parent RectTransform каждый кадр -
 // при ресайзе окна она корректно подстраивается.
 class HpFill : public GameObject {
 public:
@@ -82,7 +82,7 @@ private:
     float m_T = 0.0f;
 };
 
-// Центральный logo — медленно вращается. Демонстрирует localRotation на UI.
+// Центральный logo - медленно вращается. Демонстрирует localRotation на UI.
 class CenterLogo : public GameObject {
 public:
     void OnUpdate(float dt) override {
@@ -91,7 +91,7 @@ public:
     }
 };
 
-// Переключатель режимов CanvasScaler — слушает клавиши 1..6, логирует выбор.
+// Переключатель режимов CanvasScaler - слушает клавиши 1..6, логирует выбор.
 class ScalerSwitcher : public GameObject {
 public:
     explicit ScalerSwitcher(Canvas* canvas) : m_Canvas(canvas) {}
@@ -128,7 +128,7 @@ private:
     Canvas* m_Canvas;
 };
 
-// Score-иконка слегка пульсирует — добавим жизни углу.
+// Score-иконка слегка пульсирует - добавим жизни углу.
 class PulseIcon : public GameObject {
 public:
     void OnUpdate(float dt) override {
@@ -146,7 +146,7 @@ public:
     void OnLoad() override {
         clearColor = { 0.08f, 0.08f, 0.12f, 1.0f };
 
-        // Основная камера сцены — пустая, нужна только чтобы Canvas мог
+        // Основная камера сцены - пустая, нужна только чтобы Canvas мог
         // взять её viewport как размер окна.
         Instantiate<GameObject>()->AddComponent<Camera>(2.0f)->MakeMain();
 
@@ -160,7 +160,7 @@ public:
         canvas->referenceResolution = { 1920.0f, 1080.0f };
         canvas->uiScaleMode         = UiScaleMode::ScaleWithScreenSize;
         canvas->screenMatchMode     = ScreenMatchMode::MatchWidthOrHeight;
-        canvas->matchWidthOrHeight  = 1.0f; // lock-height — высота канваса = 1080
+        canvas->matchWidthOrHeight  = 1.0f; // lock-height - высота канваса = 1080
 
         Instantiate<ScalerSwitcher>(canvas); // клавиши 1..6 меняют режим
 
@@ -185,7 +185,7 @@ public:
             img->color = { 0.12f, 0.12f, 0.18f, 0.95f };
         }
 
-        // Заполнение HP — child подложки. anchors (0, 0)–(0, 1) +
+        // Заполнение HP - child подложки. anchors (0, 0)-(0, 1) +
         // pivot (0, 0.5): прижато к левому краю, по вертикали растянуто.
         // sizeDelta.x ставится в OnUpdate каждый кадр исходя из реальной
         // ширины подложки (resize-aware).
@@ -214,7 +214,7 @@ public:
             rt->anchoredPosition = { -24.0f, -24.0f };
 
             auto* img = score->AddComponent<Image>();
-            // Pre-baked .ftex из .fres — F2DT magic, mipchain, без
+            // Pre-baked .ftex из .fres - F2DT magic, mipchain, без
             // stb_image-decode на runtime.
             img->texture = Assets::LoadTexture("fres://Sprites/TestCircle");
             img->color   = { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -223,10 +223,10 @@ public:
         // ---- Sprite atlas demo (3 фигуры из одного атласа) ----------------
         // Атлас "shapes" уже preload'нут через manifest → его sprite'ы auto-
         // зарегистрированы в global registry. Никаких LoadSpriteAtlas/
-        // texture/uvRect руками — `Assets::GetSprite("name")` + SetSprite.
+        // texture/uvRect руками - `Assets::GetSprite("name")` + SetSprite.
         // Расположение: нижний центр, над HP-баром.
         // Tween: каждая фигура получает infinite Yoyo Scale-пульсацию с
-        // лёгким phase-shift'ом через SetDelay — выглядит как волна.
+        // лёгким phase-shift'ом через SetDelay - выглядит как волна.
         const char* names[3] = { "circle", "square", "triangle" };
         for (int i = 0; i < 3; ++i) {
             auto* go = Instantiate<GameObject>();
@@ -271,7 +271,7 @@ public:
             rt->sizeDelta = { 120.0f, 120.0f };
             rt->anchoredPosition = { -240.0f, 70.0f };
             go->AddComponent<Image>();
-            go->AddComponent<SpriteAnimator>();  // обязательно — Animator его драйверит
+            go->AddComponent<SpriteAnimator>();  // обязательно - Animator его драйверит
 
             auto idle = Graphics::SpriteAnimation::FromNames(
                 { "circle" }, 1.0f, Graphics::AnimationLoopMode::Loop);
@@ -312,11 +312,11 @@ public:
             img->color = { 1.0f, 1.0f, 1.0f, 1.0f };
 
             using namespace Fire2D::Animation;
-            // Timeline через RectSize (sizeDelta — Canvas reading):
-            //   0.0 — size-up 120→170 (OutBack) ║ color → red (parallel, Insert)
-            //   0.5 — hold 0.3s
-            //   0.8 — size-down 170→120 (InQuad) ║ color → white (parallel)
-            //   1.3 — hold 0.5s
+            // Timeline через RectSize (sizeDelta - Canvas reading):
+            //   0.0 - size-up 120→170 (OutBack) ║ color → red (parallel, Insert)
+            //   0.5 - hold 0.3s
+            //   0.8 - size-down 170→120 (InQuad) ║ color → white (parallel)
+            //   1.3 - hold 0.5s
             //   loop infinite
             Sequence()
                 .Append        (Tween::RectSize(*rt, { 170.0f, 170.0f }, 0.5f).SetEase(Easing::OutBack))
@@ -342,7 +342,7 @@ public:
             auto* img = logo->AddComponent<Image>();
             img->color = { 0.32f, 0.58f, 1.0f, 0.9f };
 
-            // Текст поверх логотипа — RectTransform с тем же rect'ом
+            // Текст поверх логотипа - RectTransform с тем же rect'ом
             // (anchorMin=anchorMax=(0,0), full stretch внутри parent'а).
             if (font) {
                 auto* label = Instantiate<GameObject>();
@@ -414,7 +414,7 @@ public:
             }
         }
 
-        // ---- Подсказки по управлению — над логотипом, top-center ----------
+        // ---- Подсказки по управлению - над логотипом, top-center ----------
         if (font) {
             auto* hint = Instantiate<GameObject>();
             hint->SetParent(canvas);
@@ -461,7 +461,7 @@ public:
             rt->sizeDelta = { 560.0f, 70.0f };
             rt->anchoredPosition = { 30.0f, -180.0f };
 
-            // Контейнер виден слабым background'ом — для наглядности.
+            // Контейнер виден слабым background'ом - для наглядности.
             auto* bg = row->AddComponent<Image>();
             bg->color = { 1.0f, 1.0f, 1.0f, 0.08f };
         }
@@ -514,7 +514,7 @@ public:
         }
 
         // ---- VerticalLayoutGroup + ContentSizeFitter ----------------------
-        // Размер контейнера НЕ задаётся вручную — ContentSizeFitter подгоняет
+        // Размер контейнера НЕ задаётся вручную - ContentSizeFitter подгоняет
         // sizeDelta под сумму sizeDelta'ов детей + padding/spacing. Прижато к
         // bottom-right; растёт ВВЕРХ-ЛЕВО по мере добавления пунктов.
         auto* col = Instantiate<UI::VerticalLayoutGroup>();
@@ -526,13 +526,13 @@ public:
         col->vAlign  = UI::VerticalLayoutGroup::VAlign::Top;
         {
             auto* rt = col->AddComponent<RectTransform>();
-            // Pinpoint в правый нижний угол; pivot тоже (1,0) — чтобы при
+            // Pinpoint в правый нижний угол; pivot тоже (1,0) - чтобы при
             // изменении sizeDelta колонка росла вверх-влево от уголка.
             rt->anchorMin = { 1.0f, 0.0f };
             rt->anchorMax = { 1.0f, 0.0f };
             rt->pivot     = { 1.0f, 0.0f };
             rt->anchoredPosition = { -30.0f, 80.0f };
-            // sizeDelta НЕ задаём — fitter переопределит.
+            // sizeDelta НЕ задаём - fitter переопределит.
 
             auto* bg = col->AddComponent<Image>();
             bg->color = { 1.0f, 1.0f, 1.0f, 0.10f };
@@ -555,7 +555,7 @@ public:
             img->color = colColors[i];
         }
 
-        // ---- Toggle + Slider + Scrollbar — слева внизу --------------------
+        // ---- Toggle + Slider + Scrollbar - слева внизу --------------------
         // Контейнер VerticalLayoutGroup с авто-фиттером.
         auto* controlsCol = Instantiate<UI::VerticalLayoutGroup>();
         controlsCol->name = "Controls";
@@ -584,7 +584,7 @@ public:
             auto* bg = togGo->AddComponent<Image>();
             bg->color = { 0.25f, 0.25f, 0.30f, 1.0f };
 
-            // Checkmark — child Image, скрывается/показывается по isOn.
+            // Checkmark - child Image, скрывается/показывается по isOn.
             auto* mark = Instantiate<GameObject>();
             mark->SetParent(togGo);
             auto* mrt = mark->AddComponent<RectTransform>();
@@ -599,7 +599,7 @@ public:
             tog->targetGraphic = bg;
             tog->normalColor   = { 0.25f, 0.25f, 0.30f, 1.0f };
             tog->hoverColor    = { 0.35f, 0.35f, 0.40f, 1.0f };
-            tog->pressedColor  = tog->hoverColor;  // без press-flash'а — состояние
+            tog->pressedColor  = tog->hoverColor;  // без press-flash'а - состояние
                                                     // показывает checkmark, а не bg
             tog->selectedColor = tog->normalColor; // не "светимся" после клика
             tog->checkmark     = markImg;
@@ -617,7 +617,7 @@ public:
             auto* trackImg = sliderGo->AddComponent<Image>();
             trackImg->color = { 0.25f, 0.25f, 0.30f, 1.0f };
 
-            // Handle — child Image.
+            // Handle - child Image.
             auto* handle = Instantiate<GameObject>();
             handle->SetParent(sliderGo);
             auto* hrt = handle->AddComponent<RectTransform>();
@@ -676,9 +676,9 @@ public:
 };
 
 // =============================================================================
-// LoadingScene — async preload c визуальным progress bar'ом.
+// LoadingScene - async preload c визуальным progress bar'ом.
 //
-// 1. Создаёт минимальный UI (Canvas + 2 rect'а — bar bg/fill).
+// 1. Создаёт минимальный UI (Canvas + 2 rect'а - bar bg/fill).
 // 2. Создаёт AsyncManifestLoader, Begin'ит preload "fres://main".
 // 3. Driver-GameObject в OnUpdate тикает loader, обновляет fill ширину.
 // 4. Когда loader done → application->LoadScene(make_unique<UiScene>()).
@@ -700,7 +700,7 @@ public:
         if (m_FillRt) m_FillRt->sizeDelta.x = m_FullWidth * p;
 
         if (m_Loader->IsDone()) {
-            // Pre-load завершён — переключаемся на главную сцену.
+            // Pre-load завершён - переключаемся на главную сцену.
             // LoadScene applies в конце кадра; loader будет уничтожен вместе со сценой.
             GetScene()->GetApplication()->LoadScene(std::make_unique<UiScene>());
             m_Loader.reset();
@@ -729,7 +729,7 @@ public:
         constexpr float kBarW = 600.0f;
         constexpr float kBarH = 24.0f;
 
-        // BG bar — фиксированный размер, центр canvas'а.
+        // BG bar - фиксированный размер, центр canvas'а.
         auto* bg = Instantiate<GameObject>();
         bg->SetParent(canvas);
         {
@@ -742,7 +742,7 @@ public:
             img->color = { 0.18f, 0.18f, 0.22f, 1.0f };
         }
 
-        // Fill — left-anchored, ширина обновляется драйвером.
+        // Fill - left-anchored, ширина обновляется драйвером.
         auto* fill = Instantiate<GameObject>();
         fill->SetParent(bg);
         RectTransform* fillRt = nullptr;
@@ -758,18 +758,18 @@ public:
             fillRt = rt;
         }
 
-        // Driver — GameObject, Tick'ает loader каждый кадр.
+        // Driver - GameObject, Tick'ает loader каждый кадр.
         Instantiate<LoadingDriver>(fillRt, kBarW);
     }
 };
 
 class Game : public Application {
 public:
-    Game() : Application({ "Fire2D — UI Canvas demo (resize + keys 1..6)", 1280, 720 }) {}
+    Game() : Application({ "Fire2D - UI Canvas demo (resize + keys 1..6)", 1280, 720 }) {}
 
-    // OnPreInit — до Window/RHI create. Тут типично читают user settings
+    // OnPreInit - до Window/RHI create. Тут типично читают user settings
     // (ini/json) и применяют к desc. Пример с захардкоженным "settings"
-    // объектом — реальная игра читала бы его с диска.
+    // объектом - реальная игра читала бы его с диска.
     void OnPreInit(WindowDesc& desc) override {
         // Симулируем "settings.ini":
         struct { uint32_t w = 1280, h = 720; bool fullscreen = false, vsync = true; } settings;
@@ -777,7 +777,7 @@ public:
         desc.height     = settings.h;
         desc.fullscreen = settings.fullscreen;
         desc.vsync      = settings.vsync;
-        // desc.title уже = "Fire2D — UI Canvas demo (resize + keys 1..6)" из ctor
+        // desc.title уже = "Fire2D - UI Canvas demo (resize + keys 1..6)" из ctor
     }
 
     void OnInit() override {
@@ -787,7 +787,7 @@ public:
 
         // Стартуем с loading-сцены: показывает progress bar пока
         // AsyncManifestLoader грузит ассеты worker'ами + GL upload'ом на main.
-        // Когда preload done — LoadingScene сама переключится на UiScene.
+        // Когда preload done - LoadingScene сама переключится на UiScene.
         LoadScene(std::make_unique<LoadingScene>());
     }
 };

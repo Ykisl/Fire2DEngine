@@ -18,7 +18,7 @@ namespace Fire2D {
 
 class Application; // forward declaration
 
-// Scene — полиморфная сущность. Наследуйся и переопредели OnLoad() чтобы
+// Scene - полиморфная сущность. Наследуйся и переопредели OnLoad() чтобы
 // наполнить сцену объектами. Application владеет активной сценой и сменяет её
 // через Application::LoadScene(std::make_unique<MyScene>()).
 //
@@ -42,8 +42,8 @@ public:
     Scene& operator=(const Scene&) = delete;
 
     // --- Lifecycle (переопределяй в наследниках) ----------------------------
-    // OnLoad   — когда сцена становится активной в Application. Наполни её здесь.
-    // OnUnload — перед выгрузкой (до Clear всех объектов).
+    // OnLoad   - когда сцена становится активной в Application. Наполни её здесь.
+    // OnUnload - перед выгрузкой (до Clear всех объектов).
     virtual void OnLoad()   {}
     virtual void OnUnload() {}
 
@@ -88,7 +88,7 @@ public:
     // Unity-style FindObjectsOfType: возвращает все объекты, dynamic_cast'имые
     // к T. Не включает m_Pending (только что Instantiate'd объекты появятся
     // на следующем FlushPending). Включает PendingDestroy объектов до их
-    // PurgeDestroyed — фильтруй по IsAlive() при необходимости.
+    // PurgeDestroyed - фильтруй по IsAlive() при необходимости.
     template<typename T>
     std::vector<T*> FindObjectsOfType() const {
         std::vector<T*> out;
@@ -120,7 +120,7 @@ private:
     // ВАЖНО: m_Physics объявлен ПЕРЕД m_Objects. Деструкторы C++ идут в обратном
     // порядке объявления, значит сначала уничтожатся объекты (и их колайдеры,
     // которые в ~Collider() вызовут PhysicsWorld::Unregister) и только потом
-    // m_Physics. Иначе — use-after-free.
+    // m_Physics. Иначе - use-after-free.
     PhysicsWorld          m_Physics;
     Graphics::SpriteBatch m_Batch;
     Graphics::LineBatch   m_LineBatch; // debug + LineRenderer'ы (overlay)

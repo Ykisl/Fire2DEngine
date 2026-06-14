@@ -2,12 +2,12 @@
 //
 // Авторинг через обычный HLSL (как движковые Sprite/Line/SDF_Text):
 // Fire2DShaderc оборачивает built-ins (u_ViewProj) в cbuffer EngineConstants,
-// а _Tint/_MainTex — в MaterialConstants/SRV. Встраивается в .exe демки через
+// а _Tint/_MainTex - в MaterialConstants/SRV. Встраивается в .exe демки через
 // fire2d_add_shader → kShader_Triangle, грузится ParseShaderBinary+FromBinary.
 //
 // _MainTex по умолчанию "white" (1x1) → для треугольника без текстуры даёт
 // identity: white * vertex-color * _Tint = vertex-color * _Tint (тот же приём,
-// что Line.shader для color-only линий). Заодно UV остаётся «живым» — reflected
+// что Line.shader для color-only линий). Заодно UV остаётся «живым» - reflected
 // vertex-layout полностью совпадает со стандартным Vertex2D мешем Primitives.
 
 shader "Triangle" {

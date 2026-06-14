@@ -1,8 +1,8 @@
-// Демо «TilemapDemo» — chunked tile rendering + per-tile TileBehavior.
+// Демо «TilemapDemo» - chunked tile rendering + per-tile TileBehavior.
 //
 // Геймплей:
-//   WASD     — двигать игрока (упрощённая кинематика, коллизии через Tilemap)
-//   Space    — прыжок (только на grounded — для демо-гравитация)
+//   WASD     - двигать игрока (упрощённая кинематика, коллизии через Tilemap)
+//   Space    - прыжок (только на grounded - для демо-гравитация)
 //   Стены (серые) блокируют; шипы (красные) возвращают в старт;
 //   пружины (жёлтые) подбрасывают вверх; монеты (оранжевые) исчезают и +score.
 //
@@ -22,12 +22,12 @@ using namespace Fire2D::Math;
 
 // --- Procedural atlas 6×1 ---------------------------------------------------
 // Собираем один атлас 96×16 с шестью 16×16-тайлами:
-//   col 0 — серая земля/стена (solid)
-//   col 1 — красные шипы
-//   col 2 — жёлтая пружина
-//   col 3 — оранжевая монета
-//   col 4 — склон вверх-вправо (серый треугольник ◢)
-//   col 5 — склон вверх-влево  (серый треугольник ◣)
+//   col 0 - серая земля/стена (solid)
+//   col 1 - красные шипы
+//   col 2 - жёлтая пружина
+//   col 3 - оранжевая монета
+//   col 4 - склон вверх-вправо (серый треугольник ◢)
+//   col 5 - склон вверх-влево  (серый треугольник ◣)
 
 static std::shared_ptr<Graphics::Texture> MakeDemoAtlas() {
     constexpr int T  = 16;                // размер тайла px
@@ -47,22 +47,22 @@ static std::shared_ptr<Graphics::Texture> MakeDemoAtlas() {
         return (uint32_t(a) << 24) | (uint32_t(b) << 16) | (uint32_t(g) << 8) | uint32_t(r);
     };
 
-    // 0: ground — серый с бордюром
+    // 0: ground - серый с бордюром
     fillRect(0, 0, T, T, rgba(120, 120, 130, 255));
     fillRect(0, 0, T, 2, rgba(160, 160, 170, 255));
     fillRect(0, 0, 2, T, rgba(80,  80,  90,  255));
 
-    // 1: spike — красный треугольник
+    // 1: spike - красный треугольник
     for (int y = 0; y < T; ++y)
         for (int x = 0; x < T; ++x)
             if (std::abs(x - T/2) <= y/2)
                 put(T + x, y, rgba(220, 40, 40, 255));
 
-    // 2: spring — жёлтая полоса снизу
+    // 2: spring - жёлтая полоса снизу
     fillRect(2*T, T - 5, T, 5, rgba(240, 200, 40, 255));
     fillRect(2*T + 2, T - 7, T - 4, 2, rgba(240, 230, 100, 255));
 
-    // 3: coin — оранжевый круг
+    // 3: coin - оранжевый круг
     const float cx = T/2.0f - 0.5f, cy = T/2.0f - 0.5f;
     for (int y = 0; y < T; ++y)
         for (int x = 0; x < T; ++x) {
@@ -71,7 +71,7 @@ static std::shared_ptr<Graphics::Texture> MakeDemoAtlas() {
                 put(3*T + x, y, rgba(255, 180, 40, 255));
         }
 
-    // 4: slope up-right ◢ — solid ниже диагонали (top-down пиксели: row 0
+    // 4: slope up-right ◢ - solid ниже диагонали (top-down пиксели: row 0
     // верх; solid пиксель если "высота" 1-y/T <= x/T).
     for (int y = 0; y < T; ++y)
         for (int x = 0; x < T; ++x)
@@ -86,7 +86,7 @@ static std::shared_ptr<Graphics::Texture> MakeDemoAtlas() {
     Graphics::TextureOptions opts;
     opts.minFilter = RHI::TextureFilter::Nearest;
     opts.magFilter = RHI::TextureFilter::Nearest;
-    // Процедурный код выше пишет top-down (row 0 = apex spike сверху) — это
+    // Процедурный код выше пишет top-down (row 0 = apex spike сверху) - это
     // engine convention. RHI флипает на upload для GL.
     return Graphics::Texture::FromPixels(px.data(), W, H, RHI::PixelFormat::RGBA8, opts);
 }
@@ -138,11 +138,11 @@ public:
     static constexpr float kCapRadius = 0.25f;
     static constexpr float kCapHalfHt = 0.45f;
 
-    // Jump buffer — кнопка "помнится" кратковременно (игрок нажал до приземления).
-    // Coyote time — grounded "помнится" после того как сошёл с края.
-    // Оба паттерна — канонические для платформеров (Celeste, Hollow Knight, Mario).
-    float jumpBufferTimer = 0.0f;    // > 0 — есть буферизованный jump
-    float coyoteTimer     = 0.0f;    // > 0 — ещё можно прыгать с края
+    // Jump buffer - кнопка "помнится" кратковременно (игрок нажал до приземления).
+    // Coyote time - grounded "помнится" после того как сошёл с края.
+    // Оба паттерна - канонические для платформеров (Celeste, Hollow Knight, Mario).
+    float jumpBufferTimer = 0.0f;    // > 0 - есть буферизованный jump
+    float coyoteTimer     = 0.0f;    // > 0 - ещё можно прыгать с края
     static constexpr float kJumpBuffer = 0.12f; // 120ms
     static constexpr float kCoyoteTime = 0.10f; // 100ms
 
@@ -168,7 +168,7 @@ public:
     }
 
     void Die() {
-        std::printf("[Player] шипы — respawn\n");
+        std::printf("[Player] шипы - respawn\n");
         transform.SetPosition(spawnPos);
         velocity = { 0, 0 };
     }
@@ -179,7 +179,7 @@ public:
         std::printf("[Player] монета! score=%d\n", score);
     }
 
-    // Движение целиком в OnUpdate (variable dt) — не в OnFixedUpdate.
+    // Движение целиком в OnUpdate (variable dt) - не в OnFixedUpdate.
     // Причина: при 50Hz FixedUpdate и 60/144Hz render позиция обновляется реже
     // кадров → визуальная рябь. Для кинематичного платформера variable dt даёт
     // плавное движение и достаточно стабилен, если clamp-ить dt (см. ниже).
@@ -202,10 +202,10 @@ public:
         if (IsKeyDown(Key::D)) ax += 1.0f;
         velocity.x = ax * 7.0f;
 
-        // --- "Ground stick" — на земле прижимаем вниз с минимумом -2 м/с ---
+        // --- "Ground stick" - на земле прижимаем вниз с минимумом -2 м/с ---
         // Без этого на высоком FPS (240+) gravity*dt < collision epsilon (1e-4),
         // MoveAABB пропускает overlap с полом и grounded мерцает каждый кадр.
-        // Celeste, Hollow Knight, Unity CharacterController — все используют
+        // Celeste, Hollow Knight, Unity CharacterController - все используют
         // аналогичный "small constant downward force when grounded".
         if (grounded && velocity.y <= 0.0f) velocity.y = -2.0f;
 
@@ -217,7 +217,7 @@ public:
         if (grounded) coyoteTimer = kCoyoteTime;
         else          coyoteTimer -= dt;
 
-        // Прыжок — если есть буферизованное нажатие И ещё разрешено прыгать.
+        // Прыжок - если есть буферизованное нажатие И ещё разрешено прыгать.
         if (jumpBufferTimer > 0.0f && coyoteTimer > 0.0f) {
             velocity.y      = 10.0f;
             jumpBufferTimer = 0.0f; // потребили
@@ -228,7 +228,7 @@ public:
         //   Δy    = v·dt − 0.5·g·dt²
         //   v_new = v − g·dt
         // Semi-implicit Euler (v -= g*dt; pos += v*dt) даёт FPS-зависимую
-        // высоту прыжка — на 30 FPS апекс ~1.83м, на 144 FPS ~1.97м (истинный 2.0м).
+        // высоту прыжка - на 30 FPS апекс ~1.83м, на 144 FPS ~1.97м (истинный 2.0м).
         // Verlet же точен на любом dt.
         constexpr float g = 25.0f;
         Vec2 delta{ velocity.x * dt,
@@ -257,7 +257,7 @@ public:
         grounded = res.grounded;
 
         // --- Debug visualization --------------------------------------------
-        // Hitbox игрока (зелёный — grounded, красный — в воздухе).
+        // Hitbox игрока (зелёный - grounded, красный - в воздухе).
         const Color shapeCol = grounded ? Color{ 0.3f, 1.0f, 0.3f, 0.9f }
                                         : Color{ 1.0f, 0.3f, 0.3f, 0.9f };
         if (useCapsule) {
@@ -328,7 +328,7 @@ public:
     Camera* cam    = nullptr;
     Vec2    vel{ 0, 0 };
 
-    // LateUpdate — после ВСЕХ OnUpdate, т.е. Player уже сдвинулся в этом
+    // LateUpdate - после ВСЕХ OnUpdate, т.е. Player уже сдвинулся в этом
     // кадре. Иначе камера читала бы позицию "с прошлого кадра" и отставала.
     void OnLateUpdate(float dt) override {
         if (!target || !cam) return;
@@ -371,7 +371,7 @@ public:
         ts->DefineFromGrid(TILE_SLOPE_L, 5, 0, 16, /*solid=*/true, nullptr, 0,
                             TileShape::SlopeUpLeft);
 
-        // Tilemap — уровень 20×10 (ground по низу, монеты, шипы, пружина).
+        // Tilemap - уровень 20×10 (ground по низу, монеты, шипы, пружина).
         auto* map = Instantiate<Tilemap>(ts);
         // Solid-тайлы видны PhysicsWorld'у (Physics::SweepCapsule/SweepAABB,
         // KinematicBody2D) через TilemapCollider - Unity-style.
@@ -406,7 +406,7 @@ public:
 
 class Game : public Application {
 public:
-    Game() : Application({ "Fire2D — Tilemap Demo (WASD + Space, шипы/пружины/монеты)", 1280, 720 }) {}
+    Game() : Application({ "Fire2D - Tilemap Demo (WASD + Space, шипы/пружины/монеты)", 1280, 720 }) {}
     void OnInit() override { LoadScene(std::make_unique<TilemapScene>()); }
 };
 

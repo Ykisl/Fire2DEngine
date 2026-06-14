@@ -1,4 +1,4 @@
-# Fire2D Shaders — руководство
+# Fire2D Shaders - руководство
 
 Документация по shader-системе Fire2D: формат `.shader`, инструмент `Fire2DShaderc`, runtime API.
 
@@ -97,7 +97,7 @@ shader "Path/Name" {
 }
 ```
 
-Имена директив case-insensitive (`Shader` ≡ `shader`), имена properties и пользовательских строк — sensitive.
+Имена директив case-insensitive (`Shader` ≡ `shader`), имена properties и пользовательских строк - sensitive.
 
 ---
 
@@ -141,7 +141,7 @@ _Pixels ("Pixel Art", 2D) = "art.png" { Filter=Nearest, Wrap=Repeat, Mips=Off }
 | `Wrap` | `Clamp`/`ClampToEdge` (default), `Repeat`, `Mirror`/`MirroredRepeat` |
 | `Mips` | `Off` (default), `On`, `true`, `false` |
 
-Для 1×1 built-in (`white`, `black`, ...) опции игнорируются — визуально не имеют значения.
+Для 1×1 built-in (`white`, `black`, ...) опции игнорируются - визуально не имеют значения.
 
 ### Built-in default-имена
 
@@ -205,7 +205,7 @@ Texture2D    _MainTex : register(t0);
 SamplerState _MainTex_sampler : register(s0);
 ```
 
-Так что **просто используй имена** — `u_ViewProj`, `_Tint`, `_MainTex` доступны без декларации.
+Так что **просто используй имена** - `u_ViewProj`, `_Tint`, `_MainTex` доступны без декларации.
 
 ### Pragma директивы
 
@@ -217,7 +217,7 @@ SamplerState _MainTex_sampler : register(s0);
 
 ### Vertex layout
 
-Layout автоматически выводится из `struct VsIn` через SPIR-V reflection. Не нужно передавать `StandardVertex2DLayout` руками — packager пропишет `(location, format, offset, stride)` в bin.
+Layout автоматически выводится из `struct VsIn` через SPIR-V reflection. Не нужно передавать `StandardVertex2DLayout` руками - packager пропишет `(location, format, offset, stride)` в bin.
 
 Пример кастомного layout:
 ```hlsl
@@ -225,12 +225,12 @@ struct VsIn {
     float2 pos      : POSITION;     // location=0, float2
     float2 uv       : TEXCOORD0;    // location=1, float2
     float4 color    : COLOR;        // location=2, float4
-    float3 velocity : TEXCOORD1;    // location=3, float3 — кастомный input
+    float3 velocity : TEXCOORD1;    // location=3, float3 - кастомный input
     float  lifetime : TEXCOORD2;    // location=4, float
 };
 ```
 
-Stride рассчитывается auto-tight-pack (sum of attribute sizes). Если нужно padding — передавай custom `VertexLayout` вторым аргументом в `Shader::FromBinary`.
+Stride рассчитывается auto-tight-pack (sum of attribute sizes). Если нужно padding - передавай custom `VertexLayout` вторым аргументом в `Shader::FromBinary`.
 
 ---
 
@@ -292,7 +292,7 @@ material->DisableKeyword("ALPHA_TEST");
 material->IsKeywordEnabled("ALPHA_TEST");
 ```
 
-Ключевое слово `_` (Unity convention) означает «нет keyword» — baseline. Так что `#pragma multi_compile _ ALPHA_TEST` это «**либо** baseline, **либо** ALPHA_TEST», а не «оба сразу».
+Ключевое слово `_` (Unity convention) означает «нет keyword» - baseline. Так что `#pragma multi_compile _ ALPHA_TEST` это «**либо** baseline, **либо** ALPHA_TEST», а не «оба сразу».
 
 Cartesian product N групп даёт `2^K` вариантов где K = sum of non-`_` keywords. Шейдеры с >63 keyword'ами не поддерживаются (mask = u64).
 
@@ -356,9 +356,9 @@ hlslprogram {
 ```
 
 Поведение:
-- `#include "name"` — путь относительно текущего файла
-- Рекурсивные includes — поддерживаются
-- Pragma-once-by-default — один и тот же файл (canonical absolute path) включается один раз
+- `#include "name"` - путь относительно текущего файла
+- Рекурсивные includes - поддерживаются
+- Pragma-once-by-default - один и тот же файл (canonical absolute path) включается один раз
 - При изменении `.hlsli` файлов hot-reload пересобирает зависимые шейдеры
 
 Не поддерживается: `#include <system>` (system paths), полный C-препроцессор (`#define`/`#if`/`#ifdef` обрабатывает уже glslang на этапе компиляции).
@@ -374,7 +374,7 @@ ERROR: E:/.../Demos/PostFxDemo/PostFx.shader:36: '__BI_SampelTYPO' : no matching
 ERROR: E:/.../Demos/PostFxDemo/Color.hlsli:6: 'BADSYMBOL' : unknown variable
 ```
 
-Ошибки в auto-injected prefix помечаются `<auto-injected>:N` — явно понятно что код generated.
+Ошибки в auto-injected prefix помечаются `<auto-injected>:N` - явно понятно что код generated.
 
 ---
 
@@ -422,8 +422,8 @@ void MyApp::OnInit() override {
 
 Поведение:
 - AssetManager `polls mtime` файлов (source `.shader` + `.hlsli` deps) каждые ~0.5 сек
-- При изменении любого зависимого файла — subprocess `Fire2DShaderc.exe --emit-bin <source> -o <bin>`
-- Re-parse + `Shader::ReloadPipelines(newAsset)` (mutating) — Material'ы продолжают работать
+- При изменении любого зависимого файла - subprocess `Fire2DShaderc.exe --emit-bin <source> -o <bin>`
+- Re-parse + `Shader::ReloadPipelines(newAsset)` (mutating) - Material'ы продолжают работать
 - В логе: `[INFO] Hot-reload: MyShader.fgs reloaded`
 
 ### Поиск Fire2DShaderc.exe
@@ -432,9 +432,9 @@ void MyApp::OnInit() override {
 1. Env переменная `FIRE2D_SHADERC`
 2. Рядом с running `.exe`
 3. `./tools/Fire2DShaderc.exe` относительно `.exe`
-4. Если не найден — один warning, дальше silent no-op
+4. Если не найден - один warning, дальше silent no-op
 
-На shipping машинах (без source файлов / без shaderc) — silent no-op, игра ничего не теряет.
+На shipping машинах (без source файлов / без shaderc) - silent no-op, игра ничего не теряет.
 
 ---
 
@@ -450,7 +450,7 @@ Shader::DisableGlobalKeyword("FOG_ON");
 Shader::IsGlobalKeywordEnabled("FOG_ON");
 ```
 
-Внутри `Shader::Bind`: per-material keyword mask OR'ится с глобальным набором. Шейдеры, не объявившие keyword в `multi_compile`, — не затронуты (для них `KeywordBit("FOG_ON") = 0`).
+Внутри `Shader::Bind`: per-material keyword mask OR'ится с глобальным набором. Шейдеры, не объявившие keyword в `multi_compile`, - не затронуты (для них `KeywordBit("FOG_ON") = 0`).
 
 ---
 
@@ -474,7 +474,7 @@ fire2d_add_shader(TARGET MyGame
 
 - `.shader` → `--emit-cpp` → `.cpp` с `extern const uint8_t kShader_<Name>[]`
 - `.cpp` добавляется в sources target'а → встраивается в `.lib`/`.exe`
-- Для движковых built-in шейдеров (Sprite, Line) — игре не нужно таскать файлы
+- Для движковых built-in шейдеров (Sprite, Line) - игре не нужно таскать файлы
 
 В коде потребитель:
 ```cpp
@@ -489,7 +489,7 @@ auto shader = Shader::FromBinary(*asset);
 ### `MODE EXTERNAL`
 
 - `.shader` → `--emit-bin` → `.fgs` рядом с `.exe`
-- Файл становится игровым ассетом — грузится в runtime через `Assets::LoadShader`
+- Файл становится игровым ассетом - грузится в runtime через `Assets::LoadShader`
 - Удобно для пользовательских шейдеров (можно swap'ать без рекомпиляции)
 - Hot-reload работает только с EXTERNAL шейдерами
 
@@ -644,9 +644,9 @@ GLSL ES 3.0 не поддерживает `layout(binding=N) uniform Block`, п�
 
 ### Матрицы
 
-C++ `Mat4` хранится **column-major** (как требует `glUniformMatrix4fv` без транспонирования). HLSL по умолчанию row-major; SPIRV-Cross эмитит `layout(row_major)` decoration на матрицах в UBO. В шейдере код выглядит как `vec4(...) * spvWorkaroundRowMajor(M)` — это row-vector × matrix, что для row-major-аннотированной column-major-памяти даёт правильный `M * v`.
+C++ `Mat4` хранится **column-major** (как требует `glUniformMatrix4fv` без транспонирования). HLSL по умолчанию row-major; SPIRV-Cross эмитит `layout(row_major)` decoration на матрицах в UBO. В шейдере код выглядит как `vec4(...) * spvWorkaroundRowMajor(M)` - это row-vector × matrix, что для row-major-аннотированной column-major-памяти даёт правильный `M * v`.
 
-Тот же byte layout работает для всех targets — write to UBO без транспонирования.
+Тот же byte layout работает для всех targets - write to UBO без транспонирования.
 
 ### CLI Fire2DShaderc
 
@@ -657,7 +657,7 @@ Fire2DShaderc --emit-bin       <input.shader>  -o <out.fgs>
 Fire2DShaderc --emit-cpp       <input.shader>  -o <out.cpp>
 ```
 
-`--dump-ast` — JSON-дамп AST для дебага парсера.
-`--target=X` — текстовый вывод одного target'а для inspect'а.
-`--emit-bin` — упаковка в `.fgs` (для `MODE EXTERNAL`).
-`--emit-cpp` — генерация `.cpp` с byte-array (для `MODE EMBED`).
+`--dump-ast` - JSON-дамп AST для дебага парсера.
+`--target=X` - текстовый вывод одного target'а для inspect'а.
+`--emit-bin` - упаковка в `.fgs` (для `MODE EXTERNAL`).
+`--emit-cpp` - генерация `.cpp` с byte-array (для `MODE EMBED`).

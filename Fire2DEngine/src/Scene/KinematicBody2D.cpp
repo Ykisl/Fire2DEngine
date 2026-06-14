@@ -12,7 +12,7 @@
 
 namespace Fire2D {
 
-// OnAttach + RenderPosition/RotationOverride — унаследованы из Body2D.
+// OnAttach + RenderPosition/RotationOverride - унаследованы из Body2D.
 
 void KinematicBody2D::OnStart() {
     if (!gameObject) return;
@@ -141,7 +141,7 @@ void KinematicBody2D::OnFixedUpdate(float dt) {
         UpdateDropThrough(dt);
         return;
     }
-    // dt здесь — m_FixedStep (детерминированный, обычно 1/60). Не клампим,
+    // dt здесь - m_FixedStep (детерминированный, обычно 1/60). Не клампим,
     // потому что engine уже гарантирует разумную верхнюю границу.
     MoveAndCollide(velocity * dt);   // читает EffectiveIgnoreOneWay()
     // Стандартная collision-response: на ударе обнуляем компоненту скорости.

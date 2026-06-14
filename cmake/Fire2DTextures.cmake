@@ -1,4 +1,4 @@
-# Fire2DTextures.cmake — bulk-bake PNG/JPG/TGA/BMP в .ftex.
+# Fire2DTextures.cmake - bulk-bake PNG/JPG/TGA/BMP в .ftex.
 #
 # Usage:
 #   fire2d_add_textures(TARGET     <exe-target>

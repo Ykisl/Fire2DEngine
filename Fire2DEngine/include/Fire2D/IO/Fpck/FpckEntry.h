@@ -10,7 +10,7 @@ namespace Fire2D::IO {
 
 // Один элемент TOC .fpck. Указывает на name в string pool и data blob
 // в самом конце .fpck файла. crc32 берётся с RAW данных (после
-// decompression) — чтобы integrity-check был независим от кодека.
+// decompression) - чтобы integrity-check был независим от кодека.
 struct FpckEntry {
     uint32_t  nameOffset;     // offset в string pool
     uint16_t  nameLen;        // байт UTF-8 (без null-терминатора)

@@ -1,15 +1,15 @@
-// Step Phase 4: collision resolve — Sequential Impulses (Box2D-style).
+// Step Phase 4: collision resolve - Sequential Impulses (Box2D-style).
 //   4a) Pre-compute per-pair constants (r, effective mass, μ, bias) + warm-start.
-//   4b) Position iterations (3 passes) — пенетрация пересчитывается live
+//   4b) Position iterations (3 passes) - пенетрация пересчитывается live
 //       каждую итерацию, что даёт correction'у "распространиться" по стэку.
-//   4c) Velocity iterations (8 passes) — нормаль + tangent friction
+//   4c) Velocity iterations (8 passes) - нормаль + tangent friction
 //       с накопленным jn/jt + Coulomb cone clamp.
 //   4d) Save warm-start cache.
 //
 // Single-pass position correction приводил к stacking instability:
 // когда A падает на B на полу, pair (A,B) пушит B вниз → пенетрация
 // (B, floor) растёт, но обрабатывается ОДИН раз → B "продавливается"
-// в пол на 1 frame, velocity impulse выталкивает обратно — visible
+// в пол на 1 frame, velocity impulse выталкивает обратно - visible
 // "долбление" lower-body в floor.
 
 #include "Fire2D/Physics/PhysicsWorld.h"
@@ -65,7 +65,7 @@ void PhysicsWorld::ResolveContacts(std::vector<PairContact>& pairs) {
     std::vector<ResolveData> resolves;
     resolves.reserve(pairs.size());
 
-    // Count points per pair — для split warm-start impulse'а между точками
+    // Count points per pair - для split warm-start impulse'а между точками
     // manifold'а (если у pair'а 2 contact'а, прошлогодний accumulator делим
     // пополам, иначе оба точки применят полный impulse и over-shoot).
     std::map<PairKey, int> pointsPerPair;
@@ -167,7 +167,7 @@ void PhysicsWorld::ResolveContacts(std::vector<PairContact>& pairs) {
     }
 
     // 4a.5) Apply warm-start impulses ДО первой velocity iteration. Это даёт
-    // solver'у "память" о прошлом frame'е — стэки сразу под нагрузкой,
+    // solver'у "память" о прошлом frame'е - стэки сразу под нагрузкой,
     // а не "проседают" каждый frame обратно к нулю.
     for (auto& r : resolves) {
         if (r.jnAcc == 0.0f && r.jtAcc == 0.0f) continue;
@@ -185,7 +185,7 @@ void PhysicsWorld::ResolveContacts(std::vector<PairContact>& pairs) {
         }
     }
 
-    // 4b) Position iterations — live penetration = pen0 - (ΔB - ΔA)·n.
+    // 4b) Position iterations - live penetration = pen0 - (ΔB - ΔA)·n.
     // Convention-agnostic (не зависит от того где narrowphase разместил
     // c.point). Stacking propagation: pair (A,B) пушит B → pair (B,floor)
     // на следующей итерации видит увеличенную пенетрацию через accumulated Δ.

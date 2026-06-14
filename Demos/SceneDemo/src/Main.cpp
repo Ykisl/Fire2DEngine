@@ -1,10 +1,10 @@
-// Демо «SceneDemo» — Scene как сущность + физика (Collider + Raycast).
+// Демо «SceneDemo» - Scene как сущность + физика (Collider + Raycast).
 //
 // Геймплей:
-//   WASD            — движение
-//   Касание врага   — враг уничтожается, счётчик +1 (OnTriggerEnter)
-//   ЛКМ             — raycast-лазер по курсору, убивает ближайшего врага
-//   15 киллов       — переход на VictoryScene (R → перезапуск)
+//   WASD            - движение
+//   Касание врага   - враг уничтожается, счётчик +1 (OnTriggerEnter)
+//   ЛКМ             - raycast-лазер по курсору, убивает ближайшего врага
+//   15 киллов       - переход на VictoryScene (R → перезапуск)
 
 #include <Fire2D/Fire2D.h>
 #include <cmath>
@@ -16,7 +16,7 @@ using namespace Fire2D::Math;
 
 namespace {
 
-// "Сырая" генерация текстуры — факторка для AssetManager'а.
+// "Сырая" генерация текстуры - факторка для AssetManager'а.
 std::shared_ptr<Graphics::Texture> MakeCircleRaw(Color tint) {
     constexpr int N = 64;
     std::vector<uint32_t> px(N * N);
@@ -37,7 +37,7 @@ std::shared_ptr<Graphics::Texture> MakeCircleRaw(Color tint) {
     return Graphics::Texture::FromPixels(px.data(), N, N, RHI::PixelFormat::RGBA8, o);
 }
 
-// Ключ из компонентов цвета (квантованный до 256 градаций) — одинаковые
+// Ключ из компонентов цвета (квантованный до 256 градаций) - одинаковые
 // цвета → одна GPU-текстура. Пропускаем через AssetManager.
 std::shared_ptr<Graphics::Texture> MakeCircle(Color tint) {
     auto q = [](float v) { return (int)Clamp(v * 255.0f, 0.0f, 255.0f); };
@@ -49,7 +49,7 @@ std::shared_ptr<Graphics::Texture> MakeCircle(Color tint) {
 
 } // namespace
 
-// Форвард-декларации Scene-классов — чтобы GameObject'ы могли переключать сцены.
+// Форвард-декларации Scene-классов - чтобы GameObject'ы могли переключать сцены.
 class GameScene;
 class VictoryScene;
 
@@ -57,7 +57,7 @@ class VictoryScene;
 // ИГРОВЫЕ ОБЪЕКТЫ
 // ===========================================================================
 
-// Индикатор направления — child у Player, наследует его позицию и вращение.
+// Индикатор направления - child у Player, наследует его позицию и вращение.
 class PlayerBarrel : public GameObject {
 public:
     void OnInit() override {
@@ -79,18 +79,18 @@ public:
         sr->size    = { 1.2f, 1.2f };
         layer = 1;
 
-        // Collider — триггер, будет ловить врагов при физ-шаге.
+        // Collider - триггер, будет ловить врагов при физ-шаге.
         AddComponent<CircleCollider>(0.6f);
 
-        // Дочерний объект — поворачивается/двигается вместе с Player'ом.
+        // Дочерний объект - поворачивается/двигается вместе с Player'ом.
         auto* barrel = GetScene()->Instantiate<PlayerBarrel>();
         barrel->SetParent(this);
     }
 
-    // out-of-line: использует Raycast<Enemy> — нужен complete тип Enemy.
+    // out-of-line: использует Raycast<Enemy> - нужен complete тип Enemy.
     void OnUpdate(float dt) override;
 
-    // Враг коснулся игрока — уничтожить и засчитать.
+    // Враг коснулся игрока - уничтожить и засчитать.
     void OnTriggerEnter(Collider* other) override {
         if (!other || !other->gameObject) return;
         if (other->gameObject == this) return;
@@ -118,7 +118,7 @@ public:
         const Vec2 myPos  = transform.position();
         const Vec2 tgtPos = m_Target->transform.position();
         transform.SetPosition(Vec2::MoveTowards(myPos, tgtPos, m_Speed * dt));
-        // Никакой distance-проверки — коллизии обрабатывает PhysicsWorld.
+        // Никакой distance-проверки - коллизии обрабатывает PhysicsWorld.
     }
 private:
     Player* m_Target;
@@ -154,8 +154,8 @@ private:
 
 // --- Объекты сцены победы --------------------------------------------------
 
-// Orbiter — child у VictoryRoot. Работаем в local-системе родителя:
-// localPosition — орбита относительно VictoryRoot, world-координаты
+// Orbiter - child у VictoryRoot. Работаем в local-системе родителя:
+// localPosition - орбита относительно VictoryRoot, world-координаты
 // вычисляются при рендере автоматически (включая вращение VictoryRoot).
 class Orbiter : public GameObject {
 public:
@@ -178,7 +178,7 @@ private:
     Color  m_Color;
 };
 
-// Корневой объект сцены победы — пульсирует в центре, R → перезапуск.
+// Корневой объект сцены победы - пульсирует в центре, R → перезапуск.
 class VictoryRoot : public GameObject {
 public:
     void OnInit() override {
@@ -186,15 +186,15 @@ public:
         sr->texture = MakeCircle({ 1.0f, 1.0f, 1.0f, 0.95f });
         sr->size    = { 1.5f, 1.5f };
     }
-    // Медленно вращается — все orbiter-дети наследуют вращение автоматически.
-    // R → перезапуск. Реализация — out-of-line (требует GameScene).
+    // Медленно вращается - все orbiter-дети наследуют вращение автоматически.
+    // R → перезапуск. Реализация - out-of-line (требует GameScene).
     void OnUpdate(float dt) override;
 private:
     float m_Time = 0.0f;
 };
 
 // ===========================================================================
-// SCENE-КЛАССЫ — каждая сцена как сущность с OnLoad()
+// SCENE-КЛАССЫ - каждая сцена как сущность с OnLoad()
 // ===========================================================================
 
 class GameScene : public Scene {
@@ -218,7 +218,7 @@ public:
         auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(20.0f);
         cam->MakeMain();
 
-        // Корень сам вращается — все orbiter-дети наследуют это вращение.
+        // Корень сам вращается - все orbiter-дети наследуют это вращение.
         auto* root = Instantiate<VictoryRoot>();
 
         const Color cols[] = {
@@ -237,7 +237,7 @@ public:
 };
 
 // ===========================================================================
-// OUT-OF-LINE МЕТОДЫ — используют полные типы Scene-классов
+// OUT-OF-LINE МЕТОДЫ - используют полные типы Scene-классов
 // ===========================================================================
 
 void Player::OnUpdate(float dt) {
@@ -251,8 +251,8 @@ void Player::OnUpdate(float dt) {
         transform.SetPosition(transform.position() + dir.Normalized() * (8.0f * dt));
     transform.localRotation += dt * 1.5f;
 
-    // Лазер: ЛКМ — Raycast<Enemy> от игрока в направлении курсора.
-    // Type-filter отсекает Player'а (и всё, что не Enemy) — offset не нужен.
+    // Лазер: ЛКМ - Raycast<Enemy> от игрока в направлении курсора.
+    // Type-filter отсекает Player'а (и всё, что не Enemy) - offset не нужен.
     if (IsMousePressed(MouseButton::Left)) {
         if (auto* cam = Graphics::MainCamera()) {
             const Vec2 myPos      = transform.position();
@@ -286,7 +286,7 @@ void VictoryRoot::OnUpdate(float dt) {
     m_Time += dt;
     transform.localRotation += dt * 0.4f; // дети-orbiter'ы получают это вращение
 
-    // Mathf::PingPong демонстрирует Unity-style — плавный пинг-понг 0..1..0.
+    // Mathf::PingPong демонстрирует Unity-style - плавный пинг-понг 0..1..0.
     const float pulse = Mathf::Lerp(0.9f, 1.0f, Mathf::PingPong(m_Time * 1.5f, 1.0f));
     if (auto* sr = GetComponent<SpriteRenderer>())
         sr->size = { 1.5f * pulse, 1.5f * pulse };
@@ -296,17 +296,17 @@ void VictoryRoot::OnUpdate(float dt) {
 }
 
 // ===========================================================================
-// APPLICATION — только инфраструктура
+// APPLICATION - только инфраструктура
 // ===========================================================================
 
 class Game : public Application {
 public:
-    Game() : Application({ "Fire2D Scene Demo — WASD + touch/LMB-laser to kill 15, R restart", 1280, 720 }) {}
+    Game() : Application({ "Fire2D Scene Demo - WASD + touch/LMB-laser to kill 15, R restart", 1280, 720 }) {}
 
     void OnInit() override {
         LoadScene(std::make_unique<GameScene>());
 
-        // Альтернатива — загрузка из файла (заглушка, вернёт пустую сцену):
+        // Альтернатива - загрузка из файла (заглушка, вернёт пустую сцену):
         // LoadScene(Scene::LoadFromFile("scenes/level1.scene"));
     }
 };

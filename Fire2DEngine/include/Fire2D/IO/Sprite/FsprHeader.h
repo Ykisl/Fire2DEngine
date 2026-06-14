@@ -7,7 +7,7 @@ namespace Fire2D::IO {
 #pragma pack(push, 1)
 
 // Header .fspr blob'а (Fire Sprite Single). После него идёт string pool.
-// Standalone sprite — одна PNG → одна .ftex + одна .fspr с metadata
+// Standalone sprite - одна PNG → одна .ftex + одна .fspr с metadata
 // (name, pivot, pixelSize, ссылка на .ftex). В отличие от .fsa,
 // который описывает N sprites в одном packed atlas.
 //
@@ -22,10 +22,10 @@ struct FsprHeader {
     char     magic[4];          // 'F2SP'
     uint16_t version;           // == kFsprBinaryVersion
     uint16_t flags;             // зарезервировано
-    uint32_t nameOffset;        // в string pool — sprite name для registry
+    uint32_t nameOffset;        // в string pool - sprite name для registry
     uint16_t nameLen;
     uint16_t reserved0;
-    uint32_t texturePathOffset; // в string pool — URI для Assets::LoadTexture
+    uint32_t texturePathOffset; // в string pool - URI для Assets::LoadTexture
     uint16_t texturePathLen;
     uint16_t reserved1;
     float    pivotX;            // 0..1, Y-up (как у AtlasSprite::pivot)

@@ -109,7 +109,7 @@ ManifestLoader::PreloadResult ManifestLoader::Preload(std::string_view groupFilt
                 ok = static_cast<bool>(mgr->LoadShader(path));
                 break;
             case ManifestAssetType::Raw:
-                // Raw bytes пока без типизированного loader'а в AssetManager —
+                // Raw bytes пока без типизированного loader'а в AssetManager -
                 // считаем загруженным если файл читается через VFS.
                 {
                     std::vector<uint8_t> bytes;

@@ -16,15 +16,15 @@ namespace Fire2D {
 class AudioBus;
 class AudioClip;
 
-// AudioEngine — обёртка над miniaudio-устройством + миксер.
+// AudioEngine - обёртка над miniaudio-устройством + миксер.
 // Один экземпляр живёт в Application, доступен через Audio::Current().
 //
 // Архитектура:
 //   - ma_device открыт в stereo float32, sample rate = 48000 (или что поддерживает OS)
 //   - Источники (AudioSource) держатся в shared_ptr списке
 //   - Колбэк из audio-thread микширует все источники в выходной буфер
-//   - Синхронизация — один std::mutex на список источников (добавление/удаление)
-//     Внутренняя thread-safety конкретного источника — его забота.
+//   - Синхронизация - один std::mutex на список источников (добавление/удаление)
+//     Внутренняя thread-safety конкретного источника - его забота.
 class FIRE2D_EXPORT AudioEngine {
 public:
     AudioEngine();
@@ -33,7 +33,7 @@ public:
     AudioEngine(const AudioEngine&)            = delete;
     AudioEngine& operator=(const AudioEngine&) = delete;
 
-    // sampleRate = 0 — взять дефолт системы (обычно 48000).
+    // sampleRate = 0 - взять дефолт системы (обычно 48000).
     bool Init(uint32_t sampleRate = 0);
     void Shutdown();
     bool IsInitialized() const { return m_Initialized; }
@@ -45,7 +45,7 @@ public:
     // Убрать источник (если есть) до того как он естественно закончится.
     void RemoveSource(AudioSource* src);
 
-    // Одноразовое воспроизведение клипа — shortcut. Без bus = только master.
+    // Одноразовое воспроизведение клипа - shortcut. Без bus = только master.
     void PlayOneShot(std::shared_ptr<AudioClip> clip, float volume = 1.0f);
 
     // Play на указанный bus (lazy-create если нужно). bus == nullptr → master.
@@ -54,7 +54,7 @@ public:
 
     // --- Mixer buses ---------------------------------------------------------
     // Получить или создать bus по имени. Возвращаемый pointer стабилен весь
-    // lifetime engine'а (хранится в unique_ptr внутри m_Buses). Имена —
+    // lifetime engine'а (хранится в unique_ptr внутри m_Buses). Имена -
     // произвольный identifier ("SFX", "Music", ...).
     AudioBus* GetOrCreateBus(std::string_view name);
 
@@ -67,18 +67,18 @@ public:
     uint32_t SampleRate() const { return m_SampleRate; }
     uint32_t Channels()   const { return 2; }
 
-    // Колбэк от miniaudio. `output` — interleaved float32 LR.
+    // Колбэк от miniaudio. `output` - interleaved float32 LR.
     // Публичный только чтобы C-колбэк снаружи класса мог вызвать;
     // пользователю вызывать не надо.
     void OnData(float* output, uint32_t frames);
 
 private:
 
-    void* m_DeviceHandle = nullptr; // ma_device — opaque для header-clean (реальная структура в .cpp)
+    void* m_DeviceHandle = nullptr; // ma_device - opaque для header-clean (реальная структура в .cpp)
     std::mutex m_Mutex;
     std::vector<std::shared_ptr<AudioSource>> m_Sources;
 
-    // Buses — owned engine'ом. Map хранит unique_ptr, наружу отдаём raw
+    // Buses - owned engine'ом. Map хранит unique_ptr, наружу отдаём raw
     // AudioBus* (стабилен пока engine жив). Map изменяется только из
     // game-thread'а; audio-thread держит уже валидный pointer в source->bus
     // и не трогает map.
@@ -96,10 +96,10 @@ namespace Audio {
 FIRE2D_EXPORT AudioEngine* Current();
 FIRE2D_EXPORT void         SetCurrent(AudioEngine* engine);
 
-// Shortcut: Audio::PlayOneShot(clip) — воспроизвести через текущий engine.
+// Shortcut: Audio::PlayOneShot(clip) - воспроизвести через текущий engine.
 FIRE2D_EXPORT void PlayOneShot(std::shared_ptr<AudioClip> clip, float volume = 1.0f);
 
-// Audio::Play(clip, bus[*|name]) — short-form через текущий engine.
+// Audio::Play(clip, bus[*|name]) - short-form через текущий engine.
 FIRE2D_EXPORT void Play(std::shared_ptr<AudioClip> clip, AudioBus* bus, float volume = 1.0f);
 FIRE2D_EXPORT void Play(std::shared_ptr<AudioClip> clip, std::string_view busName, float volume = 1.0f);
 

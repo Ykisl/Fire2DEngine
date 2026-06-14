@@ -64,7 +64,7 @@ public:
 
     void OnInit() override {
         Assets::MountFres("PremulDemo.fres");
-        // Светлый фон — тёмная окантовка straight-версии хорошо видна.
+        // Светлый фон - тёмная окантовка straight-версии хорошо видна.
         GetScene().clearColor = { 0.78f, 0.80f, 0.84f, 1.0f };
         Instantiate<PremulScene>();
     }

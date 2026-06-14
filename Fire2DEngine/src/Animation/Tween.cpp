@@ -148,7 +148,7 @@ TweenHandle FadeSR(SpriteRenderer& sr, float targetA, float duration) {
 }
 
 TweenHandle ValueTo(float& value, float target, float duration) {
-    // owner = nullptr — caller отвечает за lifetime ссылочной переменной.
+    // owner = nullptr - caller отвечает за lifetime ссылочной переменной.
     auto impl = MakeImpl(duration, nullptr);
     auto lazy = MakeLazy<float>(*impl);
     float* p = &value;
@@ -165,8 +165,8 @@ TweenHandle ValueTo(float& value, float target, float duration) {
 // --- Audio ---
 
 TweenHandle Volume(std::shared_ptr<AudioSource> src, float target, float duration) {
-    // Lifetime: hold weak_ptr — если source died (последний shared_ptr
-    // дропнут — AudioEngine ловит на IsFinished и удаляет), apply no-op,
+    // Lifetime: hold weak_ptr - если source died (последний shared_ptr
+    // дропнут - AudioEngine ловит на IsFinished и удаляет), apply no-op,
     // tween естественно завершится по duration.
     auto impl = MakeImpl(duration, nullptr);
     auto lazy = MakeLazy<float>(*impl);

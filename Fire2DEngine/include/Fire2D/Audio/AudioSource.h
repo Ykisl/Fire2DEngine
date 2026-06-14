@@ -10,7 +10,7 @@ class AudioBus;
 // Базовый интерфейс источника звука. Реализация производит stereo float32
 // сэмплы (interleaved LR) по запросу AudioEngine'а из audio-thread'а.
 //
-// ВАЖНО: Render() вызывается на RT-thread — никаких аллокаций, file IO или
+// ВАЖНО: Render() вызывается на RT-thread - никаких аллокаций, file IO или
 // незащищённых блокировок. Команды от игрового потока должны проходить через
 // lock-free очередь или thread-safe API конкретной реализации.
 class FIRE2D_EXPORT AudioSource {

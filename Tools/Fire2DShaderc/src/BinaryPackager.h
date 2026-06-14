@@ -15,7 +15,7 @@ struct PackError { std::string message; };
 // гонит HLSL → SPIR-V → GLSL ES 3.00, рефлексирует MaterialConstants,
 // сериализует всё по формату из Fire2D/Shading/ShaderBinary.h.
 //
-// На входе — уже распарсенный AST + InitGlslang() уже сделан вызывающим.
+// На входе - уже распарсенный AST + InitGlslang() уже сделан вызывающим.
 std::expected<std::vector<uint8_t>, PackError>
 PackShaderBinary(const ShaderAsset& asset);
 

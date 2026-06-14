@@ -17,7 +17,7 @@ using namespace Math;
 SpriteBatch::SpriteBatch(uint32_t maxSpritesPerBatch)
     : m_MaxSprites(std::min<uint32_t>(maxSpritesPerBatch, 16383))
 {
-    // 16383 — предел для uint16 индексов (последний = 16383*4+3 = 65535).
+    // 16383 - предел для uint16 индексов (последний = 16383*4+3 = 65535).
     m_VertCPU.resize(m_MaxSprites * 4);
 }
 
@@ -115,7 +115,7 @@ void SpriteBatch::Flush() {
         m_Material->SetTexture("_MainTex", m_CurTexture, 0);
     }
 
-    // Загрузить CPU-буфер в GPU один раз — он переиспользуется всеми pass'ами.
+    // Загрузить CPU-буфер в GPU один раз - он переиспользуется всеми pass'ами.
     const size_t bytes = (size_t)m_Count * 4 * sizeof(Vertex2D);
     m_VB->Update(m_VertCPU.data(), bytes, 0);
 
@@ -126,13 +126,13 @@ void SpriteBatch::Flush() {
     const bool premul = m_CurTexture && m_CurTexture->IsPremultiplied();
 
     // Multi-pass loop: для встроенного Sprite shader pass всего один,
-    // но если пользователь подсунет multi-pass material — отрисуем все.
+    // но если пользователь подсунет multi-pass material - отрисуем все.
     const uint32_t passes = m_Material->PassCount();
     for (uint32_t p = 0; p < passes; ++p) {
         m_Material->ApplyPass(p);
         // ApplyPass биндит pipeline → ставит baked straight-blend шейдера.
         // Override ПОСЛЕ него; сбросится следующим BindPipeline (next Flush/
-        // material) — per-draw, без утечки в другие батчи.
+        // material) - per-draw, без утечки в другие батчи.
         if (premul) {
             RHI::BlendState b;
             b.enabled  = true;

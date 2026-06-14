@@ -11,7 +11,7 @@
 namespace Fire2D {
 using namespace Math;
 
-// LineRenderer — компонент для persistent ломаной (rope, trail, trajectory).
+// LineRenderer - компонент для persistent ломаной (rope, trail, trajectory).
 // Хранит список точек; рендерится в одной общей LineBatch сцены каждый кадр.
 //
 // Пример:
@@ -21,8 +21,8 @@ using namespace Math;
 //   lr->closed    = false;
 //   lr->SetPoints({{0,0}, {2,1}, {4,0}, {6,2}});
 //
-// Точки — в world-координатах. Для trail'а обновляй каждый кадр из кода игры.
-// Для локальных trail'ов относительно объекта — преобразуй через transform сам.
+// Точки - в world-координатах. Для trail'а обновляй каждый кадр из кода игры.
+// Для локальных trail'ов относительно объекта - преобразуй через transform сам.
 class FIRE2D_EXPORT LineRenderer : public Component {
 public:
     std::vector<Vec2> points;
@@ -31,7 +31,7 @@ public:
     bool  closed    = false;
     bool  enabled   = true;
 
-    // Corner join — Miter (default, smooth) / Bevel (flat) / Round (arc fan).
+    // Corner join - Miter (default, smooth) / Bevel (flat) / Round (arc fan).
     // Bevel/Round имеют небольшой inner-side overlap; для alpha-blend используй
     // Miter (без overlap'а через intersection-vertex).
     Graphics::LineJoin join          = Graphics::LineJoin::Miter;

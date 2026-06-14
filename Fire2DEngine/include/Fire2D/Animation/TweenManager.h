@@ -9,11 +9,11 @@
 
 namespace Fire2D::Animation {
 
-class SequenceImpl;  // forward — defined в SequenceImpl.h
+class SequenceImpl;  // forward - defined в SequenceImpl.h
 
 // Singleton-менеджер активных tween'ов и sequence'ей. Application::Frame
 // тикает его каждый кадр перед Scene::Update. Хранит shared_ptr на
-// impl'ы — если пользователь handle отбросил, tween всё равно живёт
+// impl'ы - если пользователь handle отбросил, tween всё равно живёт
 // и продвигается до завершения.
 class FIRE2D_EXPORT TweenManager {
 public:
@@ -21,11 +21,11 @@ public:
 
     // Submit pre-built TweenImpl в активный список. Factory'и в
     // Animation/Tween.h создают impl со всеми полями (duration, apply, owner)
-    // и вызывают Submit — возвращается TweenHandle на тот же impl.
+    // и вызывают Submit - возвращается TweenHandle на тот же impl.
     TweenHandle Submit(std::shared_ptr<TweenImpl> impl);
 
     // Изъять impl из активного списка БЕЗ выстрела onKill. Используется
-    // Sequence — он перенимает контроль над child tween'ами и тикает их сам.
+    // Sequence - он перенимает контроль над child tween'ами и тикает их сам.
     void Detach(const std::shared_ptr<TweenImpl>& impl);
 
     // Submit a SequenceImpl в активный список sequence'ей. SequenceHandle
@@ -36,7 +36,7 @@ public:
     // каждый кадр.
     void Tick(float dt);
 
-    // Прервать все активные — onKill выстрелит у каждого. Используется при
+    // Прервать все активные - onKill выстрелит у каждого. Используется при
     // смене сцены / shutdown.
     void KillAll();
 

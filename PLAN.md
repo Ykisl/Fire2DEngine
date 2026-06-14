@@ -13,7 +13,7 @@
 **Platform Layer**
 - Абстракция окна/контекста (SDL2 нативно, `emscripten_set_main_loop` для web)
 - Ввод: клавиатура, мышь, тач, геймпад
-- Файловая система: нативно `std::filesystem`, web — virtual FS через Emscripten preload/IDBFS
+- Файловая система: нативно `std::filesystem`, web - virtual FS через Emscripten preload/IDBFS
 - Таймер, лог, ассерты
 
 **RHI (Render Hardware Interface)**
@@ -30,15 +30,15 @@
 - Postprocess chain (FBO ping-pong): bloom, vignette, CRT
 - Тайлмапы (chunked, frustum culling)
 - Частицы (CPU emitter → GPU instancing)
-- Skeletal 2D (Spine-like) — опционально
+- Skeletal 2D (Spine-like) - опционально
 
 **Ассеты**
-- Асинхронная загрузка (на web — `fetch` через Emscripten)
+- Асинхронная загрузка (на web - `fetch` через Emscripten)
 - Форматы: PNG/QOI (изобр.), KTX2 (сжатые текстуры), JSON/TOML (сцены), MSDF (шрифты)
 - Hot-reload в dev-сборке
 
 **Сцена / Gameplay**
-- ECS (EnTT или свой) — лучше для 2D с тысячами объектов
+- ECS (EnTT или свой) - лучше для 2D с тысячами объектов
 - Transform иерархия, Scene graph
 - Компоненты: Sprite, Animator, Tilemap, Collider, RigidBody, Script, AudioSource
 
@@ -67,7 +67,7 @@
 
 ## 4. Дорожная карта (этапы)
 
-1. **MVP ядро** (2–3 нед): CMake + Emscripten сборка, окно, GL-контекст, очистка экрана в браузере
+1. **MVP ядро** (2-3 нед): CMake + Emscripten сборка, окно, GL-контекст, очистка экрана в браузере
 2. **RHI + sprite batch** (3 нед): загрузка PNG, один спрайт, батчинг 10k+ спрайтов
 3. **Input + камера + тайлмап** (2 нед)
 4. **Ассет-пайплайн + hot-reload** (2 нед)

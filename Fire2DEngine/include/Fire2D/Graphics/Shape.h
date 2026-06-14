@@ -11,15 +11,15 @@
 namespace Fire2D::Graphics {
 using namespace Math;
 
-// Shape — единица vector-графики для ShapeRenderer. Tagged union (по kind'у)
+// Shape - единица vector-графики для ShapeRenderer. Tagged union (по kind'у)
 // чтобы поместиться в один тип без heap allocation per shape. Каждый shape
 // несёт собственный Stroke.
 //
-// Координаты в LOCAL-space owning GameObject'а — на render Phase 2 ShapeRenderer
+// Координаты в LOCAL-space owning GameObject'а - на render Phase 2 ShapeRenderer
 // применяет transform (TRS) ко всем точкам / control point'ам. Это позволяет
 // move/rotate/scale сложную векторную композицию как один objedinatedoms.
 //
-// Используй factory-функции вместо ручного заполнения полей — они set'ят kind
+// Используй factory-функции вместо ручного заполнения полей - они set'ят kind
 // и нужные поля корректно.
 struct Shape {
     enum class Kind : uint8_t {
@@ -36,7 +36,7 @@ struct Shape {
     Kind   kind   = Kind::Line;
     Stroke stroke;
 
-    // Position data — поле используется в зависимости от kind'а. Лишние
+    // Position data - поле используется в зависимости от kind'а. Лишние
     // оставляются default-initialized.
     std::vector<Vec2> points;   // Polyline, CatmullRom
     Vec2  a{ 0, 0 }, b{ 0, 0 }, c{ 0, 0 }, d{ 0, 0 };
@@ -46,7 +46,7 @@ struct Shape {
     float radius   = 0.0f;
     float rotation = 0.0f;
     bool  closed   = false;
-    int   segments = 24;        // Circle, кривые — кол-во подразделений
+    int   segments = 24;        // Circle, кривые - кол-во подразделений
 
     // --- Factories ----------------------------------------------------------
     static Shape Line(Vec2 a, Vec2 b, Stroke s = {}) {

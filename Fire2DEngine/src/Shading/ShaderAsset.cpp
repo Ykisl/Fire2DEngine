@@ -16,7 +16,7 @@ namespace Fire2D::Shading {
 namespace {
 
 // -------------------------------------------------------------------------
-// Byte reader — последовательное чтение LE с границ-чеком.
+// Byte reader - последовательное чтение LE с границ-чеком.
 // -------------------------------------------------------------------------
 
 struct BinReader {
@@ -209,7 +209,7 @@ bool ReadRenderState(BinReader& r, RHI::RenderState& state) {
         const auto zfop = ToRhi((SerializedStencilOp)r.U8());
 
         // MVP: front == back. ShaderLab по умолчанию задаёт симметричный
-        // stencil — если когда-нибудь добавим раздельные front/back в .shader,
+        // stencil - если когда-нибудь добавим раздельные front/back в .shader,
         // расширим формат.
         state.stencil.front.compare     = cmp;
         state.stencil.front.passOp      = pop;
@@ -304,7 +304,7 @@ std::optional<ShaderAsset> ParseShaderBinary(const uint8_t* data, size_t size) {
     if (version != kShaderBinaryVersion) {
         FIRE2D_ERROR("ShaderBinary: version mismatch (file=v" + std::to_string(version) +
                      ", engine=v" + std::to_string(kShaderBinaryVersion) +
-                     ") — пересобери ассеты (Fire2DShaderc): ABI шейдеров движка изменился. "
+                     ") - пересобери ассеты (Fire2DShaderc): ABI шейдеров движка изменился. "
                      "In-tree rebuild регенерит .fgs автоматически; downstream .fres-бандлы нужно перекукить.");
         return std::nullopt;
     }

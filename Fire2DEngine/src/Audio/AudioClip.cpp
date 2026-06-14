@@ -10,7 +10,7 @@ namespace Fire2D {
 
 namespace {
 
-// Общая логика — драйнит уже инициализированный ma_decoder в свежий
+// Общая логика - драйнит уже инициализированный ma_decoder в свежий
 // AudioClip. uninit'ит decoder при выходе.
 std::shared_ptr<AudioClip> DrainDecoder(ma_decoder& dec) {
     auto clip = std::shared_ptr<AudioClip>(new AudioClip());
@@ -20,7 +20,7 @@ std::shared_ptr<AudioClip> DrainDecoder(ma_decoder& dec) {
     ma_decoder_get_length_in_pcm_frames(&dec, &totalFrames);
 
     if (totalFrames == 0) {
-        // Streaming decoder (например MP3) не знает длины — читаем по chunk'ам.
+        // Streaming decoder (например MP3) не знает длины - читаем по chunk'ам.
         constexpr size_t kChunkFrames = 4096;
         std::vector<float> accum;
         while (true) {

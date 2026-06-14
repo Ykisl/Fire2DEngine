@@ -1,4 +1,4 @@
-# Fire2DProject.cmake — единая точка идентичности проекта из ProjectSettings.
+# Fire2DProject.cmake - единая точка идентичности проекта из ProjectSettings.
 #
 # Usage:
 #   fire2d_add_project(TARGET <exe> DIR <ProjectSettings-папка> [SYMBOL <id>])

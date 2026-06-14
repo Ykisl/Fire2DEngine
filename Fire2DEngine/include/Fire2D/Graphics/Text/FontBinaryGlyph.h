@@ -7,7 +7,7 @@ namespace Fire2D::Graphics {
 #pragma pack(push, 1)
 
 // Запись одного глифа в .fnt blob'е. Следуют сразу за FontBinaryHeader'ом,
-// glyphCount штук. UV нормализованы в GL Y-up convention, метрики — в
+// glyphCount штук. UV нормализованы в GL Y-up convention, метрики - в
 // пикселях при FontBinaryHeader::pixelSize.
 struct FontBinaryGlyph {
     uint32_t codepoint;

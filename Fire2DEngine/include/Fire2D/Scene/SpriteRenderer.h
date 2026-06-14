@@ -22,7 +22,7 @@ using namespace Math;
 //       sr->color   = { 1, 1, 1, 1 };
 //   }
 //
-// Если enabled == false или texture == nullptr — объект не рисуется.
+// Если enabled == false или texture == nullptr - объект не рисуется.
 class FIRE2D_EXPORT SpriteRenderer : public Component {
 public:
     std::shared_ptr<Graphics::Texture> texture;
@@ -33,15 +33,15 @@ public:
     Rect  uvRect  = { 0.0f, 0.0f, 1.0f, 1.0f }; // sub-region в текстуре
 
     // Runtime mirror (Unity-style SpriteRenderer.flipX/flipY). Свапает UV
-    // при отрисовке — texture не модифицируется, никаких side-effects на
+    // при отрисовке - texture не модифицируется, никаких side-effects на
     // transform/scale/детей. Идиома: `sr->flipX = (velocity.x < 0);`
     bool flipX = false;
     bool flipY = false;
 
     // Pseudo-3D rotation (CPU-side в SpriteBatch). См. Graphics::Sprite.
-    //   yaw   — Y-axis spin (card flip, coin)
-    //   pitch — X-axis tilt
-    //   perspectiveStrength — 0 = ortho, 1.0 (default) = приятный perspective
+    //   yaw   - Y-axis spin (card flip, coin)
+    //   pitch - X-axis tilt
+    //   perspectiveStrength - 0 = ortho, 1.0 (default) = приятный perspective
     // Fast path работает когда pitch == yaw == 0 (никакого overhead).
     float pitch               = 0.0f;
     float yaw                 = 0.0f;
@@ -49,7 +49,7 @@ public:
 
     bool enabled = true; // выключить не удаляя компонент
 
-    // Удобный shortcut для sprite из atlas'а — копирует texture + uvRect
+    // Удобный shortcut для sprite из atlas'а - копирует texture + uvRect
     // и подгоняет origin под pivot спрайта. size остаётся за пользователем
     // (атлас знает pixel size; world size зависит от sr.size в meters).
     void SetSprite(const Graphics::AtlasSprite& s) {

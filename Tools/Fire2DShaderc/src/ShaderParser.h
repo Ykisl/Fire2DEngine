@@ -7,7 +7,7 @@
 
 namespace Fire2D::Shaderc {
 
-// Ошибка парсинга — позиция в исходнике + сообщение.
+// Ошибка парсинга - позиция в исходнике + сообщение.
 struct ParseError {
     std::string message;
     uint32_t    line   = 0;

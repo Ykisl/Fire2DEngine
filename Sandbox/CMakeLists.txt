@@ -13,7 +13,7 @@ if(EMSCRIPTEN)
         "--shell-file=${CMAKE_SOURCE_DIR}/web/shell.html"
     )
 elseif(WIN32)
-    # Debug — консоль (для логов), Release/MinSizeRel/RelWithDebInfo — без консоли (GUI-subsystem).
+    # Debug - консоль (для логов), Release/MinSizeRel/RelWithDebInfo - без консоли (GUI-subsystem).
     set_target_properties(Sandbox PROPERTIES
         WIN32_EXECUTABLE $<NOT:$<CONFIG:Debug>>
     )

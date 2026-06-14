@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-// .fspr (Fire Sprite, single) — standalone sprite metadata. Один blob =
+// .fspr (Fire Sprite, single) - standalone sprite metadata. Один blob =
 // один sprite, ссылающийся на отдельную `.ftex` по URI. Запекается
 // Fire2DSpritec'ом из текстового `.sprite` файла (declaration).
 //

@@ -1,4 +1,4 @@
-// Fire2DSpritec — offline: `.sprite` (declarative) → `.ftex` + `.fspr`.
+// Fire2DSpritec - offline: `.sprite` (declarative) → `.ftex` + `.fspr`.
 //
 // Source синтаксис (text):
 //
@@ -8,7 +8,7 @@
 //       // Pivot (0..1, Y-up). Default = 0.5 0.5 (центр).
 //       pivot    0.5 0.0
 //
-//       // Texture bake options — те же что у Fire2DTexc.
+//       // Texture bake options - те же что у Fire2DTexc.
 //       mipmaps  true              // default false
 //       srgb     false             // default false
 //       premul   false             // default false (умножить RGB×A)
@@ -22,10 +22,10 @@
 //   }
 //
 // Output:
-//   <out_dir>/<stem>.ftex       — F2DT blob (baked pixel data)
-//   <out_dir>/<stem>.fspr          — F2SP blob (name, pivot, ссылка на .ftex)
+//   <out_dir>/<stem>.ftex       - F2DT blob (baked pixel data)
+//   <out_dir>/<stem>.fspr          - F2SP blob (name, pivot, ссылка на .ftex)
 //
-// `.fspr` хранит texture URI как stem (без extension) — после default
+// `.fspr` хранит texture URI как stem (без extension) - после default
 // STRIP_EXT в fire2d_add_pack runtime URI = "fres://<stem>".
 //
 // CLI:
@@ -74,7 +74,7 @@ struct CliArgs {
 
 void PrintUsage() {
     std::cerr <<
-        "Fire2DSpritec — compile .sprite → .ftex + .fspr\n\n"
+        "Fire2DSpritec - compile .sprite → .ftex + .fspr\n\n"
         "Usage:\n"
         "  Fire2DSpritec --input <file.sprite>\n"
         "                --output-texture <out.ftex>\n"
@@ -107,7 +107,7 @@ bool ParseCli(int argc, char** argv, CliArgs& out) {
     return true;
 }
 
-// --- Tokenizer (line-based) — копия из Fire2DAtlasc ---
+// --- Tokenizer (line-based) - копия из Fire2DAtlasc ---
 struct Decl {
     std::string name;
     std::string source;
@@ -197,7 +197,7 @@ bool ParseDecl(const std::string& src, Decl& out, std::string& err) {
             else if (key == "premul")  out.premul  = v;
             i += 2;
         } else if (key == "flip_y") {
-            // Принимаем для backward compat, но игнорируем — flip всегда applied.
+            // Принимаем для backward compat, но игнорируем - flip всегда applied.
             if (i + 1 >= tokens.size()) { err = "flip_y needs bool"; return false; }
             i += 2;
         } else {
@@ -258,7 +258,7 @@ std::vector<uint8_t> SerializeTextureBlob(uint32_t w, uint32_t h,
     header.flags    = 0;
     if (d.srgb)   header.flags |= static_cast<uint16_t>(TextureFlags::SRgb);
     if (d.premul) header.flags |= static_cast<uint16_t>(TextureFlags::PremulAlpha);
-    // FlipYBaked НЕ устанавливаем — pixel data в engine convention top-down.
+    // FlipYBaked НЕ устанавливаем - pixel data в engine convention top-down.
     header.width    = w;
     header.height   = h;
     header.format   = TextureFormat::RGBA8;

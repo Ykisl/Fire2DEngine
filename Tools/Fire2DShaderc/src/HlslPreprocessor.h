@@ -18,11 +18,11 @@ struct PreprocessResult {
 // относительно `ownerPath` (директория, в которой лежит .shader-файл).
 //
 // Поведение:
-//   • `#include "..."`        — поиск рядом с включающим файлом
-//   • повторное включение     — игнорируется (как #pragma once по умолчанию)
-//   • не найден файл / цикл   — PreprocessError с указанием путей
+//   • `#include "..."`        - поиск рядом с включающим файлом
+//   • повторное включение     - игнорируется (как #pragma once по умолчанию)
+//   • не найден файл / цикл   - PreprocessError с указанием путей
 //
-// includedFiles содержит canonical absolute paths — runtime hot-reload их
+// includedFiles содержит canonical absolute paths - runtime hot-reload их
 // watch'ит для пересборки шейдера при изменении хедера.
 std::expected<PreprocessResult, PreprocessError>
 PreprocessHlslIncludes(std::string_view source,

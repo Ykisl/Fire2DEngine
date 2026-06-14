@@ -1,6 +1,6 @@
 // Raycast / Overlap-запросы PhysicsWorld.
-// Narrowphase primitives — Narrowphase*.cpp / RayPrimitives.cpp;
-// Sweep* — Sweep.cpp; SweepCCD — Ccd.cpp; Physics:: — PhysicsGlobals.cpp.
+// Narrowphase primitives - Narrowphase*.cpp / RayPrimitives.cpp;
+// Sweep* - Sweep.cpp; SweepCCD - Ccd.cpp; Physics:: - PhysicsGlobals.cpp.
 
 #include "Fire2D/Physics/Collider.h"
 #include "Fire2D/Physics/ICompositeCollider.h"
@@ -119,8 +119,8 @@ std::vector<RaycastHit> PhysicsWorld::RaycastAll(Vec2 origin, Vec2 direction,
 // --- Overlap queries -------------------------------------------------------
 
 std::vector<Collider*> PhysicsWorld::OverlapCircle(Vec2 center, float radius) const {
-    // Объекты могут двигаться между Step'ами — пересобираем grid под актуальные
-    // позиции. Cost = O(N) проходка; win — narrowphase запускается только по
+    // Объекты могут двигаться между Step'ами - пересобираем grid под актуальные
+    // позиции. Cost = O(N) проходка; win - narrowphase запускается только по
     // candidates из grid.Query.
     RebuildGrid();
     const Rect queryAABB{ center.x - radius, center.y - radius,

@@ -39,7 +39,7 @@ Rect RectTransform::ParentRect() const {
 //   renderSize     = logicalSize * localScale   ← scale около pivot
 //   rect.min       = myPivotPoint - renderSize * pivot
 //
-// localScale применяется ВОКРУГ pivot point — он остаётся на месте, а rect
+// localScale применяется ВОКРУГ pivot point - он остаётся на месте, а rect
 // растёт/уменьшается вокруг него. Поскольку ParentRect() возвращает
 // parent->GetRect() (уже scaled), масштаб компонуется по родительской
 // цепочке естественно: ребёнок наследует scaled parent rect через анкоры.

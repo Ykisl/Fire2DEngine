@@ -12,7 +12,7 @@
 
 namespace Fire2D::IO {
 
-// Парсер одного .fpck blob'а в памяти. Не владеет данными — держит span
+// Парсер одного .fpck blob'а в памяти. Не владеет данными - держит span
 // на исходный buffer (либо inline-секция .fres, либо отдельно загруженный
 // external .fpck).
 //
@@ -30,7 +30,7 @@ public:
     // RAW данных. Возвращает false при corrupt/CRC mismatch.
     bool ReadEntry(uint32_t entryIndex, std::vector<uint8_t>& out) const;
 
-    // Lookup entry по имени (медленный, O(N)) — обычно идёт через
+    // Lookup entry по имени (медленный, O(N)) - обычно идёт через
     // FresMount->global index. Нужен для самостоятельного использования
     // и тестов.
     bool ReadByName(std::string_view name, std::vector<uint8_t>& out) const;

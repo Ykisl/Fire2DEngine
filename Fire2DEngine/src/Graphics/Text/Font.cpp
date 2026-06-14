@@ -81,8 +81,8 @@ std::shared_ptr<Font> Font::FromMemory(const void* data, size_t size, float /*pi
         glyphs[fg.codepoint] = g;
     }
 
-    // Atlas R8 → RGBA8 (1,1,1,alpha) — стандартный sprite shader умножит
-    // color * (1,1,1,alpha). Для SDF .a — distance, шейдер делает smoothstep.
+    // Atlas R8 → RGBA8 (1,1,1,alpha) - стандартный sprite shader умножит
+    // color * (1,1,1,alpha). Для SDF .a - distance, шейдер делает smoothstep.
     const uint8_t* r8 = p + sizeof(header) + glyphBytes;
     std::vector<uint8_t> rgba((size_t)header.atlasWidth * header.atlasHeight * 4);
     for (size_t i = 0; i < atlasBytes; ++i) {
@@ -97,7 +97,7 @@ std::shared_ptr<Font> Font::FromMemory(const void* data, size_t size, float /*pi
     opts.magFilter = RHI::TextureFilter::Linear;
     opts.wrapU     = RHI::TextureWrap::ClampToEdge;
     opts.wrapV     = RHI::TextureWrap::ClampToEdge;
-    // stb_truetype rasterize'ит атлас top-down — это и есть engine convention.
+    // stb_truetype rasterize'ит атлас top-down - это и есть engine convention.
     // RHI слой сам адаптирует под GL (flip on upload).
     auto atlas = Texture::FromPixels(rgba.data(), header.atlasWidth, header.atlasHeight,
                                       RHI::PixelFormat::RGBA8, opts);

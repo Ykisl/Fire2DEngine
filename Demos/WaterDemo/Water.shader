@@ -1,8 +1,8 @@
-// Water — world-space post-fx. Headline-демо game-level post-processing:
+// Water - world-space post-fx. Headline-демо game-level post-processing:
 // мапит экранный UV → мир (built-in u_InvViewProj), находит подводные пиксели
 // относительно волнистой поверхности, применяет absorption-градиент по глубине,
 // каустику и рефракцию (re-sample сцены со смещённым UV). Шейдер целиком
-// game-side — движок даёт только стек, fullscreen-blit и u_InvViewProj.
+// game-side - движок даёт только стек, fullscreen-blit и u_InvViewProj.
 //
 // Зоны/параметры воды игра ставит на материал каждый кадр (см. Main.cpp).
 
@@ -42,7 +42,7 @@ shader "Water" {
                         + sin(world.x * _WaveFreq        + t * _WaveSpeed)        * _WaveAmp
                         + sin(world.x * _WaveFreq * 2.3  - t * _WaveSpeed * 0.7)  * (_WaveAmp * 0.4);
 
-                    // Над водой — сцена как есть (небо, облака, надводные объекты).
+                    // Над водой - сцена как есть (небо, облака, надводные объекты).
                     if (world.y > surf) {
                         return _MainTex.Sample(_MainTex_sampler, i.uv);
                     }

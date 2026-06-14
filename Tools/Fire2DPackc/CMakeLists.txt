@@ -1,8 +1,8 @@
-# Fire2DPackc — offline компилятор assets/ → .fres (+ inline или external .fpck).
+# Fire2DPackc - offline компилятор assets/ → .fres (+ inline или external .fpck).
 #
 # Сканит указанную папку рекурсивно, пакует каждый файл в .fpck с lz4-
 # компрессией (или Raw для уже-сжатых форматов), затем строит .fres с
-# глобальным path-index. Lz4 — vendored static lib (см. cmake/Fire2DLz4.cmake).
+# глобальным path-index. Lz4 - vendored static lib (см. cmake/Fire2DLz4.cmake).
 
 cmake_minimum_required(VERSION 3.24)
 

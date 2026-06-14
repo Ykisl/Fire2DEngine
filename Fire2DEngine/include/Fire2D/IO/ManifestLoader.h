@@ -25,7 +25,7 @@ namespace Fire2D::IO {
 //   // Дальше Assets::LoadTexture/LoadFont возвращают из кэша мгновенно.
 class FIRE2D_EXPORT ManifestLoader {
 public:
-    // Одна resolved-запись. path/group — string_view'ы на m_Blob string pool
+    // Одна resolved-запись. path/group - string_view'ы на m_Blob string pool
     // (валидны пока живёт ManifestLoader).
     struct Entry {
         ManifestAssetType type     = ManifestAssetType::Unknown;
@@ -46,8 +46,8 @@ public:
     bool Load(const std::string& uri);
 
     // Sync preload всех (groupFilter empty) или filtered-by-group entries.
-    // Sorting по priority desc — высокий priority грузится первым.
-    // Вызывает соответствующий Assets::Load* для каждого entry. Результат —
+    // Sorting по priority desc - высокий priority грузится первым.
+    // Вызывает соответствующий Assets::Load* для каждого entry. Результат -
     // counts; детали ошибок уходят в FIRE2D_WARN.
     PreloadResult Preload(std::string_view groupFilter = {});
 

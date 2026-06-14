@@ -11,7 +11,7 @@ static float s_FixedDt = 1.0f / 50.0f;
 static float s_SmoothDt = 1.0f / 50.0f;
 
 // Raw per-frame dt (Application::Frame в начале кадра). Init = FixedDt по той
-// же причине — безопасный fallback до первого Frame'а.
+// же причине - безопасный fallback до первого Frame'а.
 static float s_Dt = 1.0f / 50.0f;
 
 void  SetFixedDeltaTime(float dt) { if (dt > 0.0f) s_FixedDt = dt; }

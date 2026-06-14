@@ -10,7 +10,7 @@ namespace Fire2D::UI {
 
 // Unity-style ContentSizeFitter. Ставится Component'ом на тот же GameObject,
 // что и какой-то ILayoutElement (LayoutGroup, либо в будущем Text/Image).
-// Сам себя подсасывает к lifecycle через Component::OnLateUpdate —
+// Сам себя подсасывает к lifecycle через Component::OnLateUpdate -
 // LayoutGroup о нём ничего не знает, обратной ссылки нет.
 //
 // При активном fit'е sizeDelta RectTransform'а подгоняется под
@@ -18,7 +18,7 @@ namespace Fire2D::UI {
 // чтобы не дёргать sizeDelta зря).
 //
 // Подразумевается pinpoint-anchor RectTransform (anchorMin == anchorMax),
-// иначе sizeDelta — это offset от anchor span, и установка через fitter
+// иначе sizeDelta - это offset от anchor span, и установка через fitter
 // даёт неожиданный итоговый размер.
 //
 // Порядок Scene::Update гарантирует: все Component'ы (включая ContentSizeFitter)
@@ -35,7 +35,7 @@ public:
     Fit fitWidth  = Fit::Unconstrained;
     Fit fitHeight = Fit::Unconstrained;
 
-    // Шорткат — задать одно значение для обеих осей.
+    // Шорткат - задать одно значение для обеих осей.
     void SetFit(Fit f) { fitWidth = f; fitHeight = f; }
 
     // Принудительно пересчитать на следующем OnLateUpdate, даже если

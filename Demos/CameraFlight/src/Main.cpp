@@ -1,10 +1,10 @@
-// Демо «CameraFlight» — WASD-полёт камеры по миру спрайтов.
+// Демо «CameraFlight» - WASD-полёт камеры по миру спрайтов.
 //
 // Управление:
-//   WASD        — движение камеры в её локальных осях
-//   Q / E       — вращение камеры
-//   Колесо мыши — zoom
-//   R           — сброс позиции/вращения/zoom
+//   WASD        - движение камеры в её локальных осях
+//   Q / E       - вращение камеры
+//   Колесо мыши - zoom
+//   R           - сброс позиции/вращения/zoom
 
 #include <Fire2D/Fire2D.h>
 #include <cmath>
@@ -163,7 +163,7 @@ private:
 class CameraFlightDemo : public Application {
 public:
     CameraFlightDemo()
-        : Application(WindowDesc{ "Fire2D — Camera Flight (WASD)", 1280, 720 }) {}
+        : Application(WindowDesc{ "Fire2D - Camera Flight (WASD)", 1280, 720 }) {}
 
     void OnInit() override {
         GetScene().clearColor = { 0.05f, 0.08f, 0.1f, 1.0f };

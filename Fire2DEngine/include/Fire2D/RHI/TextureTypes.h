@@ -38,7 +38,7 @@ struct TextureDesc {
     bool          generateMipmaps = false;
     const void*   initialData = nullptr; // mip 0 (или nullptr для empty/RT)
 
-    // Pre-baked mipchain (offline-bake). Когда mipDataCount > 1 — RHI
+    // Pre-baked mipchain (offline-bake). Когда mipDataCount > 1 - RHI
     // заливает каждый уровень из mipData[i] (mip 0 = mipData[0], mip 1 =
     // (width/2)x(height/2), и т.д.). При mipDataCount > 1 поля initialData
     // и generateMipmaps игнорируются. Для default-поведения (один mip)

@@ -23,7 +23,7 @@ std::unordered_set<std::string>& GlobalKeywords() {
 }
 
 // Глобальное время процесса в секундах. Заполняется в Shader::Bind для UBO
-// path — даёт Unity-style `_Time` готовым к использованию в любом шейдере.
+// path - даёт Unity-style `_Time` готовым к использованию в любом шейдере.
 float GlobalTimeSeconds() {
     using clk = std::chrono::steady_clock;
     static const auto s_Start = clk::now();
@@ -48,7 +48,7 @@ PickBlobsForTarget(const Shading::ShaderVariant& v, Shading::ShaderBinaryTarget 
 } // namespace
 
 // =========================================================================
-// FromBinary — UBO-путь. Multi-pass × multi-variant.
+// FromBinary - UBO-путь. Multi-pass × multi-variant.
 // =========================================================================
 
 std::shared_ptr<Shader> Shader::FromBinary(
@@ -76,7 +76,7 @@ std::shared_ptr<Shader> Shader::FromBinary(
     s->m_PassFragmentShaders.resize(subShader.passes.size());
     s->m_PassPipelines.resize(subShader.passes.size());
 
-    // Keywords/UBO-reflection берём из первого pass'а — MVP допущение,
+    // Keywords/UBO-reflection берём из первого pass'а - MVP допущение,
     // что они общие (см. ShaderAsset::keywords / materialFields комментарии).
     s->m_Keywords        = subShader.passes[0].keywords;
     s->m_MaterialUboSize = subShader.passes[0].materialUboSize;
@@ -177,7 +177,7 @@ Shader::~Shader() = default;
 
 bool Shader::ReloadPipelines(const Shading::ShaderAsset& asset) {
     // Пересоздаём через тот же путь, что FromBinary, но в temporary Shader.
-    // При успехе — swap'аем его в this; при ошибке оставляем старое.
+    // При успехе - swap'аем его в this; при ошибке оставляем старое.
     auto fresh = FromBinary(asset);
     if (!fresh) return false;
 

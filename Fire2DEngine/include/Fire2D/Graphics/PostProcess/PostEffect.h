@@ -8,8 +8,8 @@ namespace Fire2D::Graphics {
 
 class PostProcessContext;
 
-// Одна ступень post-process цепочки. Идентичность эффекта — стабильный
-// PostEffect* (его возвращает PostProcessStack::Add); имя — только debug-метка,
+// Одна ступень post-process цепочки. Идентичность эффекта - стабильный
+// PostEffect* (его возвращает PostProcessStack::Add); имя - только debug-метка,
 // НЕ ключ идентичности.
 //
 // Простой случай (один fullscreen material-pass) покрывает MaterialEffect.
@@ -27,12 +27,12 @@ public:
     // КОНТРАКТ: активный эффект ОБЯЗАН записать ctx.destination() (последним
     // Blit'ом). Стек берёт destination() как вход следующей ступени; если эффект
     // ничего не записал, дальше пойдёт непрописанный RT. Multi-pass: пиши
-    // промежутки в ctx.AcquireTemp(), финал — в ctx.destination(). Ничего не
-    // рисуешь по условию — верни IsActive()==false, не оставайся активным no-op'ом.
+    // промежутки в ctx.AcquireTemp(), финал - в ctx.destination(). Ничего не
+    // рисуешь по условию - верни IsActive()==false, не оставайся активным no-op'ом.
     virtual void Render(PostProcessContext& ctx) = 0;
 
     // Активен ли эффект СЕЙЧАС. Неактивные пропускаются стеком (не занимают
-    // ступень ping-pong'а). Default — по флагу enabled.
+    // ступень ping-pong'а). Default - по флагу enabled.
     virtual bool IsActive() const { return m_Enabled; }
 
     void SetEnabled(bool e) { m_Enabled = e; }

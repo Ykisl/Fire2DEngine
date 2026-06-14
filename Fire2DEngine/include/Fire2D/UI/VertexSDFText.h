@@ -7,10 +7,10 @@
 namespace Fire2D {
 
 // Вершина SDF-текста: то же что Vertex2D + `weight` (для bold).
-//   weight = 0    — нормальная толщина (порог 0.5 в шейдере)
-//   weight = +X   — bold (порог 0.5 - X → больше пикселей считаются "внутри",
+//   weight = 0    - нормальная толщина (порог 0.5 в шейдере)
+//   weight = +X   - bold (порог 0.5 - X → больше пикселей считаются "внутри",
 //                  глиф толще)
-//   weight = -X   — light (порог 0.5 + X → глиф тоньше)
+//   weight = -X   - light (порог 0.5 + X → глиф тоньше)
 struct VertexSDFText {
     Math::Vec2 position;
     Math::Vec2 uv     = { 0.0f, 0.0f };

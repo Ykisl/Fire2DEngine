@@ -40,14 +40,14 @@ std::shared_ptr<SpriteAtlas> SpriteAtlas::FromMemory(const void* data, std::size
 
     const char* pool = reinterpret_cast<const char*>(data) + header.stringPoolOffset;
 
-    // Загружаем atlas texture — texture path лежит в pool как plain stem
+    // Загружаем atlas texture - texture path лежит в pool как plain stem
     // (например "ui_atlas"). AssetManager сам разрулит fres://.
     std::string texturePath(pool + header.texturePathOffset, header.texturePathLen);
     if (texturePath.empty()) {
         FIRE2D_ERROR("SpriteAtlas: empty texture path in header");
         return nullptr;
     }
-    // Префиксируем "fres://" если в path его нет (упрощает Atlas tool —
+    // Префиксируем "fres://" если в path его нет (упрощает Atlas tool -
     // он может писать просто stem'ы).
     const std::string textureUri = (texturePath.rfind("fres://", 0) == 0)
         ? texturePath

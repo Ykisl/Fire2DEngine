@@ -63,7 +63,7 @@ struct Vec2 {
         return dx*dx + dy*dy;
     }
     static constexpr float Dot(Vec2 a, Vec2 b) { return a.x*b.x + a.y*b.y; }
-    // 2D cross — скаляр. Знак — ориентация поворота от a к b.
+    // 2D cross - скаляр. Знак - ориентация поворота от a к b.
     static constexpr float Cross(Vec2 a, Vec2 b) { return a.x*b.y - a.y*b.x; }
 
     static constexpr Vec2 Scale(Vec2 a, Vec2 b) { return { a.x*b.x, a.y*b.y }; }
@@ -119,14 +119,14 @@ struct Vec2 {
         return std::acos(c);
     }
 
-    // Signed-угол, [-Pi, Pi]. Положительный — поворот против часовой стрелки (Y-up).
+    // Signed-угол, [-Pi, Pi]. Положительный - поворот против часовой стрелки (Y-up).
     static float SignedAngle(Vec2 from, Vec2 to) {
         const float a = Angle(from, to);
         return (Cross(from, to) < 0.0f) ? -a : a;
     }
 
-    // Демпфированная интерполяция — критически-задемпфированная пружина,
-    // как UnityEngine.Vector2.SmoothDamp. currentVelocity — state, передавай по ref.
+    // Демпфированная интерполяция - критически-задемпфированная пружина,
+    // как UnityEngine.Vector2.SmoothDamp. currentVelocity - state, передавай по ref.
     static Vec2 SmoothDamp(Vec2 current, Vec2 target, Vec2& currentVelocity,
                            float smoothTime, float maxSpeed, float dt)
     {
@@ -143,7 +143,7 @@ struct Vec2 {
 
         Vec2 change = { current.x - target.x, current.y - target.y };
         const Vec2 origTo = target;
-        // Ограничение скорости — как круг радиуса maxChange.
+        // Ограничение скорости - как круг радиуса maxChange.
         const float maxCh  = maxSpeed * smoothTime;
         const float maxCh2 = maxCh * maxCh;
         const float sqMag  = change.x*change.x + change.y*change.y;

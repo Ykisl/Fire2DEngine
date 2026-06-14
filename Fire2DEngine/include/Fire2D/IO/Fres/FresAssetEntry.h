@@ -6,7 +6,7 @@ namespace Fire2D::IO {
 
 #pragma pack(push, 1)
 
-// Один элемент глобального path-index в .fres: для каждого asset path —
+// Один элемент глобального path-index в .fres: для каждого asset path -
 // в какой .fpck он лежит и под каким индексом TOC.
 //
 // Lookup на runtime: hash_map<asset path, FresAssetEntry*> строится при

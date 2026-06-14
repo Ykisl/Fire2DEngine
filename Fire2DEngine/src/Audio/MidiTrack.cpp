@@ -12,7 +12,7 @@ namespace Fire2D {
 MidiTrack::MidiTrack(std::shared_ptr<SoundFont> font, tml_message* head, bool loop)
     : m_Font(std::move(font)), m_Head(head), m_Cursor(head), m_Loop(loop)
 {
-    // Узнаём общую длительность трека — TML возвращает в миллисекундах.
+    // Узнаём общую длительность трека - TML возвращает в миллисекундах.
     unsigned int dur = 0;
     tml_get_info(head, nullptr, nullptr, nullptr, nullptr, &dur);
     m_DurationMs = static_cast<double>(dur);
@@ -34,13 +34,13 @@ uint32_t MidiTrack::Render(float* out, uint32_t frames) {
     if (sampleRate <= 0.0) return 0;
 
     // Идея: обрабатываем события + рендерим кусками. Когда очередное событие
-    // попадает внутрь текущего блока — разбиваем блок на "до события" и
+    // попадает внутрь текущего блока - разбиваем блок на "до события" и
     // "после события", применяем MIDI event, продолжаем.
     //
     // Во избежание рваного рендера делаем один рендер на весь буфер,
     // но сначала "применяем" все события, чей timestamp <= (m_TimeMs + blockMs).
-    // Это упрощение — события фаерятся в начале блока, не идеально-точно.
-    // Для обычного MIDI (разрешение ~1ms, буфер ~5-20ms) — нормально.
+    // Это упрощение - события фаерятся в начале блока, не идеально-точно.
+    // Для обычного MIDI (разрешение ~1ms, буфер ~5-20ms) - нормально.
 
     const double blockMs = 1000.0 * static_cast<double>(frames) / sampleRate;
     const double endMs   = m_TimeMs + blockMs;
@@ -59,7 +59,7 @@ uint32_t MidiTrack::Render(float* out, uint32_t frames) {
         m_Cursor = m_Cursor->next;
     }
 
-    // Сам рендер TSF (без ещё одного lock — уже держим).
+    // Сам рендер TSF (без ещё одного lock - уже держим).
     if (m_Font->m_Tsf)
         tsf_render_float(m_Font->m_Tsf, out, static_cast<int>(frames), /*mix=*/0);
 
@@ -68,7 +68,7 @@ uint32_t MidiTrack::Render(float* out, uint32_t frames) {
     // Конец трека?
     if (!m_Cursor) {
         if (m_Loop) {
-            // Сброс — снимаем все активные ноты и перезапускаем курсор.
+            // Сброс - снимаем все активные ноты и перезапускаем курсор.
             tsf_reset(m_Font->m_Tsf);
             m_Cursor = m_Head;
             m_TimeMs = 0.0;

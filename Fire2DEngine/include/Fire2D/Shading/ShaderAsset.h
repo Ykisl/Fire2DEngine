@@ -4,9 +4,9 @@
 // Runtime-представление распарсенного .fgs. Это плоские POD-структуры,
 // поверх которых строятся Graphics::Shader и Material.
 //
-// Сериализация — в Tools/Fire2DShaderc/src/BinaryPackager.cpp.
-// Десериализация — в Fire2D/Shading/ShaderBinaryReader.cpp.
-// Формат — в Fire2D/Shading/ShaderBinary.h.
+// Сериализация - в Tools/Fire2DShaderc/src/BinaryPackager.cpp.
+// Десериализация - в Fire2D/Shading/ShaderBinaryReader.cpp.
+// Формат - в Fire2D/Shading/ShaderBinary.h.
 // =========================================================================
 
 #include "Fire2D/Fire2DExport.h"
@@ -25,7 +25,7 @@ namespace Fire2D::Shading {
 
 using Math::Vec4;
 
-// Default-значение property — разные представления для разных типов.
+// Default-значение property - разные представления для разных типов.
 struct PropertyDefault {
     float       fValue = 0.0f;           // для Float/Range
     Vec4        vValue { 0, 0, 0, 0 };   // для Color/Vector
@@ -49,7 +49,7 @@ struct ShaderProperty {
     std::optional<TextureLoadOptions> textureOpts;
 };
 
-// Поле внутри MaterialConstants UBO — runtime пишет значения в правильный
+// Поле внутри MaterialConstants UBO - runtime пишет значения в правильный
 // offset, опираясь на эту таблицу.
 struct UboField {
     std::string             name;
@@ -85,7 +85,7 @@ struct ShaderPass {
     // передал override.
     RHI::VertexLayout           vertexLayout;
 
-    // Keyword → bit mapping. Index в этом массиве — bit position в
+    // Keyword → bit mapping. Index в этом массиве - bit position в
     // keywordMask у Material'а. Длина 0 = только baseline вариант.
     std::vector<std::string>    keywords;
     std::vector<ShaderVariant>  variants;
@@ -104,13 +104,13 @@ struct ShaderAsset {
 
     // Hot-reload metadata (v7). Абсолютный путь к source .shader на
     // build-машине и список .hlsli зависимостей. На target machine эти
-    // файлы могут отсутствовать — hot-reload silently no-op.
+    // файлы могут отсутствовать - hot-reload silently no-op.
     std::string                  sourcePath;
     std::vector<std::string>     hotReloadDeps;
 };
 
 // Парсит .fgs байты в ShaderAsset. Возвращает nullopt при ошибке;
-// детали — в лог через FIRE2D_ERROR.
+// детали - в лог через FIRE2D_ERROR.
 FIRE2D_EXPORT std::optional<ShaderAsset>
 ParseShaderBinary(const uint8_t* data, size_t size);
 

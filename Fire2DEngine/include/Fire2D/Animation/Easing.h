@@ -7,7 +7,7 @@
 namespace Fire2D::Animation {
 
 // Standard easing curves. Маппинг t∈[0,1] → eased∈[0,1] (но Out-Back/
-// Elastic могут выходить за границы — это by design).
+// Elastic могут выходить за границы - это by design).
 //
 // Картинки кривых: easings.net (мы реализуем стандартный набор).
 enum class Easing : uint8_t {
@@ -21,7 +21,7 @@ enum class Easing : uint8_t {
     OutBounce,
 };
 
-// Apply easing function. Linear = identity. Все остальные — закрытая форма
+// Apply easing function. Linear = identity. Все остальные - закрытая форма
 // stateless function от t ∈ [0,1].
 FIRE2D_EXPORT float ApplyEasing(Easing e, float t);
 

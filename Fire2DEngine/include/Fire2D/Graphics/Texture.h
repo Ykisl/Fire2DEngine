@@ -19,7 +19,7 @@ struct TextureOptions {
     bool               mipmaps   = false;
 };
 // NB: flipY removed by design. Все image-загрузки (PNG/JPG/TGA/BMP) ходят
-// через Fire2D::IO::DecodePng — он ВСЕГДА flip'ит в GL canonical (row 0 =
+// через Fire2D::IO::DecodePng - он ВСЕГДА flip'ит в GL canonical (row 0 =
 // bottom). Никаких per-call knob'ов. `FromPixels` ожидает pixels уже в
 // canonical convention; для top-down pixels'ов используй
 // `Fire2D::IO::FlipPixelsY` ДО передачи в FromPixels.
@@ -34,7 +34,7 @@ public:
     static std::shared_ptr<Texture> FromFile  (std::string_view path,
                                                const TextureOptions& opts = TextureOptions{});
     // Универсальный путь: автоматически распознаёт F2DT-blob (pre-baked
-    // .ftex) и обычные форматы (PNG/JPG/TGA/BMP/...). Если magic F2DT —
+    // .ftex) и обычные форматы (PNG/JPG/TGA/BMP/...). Если magic F2DT -
     // грузит pixels (+mipchain) напрямую, без stb_image-decode.
     static std::shared_ptr<Texture> FromMemory(const void* data, size_t size,
                                                const TextureOptions& opts = TextureOptions{});
@@ -49,7 +49,7 @@ public:
 
     // ---- Async (worker thread decode → main thread upload) -----------------
     //
-    // DecodedTexture хранит CPU-side pixel data — результат decode'а на
+    // DecodedTexture хранит CPU-side pixel data - результат decode'а на
     // worker thread'е. Никакого RHI-handle'а, никаких GL-вызовов внутри:
     // worker может строить его параллельно. Main thread потом передаёт его
     // в CreateFromDecoded() для GL upload'а.
@@ -59,7 +59,7 @@ public:
         uint32_t            height   = 0;
         RHI::PixelFormat    format   = RHI::PixelFormat::RGBA8;
         bool                premultiplied = false; // RGB уже умножен на alpha
-        // Mip levels. Для не-mipchain текстуры — один элемент (mip 0).
+        // Mip levels. Для не-mipchain текстуры - один элемент (mip 0).
         // Каждый mip размером (max(width/2^i,1) * max(height/2^i,1) * bpp).
         std::vector<std::vector<uint8_t>> mips;
         bool                ok       = false; // false если decode failed
@@ -83,17 +83,17 @@ public:
     static std::shared_ptr<Texture> White();
     static std::shared_ptr<Texture> Black();
     static std::shared_ptr<Texture> Gray();
-    // Нейтральная нормаль (0.5, 0.5, 1, 1) — z-up. Для будущих 2D-нормалок.
+    // Нейтральная нормаль (0.5, 0.5, 1, 1) - z-up. Для будущих 2D-нормалок.
     static std::shared_ptr<Texture> Normal();
 
     // Получить встроенную текстуру по имени из .shader properties (Unity-style:
     // "white" | "black" | "gray" | "normal"). Возвращает White() для unknown.
     static std::shared_ptr<Texture> BuiltinByName(std::string_view name);
 
-    // Создать «view» — Texture, который НЕ владеет RHI-handle'ом, а лишь
+    // Создать «view» - Texture, который НЕ владеет RHI-handle'ом, а лишь
     // хранит указатель. Используется RenderTexture::AsTexture(), чтобы
     // отдавать color attachment в Material::SetTexture без двойного владения.
-    // anchor — любой shared_ptr, который держит реальный owner живым (RT).
+    // anchor - любой shared_ptr, который держит реальный owner живым (RT).
     static std::shared_ptr<Texture> FromBorrowedHandle(
         RHI::ITexture* handle, std::shared_ptr<void> anchor);
 

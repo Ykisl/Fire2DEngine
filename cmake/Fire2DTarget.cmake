@@ -1,4 +1,4 @@
-# fire2d_setup_target — convention helpers для game/demo targets.
+# fire2d_setup_target - convention helpers для game/demo targets.
 #
 # Что делает:
 #   1. Ставит per-target RUNTIME_OUTPUT_DIRECTORY:

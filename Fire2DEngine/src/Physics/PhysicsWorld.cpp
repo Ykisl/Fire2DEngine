@@ -1,12 +1,12 @@
-// PhysicsWorld — lifecycle (Register/Unregister/broadphase) + Step-оркестрация.
+// PhysicsWorld - lifecycle (Register/Unregister/broadphase) + Step-оркестрация.
 //
 // Фазы Step'а разнесены по файлам:
-//   Integrator.cpp    — Phase 1: integrate forces (+CCD ветка)
-//   Ccd.cpp           — IntegrateCCD + SweepCCD (TOI sweep)
-//   ContactSolver.cpp — Phase 4: Sequential Impulses resolve
-//   ContactEvents.cpp — Phase 5: OnTrigger*/OnCollision* dispatch
-// Queries (Raycast/Overlap) — Queries.cpp; Sweep* — Sweep.cpp;
-// narrowphase primitives — Narrowphase*.cpp; Physics:: — PhysicsGlobals.cpp.
+//   Integrator.cpp    - Phase 1: integrate forces (+CCD ветка)
+//   Ccd.cpp           - IntegrateCCD + SweepCCD (TOI sweep)
+//   ContactSolver.cpp - Phase 4: Sequential Impulses resolve
+//   ContactEvents.cpp - Phase 5: OnTrigger*/OnCollision* dispatch
+// Queries (Raycast/Overlap) - Queries.cpp; Sweep* - Sweep.cpp;
+// narrowphase primitives - Narrowphase*.cpp; Physics:: - PhysicsGlobals.cpp.
 
 #include "Fire2D/Physics/PhysicsWorld.h"
 
@@ -28,7 +28,7 @@ namespace Fire2D {
 using namespace Math;
 
 // ===========================================================================
-// Collider attach / detach — регистрация в PhysicsWorld активной сцены
+// Collider attach / detach - регистрация в PhysicsWorld активной сцены
 // ===========================================================================
 
 void Collider::OnAttach() {
@@ -65,13 +65,13 @@ void PhysicsWorld::Unregister(Collider* c) {
         std::remove(m_CompositeColliders.begin(), m_CompositeColliders.end(), c),
         m_CompositeColliders.end());
 
-    // Удалить все пары, в которых участвовал c — иначе OnTriggerExit/
+    // Удалить все пары, в которых участвовал c - иначе OnTriggerExit/
     // OnCollisionExit выстрелит с dangling-указателем.
     for (auto it = m_LastContacts.begin(); it != m_LastContacts.end(); ) {
         if (it->a == c || it->b == c) it = m_LastContacts.erase(it);
         else                           ++it;
     }
-    // Warm-start cache тоже чистим — dangling pointer в PairKey запутает next Step.
+    // Warm-start cache тоже чистим - dangling pointer в PairKey запутает next Step.
     for (auto it = m_ContactCache.begin(); it != m_ContactCache.end(); ) {
         if (it->first.a == c || it->first.b == c) it = m_ContactCache.erase(it);
         else                                       ++it;
@@ -101,7 +101,7 @@ void PhysicsWorld::RebuildGrid() const {
 }
 
 // ===========================================================================
-// Step — integrate forces → broadphase → narrowphase → resolve → events
+// Step - integrate forces → broadphase → narrowphase → resolve → events
 // ===========================================================================
 
 void PhysicsWorld::Step(float dt) {
@@ -114,7 +114,7 @@ void PhysicsWorld::Step(float dt) {
     // --- Phase 0: Pre-integrate grid rebuild --------------------------------
     // Нужен для SweepCCD в Phase 1: CCD-тела sweep'ятся ДО Phase 2 narrowphase'а,
     // и без свежего grid'а пришлось бы делать O(N) проход по m_Colliders на
-    // каждый sweep iter — для bullets это получалось O(N²). Этот rebuild видит
+    // каждый sweep iter - для bullets это получалось O(N²). Этот rebuild видит
     // post-last-frame-resolve positions, что корректно для static obstacles
     // (главный CCD use case) и приблизительно корректно для dynamic.
     RebuildGrid();
@@ -150,7 +150,7 @@ std::vector<PhysicsWorld::PairContact> PhysicsWorld::CollectContactPairs() {
     for (std::size_t i = 0; i < m_Colliders.size(); ++i) idx.emplace(m_Colliders[i], i);
 
     // Один pair может породить до 2 contact-точек (manifold для face-on-face
-    // OBB-OBB). Каждая точка — свой PairContact с тем же key/triggerness.
+    // OBB-OBB). Каждая точка - свой PairContact с тем же key/triggerness.
     std::vector<PairContact> pairs;
     m_Grid.ForEachPair([&](Collider* a, Collider* b) {
         auto ia = idx.find(a);

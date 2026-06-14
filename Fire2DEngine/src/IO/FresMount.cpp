@@ -108,7 +108,7 @@ bool FresMount::Open(const std::string& fresPath) {
 
 FpckReader* FresMount::EnsureFpckOpen(uint16_t fpckIndex) {
     if (fpckIndex >= m_Fpcks.size()) return nullptr;
-    // Mutex hold весь cold-load — worker thread'ы AsyncManifestLoader'а
+    // Mutex hold весь cold-load - worker thread'ы AsyncManifestLoader'а
     // не должны race'ить на одном fpck'е. Cold-load редкий (один раз на
     // .fpck), contention низкий.
     std::lock_guard lk(m_FpckMutex);

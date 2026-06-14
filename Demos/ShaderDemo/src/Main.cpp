@@ -1,13 +1,13 @@
 // Демо «.fgs loader + multi-pass».
 //
 // Грузит две вещи:
-//   • Sprite.fgs — внешний файл (single-pass), через Assets::LoadShader
-//   • Outline.shader   — встроенный в .exe через fire2d_add_shader (2 pass'а:
+//   • Sprite.fgs - внешний файл (single-pass), через Assets::LoadShader
+//   • Outline.shader   - встроенный в .exe через fire2d_add_shader (2 pass'а:
 //                        контур + основной спрайт)
 //
 // Управление:
-//   SPACE  — переключить multi_compile keyword ALPHA_TEST в Sprite shader.
-//   TAB    — переключаться между Sprite и Outline материалами на mesh.
+//   SPACE  - переключить multi_compile keyword ALPHA_TEST в Sprite shader.
+//   TAB    - переключаться между Sprite и Outline материалами на mesh.
 
 #include <Fire2D/Fire2D.h>
 
@@ -47,7 +47,7 @@ std::shared_ptr<Graphics::Texture> MakeCheckerboard() {
 
 class ShaderDemo : public Application {
 public:
-    ShaderDemo() : Application(WindowDesc{ "Fire2D — multi-pass shader demo", 1280, 720 }) {}
+    ShaderDemo() : Application(WindowDesc{ "Fire2D - multi-pass shader demo", 1280, 720 }) {}
 
     void OnInit() override {
         m_Camera.SetViewSize(2.0f);
@@ -55,7 +55,7 @@ public:
 
         auto texture = MakeCheckerboard();
 
-        // ---- Sprite (single-pass) — из внешнего .fgs ----
+        // ---- Sprite (single-pass) - из внешнего .fgs ----
         if (auto shader = Assets::LoadShader(
                 "Sprite.fgs", Graphics::StandardVertex2DLayout()))
         {
@@ -65,7 +65,7 @@ public:
             FIRE2D_INFO("Sprite shader: " + std::to_string(shader->PassCount()) + " pass(es)");
         }
 
-        // ---- Outline (multi-pass) — встроенный байт-массив ----
+        // ---- Outline (multi-pass) - встроенный байт-массив ----
         if (auto asset = Shading::ParseShaderBinary(
                 Shading::kShader_Outline, Shading::kShader_Outline_Size))
         {
@@ -88,7 +88,7 @@ public:
     void OnRender() override {
         if (!m_Mesh || !m_Active) return;
 
-        // TAB — переключение между sprite и outline material'ами.
+        // TAB - переключение между sprite и outline material'ами.
         if (Input::IsKeyPressed(Input::Key::Tab)) {
             if (m_Active == m_OutlineMaterial && m_SpriteMaterial) {
                 m_Active = m_SpriteMaterial;
@@ -100,7 +100,7 @@ public:
             m_Mesh->SetMaterial(m_Active);
         }
 
-        // SPACE — toggle ALPHA_TEST keyword в Sprite shader.
+        // SPACE - toggle ALPHA_TEST keyword в Sprite shader.
         if (Input::IsKeyPressed(Input::Key::Space) && m_SpriteMaterial) {
             const bool on = m_SpriteMaterial->IsKeywordEnabled("ALPHA_TEST");
             if (on) m_SpriteMaterial->DisableKeyword("ALPHA_TEST");
@@ -108,7 +108,7 @@ public:
             FIRE2D_INFO(std::string("Sprite ALPHA_TEST: ") + (on ? "OFF" : "ON"));
         }
 
-        // Анимированный тинт — наглядно что UBO обновляется в каждом фрейме.
+        // Анимированный тинт - наглядно что UBO обновляется в каждом фрейме.
         m_Time += 1.0f / 60.0f;
         const float r = 0.5f + 0.5f * std::sin(m_Time * 1.0f);
         const float g = 0.5f + 0.5f * std::sin(m_Time * 1.3f);

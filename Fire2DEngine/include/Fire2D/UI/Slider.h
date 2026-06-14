@@ -13,8 +13,8 @@ class RectTransform;
 // Unity-style Slider. Selectable + value/min/max + handle Graphic.
 //
 // При нажатии на track значение прыгает на mouse position. Пока кнопка
-// удерживается — drag обновляет value (через Component::OnUpdate +
-// Input::MousePosition). handleRect — child RectTransform, его
+// удерживается - drag обновляет value (через Component::OnUpdate +
+// Input::MousePosition). handleRect - child RectTransform, его
 // anchoredPosition.x/y ставится по value автоматом.
 //
 // Использование:

@@ -1,9 +1,9 @@
-// Fire2DManifestc — текст .manifest → бинарный F2DM blob.
+// Fire2DManifestc - текст .manifest → бинарный F2DM blob.
 //
 // Source format (line-based, простой парсер):
 //
 //   // комментарии
-//   // base — optional directive в начале файла (или где угодно; last-wins).
+//   // base - optional directive в начале файла (или где угодно; last-wins).
 //   //   "/"   → пути from assets root (default, backward-compat).
 //   //   "./"  → пути relative к manifest dir; финальный prefix вычисляется
 //   //          из манифеста pos'а под --assets-root.
@@ -52,13 +52,13 @@ namespace {
 struct CliArgs {
     fs::path input;
     fs::path output;
-    fs::path assetsRoot;        // optional — нужен для "./" base mode
+    fs::path assetsRoot;        // optional - нужен для "./" base mode
     bool     verbose = false;
 };
 
 void PrintUsage() {
     std::cerr <<
-        "Fire2DManifestc — compile .manifest text → F2DM binary\n\n"
+        "Fire2DManifestc - compile .manifest text → F2DM binary\n\n"
         "Usage:\n"
         "  Fire2DManifestc --input <file.manifest> --output <out.fam>\n"
         "                  [--assets-root <dir>] [--verbose]\n";
@@ -211,7 +211,7 @@ std::string ResolveBase(const std::string& raw,
         if (s.back() != '/') s += '/';
         return s;
     }
-    // Arbitrary prefix — ensure trailing /.
+    // Arbitrary prefix - ensure trailing /.
     std::string s = raw;
     if (s.back() != '/') s += '/';
     return s;
@@ -232,10 +232,10 @@ bool ParseEntries(const std::string& source,
         const auto tokens = TokenizeLine(line);
         if (tokens.empty()) continue;
 
-        // Optional manifest "name" {  / } wrapper'ы — игнорим, format flat.
+        // Optional manifest "name" {  / } wrapper'ы - игнорим, format flat.
         if (tokens[0] == "manifest" || tokens[0] == "{" || tokens[0] == "}") continue;
 
-        // `base "<path>"` директива — устанавливает prefix для последующих entries.
+        // `base "<path>"` директива - устанавливает prefix для последующих entries.
         if (tokens[0] == "base") {
             if (tokens.size() < 2) {
                 err = "line " + std::to_string(lineNum) + ": base needs a path";

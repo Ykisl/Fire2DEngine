@@ -20,7 +20,7 @@ public:
     // Для Collider: регистрация в PhysicsWorld сцены.
     virtual void OnAttach() {}
 
-    // OnStart — вызывается ровно один раз перед первым OnUpdate этого
+    // OnStart - вызывается ровно один раз перед первым OnUpdate этого
     // компонента. К этому моменту GameObject::OnStart уже отработал и
     // все компоненты, добавленные в OnInit / OnStart владельца, доступны
     // через GetComponent<T>(). Используй вместо OnAttach когда нужно
@@ -40,12 +40,12 @@ public:
     // Render-time position/rotation override. Default: nothing (return false).
     // Body-like components (Rigidbody2D, KinematicBody2D) переопределяют
     // чтобы вернуть **интерполированную world позицию** на render'е (lerp
-    // между snapshot'нутым prev и cur). Если возвращают true — sprite batch
+    // между snapshot'нутым prev и cur). Если возвращают true - sprite batch
     // использует `out` вместо `transform.position()`.
     //
     // GameObject::RenderPosition(alpha) walks components, возвращает первый
     // override; если никто не override'нул → `transform.position()`.
-    // Это позволяет Scene::Render вообще не знать про interpolation —
+    // Это позволяет Scene::Render вообще не знать про interpolation -
     // вся механика инкапсулирована в body component.
     virtual bool RenderPositionOverride(float /*alpha*/, Math::Vec2& /*out*/) const { return false; }
     virtual bool RenderRotationOverride(float /*alpha*/, float&     /*out*/) const { return false; }

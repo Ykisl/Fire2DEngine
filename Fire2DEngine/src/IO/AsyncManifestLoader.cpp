@@ -23,7 +23,7 @@ AsyncManifestLoader::AsyncManifestLoader()
 
 AsyncManifestLoader::~AsyncManifestLoader() {
     Cancel();
-    // m_Pool destructor join'нет worker'ов — state живёт пока есть captured
+    // m_Pool destructor join'нет worker'ов - state живёт пока есть captured
     // shared_ptr'ы в job'ах.
 }
 
@@ -51,7 +51,7 @@ bool AsyncManifestLoader::Begin(const std::string& manifestUri,
         return false;
     }
 
-    // Собираем relevant entries — фильтр по group, сорт по priority desc.
+    // Собираем relevant entries - фильтр по group, сорт по priority desc.
     struct PendingEntry {
         ManifestAssetType type;
         std::string       path;
@@ -181,13 +181,13 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
             break;
         }
         case ManifestAssetType::Raw:
-            // Raw bytes — нет типизированного cache в AssetManager.
-            // Bytes были прочитаны воркером (warmed OS cache) — это и есть
+            // Raw bytes - нет типизированного cache в AssetManager.
+            // Bytes были прочитаны воркером (warmed OS cache) - это и есть
             // value preload'а для Raw entries.
             ok = true;
             break;
         case ManifestAssetType::SpriteAtlas: {
-            // .fsa parse — fast (CPU only). Internal LoadTexture попадёт в
+            // .fsa parse - fast (CPU only). Internal LoadTexture попадёт в
             // кэш если atlas-texture entry уже preload'нут отдельно.
             auto atlas = Graphics::SpriteAtlas::FromMemory(
                 item.rawBytes.data(), item.rawBytes.size());
@@ -195,7 +195,7 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
             break;
         }
         case ManifestAssetType::Sprite:
-            // .fspr — small header + LoadTexture call. Async path не выигрывает
+            // .fspr - small header + LoadTexture call. Async path не выигрывает
             // ничего (texture decode уже async для своих entries), поэтому
             // делаем main-thread LoadSprite. Bytes уже прогреты воркером.
             ok = mgr->LoadSprite(item.path) != nullptr;

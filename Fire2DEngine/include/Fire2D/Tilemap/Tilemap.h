@@ -17,15 +17,15 @@
 namespace Fire2D {
 using namespace Math;
 
-// Tilemap — grid тайлов с chunked sparse-хранением, chunked batched-рендером.
+// Tilemap - grid тайлов с chunked sparse-хранением, chunked batched-рендером.
 //
-// Сам Tilemap — GameObject (не Component), т.к. ему нужен OnRender.
+// Сам Tilemap - GameObject (не Component), т.к. ему нужен OnRender.
 // Создавай через Instantiate<Tilemap>(tileset).
 //
 // Коллизии:
-//   Tilemap НЕ регистрирует колайдеры в PhysicsWorld — это было бы неэффективно
+//   Tilemap НЕ регистрирует колайдеры в PhysicsWorld - это было бы неэффективно
 //   (миллион мелких колайдеров). Вместо этого предоставляются queries:
-//   IsSolid(x, y) и OverlapSolidTiles(rect) — используй их в игровом movement.
+//   IsSolid(x, y) и OverlapSolidTiles(rect) - используй их в игровом movement.
 //
 // События OnEnter/OnExit/OnStay:
 //   Tilemap не отслеживает движущиеся объекты автоматически. Игровой код сам
@@ -34,7 +34,7 @@ using namespace Math;
 //
 // Хранение:
 //   Chunk = 32×32 тайла. unordered_map<ChunkCoord, Chunk>. Пустые области
-//   не занимают память — можно делать миллионы клеток.
+//   не занимают память - можно делать миллионы клеток.
 class FIRE2D_EXPORT Tilemap : public GameObject {
 public:
     explicit Tilemap(std::shared_ptr<Tileset> ts);
@@ -52,7 +52,7 @@ public:
     // + origin (поле transform.localPosition работает как world offset для Tilemap).
     Vec2    GridToWorld(int x, int y) const;
 
-    // WorldToGrid — floor-округление.
+    // WorldToGrid - floor-округление.
     void    WorldToGrid(Vec2 world, int& outX, int& outY) const;
 
     // --- Queries ----------------------------------------------------------
@@ -74,7 +74,7 @@ public:
     };
 
     // Кинематичное движение AABB с резолвом по solid-тайлам.
-    // Axis-by-axis: сначала X, потом Y — стандартная техника для платформеров.
+    // Axis-by-axis: сначала X, потом Y - стандартная техника для платформеров.
     // Edge-touching (overlap ~ 0) не считается коллизией.
     //
     // Использование:
@@ -169,7 +169,7 @@ public:
     RayHit RaycastGrid(Vec2 origin, Vec2 dir, float maxDistance) const;
 
     // --- События из игрового кода ----------------------------------------
-    // Вызывай эти методы когда твой объект входит/выходит/остаётся в клетке —
+    // Вызывай эти методы когда твой объект входит/выходит/остаётся в клетке -
     // они вызовут соответствующий TileBehavior метод.
     void NotifyEnter(int x, int y, GameObject* other);
     void NotifyExit (int x, int y, GameObject* other);
@@ -177,16 +177,16 @@ public:
 
     // --- Lifecycle --------------------------------------------------------
     void OnUpdate(float dt) override;   // тикает OnTileUpdate у behavior тех TileDef, у кого WantsTick()
-    // Tilemap рисуется в OnPreRender — ПОД спрайтами персонажей.
+    // Tilemap рисуется в OnPreRender - ПОД спрайтами персонажей.
     void OnPreRender() override;
 
     // --- Loading ----------------------------------------------------------
     // Простой CSV: ряды \n, клетки ',' разделены. Пустая клетка = пусто или 0.
-    // Y=0 — ВЕРХНИЙ ряд в файле (привычно для редакторов), но в world-координатах
+    // Y=0 - ВЕРХНИЙ ряд в файле (привычно для редакторов), но в world-координатах
     // будет мапиться вниз (Y up): первый ряд окажется наверху карты.
     bool LoadCSV(const std::string& path);
 
-    // Построить из 2D-массива int (y-rows, x-cols). row 0 — верх.
+    // Построить из 2D-массива int (y-rows, x-cols). row 0 - верх.
     void LoadFromGrid(const std::vector<std::vector<int>>& grid);
 
 private:
@@ -250,7 +250,7 @@ private:
 
     // Индексы: global -> chunk + local
     static void SplitCoord(int v, int& chunk, int& local) {
-        // Поддержка отрицательных координат — floor-деление.
+        // Поддержка отрицательных координат - floor-деление.
         if (v >= 0) { chunk = v / kChunkSize; local = v % kChunkSize; }
         else        { chunk = -((-v - 1) / kChunkSize + 1); local = v - chunk * kChunkSize; }
     }

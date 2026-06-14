@@ -136,7 +136,7 @@ Window::Window(const WindowDesc& desc)
 
 #ifdef _WIN32
     // Системное отключение кнопки maximize и связанных action'ов (double-click
-    // title bar, Win+↑) — снимаем WS_MAXIMIZEBOX из window style. Это бьётся
+    // title bar, Win+↑) - снимаем WS_MAXIMIZEBOX из window style. Это бьётся
     // с известным Windows DWM Multi-Plane-Overlay jitter'ом в maximized state.
     if (!desc.allowMaximize) {
         HWND hwnd = glfwGetWin32Window(m_Handle);
@@ -174,7 +174,7 @@ Window::Window(const WindowDesc& desc)
     glfwMakeContextCurrent(m_Handle);
     glfwSwapInterval(m_VsyncMode == VsyncMode::Hardware ? 1 : 0);
 
-    // Запоминаем geometry windowed-positionа — нужно при возврате из
+    // Запоминаем geometry windowed-positionа - нужно при возврате из
     // fullscreen в SetFullscreen(false).
     if (!desc.fullscreen) {
         glfwGetWindowPos(m_Handle, &m_WindowedX, &m_WindowedY);
@@ -230,7 +230,7 @@ bool Window::PollEvents() {
     glfwPollEvents();
     // Polling fallback для non-Windows платформ (на Windows кнопка уже
     // системно отключена через WS_MAXIMIZEBOX). Если каким-то API'шным
-    // путём окно maximize'нулось — restore'им.
+    // путём окно maximize'нулось - restore'им.
     if (!m_AllowMaximize && glfwGetWindowAttrib(m_Handle, GLFW_MAXIMIZED)) {
         glfwRestoreWindow(m_Handle);
     }
@@ -275,7 +275,7 @@ void Window::SetFullscreen(bool fullscreen) {
                              (int)m_WindowedW, (int)m_WindowedH, 0);
         m_Fullscreen = false;
     }
-    // VSync теряется при смене monitor — переустанавливаем.
+    // VSync теряется при смене monitor - переустанавливаем.
     glfwSwapInterval(m_VsyncMode == VsyncMode::Hardware ? 1 : 0);
 }
 

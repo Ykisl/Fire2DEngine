@@ -53,7 +53,7 @@ private:
 
 class TriangleDemo : public Application {
 public:
-    TriangleDemo() : Application(WindowDesc{ "Fire2D — Triangle", 1280, 720 }) {}
+    TriangleDemo() : Application(WindowDesc{ "Fire2D - Triangle", 1280, 720 }) {}
     void OnInit() override { Instantiate<TriangleRenderer>(); }
 };
 

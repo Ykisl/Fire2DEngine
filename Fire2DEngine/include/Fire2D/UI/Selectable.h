@@ -11,7 +11,7 @@ class Image;
 
 // Базовый интерактивный UI-Component. State-machine из 4 состояний (как
 // Unity Selectable), переходы автоматом из IPointerHandler-событий. Если
-// `targetGraphic` задан — на каждой смене состояния его color меняется
+// `targetGraphic` задан - на каждой смене состояния его color меняется
 // на соответствующий *Color поля (Unity ColorBlock-эквивалент).
 //
 // Наследники (Button, Toggle, ...) переопределяют OnStateChanged для
@@ -19,7 +19,7 @@ class Image;
 class FIRE2D_EXPORT Selectable : public Component, public IPointerHandler {
 public:
     // Unity-style: Pressed > Hover > Selected > Normal (Disabled overrides all).
-    // Selected — эксклюзивный фокус, который EventSystem держит ровно на одном
+    // Selected - эксклюзивный фокус, который EventSystem держит ровно на одном
     // Selectable в сцене (как Unity EventSystem.currentSelectedGameObject).
     enum class State { Normal, Selected, Hover, Pressed, Disabled };
 
@@ -34,7 +34,7 @@ public:
     State CurrentState() const { return m_State; }
     bool  IsSelected()   const { return m_IsSelected; }
 
-    // IPointerHandler — диспатчатся EventSystem'ом.
+    // IPointerHandler - диспатчатся EventSystem'ом.
     void OnPointerEnter() override;
     void OnPointerExit()  override;
     void OnPointerDown()  override;
@@ -45,8 +45,8 @@ public:
     virtual void OnSelect()       {}
     virtual void OnDeselect()     {}
 
-    // Вызывается EventSystem'ом — НЕ дёргать вручную (используется при click
-    // и при потере фокуса). Если хочется программно выделить — пройди через
+    // Вызывается EventSystem'ом - НЕ дёргать вручную (используется при click
+    // и при потере фокуса). Если хочется программно выделить - пройди через
     // EventSystem::SetSelected(go).
     void NotifySelectionChanged(bool selected);
 

@@ -23,7 +23,7 @@ void Canvas::OnInit() {
     m_UiCamera = std::make_unique<Graphics::Camera2D>(1.0f);
     m_Batch    = std::make_unique<Graphics::SpriteBatch>(1024);
 
-    // Отдельный batch для SDF-текста — собственный VertexSDFText (с
+    // Отдельный batch для SDF-текста - собственный VertexSDFText (с
     // per-vertex weight для TMP-style bold) + встроенный SDF_Text шейдер.
     // Layout передаём явно (вершина шире стандартного Vertex2D).
     if (auto textShader = Graphics::BuiltinShaders::SDFText(VertexSDFTextLayout())) {
@@ -93,7 +93,7 @@ void Canvas::OnRender() {
 
     // Канвас знает только про Graphic-абстракцию: каждый Image/Text/...
     // получает GraphicContext с обоими батчами и сам решает, в какой класть.
-    // Images flush первыми, SDF-текст — поверх.
+    // Images flush первыми, SDF-текст - поверх.
     GraphicContext ctx;
     ctx.spriteBatch  = m_Batch.get();
     ctx.sdfTextBatch = m_TextBatch.get();

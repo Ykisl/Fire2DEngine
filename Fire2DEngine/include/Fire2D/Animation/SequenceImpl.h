@@ -11,7 +11,7 @@
 namespace Fire2D::Animation {
 
 // Один step в Sequence. Либо тween-child (с child impl), либо инлайновый
-// callback в timeline (child = null). Interval — это step с child=null +
+// callback в timeline (child = null). Interval - это step с child=null +
 // callback=null, просто продлевает totalDuration.
 struct SequenceStep {
     float                       startTime = 0.0f;  // абсолютный t в Sequence

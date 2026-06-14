@@ -8,7 +8,7 @@
 namespace Fire2D {
 
 void UniformGrid::Clear() {
-    // Освобождаем bucket'ы, но capacity m_Cells оставляем — на следующий
+    // Освобождаем bucket'ы, но capacity m_Cells оставляем - на следующий
     // кадр большая часть тех же ключей и вернётся, аллокации не нужны.
     for (auto& [key, bucket] : m_Cells) bucket.clear();
 }
@@ -22,7 +22,7 @@ void UniformGrid::SetCellSize(float s) {
     m_CellSize    = s;
     m_InvCellSize = 1.0f / s;
     m_Auto        = false;
-    // Перехеширование при смене cell size — старые ключи невалидны.
+    // Перехеширование при смене cell size - старые ключи невалидны.
     m_Cells.clear();
 }
 
@@ -46,7 +46,7 @@ void UniformGrid::Query(Math::Rect q, std::vector<Collider*>& out) const {
     const int32_t y0 = CellCoord(q.Bottom());
     const int32_t y1 = CellCoord(q.Top());
 
-    // Локальный dedup — большой коллайдер попадает в несколько cells.
+    // Локальный dedup - большой коллайдер попадает в несколько cells.
     std::unordered_set<Collider*> seen;
     for (int32_t y = y0; y <= y1; ++y) {
         for (int32_t x = x0; x <= x1; ++x) {
@@ -62,8 +62,8 @@ void UniformGrid::Query(Math::Rect q, std::vector<Collider*>& out) const {
 void UniformGrid::RecomputeCellSize(const std::vector<Math::Rect>& bounds) {
     if (!m_Auto || bounds.empty()) return;
 
-    // Средний max-side AABB — характерный размер коллайдера. Cell size = 2×
-    // — типичный объект попадает максимум в 2×2 cells, баланс между плотностью
+    // Средний max-side AABB - характерный размер коллайдера. Cell size = 2×
+    // - типичный объект попадает максимум в 2×2 cells, баланс между плотностью
     // bucket'ов и количеством cells, в которые надо вставить.
     double sum = 0.0;
     for (const auto& b : bounds) {
@@ -75,7 +75,7 @@ void UniformGrid::RecomputeCellSize(const std::vector<Math::Rect>& bounds) {
     if (target < 0.1f)  target = 0.1f;   // защита от вырожденных AABB
     if (target > 1.0e4f) target = 1.0e4f;
 
-    // Не пересчитываем если изменение незначительное (< 25%) — иначе
+    // Не пересчитываем если изменение незначительное (< 25%) - иначе
     // m_Cells.clear() каждый кадр.
     const float ratio = target / m_CellSize;
     if (ratio > 0.75f && ratio < 1.33f) return;

@@ -1,4 +1,4 @@
-# fire2d_add_pack — паковка assets → <Target>.fres рядом с .exe.
+# fire2d_add_pack - паковка assets → <Target>.fres рядом с .exe.
 #
 # Usage:
 #   fire2d_add_pack(TARGET <exe-target>
@@ -9,14 +9,14 @@
 #                   [EXCLUDE_EXT <.ext> ...]     # исключить расширения
 #                   [STRIP_EXT   <.ext> ...])    # хранить без расширения
 #
-# Convention: если SOURCES не указан — пакуется per-target `Library/` папка
+# Convention: если SOURCES не указан - пакуется per-target `Library/` папка
 # (по умолчанию туда пишут fire2d_add_<font/textures/shader/manifest/...>).
 # Все эти helpers ещё и публикуют свои output-файлы через target property
-# FIRE2D_PACK_DEPS — fire2d_add_pack читает её и добавляет в DEPENDS,
+# FIRE2D_PACK_DEPS - fire2d_add_pack читает её и добавляет в DEPENDS,
 # гарантируя что cooked-артефакты будут готовы ДО Pack'а (ninja-ordering).
 #
 # По умолчанию STRIP_EXT включает все Fire2D cooked-форматы (`.fnt`,
-# `.ftex`, `.fam`, `.fsa`, `.fgs`, `.fspr`) — они попадают в .fres как
+# `.ftex`, `.fam`, `.fsa`, `.fgs`, `.fspr`) - они попадают в .fres как
 # extension-less имена (Unity-style). В runtime код пишет `fres://SegoeUI`,
 # не `fres://SegoeUI.fnt`. Пользователь может расширить через STRIP_EXT.
 #
@@ -25,7 +25,7 @@
 #      SOURCES в OUTPUT.
 #   2. .fres пересобирается если изменился любой файл в SOURCES (GLOB на
 #      configure-step) ИЛИ любой файл из FIRE2D_PACK_DEPS (явные пути).
-#   3. .fres declared как dependency exe-target'а — собирается перед ним.
+#   3. .fres declared как dependency exe-target'а - собирается перед ним.
 
 function(fire2d_add_pack)
     set(_opts EXTERNAL)
@@ -98,10 +98,10 @@ function(fire2d_add_pack)
     endforeach()
 
     # --- Файловые зависимости ---
-    # 1. GLOB по SOURCES (configure-step) — для static-source файлов
+    # 1. GLOB по SOURCES (configure-step) - для static-source файлов
     #    (raw assets/, etc). CMake пересоберёт .fres при их изменении.
     #    Добавление новых файлов требует cmake reconfigure.
-    # 2. FIRE2D_PACK_DEPS target property — явные пути cooked-артефактов
+    # 2. FIRE2D_PACK_DEPS target property - явные пути cooked-артефактов
     #    от fire2d_add_<font/textures/shader/manifest/...>. Это gen-файлы,
     #    их нет на configure-step, поэтому GLOB их не видит. Property
     #    гарантирует и build-ordering, и rebuild при изменении.
@@ -132,7 +132,7 @@ function(fire2d_add_pack)
         VERBATIM
     )
 
-    # Custom target — чтобы fres-генерация попала в dependency-граф exe.
+    # Custom target - чтобы fres-генерация попала в dependency-граф exe.
     set(_pack_target "${FP_TARGET}_Pack")
     add_custom_target(${_pack_target} ALL DEPENDS "${FP_OUTPUT}")
     add_dependencies(${FP_TARGET} ${_pack_target})

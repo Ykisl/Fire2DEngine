@@ -6,7 +6,7 @@ namespace Fire2D::IO {
 
 #pragma pack(push, 1)
 
-// Заголовок .fico (Fire2D Icon) — плотный рантайм-блоб для window-иконки
+// Заголовок .fico (Fire2D Icon) - плотный рантайм-блоб для window-иконки
 // (glfwSetWindowIcon). После заголовка идёт IconImageEntry[count], затем
 // конкатенированные top-down RGBA8 пиксель-блобы (адресуются по dataOffset
 // от начала .fico). НЕ путать с платформенными .ico/.icns - те пёкутся

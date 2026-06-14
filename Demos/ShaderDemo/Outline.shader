@@ -1,7 +1,7 @@
 // Демо multi-pass: outline + sprite.
 //
 //   Pass 1 (outline): растягивает quad на _OutlineWidth, рисует _OutlineColor.
-//                     (всё кроме alpha=0 пикселей текстуры — для контура.)
+//                     (всё кроме alpha=0 пикселей текстуры - для контура.)
 //   Pass 2 (main):    обычный sprite с тинтом.
 //
 // Поскольку первый pass рисуется первым, он окажется СЗАДИ второго (без
@@ -42,7 +42,7 @@ shader "Outline" {
 
                 VsOut vert(VsIn i) {
                     VsOut o;
-                    // Раздуваем quad от центра. Простейший outline для 2D —
+                    // Раздуваем quad от центра. Простейший outline для 2D -
                     // работает если меш центрирован в (0,0).
                     o.pos = mul(u_ViewProj, float4(i.pos * _OutlineWidth, 0, 1));
                     o.uv  = i.uv;

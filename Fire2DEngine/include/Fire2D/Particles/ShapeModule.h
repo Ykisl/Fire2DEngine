@@ -7,13 +7,13 @@
 
 namespace Fire2D::Particles {
 
-// EmitterShape — форма области спавна частиц (в локальном пространстве
+// EmitterShape - форма области спавна частиц (в локальном пространстве
 // emitter'а; mult'ится на gameObject->transform.position()).
 enum class EmitterShape : uint8_t {
     Point  = 0,
     Circle = 1,    // равномерно внутри disk радиуса
     Box    = 2,    // равномерно внутри AABB halfSize
-    Cone   = 3,    // arc-spawn — точка + угловой разброс направления
+    Cone   = 3,    // arc-spawn - точка + угловой разброс направления
 };
 
 struct ShapeModule {

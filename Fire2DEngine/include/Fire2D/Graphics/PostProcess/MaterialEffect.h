@@ -20,7 +20,7 @@ public:
         if (m_Material) ctx.BlitThrough(*m_Material);
     }
 
-    // Без материала эффект ничего не пишет в destination() — считаем НЕактивным,
+    // Без материала эффект ничего не пишет в destination() - считаем НЕактивным,
     // чтобы стек не отдал ступень ping-pong'а под no-op (иначе вернулся бы
     // непрописанный RT). Покрывает и SetMaterial(nullptr) после Add.
     bool IsActive() const override { return m_Enabled && m_Material != nullptr; }

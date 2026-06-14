@@ -6,7 +6,7 @@
 //      • Скомпилировать vertex stage HLSL → SPIR-V
 //      • Скомпилировать fragment stage HLSL → SPIR-V
 //      • Транспилировать оба в GLSL ES 3.00
-//      • На fragment SPIR-V — рефлексия MaterialConstants UBO
+//      • На fragment SPIR-V - рефлексия MaterialConstants UBO
 //      • Записать в blob target GLSL_ES_300
 //   3. Sample bindings: Texture2D-properties в порядке объявления, slot=2+i
 //   4. Записать render state мэппинг строк → enum'ы
@@ -30,7 +30,7 @@ namespace Fire2D::Shaderc {
 namespace {
 
 // -------------------------------------------------------------------------
-// Byte writer — последовательная сериализация LE.
+// Byte writer - последовательная сериализация LE.
 // -------------------------------------------------------------------------
 
 struct BinWriter {
@@ -165,7 +165,7 @@ void WriteProperty(BinWriter& w, const ShaderProperty& p) {
             std::string s;
             if (auto* sp = std::get_if<std::string>(&p.defaultValue.value)) s = *sp;
             w.Str(s);
-            // Опциональный блок options (v8). hasOpts: 0/1, если 1 — 3 байта.
+            // Опциональный блок options (v8). hasOpts: 0/1, если 1 - 3 байта.
             if (p.textureOpts) {
                 w.U8(1);
                 w.U8((uint8_t)(p.textureOpts->filter == TextureOptions::Filter::Nearest
@@ -198,7 +198,7 @@ WriteRenderState(BinWriter& w, const RenderStateAST& rs) {
         auto da = MapBlendFactor(rs.blend.dstAlpha); if (!da) return std::unexpected(da.error());
         w.U8((uint8_t)*sc); w.U8((uint8_t)*dc);
         w.U8((uint8_t)*sa); w.U8((uint8_t)*da);
-        // BlendOp пока всегда Add — парсер не различает.
+        // BlendOp пока всегда Add - парсер не различает.
         w.U8((uint8_t)Shading::SerializedBlendOp::Add);
         w.U8((uint8_t)Shading::SerializedBlendOp::Add);
     }
@@ -217,7 +217,7 @@ WriteRenderState(BinWriter& w, const RenderStateAST& rs) {
         w.U8((uint8_t)*c);
     }
     // ---- stencil ----
-    // Если stencil-блок не встретился — пишем флаг 0, остальные поля
+    // Если stencil-блок не встретился - пишем флаг 0, остальные поля
     // пропускаем (reader так же поведёт).
     w.U8(rs.stencil.present ? 1 : 0);
     if (rs.stencil.present) {
@@ -292,7 +292,7 @@ void WriteSamplerBindings(BinWriter& w, const ShaderAsset& asset) {
 }
 
 // Собрать все non-"_" keyword'ы из всех multi_compile-групп pass'а.
-// Порядок = bit position в keywordMask. Уникальность — по имени; если один
+// Порядок = bit position в keywordMask. Уникальность - по имени; если один
 // keyword встречается в нескольких группах (странно, но возможно), он
 // получает один и тот же bit.
 std::vector<std::string> CollectKeywords(const ShaderPass& pass) {
@@ -334,7 +334,7 @@ PackPassVariants(BinWriter& w, const ShaderAsset& asset, const ShaderPass& pass,
             packCtx.hotReloadDeps.push_back(d);
         }
     }
-    // 2. Дальше — обычный pipeline: HLSL prefix (built-ins + properties) +
+    // 2. Дальше - обычный pipeline: HLSL prefix (built-ins + properties) +
     //    препроцессированный пользовательский код.
     const std::string hlsl = BuildHlslPrefix(asset) + preprocessed->source;
 
@@ -371,7 +371,7 @@ PackPassVariants(BinWriter& w, const ShaderAsset& asset, const ShaderPass& pass,
     if (keywords.size() > 63) {
         return std::unexpected(PackError{
             "too many keywords (" + std::to_string(keywords.size()) +
-            "), max 63 — keyword mask is u64"
+            "), max 63 - keyword mask is u64"
         });
     }
     w.U32((uint32_t)keywords.size());
@@ -404,7 +404,7 @@ PackPassVariants(BinWriter& w, const ShaderAsset& asset, const ShaderPass& pass,
         }
 
         // -------- Транспиляция во все targets --------
-        // Если конкретный target упал — логируем, но продолжаем (рантайм
+        // Если конкретный target упал - логируем, но продолжаем (рантайм
         // просто не сможет его выбрать). Архитектурно у нас 4 канонических
         // target'а: GLES3 (runtime сейчас), SPIR-V (Vulkan), MSL (Metal),
         // HLSL (D3D11).

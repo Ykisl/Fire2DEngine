@@ -25,17 +25,17 @@ using namespace Math;
 // угол row'а из тайлов, min-overlap SAT мог выбрать X-ось и push'нуть игрока
 // горизонтально назад (→ hitWall → velocity.x = 0 → "застрял на углу и упал").
 // Axis-separated невозможен на corner потому что каждая ось резолвится отдельно
-// и нет конкуренции "X-overlap vs Y-overlap" — push в X-фазе берёт только
-// X-компоненту contact'а, в Y-фазе — Y-компоненту. SAT-min-axis ambiguity
+// и нет конкуренции "X-overlap vs Y-overlap" - push в X-фазе берёт только
+// X-компоненту contact'а, в Y-фазе - Y-компоненту. SAT-min-axis ambiguity
 // схлопывается потому что contact с |normal.x|≈0 даёт нулевой X-push
 // (Y-фаза подхватит). Слопы (PolygonCollider с diagonal normal) тоже работают
-// — diagonal contact в X-фазе пушит игрока на X-проекцию нормали (= игрок
+// - diagonal contact в X-фазе пушит игрока на X-проекцию нормали (= игрок
 // поднимается по наклону горизонтально), в Y-фазе берётся Y-компонент.
 //
-// Flag semantics — semantic, без angle-threshold magic:
-//   • hitWall  — X-фаза push'нула в направлении ПРОТИВ delta.x
-//   • grounded — Y-фаза push'нула вверх
-//   • ceiling  — Y-фаза push'нула вниз
+// Flag semantics - semantic, без angle-threshold magic:
+//   • hitWall  - X-фаза push'нула в направлении ПРОТИВ delta.x
+//   • grounded - Y-фаза push'нула вверх
+//   • ceiling  - Y-фаза push'нула вниз
 
 PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
     Vec2 center, Vec2 halfSize, Vec2 delta,
@@ -83,7 +83,7 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
 
     // Один проход для оси `axis` (0 = X, 1 = Y), уже после применения delta
     // этой оси к out.position. Iter loop конвергирует push'и (push из одной
-    // коллизии может ввести в другую — corner / stacked solids).
+    // коллизии может ввести в другую - corner / stacked solids).
     auto runAxisPass = [&](int axis, float deltaAxis) {
         for (int iter = 0; iter < kMaxIters; ++iter) {
             bool pushed = false;
@@ -137,17 +137,17 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
 
                 out.hit = true;
 
-                // Flags — semantic, без angle thresholds.
+                // Flags - semantic, без angle thresholds.
                 if (axis == 0) {
                     // hitWall: push идёт против direction of motion. Без
-                    // движения по X "стенка" semantic'и не имеет — pure
+                    // движения по X "стенка" semantic'и не имеет - pure
                     // depenetration не считается hit'ом.
                     if (deltaAxis != 0.0f &&
                         ((pushAxis > 0.0f) != (deltaAxis > 0.0f))) {
                         out.hitWall = true;
                     }
                 } else {
-                    // grounded/ceiling — true при ЛЮБОМ Y-push'е соответствующего
+                    // grounded/ceiling - true при ЛЮБОМ Y-push'е соответствующего
                     // направления, независимо от delta.y. Иначе игрок стоящий
                     // неподвижно на полу (delta.y = 0) не получил бы grounded,
                     // что ломает game-code типа "if (grounded) allow jump".
@@ -158,7 +158,7 @@ PhysicsWorld::SweepAABBHit PhysicsWorld::SweepAABBWhere(
                     if (pushAxis < 0.0f) out.ceiling  = true;
                 }
 
-                // Primary normal — strongest по full penetration (caller info).
+                // Primary normal - strongest по full penetration (caller info).
                 if (ct.penetration > bestPen) {
                     bestPen    = ct.penetration;
                     bestNormal = { -ct.normal.x, -ct.normal.y };

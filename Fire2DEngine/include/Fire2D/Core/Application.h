@@ -16,8 +16,8 @@ namespace Fire2D {
 namespace Graphics { class RenderTexture; class Material; class Mesh; }
 
 
-// Application — инфраструктура: окно, RHI, game-loop.
-// Активная сцена — унаследованный Scene с override OnLoad().
+// Application - инфраструктура: окно, RHI, game-loop.
+// Активная сцена - унаследованный Scene с override OnLoad().
 //
 // Паттерн:
 //   class GameScene : public Fire2D::Scene {
@@ -46,12 +46,12 @@ public:
 
     // --- Lifecycle hooks ----------------------------------------------------
     // OnPreInit вызывается ДО создания Window/RHI/Audio. Получает mutable
-    // WindowDesc — здесь читай user settings (settings.ini, JSON, ...) и
+    // WindowDesc - здесь читай user settings (settings.ini, JSON, ...) и
     // подменяй width/height/fullscreen/vsync/title. После выхода из hook'а
     // Application создаёт окно с финальным desc и зовёт OnInit.
     virtual void OnPreInit(WindowDesc& /*desc*/) {}
 
-    // OnInit вызывается ПОСЛЕ создания Window/RHI/AssetManager/Audio — здесь
+    // OnInit вызывается ПОСЛЕ создания Window/RHI/AssetManager/Audio - здесь
     // обычно LoadScene и любые SetXxx над Window/Audio (in-game menu).
     virtual void OnInit()     {}
     virtual void OnRender()   {} // инфраструктурный оверлей (ImGui); обычно не нужен
@@ -120,12 +120,12 @@ public:
     // и built-in u_InvViewProj для screen→world (вода и т.п.).
     //
     // ВАЖНО: добавляй эффекты в Scene::OnLoad (GetApplication()->AddPostEffect),
-    // НЕ в Application::OnInit — первый swap сцены чистит стек
+    // НЕ в Application::OnInit - первый swap сцены чистит стек
     // (ApplyPendingSceneSwap → m_PostStack.Clear()), эффект из OnInit пропадёт.
     Graphics::PostProcessStack& PostProcess() { return m_PostStack; }
 
     // Shortcut: обернуть материал в MaterialEffect и добавить в стек. Возвращает
-    // эффект (nullptr если mat == nullptr) — game-code ставит per-frame uniform'ы
+    // эффект (nullptr если mat == nullptr) - game-code ставит per-frame uniform'ы
     // через effect->material(). Зови из Scene::OnLoad (см. PostProcess() выше).
     Graphics::MaterialEffect* AddPostEffect(std::shared_ptr<Graphics::Material> mat,
                                             std::string name = {}) {
@@ -140,7 +140,7 @@ private:
     static void EmscriptenFrameThunk(void* self);
 
     // Инициализация инфраструктуры (Window/RHI/Audio/Scene). Вызывается
-    // из Run() после OnPreInit'а — это позволяет hook'у поменять WindowDesc.
+    // из Run() после OnPreInit'а - это позволяет hook'у поменять WindowDesc.
     void InitInfrastructure();
 
     WindowDesc                          m_PendingDesc;  // переданный в constructor + OnPreInit
@@ -158,8 +158,8 @@ private:
     // + перцептуальная 8-бит точность), затем present-pass с OETF копирует в
     // backbuffer. Lazy-init на первом linear-кадре; RT пересоздаётся на ресайз.
     // Toggle OFF (default) → ветка не активируется, рендер прямо в backbuffer.
-    // Кэш по (w, h, colorFmt) — пересоздаётся при изменении любого. Формат
-    // параметризован: linear-путь даёт RGBA8_SRGB, non-linear+post — RGBA8.
+    // Кэш по (w, h, colorFmt) - пересоздаётся при изменении любого. Формат
+    // параметризован: linear-путь даёт RGBA8_SRGB, non-linear+post - RGBA8.
     bool EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFmt);
     // Present-проход: блит финальной текстуры в backbuffer. OETF берётся из
     // ДАННЫХ, не из допущения: applyOetf = result.isLinear &&
@@ -176,7 +176,7 @@ private:
     // Пересчёт m_TargetInterval после изменения m_TargetFps / refresh detection.
     void UpdateTargetInterval();
 
-    // m_FixedStep удалён — single source of truth теперь Time::FixedDeltaTime().
+    // m_FixedStep удалён - single source of truth теперь Time::FixedDeltaTime().
     float  m_FixedAccum = 0.0f;
     bool   m_Running    = true;
     bool   m_Rendering  = false;
@@ -201,22 +201,22 @@ private:
     // ─── Refresh-anchored dt snap ──────────────────────────────────────────
     // На OpenGL нет portable present timing API (как DXGI на D3D / Metal /
     // VK_GOOGLE_display_timing). std::chrono::steady_clock измеряет CPU time
-    // которое jитерится ±1-2ms от OS scheduler'а и driver buffering'а — это
+    // которое jитерится ±1-2ms от OS scheduler'а и driver buffering'а - это
     // даёт visible micro-jitter в dt-driven motion (player.pos += vel * dt в
     // OnUpdate, camera follow, parallax). DXGI же даёт VBLANK-anchored dt
-    // exactly 1/refresh — поэтому Unity на D3D backend'е такой ровный.
+    // exactly 1/refresh - поэтому Unity на D3D backend'е такой ровный.
     //
     // Workaround: знаем refresh rate монитора (через GLFW), snap'аем raw dt
     // к ближайшему N*targetInterval если в пределах tolerance. CARRY drift
-    // через rawDt = realElapsed - totalReturned — это гарантирует что сумма
+    // через rawDt = realElapsed - totalReturned - это гарантирует что сумма
     // возвращённых dt сходится к реальному wall-clock. **Таймеры не плывут:**
     // 5-секундный cooldown через accum += dt сработает ровно через 5 секунд,
     // даже если отдельные кадры были snap'нуты.
     //
     // При frame drop (раз в 100 кадров 33ms вместо 16.67ms) snap к 2x targetInterval
-    // даёт точно 33.33ms — frame drop корректно представлен как двойной шаг.
+    // даёт точно 33.33ms - frame drop корректно представлен как двойной шаг.
     //
-    // При VRR / некорректно detected refresh — snap не применяется (n=0 либо
+    // При VRR / некорректно detected refresh - snap не применяется (n=0 либо
     // tolerance overflow), raw dt возвращается как есть.
     double m_RefreshRate     = 0.0;  // Hz, detected из GLFW при InitInfrastructure
     double m_TargetInterval  = 0.0;  // 1/refreshRate; 0 = snap отключён

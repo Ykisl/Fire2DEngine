@@ -11,9 +11,9 @@ using namespace Math;
 // Ортографическая 2D-камера. Y-вверх, мир в своих единицах.
 //
 // Модель:
-//   * ViewSize — сколько мировых единиц помещается по ВЫСОТЕ (до учёта zoom).
+//   * ViewSize - сколько мировых единиц помещается по ВЫСОТЕ (до учёта zoom).
 //     Ширина выводится из aspect окна автоматически.
-//   * position/rotation/zoom — стандартные трансформ-поля.
+//   * position/rotation/zoom - стандартные трансформ-поля.
 //   * SetViewport(w, h) вызывается при ресайзе окна, чтобы камера знала
 //     соотношение сторон.
 //
@@ -26,7 +26,7 @@ class Camera2D {
 public:
     Vec2  position = { 0.0f, 0.0f };
     float rotation = 0.0f; // радианы, вокруг Z
-    float zoom     = 1.0f; // > 1 — ближе (объекты крупнее)
+    float zoom     = 1.0f; // > 1 - ближе (объекты крупнее)
 
     explicit Camera2D(float viewSize = 2.0f) : m_ViewSize(viewSize) {}
 
@@ -87,7 +87,7 @@ public:
 
     // --- Мировые границы видимой области ---------------------------------
     // Половинный размер видимого прямоугольника в мировых единицах
-    // (с учётом zoom и aspect). По Y = ViewSize/2/zoom, по X — с aspect.
+    // (с учётом zoom и aspect). По Y = ViewSize/2/zoom, по X - с aspect.
     Vec2 HalfViewSize() const {
         const float hh = m_ViewSize * 0.5f / zoom;
         return { hh * Aspect(), hh };
@@ -96,7 +96,7 @@ public:
     // Осевой AABB видимой области вокруг камеры, с учётом rotation.
     // При нулевом повороте совпадает с самим view-прямоугольником;
     // при повороте даёт слегка расширенный прямоугольник, описанный
-    // вокруг повернутого view — этого достаточно для culling'а и для
+    // вокруг повернутого view - этого достаточно для culling'а и для
     // логики «держать объект в кадре».
     Rect VisibleWorldBounds() const {
         const Vec2 h = HalfViewSize();
@@ -122,13 +122,13 @@ public:
         }
     }
 
-    // Сделать эту камеру главной — движок будет использовать её в
+    // Сделать эту камеру главной - движок будет использовать её в
     // основном render-pass'е и автоматически обновлять ей viewport
     // по размеру окна. Ранее активная камера становится неактивной.
     void MakeMain() { SetMainCamera(this); }
     bool IsMain() const { return MainCamera() == this; }
 
-    // TODO: targetTexture (render-to-texture) — появится вместе с
+    // TODO: targetTexture (render-to-texture) - появится вместе с
     // ITexture/IFramebuffer, после чего второстепенные камеры смогут
     // рендерить в отдельные текстуры (мини-карта, превью, зеркала).
 

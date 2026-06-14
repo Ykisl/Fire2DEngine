@@ -11,10 +11,10 @@ namespace Fire2D::Graphics {
 class Material;
 class Texture;
 
-// Stroke — параметры обводки для Shape'а в ShapeRenderer / LineBatch.
+// Stroke - параметры обводки для Shape'а в ShapeRenderer / LineBatch.
 // Соответствует CSS-style stroke в SVG / Canvas2D.
 //
-// Простой кейс — белая линия thickness=0.05, Miter:
+// Простой кейс - белая линия thickness=0.05, Miter:
 //   Stroke{}
 //
 // Color gradient (start → end):
@@ -38,17 +38,17 @@ struct Stroke {
     int           roundSegments = 6;
 
     // --- Texture / material ----------------------------------------------
-    // Опциональная материал-override. Если задан — игнорирует texture/color
+    // Опциональная материал-override. Если задан - игнорирует texture/color
     // в свою пользу (caller отвечает за binding всех uniform'ов на material'е).
     std::shared_ptr<Material> material;
 
-    // Опциональная текстура — sampled как `_MainTex` в default Line shader'е.
-    // Игнорируется если material set. UV.U идёт вдоль линии, V — поперёк.
+    // Опциональная текстура - sampled как `_MainTex` в default Line shader'е.
+    // Игнорируется если material set. UV.U идёт вдоль линии, V - поперёк.
     std::shared_ptr<Texture>  texture;
 
     // tileLength == 0 → stretch (UV.U = 0..1 на всю длину polyline). >0 →
     // tile каждые tileLength world units (UV.U = arcLength / tileLength).
-    // Для tiling нужна texture с WrapMode::Repeat — иначе ClampToEdge размажет.
+    // Для tiling нужна texture с WrapMode::Repeat - иначе ClampToEdge размажет.
     float                     tileLength = 0.0f;
 };
 

@@ -13,12 +13,12 @@
 
 namespace Fire2D::IO {
 
-// Простой fixed-size worker pool. Задача — std::function<void()>; workers
+// Простой fixed-size worker pool. Задача - std::function<void()>; workers
 // драйнят очередь по condition_variable. Используется AsyncManifestLoader'ом
 // для параллельного CPU-decode'а (stb_image, lz4 decompression и т.п.).
 //
 // GL upload остаётся на main thread (он привязан к context'у). Worker'ы
-// делают только CPU работу — readbytes, parse, decode → ставят результат
+// делают только CPU работу - readbytes, parse, decode → ставят результат
 // в main-thread queue.
 class FIRE2D_EXPORT ThreadPool {
 public:

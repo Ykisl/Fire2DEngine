@@ -7,12 +7,12 @@ namespace Fire2D {
 
 class Animator;
 
-// AnimatorTransition — ребро state-graph'а. Срабатывает когда condition
+// AnimatorTransition - ребро state-graph'а. Срабатывает когда condition
 // возвращает true.
 //
-// from = "" означает **any-state transition** — может сработать из любого
-// текущего state'а (Unity AnyState — для глобальных событий: hit, die).
-// from = "<state name>" — только из этого state'а.
+// from = "" означает **any-state transition** - может сработать из любого
+// текущего state'а (Unity AnyState - для глобальных событий: hit, die).
+// from = "<state name>" - только из этого state'а.
 //
 // hasExitTime: если true, transition не fire'ит до тех пор пока текущая
 // анимация не отыграет минимум exitTime (доля длительности 0..1). Полезно

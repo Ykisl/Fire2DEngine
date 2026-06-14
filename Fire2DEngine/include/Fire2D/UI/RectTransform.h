@@ -12,20 +12,20 @@ class Canvas; // forward
 
 // Unity-style RectTransform для UI-элементов на Canvas.
 //
-// Координаты — reference pixels Canvas'а (см. Canvas::referenceResolution),
+// Координаты - reference pixels Canvas'а (см. Canvas::referenceResolution),
 // CanvasScaler конвертирует их в screen pixels при рендеринге.
 //
 // Поля:
-//   anchorMin / anchorMax — нормализованные координаты (0..1) в parent rect.
+//   anchorMin / anchorMax - нормализованные координаты (0..1) в parent rect.
 //     anchors совпадают → элемент "приколочен" к точке (pinpoint).
 //     anchors разные      → элемент тянется (stretched).
-//   anchoredPosition — offset pivot'а элемента от anchor reference point.
-//   sizeDelta — дополнительный размер сверх anchor span.
+//   anchoredPosition - offset pivot'а элемента от anchor reference point.
+//   sizeDelta - дополнительный размер сверх anchor span.
 //     При pinpoint anchors = просто size элемента.
 //     При stretched = extra size beyond anchor area.
-//   pivot — точка вращения/привязки (0..1, normalized to rect size).
-//   localRotation — поворот в радианах относительно parent.
-//   localScale — масштаб относительно parent.
+//   pivot - точка вращения/привязки (0..1, normalized to rect size).
+//   localRotation - поворот в радианах относительно parent.
+//   localScale - масштаб относительно parent.
 //
 // Иерархия parent/child живёт на GameObject (SetParent/GetChildren).
 // RectTransform ищет parent rect через GameObject::GetParent()->GetComponent<RectTransform>().
@@ -40,12 +40,12 @@ public:
     Math::Vec2  localScale       = { 1.0f, 1.0f };
 
     // Удобный rect в canvas-pixel пространстве: bottom-left угол + size.
-    // НЕ учитывает rotation — это AABB при rotation==0. Для rotated content
+    // НЕ учитывает rotation - это AABB при rotation==0. Для rotated content
     // используй position()/rotation()/size() напрямую.
     Math::Rect GetRect() const;
 
     // --- ITransform ---
-    // position() — pivot point этого rect'а в canvas-pixel space.
+    // position() - pivot point этого rect'а в canvas-pixel space.
     Math::Vec2 position() const override;
     float      rotation() const override;
     Math::Vec2 scale()    const override;
@@ -54,8 +54,8 @@ public:
     Math::Vec2 size() const override;
 
 private:
-    // Rect parent'а в canvas-pixel space. Если parent — обычный GameObject
-    // без RectTransform — поднимается по иерархии до Canvas; от Canvas берёт
+    // Rect parent'а в canvas-pixel space. Если parent - обычный GameObject
+    // без RectTransform - поднимается по иерархии до Canvas; от Canvas берёт
     // referenceResolution rect. Fallback: {0,0,1920,1080}.
     Math::Rect ParentRect() const;
 };

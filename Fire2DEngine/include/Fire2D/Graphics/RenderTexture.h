@@ -35,12 +35,12 @@ public:
     uint32_t             Height()     const { return m_Height; }
     uint32_t             SampleCount() const { return m_Target ? m_Target->SampleCount() : 1; }
 
-    // Для MSAA RT — резолвит multisample color в обычную texture (которую
-    // отдаёт AsTexture). Для не-MSAA — no-op. Вызывать после draw'ов в RT,
+    // Для MSAA RT - резолвит multisample color в обычную texture (которую
+    // отдаёт AsTexture). Для не-MSAA - no-op. Вызывать после draw'ов в RT,
     // перед использованием AsTexture как input в шейдере.
     void Resolve();
 
-    // Color attachment в виде Graphics::Texture — отдавай в Material::SetTexture.
+    // Color attachment в виде Graphics::Texture - отдавай в Material::SetTexture.
     // Строится ЛЕНИВО на каждый вызов: view держит shared_ptr на сам RT (через
     // shared_from_this), продлевая его жизнь пока используется в Material. View
     // НЕ хранится внутри RT → нет self-cycle (иначе RT никогда не освобождался

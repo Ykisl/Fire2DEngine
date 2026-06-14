@@ -63,7 +63,7 @@ std::shared_ptr<Graphics::Texture> MakeDvdLogoTexture() {
     StampGlyph(pixels, W, H, kGlyphD, 2 * (glyphW + spacing), 0, scale, white);
 
     // pixels[] заполнен top-down (StampGlyph пишет от y=0 наверху). Это и
-    // есть engine convention — передаём как есть. RHI флипает под GL backend.
+    // есть engine convention - передаём как есть. RHI флипает под GL backend.
     Graphics::TextureOptions opts;
     opts.minFilter = RHI::TextureFilter::Nearest;
     opts.magFilter = RHI::TextureFilter::Nearest;
@@ -84,7 +84,7 @@ constexpr int kPaletteSize = sizeof(kPalette) / sizeof(kPalette[0]);
 
 } // namespace
 
-// Простой dt-driven OnUpdate — Unity-style `position += velocity * dt`.
+// Простой dt-driven OnUpdate - Unity-style `position += velocity * dt`.
 // Без interpolation, без Body2D. Тест Time::DeltaTime после refresh-anchored
 // snap'а: должен быть стабильно равен 1/refreshRate на vsync, motion smooth.
 class DvdLogo : public GameObject {
@@ -156,10 +156,10 @@ class DvdDemo : public Application {
 public:
     DvdDemo() : Application(WindowDesc{ "Fire2D - DVD Logo @60Hz", 1280, 720 }) {}
     void OnPreInit(WindowDesc& desc) override {
-        // VSync ON, без targetFps — production-default. Engine detect'ит
+        // VSync ON, без targetFps - production-default. Engine detect'ит
         // refresh rate монитора через GLFW и snap'ает dt к 1/refresh. На
         // 60Hz моник = 16.667ms/frame, на 144Hz = 6.94ms/frame. Vsync
-        // alignment гарантирует что frames present at exact VBLANK — без
+        // alignment гарантирует что frames present at exact VBLANK - без
         // tearing и display-jitter'а (которые vsync=off даёт даже при
         // идеальном logic-timing).
         desc.vsync     = true;

@@ -1,8 +1,8 @@
-# Fire2DLz4 — vendored lz4 static library (v1.10.0).
+# Fire2DLz4 - vendored lz4 static library (v1.10.0).
 #
 # Source лежит в Fire2DEngine/src/ThirdParty/lz4/ (см. LICENSE там же).
 # Линкуется и в Fire2DEngine (для decompression), и в host-tools
-# (Fire2DPackc, Fire2DManifestc — для compression при packing).
+# (Fire2DPackc, Fire2DManifestc - для compression при packing).
 #
 # Подключается из корневого CMakeLists.txt через include(Fire2DLz4.cmake).
 

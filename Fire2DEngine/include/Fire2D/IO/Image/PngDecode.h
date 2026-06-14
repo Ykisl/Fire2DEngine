@@ -1,12 +1,12 @@
 #pragma once
 
-// Centralized PNG/JPG/TGA/BMP decoder — единственный legal путь декодить
+// Centralized PNG/JPG/TGA/BMP decoder - единственный legal путь декодить
 // raster image в Fire2D (как в runtime, так и в asset-tools). Invariant:
 // возвращаемый RGBA8 буфер в **image-natural top-down convention**
 // (row 0 = TOP of image, как мы видим PNG глазами).
 //
 // Convention движка: ВСЁ engine-space pixel data (decode result, .ftex
-// blobs, procedural buffers, font glyph atlases) — top-down. RHI слой
+// blobs, procedural buffers, font glyph atlases) - top-down. RHI слой
 // (`GLES3Device::CreateTexture` и future Vulkan/D3D/Metal) сам адаптирует
 // под native UV-convention своего API:
 //   - OpenGL/GLES: flip rows на upload (GL native = bottom-up).
@@ -16,13 +16,13 @@
 // Польза этой конвенции:
 //   - Тулзы и runtime говорят на одном языке (раньше Atlasc bypass'ил
 //     flip и атлас выходил перевёрнутый).
-//   - Procedural-pixels пишутся "как читаются" — row 0 это верх.
+//   - Procedural-pixels пишутся "как читаются" - row 0 это верх.
 //   - В будущем Vulkan/D3D backend не делает per-texture flip (по умолч.
 //     их native convention уже совпадает с нашей).
 //
 // thread-safe: НЕ использует global stbi_set_flip_vertically_on_load.
 //
-// Header умышленно НЕ includ'ит "stb_image.h" — stb_image.h имеет
+// Header умышленно НЕ includ'ит "stb_image.h" - stb_image.h имеет
 // STB_IMAGE_IMPLEMENTATION block ВНЕ include-guard'а, поэтому два include'а
 // в одном TU с STB_IMAGE_IMPLEMENTATION ломают сборку. Forward-declare'им
 // что нужно. Каждый TU, который зовёт DecodePng, должен иметь линковую
@@ -55,7 +55,7 @@ struct DecodedImage {
 };
 
 // Декодит PNG/JPG/TGA/BMP в RGBA8 top-down (image-natural). НЕ делает flip.
-// stbi по умолчанию выдаёт top-down — pass-through copy в std::vector.
+// stbi по умолчанию выдаёт top-down - pass-through copy в std::vector.
 inline DecodedImage DecodePng(const void* bytes, std::size_t size) noexcept {
     DecodedImage out;
     int w = 0, h = 0, channels = 0;

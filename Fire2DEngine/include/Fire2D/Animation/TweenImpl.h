@@ -13,8 +13,8 @@ class GameObject;
 namespace Fire2D::Animation {
 
 // Внутреннее состояние одного tween'а. Управляется TweenManager'ом по
-// shared_ptr — пользовательский TweenHandle и Manager оба держат один
-// instance. Если пользователь handle отбросил — tween всё равно тикает
+// shared_ptr - пользовательский TweenHandle и Manager оба держат один
+// instance. Если пользователь handle отбросил - tween всё равно тикает
 // (managed) и self-completes.
 //
 // Не включается напрямую игроком; только через TweenHandle / Tween:: factory.
@@ -43,12 +43,12 @@ struct TweenImpl {
 
     TweenState  state          = TweenState::Playing;
 
-    // Lifetime — если owner есть И owner->IsAlive() false → tween killed
+    // Lifetime - если owner есть И owner->IsAlive() false → tween killed
     // в начале next Tick'а. nullptr = lifetime не отслеживается.
     GameObject* owner          = nullptr;
 
-    // apply(t) — вызывается с eased value t∈[0,1] (для Yoyo backward t
-    // тоже инверсирован — apply всегда видит "progress" 0→1 от start
+    // apply(t) - вызывается с eased value t∈[0,1] (для Yoyo backward t
+    // тоже инверсирован - apply всегда видит "progress" 0→1 от start
     // в текущем направлении).
     std::function<void(float t)>     apply;
 
@@ -64,7 +64,7 @@ struct TweenImpl {
     // тем что было на первом apply).
     std::function<void()>            resetLazy;
 
-    // Marker — t=1 already applied? (нужно когда Yoyo, чтобы не пропустить
+    // Marker - t=1 already applied? (нужно когда Yoyo, чтобы не пропустить
     // crisp end-state перед переключением dir).
     bool finalApplied = false;
 };

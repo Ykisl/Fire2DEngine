@@ -6,11 +6,11 @@ namespace Fire2D::IO {
 
 #pragma pack(push, 1)
 
-// Один sprite внутри .fsa — name + UV rect (нормализован 0..1) + размер
+// Один sprite внутри .fsa - name + UV rect (нормализован 0..1) + размер
 // в пикселях + pivot (нормализован 0..1, default 0.5/0.5 = центр).
 //
 // UV учитывает half-texel inset который Fire2DAtlasc применяет к каждому
-// sprite — защита от texel-bleeding на границах при scrolling/zoom.
+// sprite - защита от texel-bleeding на границах при scrolling/zoom.
 struct FsaSpriteEntry {
     uint32_t nameOffset;   // в string pool
     uint16_t nameLen;

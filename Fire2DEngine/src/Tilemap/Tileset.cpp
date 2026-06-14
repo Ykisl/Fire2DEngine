@@ -26,10 +26,10 @@ void Tileset::DefineFromGrid(TileId id, int col, int row, int tileSizePx,
         const float tw = static_cast<float>(tileSizePx);
 
         // Half-texel inset: сдвигаем UV-границы внутрь на 0.5 пикселя с каждой
-        // стороны. Без этого на краях тайлов появляются артефакты — floating-point
+        // стороны. Без этого на краях тайлов появляются артефакты - floating-point
         // при движении камеры иногда округляет UV в соседний texel атласа
         // и "протекает" цвет соседнего тайла. С инсетом границы гарантированно
-        // внутри нужной клетки. Теряем 1 пиксель на ширину (на 16px — неощутимо).
+        // внутри нужной клетки. Теряем 1 пиксель на ширину (на 16px - неощутимо).
         const float du = 0.5f / w;
         const float dv = 0.5f / h;
         def.uvRect = {

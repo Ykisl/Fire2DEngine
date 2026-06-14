@@ -13,10 +13,10 @@ namespace Fire2D::IO {
 
 // Виртуальная файловая система. Singleton. Mount'ы добавляются в порядке
 // приоритета (первый успешный read побеждает). В v1 поддерживается один
-// тип mount'а — FresMount; больше backend'ов добавляются через IMount.
+// тип mount'а - FresMount; больше backend'ов добавляются через IMount.
 //
 // URL scheme: ассеты адресуются строкой формата "fres://<path>". Префикс
-// "fres://" опционален — без него путь считается за path внутри активного
+// "fres://" опционален - без него путь считается за path внутри активного
 // mount'а. Любой mount получает только path (без префикса).
 class FIRE2D_EXPORT FileSystem {
 public:
@@ -26,7 +26,7 @@ public:
     // или формат повреждён.
     bool MountFres(const std::string& fresPath);
 
-    // Удалить все mount'ы (типично — при выходе из приложения).
+    // Удалить все mount'ы (типично - при выходе из приложения).
     void UnmountAll();
 
     // Прочитать ассет. URL = "fres://Sprites/Player.png" или

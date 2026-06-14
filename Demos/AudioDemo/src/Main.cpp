@@ -1,14 +1,14 @@
-// Демо «AudioDemo» — miniaudio + TinySoundFont realtime синтез.
+// Демо «AudioDemo» - miniaudio + TinySoundFont realtime синтез.
 //
 // Управление:
-//   ЛКМ / пробел   — процедурный beep (sine через AudioClip::MakeSineBeep)
-//   Q W E R T Y U  — live SF2 NoteOn (C D E F G A B), только если загружен piano.sf2
-//   1              — запустить MIDI (assets/song.mid через piano.sf2)
-//   2              — стоп MIDI
-//   0              — все ноты off
+//   ЛКМ / пробел   - процедурный beep (sine через AudioClip::MakeSineBeep)
+//   Q W E R T Y U  - live SF2 NoteOn (C D E F G A B), только если загружен piano.sf2
+//   1              - запустить MIDI (assets/song.mid через piano.sf2)
+//   2              - стоп MIDI
+//   0              - все ноты off
 //
 // Файлы SF2/MIDI:
-//   Демо работает и без них — только beep'ы. Для полного опыта положи:
+//   Демо работает и без них - только beep'ы. Для полного опыта положи:
 //     Demos/AudioDemo/assets/piano.sf2   (например GeneralUser-GS или FluidR3)
 //     Demos/AudioDemo/assets/song.mid    (любой .mid)
 //   Тогда при старте консоль напишет "SF2 loaded" и клавиши заработают.
@@ -50,12 +50,12 @@ public:
     }
 };
 
-// --- Корневой объект сцены — слушает ввод, управляет аудио -----------------
+// --- Корневой объект сцены - слушает ввод, управляет аудио -----------------
 
 class AudioDemoRoot : public GameObject {
 public:
     void OnInit() override {
-        // Процедурные beep'ы — разной частоты.
+        // Процедурные beep'ы - разной частоты.
         m_ClipLow  = AudioClip::MakeSineBeep(220.0f, 0.2f, 48000);
         m_ClipMid  = AudioClip::MakeSineBeep(440.0f, 0.2f, 48000);
         m_ClipHigh = AudioClip::MakeSineBeep(880.0f, 0.2f, 48000);
@@ -73,7 +73,7 @@ public:
             if (m_SoundFont->PresetCount() > 0)
                 std::printf("[AudioDemo] Пресет 0: %s\n", m_SoundFont->PresetName(0).c_str());
         } else {
-            std::printf("[AudioDemo] SF2 не найден (положи assets/piano.sf2 — клавиши Q W E R T Y U активируются)\n");
+            std::printf("[AudioDemo] SF2 не найден (положи assets/piano.sf2 - клавиши Q W E R T Y U активируются)\n");
         }
     }
 
@@ -151,7 +151,7 @@ public:
 
 class Game : public Application {
 public:
-    Game() : Application({ "Fire2D — Audio Demo (LMB/Space beep, QWERTYU piano, 1 MIDI, 2 stop, 0 allOff)", 1280, 720 }) {}
+    Game() : Application({ "Fire2D - Audio Demo (LMB/Space beep, QWERTYU piano, 1 MIDI, 2 stop, 0 allOff)", 1280, 720 }) {}
     void OnInit() override {
         LoadScene(std::make_unique<AudioScene>());
     }

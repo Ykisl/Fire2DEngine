@@ -68,7 +68,7 @@ int CircleOBBContact(Vec2 cc, float cr, const OBB& b,
         localNormal = { dx / dist, dy / dist };
         penetration = cr - dist;
     } else {
-        // Centre внутри box'а — выбираем ближайшую грань.
+        // Centre внутри box'а - выбираем ближайшую грань.
         const float dxOver = b.halfSize.x - std::fabs(lx);
         const float dyOver = b.halfSize.y - std::fabs(ly);
         if (dxOver < dyOver) {
@@ -97,7 +97,7 @@ int CircleOBBContact(Vec2 cc, float cr, const OBB& b,
 // --- Circle vs convex polygon -----------------------------------------------
 //
 // Алгоритм: для каждой edge polygon'а находим closest point на edge к circle
-// center, проверяем dist² <= r². Если внутри polygon'а — нужна особая
+// center, проверяем dist² <= r². Если внутри polygon'а - нужна особая
 // обработка (нормаль = ближайшее edge-normal). Используем SAT-flavored
 // подход: тест проекций на edge normals + axis circle-to-nearest-vertex.
 
@@ -134,7 +134,7 @@ int CirclePolyContact(Vec2 cc, float cr, const PolygonView& p,
 
     // 2) Закрытая часть: определить closest feature (vertex или edge).
     //    Берём reference edge bestEdge, проецируем circle center на его линию.
-    //    Если projection попадает в [v0..v1] — closest feature = edge.
+    //    Если projection попадает в [v0..v1] - closest feature = edge.
     //    Иначе closest feature = ближайший vertex.
     const Vec2 v0 = p.verts[bestEdge];
     const Vec2 v1 = p.verts[(bestEdge + 1) % p.count];
@@ -172,17 +172,17 @@ int CirclePolyContact(Vec2 cc, float cr, const PolygonView& p,
         closest = { v0.x + edge.x * t, v0.y + edge.y * t };
         // Если circle center INSIDE polygon, bestSep было < -cr и normal
         // должен указывать наружу = bestNormal; penetration = cr + |bestSep|.
-        // Если SNAPS на edge surface снаружи — penetration = cr - dist.
+        // Если SNAPS на edge surface снаружи - penetration = cr - dist.
         const Vec2 d{ cc.x - closest.x, cc.y - closest.y };
         const float dist2 = d.x * d.x + d.y * d.y;
         if (dist2 > cr * cr) return 0;
         const float dist = std::sqrt(dist2);
-        // bestNormal указывает наружу edge'а. Если cc внутри polygon'а —
+        // bestNormal указывает наружу edge'а. Если cc внутри polygon'а -
         // d смотрит против bestNormal; иначе d ≈ bestNormal direction.
         const float dotN = (cc.x - closest.x) * bestNormal.x
                          + (cc.y - closest.y) * bestNormal.y;
         if (dotN >= 0.0f) {
-            // Circle снаружи (или на границе) — normal вдоль d.
+            // Circle снаружи (или на границе) - normal вдоль d.
             if (dist > 1e-6f) normal = { d.x / dist, d.y / dist };
             else              normal = bestNormal;
             penetration = cr - dist;
@@ -199,7 +199,7 @@ int CirclePolyContact(Vec2 cc, float cr, const PolygonView& p,
 
     out[0].normal      = normal;
     out[0].penetration = penetration;
-    // Contact point — на surface circle в направлении нормали к polygon.
+    // Contact point - на surface circle в направлении нормали к polygon.
     // (для circleIsA: -normal направлен от circle наружу к polygon)
     if (circleIsA) {
         out[0].point = { cc.x + normal.x * cr, cc.y + normal.y * cr };

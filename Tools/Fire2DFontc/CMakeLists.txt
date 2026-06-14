@@ -1,10 +1,10 @@
-# Fire2DFontc — offline компилятор .ttf/.otf шрифтов в .fnt атласы.
+# Fire2DFontc - offline компилятор .ttf/.otf шрифтов в .fnt атласы.
 #
 # Pipeline:
 #   .ttf → (stb_truetype) → packed glyph bitmaps + metrics
 #                          → .fnt (header + glyph table + R8 atlas)
 #
-# Запускается из cmake/Fire2DFonts.cmake функцией fire2d_add_font() —
+# Запускается из cmake/Fire2DFonts.cmake функцией fire2d_add_font() -
 # результат либо встраивается в exe (MODE EMBED), либо кладётся рядом с
 # бинарём (MODE EXTERNAL), точно как делает Fire2DShaderc для шейдеров.
 

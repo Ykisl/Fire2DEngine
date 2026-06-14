@@ -94,7 +94,7 @@ void SDFTextBatch::Flush() {
     }
 
     m_Count = 0;
-    m_CurTexture = nullptr; // явный сброс — иначе следующий Draw не обновит binding
+    m_CurTexture = nullptr; // явный сброс - иначе следующий Draw не обновит binding
 }
 
 void SDFTextBatch::Draw(const SDFTextQuad& q) {
@@ -117,7 +117,7 @@ void SDFTextBatch::Draw(const SDFTextQuad& q) {
     // Это не геометрический shear (как в matrix), а cheap CPU-приближение.
     auto pos = [&](Math::Vec2 p, bool top) {
         if (top) p.x += q.italicSkew;
-        // Без rotation для glyph quad'ов — Text не вращается.
+        // Без rotation для glyph quad'ов - Text не вращается.
         return Math::Vec2{ p.x + q.position.x, p.y + q.position.y };
     };
 

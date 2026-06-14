@@ -8,14 +8,14 @@
 namespace Fire2D {
 using namespace Math;
 
-// PolygonCollider — выпуклый многоугольник.
+// PolygonCollider - выпуклый многоугольник.
 //
 // Vertices задаются в local-space объекта, в порядке CCW (against против
 // часовой стрелки в Y-up системе движка). Должны образовывать convex shape:
 // narrowphase предполагает convexity для SAT, без проверок (debug-fail
-// gracefully — может дать неверные contacts).
+// gracefully - может дать неверные contacts).
 //
-// Учитывает transform.position()/rotation()/scale() — вершины собираются
+// Учитывает transform.position()/rotation()/scale() - вершины собираются
 // в world-space через `WorldVertices()`. Для inertia (Rigidbody2D::
 // RecomputeInertia) используется стандартная формула polygon moment-of-
 // inertia с предположением что local origin находится в центре масс.
@@ -29,7 +29,7 @@ public:
     PolygonCollider() = default;
     explicit PolygonCollider(std::vector<Vec2> verts) : vertices(std::move(verts)) {}
 
-    // Вершины в world-space — применён offset + rotation + scale.
+    // Вершины в world-space - применён offset + rotation + scale.
     std::vector<Vec2> WorldVertices() const {
         std::vector<Vec2> out;
         out.reserve(vertices.size());

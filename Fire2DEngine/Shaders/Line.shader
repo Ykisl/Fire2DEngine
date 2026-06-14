@@ -1,10 +1,10 @@
 // LineBatch / Debug-overlay / ShapeRenderer shader.
 // final = i.color * _Tint * sample(_MainTex, uv)
 //
-// _MainTex default = "white" (1x1 неизменное) — для color-only lines (Debug
+// _MainTex default = "white" (1x1 неизменное) - для color-only lines (Debug
 // overlay, обычные ShapeRenderer-обводки) даёт identity-проход. Для rope /
 // wire / неоновых эффектов: Stroke.texture → material->SetTexture("_MainTex").
-// UV.U идёт вдоль линии, V — поперёк (0=одна сторона, 1=другая); tileLength
+// UV.U идёт вдоль линии, V - поперёк (0=одна сторона, 1=другая); tileLength
 // контролирует repeat вдоль длины.
 
 shader "Line" {

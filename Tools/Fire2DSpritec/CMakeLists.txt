@@ -1,6 +1,6 @@
-# Fire2DSpritec — offline компилятор `.sprite` (declarative source) →
+# Fire2DSpritec - offline компилятор `.sprite` (declarative source) →
 # `.ftex` (baked pixel blob) + `.fspr` (sprite metadata: name, pivot,
-# texture URI). Логика bake'а текстуры дублирует Fire2DTexc — оба тула
+# texture URI). Логика bake'а текстуры дублирует Fire2DTexc - оба тула
 # self-contained.
 
 cmake_minimum_required(VERSION 3.24)

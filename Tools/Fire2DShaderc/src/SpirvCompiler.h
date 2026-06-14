@@ -15,14 +15,14 @@ struct SpirvError {
 };
 
 struct SpirvBlob {
-    std::vector<uint32_t> code;  // SPIR-V — массив 32-битных слов
+    std::vector<uint32_t> code;  // SPIR-V - массив 32-битных слов
 };
 
 // Компилирует HLSL → SPIR-V через glslang.
-//   hlslSource — полный HLSL после инжекции prefix'а
-//   entryPoint — имя функции (vert / frag из #pragma)
-//   defines    — список keyword'ов variant'а (например {"ALPHA_TEST"})
-//   debugName  — для текстов ошибок
+//   hlslSource - полный HLSL после инжекции prefix'а
+//   entryPoint - имя функции (vert / frag из #pragma)
+//   defines    - список keyword'ов variant'а (например {"ALPHA_TEST"})
+//   debugName  - для текстов ошибок
 std::expected<SpirvBlob, SpirvError>
 CompileHlslToSpirv(std::string_view hlslSource,
                    SpirvStage       stage,

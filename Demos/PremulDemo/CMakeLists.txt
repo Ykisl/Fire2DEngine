@@ -5,8 +5,8 @@ set_target_properties(DemoPremulDemo PROPERTIES OUTPUT_NAME "PremulDemo")
 # Одна и та же halo-prone текстура (assets/glow.png) запекается ДВАЖДЫ через
 # прямые Fire2DTexc-команды (fire2d_add_textures нельзя звать дважды на таргет -
 # он создаёт <target>_Textures custom target → коллизия):
-#   pm/glow.ftex — с --premul (флаг PremulAlpha, RGB×A)
-#   st/glow.ftex — без флага (обычная straight-alpha)
+#   pm/glow.ftex - с --premul (флаг PremulAlpha, RGB×A)
+#   st/glow.ftex - без флага (обычная straight-alpha)
 set(_lib "${CMAKE_CURRENT_BINARY_DIR}/Library")
 set(_src "${CMAKE_CURRENT_SOURCE_DIR}/assets/glow.png")
 set(_pm  "${_lib}/pm/glow.ftex")

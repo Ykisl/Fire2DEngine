@@ -24,9 +24,9 @@ RHI::TextureWrap ToRhiWrap(Shading::SerializedTextureWrap w) {
 }
 
 // Резолв `Texture2D _MainTex = "<name>"` дефолта в реальную текстуру:
-//   • "white" | "black" | "gray" | "normal" — встроенные 1×1 заглушки.
-//     Filter/Wrap для 1×1 не имеют визуального смысла — opts игнорируются.
-//   • любое другое (или пусто) — трактуем как путь, применяя opts из .shader.
+//   • "white" | "black" | "gray" | "normal" - встроенные 1×1 заглушки.
+//     Filter/Wrap для 1×1 не имеют визуального смысла - opts игнорируются.
+//   • любое другое (или пусто) - трактуем как путь, применяя opts из .shader.
 std::shared_ptr<Texture> ResolveTextureDefault(
     std::string_view name,
     const std::optional<Shading::TextureLoadOptions>& opts)
@@ -121,7 +121,7 @@ Material::Material(std::shared_ptr<Shader> shader) : m_Shader(std::move(shader))
                     m_Vec4s[p.name] = p.defaultValue.vValue;
                     break;
                 case PT::Texture2D:
-                    // Имя дефолта — "white"/"black"/"gray"/"normal" (Unity-style)
+                    // Имя дефолта - "white"/"black"/"gray"/"normal" (Unity-style)
                     // или путь к файлу. ResolveTextureDefault сам разруливает.
                     SetTexture(p.name,
                                ResolveTextureDefault(p.defaultValue.sValue, p.textureOpts), 0);
@@ -204,7 +204,7 @@ void Material::ApplyPass(uint32_t passIdx) {
         }
 
         // Текстуры: slot из reflection, ручной unit игнорируется.
-        // GLSL ES 3.0 не поддерживает `layout(binding=N)` для sampler'ов —
+        // GLSL ES 3.0 не поддерживает `layout(binding=N)` для sampler'ов -
         // texture unit нужно ассоциировать с sampler'ом через glUniform1i.
         const auto& samplers = m_Shader->Samplers();
         for (auto& b : m_Textures) {

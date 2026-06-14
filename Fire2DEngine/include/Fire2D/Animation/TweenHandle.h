@@ -15,10 +15,10 @@ class GameObject;
 namespace Fire2D::Animation {
 
 // Публичный handle на запущенный tween. Возвращается factory'ями
-// (Tween::Move, Tween::Color и т.д.). Все методы — chainable
+// (Tween::Move, Tween::Color и т.д.). Все методы - chainable
 // (возвращают *this), как у DOTween.
 //
-// Handle можно discard'ить — tween продолжит тикать в TweenManager до
+// Handle можно discard'ить - tween продолжит тикать в TweenManager до
 // completion и удалится сам. Сохранять handle нужно только если хочется
 // Pause/Resume/Kill позже.
 class FIRE2D_EXPORT TweenHandle {

@@ -1,10 +1,10 @@
-# Fire2DFonts.cmake — интеграция .font → .fnt offline bake'а.
+# Fire2DFonts.cmake - интеграция .font → .fnt offline bake'а.
 #
 # Использование:
 #
 #   fire2d_add_font(TARGET <name> ASSET path/to/asset.font)
 #
-# Где `asset.font` — текстовый файл-декларация (см. Tools/Fire2DFontc для
+# Где `asset.font` - текстовый файл-декларация (см. Tools/Fire2DFontc для
 # полного синтаксиса):
 #
 #   font "SegoeUI" {
@@ -25,7 +25,7 @@
 #   auto font = Assets::LoadFont("<basename>.fnt");
 #
 # Output basename = stem файла asset (NAME_WE). Поле `font "Name"` внутри
-# asset — informational (не используется для имени файла).
+# asset - informational (не используется для имени файла).
 
 function(fire2d_add_font)
     set(options)
@@ -48,7 +48,7 @@ function(fire2d_add_font)
     endif()
 
     get_filename_component(_basename "${_asset}" NAME_WE)
-    # OUTPUT_DIR: по умолчанию per-target `Library/` — стандартная
+    # OUTPUT_DIR: по умолчанию per-target `Library/` - стандартная
     # convention для cooked-assets. fire2d_add_pack автоматически читает
     # оттуда и FIRE2D_PACK_DEPS picks up все .fnt без явных SOURCES.
     # Передавай OUTPUT_DIR <abs-path> только если хочешь другое место

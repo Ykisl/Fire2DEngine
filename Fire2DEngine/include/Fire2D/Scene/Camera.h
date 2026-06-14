@@ -5,7 +5,7 @@
 
 namespace Fire2D {
 
-// Компонент камеры — аналог Camera в Unity.
+// Компонент камеры - аналог Camera в Unity.
 // Наследует все поля и методы Camera2D напрямую:
 //   position, rotation, zoom, SetViewSize(), MakeMain(),
 //   ScreenToWorld(), WorldToScreen(), VisibleWorldBounds() …
@@ -26,7 +26,7 @@ public:
     Camera() = default;
     explicit Camera(float viewSize) : Graphics::Camera2D(viewSize) {}
 
-    // При уничтожении объекта — освобождаем слот главной камеры.
+    // При уничтожении объекта - освобождаем слот главной камеры.
     ~Camera() override {
         if (IsMain()) Graphics::SetMainCamera(nullptr);
     }

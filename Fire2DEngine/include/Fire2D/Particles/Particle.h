@@ -11,7 +11,7 @@ namespace Fire2D::Particles {
 // vector<Particle>; dead slots используются alive-индекс'ом + swap-and-pop
 // при смерти (никаких free-list'ов, плотный массив для кэша).
 //
-// Размер: 8 floats + 1 int = 36 байт. На capacity=1024 — 36 KB на систему.
+// Размер: 8 floats + 1 int = 36 байт. На capacity=1024 - 36 KB на систему.
 struct Particle {
     Math::Vec2     position;      // world-space
     Math::Vec2     velocity;      // world-space, units/sec

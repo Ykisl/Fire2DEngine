@@ -15,9 +15,9 @@ enum class ParticleBlendMode : uint8_t {
     Additive = 1,
 };
 
-// RenderModule — какие текстуры использовать + blend mode. Каждая частица
+// RenderModule - какие текстуры использовать + blend mode. Каждая частица
 // держит spriteIndex в textures[]; выбирается рандомно на spawn'е если
-// randomSprite=true. Для одной текстуры — просто textures.push_back(tex).
+// randomSprite=true. Для одной текстуры - просто textures.push_back(tex).
 struct RenderModule {
     std::vector<std::shared_ptr<Graphics::Texture>> textures;
     bool              randomSprite = true;

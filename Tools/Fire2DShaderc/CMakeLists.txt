@@ -1,4 +1,4 @@
-# Fire2DShaderc — offline компилятор .shader файлов в .fgs
+# Fire2DShaderc - offline компилятор .shader файлов в .fgs
 #
 # Pipeline:
 #   .shader → (parser)       → AST
@@ -7,13 +7,13 @@
 #   blobs   → (packager)     → .fgs
 #
 # Зависимости vendor'ятся локально в external/ (см. external/glslang/LICENSE.txt
-# и external/SPIRV-Cross/LICENSE) — никаких сетевых скачиваний при первом
+# и external/SPIRV-Cross/LICENSE) - никаких сетевых скачиваний при первом
 # configure. Build полностью offline.
 
 cmake_minimum_required(VERSION 3.24)
 
 # -----------------------------------------------------------------------------
-# glslang — HLSL/GLSL → SPIR-V (vendored 15.0.0 в external/glslang/)
+# glslang - HLSL/GLSL → SPIR-V (vendored 15.0.0 в external/glslang/)
 # -----------------------------------------------------------------------------
 set(SKIP_GLSLANG_INSTALL    ON  CACHE BOOL "" FORCE)
 set(ENABLE_GLSLANG_BINARIES OFF CACHE BOOL "" FORCE)
@@ -26,7 +26,7 @@ set(BUILD_TESTING           OFF CACHE BOOL "" FORCE)
 add_subdirectory(external/glslang EXCLUDE_FROM_ALL)
 
 # -----------------------------------------------------------------------------
-# SPIRV-Cross — SPIR-V → GLSL/MSL/HLSL
+# SPIRV-Cross - SPIR-V → GLSL/MSL/HLSL
 # (vendored vulkan-sdk-1.3.290.0 в external/SPIRV-Cross/)
 # -----------------------------------------------------------------------------
 set(SPIRV_CROSS_CLI            OFF CACHE BOOL "" FORCE)

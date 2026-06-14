@@ -6,14 +6,14 @@ set_target_properties(DemoUiDemo PROPERTIES OUTPUT_NAME "UiDemo")
 # fire2d_add_pack автоматом подбирает их через target property FIRE2D_PACK_DEPS.
 
 # Декларативный font asset (assets/SegoeUI.font) → Library/SegoeUI.fnt.
-# Source ссылка на segoeui.ttf — Windows-абсолютный путь, поэтому только под Win.
+# Source ссылка на segoeui.ttf - Windows-абсолютный путь, поэтому только под Win.
 if(WIN32)
     fire2d_add_font(TARGET DemoUiDemo
                     ASSET  assets/SegoeUI.font)
 endif()
 
 # Bulk-bake assets/Sprites/*.png → Library/Sprites/*.ftex с mipmaps.
-# AtlasSrc/ исключаем — этот PNG'ы идут только в .spriteatlas.
+# AtlasSrc/ исключаем - этот PNG'ы идут только в .spriteatlas.
 fire2d_add_textures(TARGET     DemoUiDemo
                     SOURCE_DIR assets
                     MIPMAPS
@@ -28,7 +28,7 @@ fire2d_add_manifest(TARGET DemoUiDemo
                     ASSET  assets/main.manifest)
 
 # Pack: SOURCES = Library/ (cooked) + assets (для не-cooked файлов типа .ogg).
-# EXCLUDE_EXT отсекает source-форматы из assets/ — в .fres попадают только
+# EXCLUDE_EXT отсекает source-форматы из assets/ - в .fres попадают только
 # cooked artefacts (.fnt/.ftex/.fam/.fsa) + raw assets (audio и т.п.).
 fire2d_add_pack(TARGET  DemoUiDemo
                 SOURCES "${CMAKE_CURRENT_BINARY_DIR}/Library" assets

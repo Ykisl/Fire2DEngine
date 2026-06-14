@@ -104,7 +104,7 @@ Tilemap::MoveResult Tilemap::MoveAABB(Vec2 center, Vec2 halfSize, Vec2 delta) co
             const float dy = r.position.y - tc.y;
             const float ox = (hx + ts_half) - std::fabs(dx);
             const float oy = (hy + ts_half) - std::fabs(dy);
-            if (ox <= EPS || oy <= EPS) continue;     // edge-touch — не резолвим
+            if (ox <= EPS || oy <= EPS) continue;     // edge-touch - не резолвим
             r.position.x += (dx < 0 ? -ox : ox);
             r.hitX = true;
         }
@@ -122,8 +122,8 @@ Tilemap::MoveResult Tilemap::MoveAABB(Vec2 center, Vec2 halfSize, Vec2 delta) co
             const float ox = (hx + ts_half) - std::fabs(dx);
             const float oy = (hy + ts_half) - std::fabs(dy);
             if (ox <= EPS || oy <= EPS) continue;
-            // dy > 0 — игрок ВЫШЕ центра тайла → падает сверху, толкаем вверх.
-            // dy < 0 — игрок НИЖЕ центра тайла → ударился головой, толкаем вниз.
+            // dy > 0 - игрок ВЫШЕ центра тайла → падает сверху, толкаем вверх.
+            // dy < 0 - игрок НИЖЕ центра тайла → ударился головой, толкаем вниз.
             if (dy > 0) { r.position.y += oy; r.grounded = true; }
             else        { r.position.y -= oy; r.ceiling  = true; }
             r.hitY = true;
@@ -1612,7 +1612,7 @@ void Tilemap::OnUpdate(float dt) {
     if (!tileset) return;
 
     // Обходим все занятые клетки и вызываем OnTileUpdate если behavior::WantsTick.
-    // Для больших карт — дорого; WantsTick по умолчанию false, так что обычно
+    // Для больших карт - дорого; WantsTick по умолчанию false, так что обычно
     // это пустой обход по чанкам + проверка tileset->Get().
     for (auto& [coord, chunk] : m_Chunks) {
         if (chunk.filledCount == 0) continue;
@@ -1635,7 +1635,7 @@ void Tilemap::OnUpdate(float dt) {
 void Tilemap::OnPreRender() {
     if (!tileset || !tileset->atlas) return;
 
-    // Видимая область камеры — frustum culling по чанкам.
+    // Видимая область камеры - frustum culling по чанкам.
     auto* cam = Graphics::MainCamera();
     if (!cam) return;
     Rect visible = cam->VisibleWorldBounds();
@@ -1697,7 +1697,7 @@ void Tilemap::OnPreRender() {
 // --- Loading ---------------------------------------------------------------
 
 void Tilemap::LoadFromGrid(const std::vector<std::vector<int>>& grid) {
-    // grid[0] — верх. В world-coordinates (Y up) верхняя строка окажется с большим Y.
+    // grid[0] - верх. В world-coordinates (Y up) верхняя строка окажется с большим Y.
     // Переворачиваем: row 0 кладём в y = H-1, ... row H-1 в y = 0.
     const int H = static_cast<int>(grid.size());
     for (int r = 0; r < H; ++r) {

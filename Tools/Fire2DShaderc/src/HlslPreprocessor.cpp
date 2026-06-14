@@ -1,11 +1,11 @@
 // Препроцессор #include для HLSL внутри .shader/hlslprogram блока.
 //
-// Реализация — рекурсивная:
+// Реализация - рекурсивная:
 //   1. Идём построчно. Не-include-строки копируем в output as-is.
-//   2. Встретили `#include "name"` — резолвим path относительно
+//   2. Встретили `#include "name"` - резолвим path относительно
 //      директории включающего файла, читаем файл, рекурсивно его
 //      препроцессим, копируем результат в output.
-//   3. Уже включённые (canonical absolute path) файлы пропускаем — это
+//   3. Уже включённые (canonical absolute path) файлы пропускаем - это
 //      дефолтный pragma-once семантика.
 //
 // Расстановка `#line N "filename"` directives: glslang при ошибке использует
@@ -93,7 +93,7 @@ ProcessImpl(std::string_view source, const fs::path& ownerFile, Ctx& ctx)
             const std::string canonStr = canon.string();
 
             if (ctx.included.count(canonStr)) {
-                // Уже включён — пустая строка, но сохраняем нумерацию.
+                // Уже включён - пустая строка, но сохраняем нумерацию.
                 out << '\n';
             } else {
                 bool ok = false;
@@ -114,7 +114,7 @@ ProcessImpl(std::string_view source, const fs::path& ownerFile, Ctx& ctx)
                 if (!processed->empty() && processed->back() != '\n') out << '\n';
 
                 // Возвращаем счётчик строк на исходный owner, на ту же
-                // позицию (+1 — следующая строка после #include).
+                // позицию (+1 - следующая строка после #include).
                 out << LineDirective(lineNo + 1, ownerFile.string());
             }
         } else {

@@ -1,4 +1,4 @@
-// Fire2DSettingsc — offline кукер ProjectSettings.
+// Fire2DSettingsc - offline кукер ProjectSettings.
 //
 // Читает один или несколько .projectsettings (текстовые KV-декларации),
 // МЁРЖИТ их по порядку (позднее перекрывает раннее), печёт F2PS-блоб и эмитит

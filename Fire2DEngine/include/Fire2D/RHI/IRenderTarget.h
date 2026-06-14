@@ -16,17 +16,17 @@ struct RenderTargetDesc {
     uint32_t       height = 0;
     PixelFormat    colorFormat = PixelFormat::RGBA8;
     bool           hasDepth    = false;     // 24-bit depth renderbuffer
-    bool           hasStencil  = false;     // 8-bit (если hasDepth — depth24-stencil8)
+    bool           hasStencil  = false;     // 8-bit (если hasDepth - depth24-stencil8)
     // 1 = без MSAA (color → текстура напрямую).
     // 2/4/8 = MSAA renderbuffer; перед sampling требуется Resolve() через
-    // BlitRenderTarget — color blittится в обычную texture.
+    // BlitRenderTarget - color blittится в обычную texture.
     uint32_t       sampleCount = 1;
     TextureFilter  filter      = TextureFilter::Linear;  // для последующего sampling
     TextureWrap    wrap        = TextureWrap::ClampToEdge;
     std::string_view debugName;
 };
 
-// Render target — обёртка над framebuffer. Можно биндить в IRenderDevice
+// Render target - обёртка над framebuffer. Можно биндить в IRenderDevice
 // как «активный» target для рисования и получать color attachment как
 // обычную ITexture для sampling в шейдере.
 class FIRE2D_EXPORT IRenderTarget {
@@ -37,7 +37,7 @@ public:
     virtual uint32_t Height()      const = 0;
     virtual uint32_t SampleCount() const = 0;
 
-    // Color attachment как обычная текстура — её можно отдать в Material
+    // Color attachment как обычная текстура - её можно отдать в Material
     // через SetTexture для последующего sampling. Для MSAA RT это resolve-
     // текстура; данные обновляются вызовом Resolve() в IRenderDevice.
     virtual ITexture* ColorTexture() const = 0;

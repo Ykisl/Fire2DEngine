@@ -3,7 +3,7 @@
 // Стратегия (на все targets):
 //   • Все uniform-блоки эмитим как настоящие UBO/cbuffer.
 //     Имена полей сохраняются (u_ViewProj, _Tint, ...).
-//   • Separate Texture2D + SamplerState — объединяем в комбинированные
+//   • Separate Texture2D + SamplerState - объединяем в комбинированные
 //     samplers через build_combined_image_samplers() (нужно для GLSL/MSL).
 //   • Binding-номера UBO и samplers расставляются по фиксированной схеме:
 //        binding=0  → EngineConstants
@@ -11,7 +11,7 @@
 //        binding=2..→ samplers (по порядку Texture2D-properties)
 //
 // Vulkan / Metal / D3D полностью поддерживают эту схему через descriptor sets
-// и register'ы. GLSL ES 3.00 — особый случай, в нём биндинги уровня namespace
+// и register'ы. GLSL ES 3.00 - особый случай, в нём биндинги уровня namespace
 // связываются программно через glUniformBlockBinding (см. GLES3Device).
 
 #include "SpirvTranspiler.h"
@@ -27,7 +27,7 @@ namespace Fire2D::Shaderc {
 namespace {
 
 // Назначить binding для каждого UBO. SPIRV-Cross сохраняет имя блока в
-// `get_name(ubo.base_type_id)` — мы это используем для опознавания
+// `get_name(ubo.base_type_id)` - мы это используем для опознавания
 // engine vs material блоков.
 void AssignUboBindings(spirv_cross::Compiler& c,
                        const spirv_cross::ShaderResources& res)
@@ -64,7 +64,7 @@ void AssignSamplerBindings(spirv_cross::CompilerGLSL& c)
 }
 
 // Согласовать имена inter-stage varyings. GLSL ES 3.00 не поддерживает
-// `layout(location)` для varyings между VS и FS — они matched по имени.
+// `layout(location)` для varyings между VS и FS - они matched по имени.
 // SPIRV-Cross эмитирует разные имена для VS-outputs и FS-inputs (тот же
 // баг возникает в MSL/HLSL backend'ах), переименуем оба в одинаковые v2f_N.
 void RenameInterfaceVaryings(spirv_cross::Compiler& c,
@@ -83,7 +83,7 @@ void RenameInterfaceVaryings(spirv_cross::Compiler& c,
 } // namespace
 
 // =========================================================================
-// GLSL ES 3.00 — основной runtime-таргет
+// GLSL ES 3.00 - основной runtime-таргет
 // =========================================================================
 
 std::expected<std::string, SpirvError>
@@ -115,19 +115,19 @@ TranspileSpirvToGlslES300(const SpirvBlob& spirv) {
 }
 
 // =========================================================================
-// MSL — Metal Shading Language (iOS/macOS)
+// MSL - Metal Shading Language (iOS/macOS)
 // =========================================================================
 
 std::expected<std::string, SpirvError>
 TranspileSpirvToMsl(const SpirvBlob& spirv) {
     try {
         spirv_cross::CompilerMSL compiler(spirv.code);
-        // Metal требует combined samplers — иначе output невалиден.
+        // Metal требует combined samplers - иначе output невалиден.
         compiler.build_combined_image_samplers();
 
         const auto res = compiler.get_shader_resources();
         AssignUboBindings(compiler, res);
-        // MSL имеет свой sampler binding API через CompilerMSL — нам хватает
+        // MSL имеет свой sampler binding API через CompilerMSL - нам хватает
         // дефолтного маппинга. RenameInterfaceVaryings не нужен (MSL matched
         // по location/индексам в struct), но не повредит.
 
@@ -147,21 +147,21 @@ TranspileSpirvToMsl(const SpirvBlob& spirv) {
 }
 
 // =========================================================================
-// HLSL — Direct3D 11+
+// HLSL - Direct3D 11+
 // =========================================================================
 
 std::expected<std::string, SpirvError>
 TranspileSpirvToHlsl(const SpirvBlob& spirv) {
     try {
         spirv_cross::CompilerHLSL compiler(spirv.code);
-        // HLSL имеет отдельные Texture2D + SamplerState — нативная модель.
+        // HLSL имеет отдельные Texture2D + SamplerState - нативная модель.
         // Combined samplers НЕ нужны.
 
         const auto res = compiler.get_shader_resources();
         AssignUboBindings(compiler, res);
 
         spirv_cross::CompilerHLSL::Options opts;
-        opts.shader_model = 50; // SM 5.0 — соответствует тому, что генерит DXC по умолчанию
+        opts.shader_model = 50; // SM 5.0 - соответствует тому, что генерит DXC по умолчанию
         compiler.set_hlsl_options(opts);
 
         std::string out = compiler.compile();
@@ -175,11 +175,11 @@ TranspileSpirvToHlsl(const SpirvBlob& spirv) {
 }
 
 // =========================================================================
-// Vulkan — raw SPIR-V байты (без транспила)
+// Vulkan - raw SPIR-V байты (без транспила)
 // =========================================================================
 
 std::vector<uint8_t> EmitSpirvBytes(const SpirvBlob& spirv) {
-    // SPIR-V — массив u32 в LE-порядке. Запишем как байты для бинарной
+    // SPIR-V - массив u32 в LE-порядке. Запишем как байты для бинарной
     // упаковки. На целевой системе loader сделает обратный memcpy.
     std::vector<uint8_t> out(spirv.code.size() * 4);
     for (size_t i = 0; i < spirv.code.size(); ++i) {

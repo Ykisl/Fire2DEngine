@@ -9,7 +9,7 @@
 namespace Fire2D {
 
 void PhysicsWorld::DispatchContactEvents(const std::vector<PairContact>& pairs) {
-    // Dedupe по PairKey — manifold породил 2 PairContact с одинаковым key,
+    // Dedupe по PairKey - manifold породил 2 PairContact с одинаковым key,
     // но событие должно выстрелить один раз. Берём first-occurrence как
     // representative contact.
     std::set<PairKey> current;
@@ -43,10 +43,10 @@ void PhysicsWorld::DispatchContactEvents(const std::vector<PairContact>& pairs) 
                 if (goB) goB->OnCollisionStay(p.key.a);
             }
         }
-        // else: !isTrigger && !hasResolve — collider без RB, silent
+        // else: !isTrigger && !hasResolve - collider без RB, silent
     }
 
-    // Exit-события — пары, которые были в прошлом кадре, но не в текущем.
+    // Exit-события - пары, которые были в прошлом кадре, но не в текущем.
     for (const auto& k : m_LastContacts) {
         if (current.count(k)) continue;
         const bool wasTrigger = k.a->isTrigger || k.b->isTrigger;

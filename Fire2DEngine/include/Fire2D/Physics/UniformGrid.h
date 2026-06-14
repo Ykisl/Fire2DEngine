@@ -24,8 +24,8 @@ class Collider;
 //   grid.ForEachPair([](Collider* a, Collider* b) { ... });
 //   grid.Query(queryRect, out);
 //
-// Cell size: либо фиксированный через SetCellSize(s) — auto отключается;
-// либо авто (по умолчанию) — RecomputeCellSize(bounds) пересчитывает по
+// Cell size: либо фиксированный через SetCellSize(s) - auto отключается;
+// либо авто (по умолчанию) - RecomputeCellSize(bounds) пересчитывает по
 // среднему макс-side AABB × 2.
 class FIRE2D_EXPORT UniformGrid {
 public:
@@ -65,7 +65,7 @@ private:
     std::unordered_map<int64_t, std::vector<Collider*>> m_Cells;
 
     // Переиспользуемый scratch для дедупа пар. clear() сохраняет capacity.
-    // mutable — ForEachPair логически const, изменяет только служебное поле.
+    // mutable - ForEachPair логически const, изменяет только служебное поле.
     mutable std::unordered_set<uint64_t> m_PairScratch;
 };
 
@@ -81,7 +81,7 @@ void UniformGrid::ForEachPair(F&& cb) const {
             Collider* a = bucket[i];
             for (std::size_t j = i + 1; j < n; ++j) {
                 Collider* b = bucket[j];
-                // Упорядочиваем по указателю — стабильный ключ независимо от
+                // Упорядочиваем по указателю - стабильный ключ независимо от
                 // того, в какой cell они встретились.
                 Collider* lo = a;
                 Collider* hi = b;

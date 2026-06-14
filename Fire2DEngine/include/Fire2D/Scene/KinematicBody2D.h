@@ -8,26 +8,26 @@ namespace Fire2D {
 
 class Collider;
 
-// KinematicBody2D — game-code-driven body с collision-response. Аналог
+// KinematicBody2D - game-code-driven body с collision-response. Аналог
 // Godot CharacterBody2D / Unity Rigidbody2D{bodyType=Kinematic}.
 //
 // Что **делает**:
 //   - Хранит velocity (Vec2).
-//   - `MoveAndCollide(delta)` — двигает по delta, резолвит collision против
+//   - `MoveAndCollide(delta)` - двигает по delta, резолвит collision против
 //     solid-коллайдеров PhysicsWorld'а, возвращает `MoveResult`.
 //   - `OnLateUpdate` авто-вызывает `MoveAndCollide(velocity * dt)` если
 //     `autoMove == true` (default).
 //
 // Что **НЕ делает** (намеренно, это game logic):
-//   - Gravity. Хочешь gravity — `body->velocity.y -= 25.0f * dt;` в OnUpdate.
-//   - Verlet-integration. Default — простой Euler `velocity * dt`. Хочешь
-//     Verlet — `autoMove = false` и MoveAndCollide руками.
-//   - Ground-stick / coyote / jump-buffer / friction — все эти штуки
+//   - Gravity. Хочешь gravity - `body->velocity.y -= 25.0f * dt;` в OnUpdate.
+//   - Verlet-integration. Default - простой Euler `velocity * dt`. Хочешь
+//     Verlet - `autoMove = false` и MoveAndCollide руками.
+//   - Ground-stick / coyote / jump-buffer / friction - все эти штуки
 //     платформер-specific, пишутся в game-коде.
 //
-// **Единый collision-путь — PhysicsWorld.** Body не знает про Tilemap:
+// **Единый collision-путь - PhysicsWorld.** Body не знает про Tilemap:
 // тайлы участвуют через `TilemapCollider` (добавь его на Tilemap GameObject),
-// polygon-террейн — через PolygonCollider, и т.д. Sweep сам диспатчит:
+// polygon-террейн - через PolygonCollider, и т.д. Sweep сам диспатчит:
 //   - CapsuleCollider / CircleCollider shape → PhysicsWorld::SweepCapsule
 //     (скруглённая подошва: corner-climb, стабильное стояние на краю уступа)
 //   - BoxCollider / legacy halfSize → PhysicsWorld::SweepAABB
@@ -68,7 +68,7 @@ public:
     // {0.5, 0.5}; можно set руками если нужен sweep без collider component'а.
     Math::Vec2 halfSize { 0.5f, 0.5f };
 
-    // Авто-интеграция в `OnLateUpdate`. False — caller вызывает
+    // Авто-интеграция в `OnLateUpdate`. False - caller вызывает
     // `MoveAndCollide` сам (например, для Velocity Verlet или fixed step).
     bool autoMove = true;
 
@@ -150,9 +150,9 @@ public:
     void DropThroughOneWay(float duration = -1.0f);
 
     // Component lifecycle. autoMove двигает body в OnFixedUpdate с фиксированным
-    // dt — это даёт детерминированное движение, совместимое с render-time
+    // dt - это даёт детерминированное движение, совместимое с render-time
     // interpolation. Если хочется кастомный integration в OnUpdate / OnLateUpdate
-    // — autoMove = false и MoveAndCollide вручную.
+    // - autoMove = false и MoveAndCollide вручную.
     //
     // OnAttach + RenderPosition/RotationOverride унаследованы из Body2D.
     void OnStart()  override;

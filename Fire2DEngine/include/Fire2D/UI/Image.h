@@ -18,7 +18,7 @@ class FIRE2D_EXPORT Image : public Graphic {
 public:
     std::shared_ptr<Graphics::Texture> texture;
     Color      color  = Color::White();
-    // Подобласть текстуры (UV в нормализованных координатах). По умолчанию —
+    // Подобласть текстуры (UV в нормализованных координатах). По умолчанию -
     // вся текстура. Y-вверх.
     Math::Rect uvRect = { 0.0f, 0.0f, 1.0f, 1.0f };
     // Runtime mirror (Unity-style). Свапает UV при отрисовке.
@@ -31,7 +31,7 @@ public:
     float      yaw    = 0.0f;
     float      perspectiveStrength = 1.0f;
 
-    // Удобный shortcut для sprite из atlas'а — копирует texture + uvRect
+    // Удобный shortcut для sprite из atlas'а - копирует texture + uvRect
     // одним вызовом. Чаще всего пара с Assets::GetSprite("name").
     void SetSprite(const Graphics::AtlasSprite& s) {
         texture = s.texture;

@@ -5,7 +5,7 @@
 
 namespace Fire2D::Particles {
 
-// Стартовые параметры частицы — ranges для рандомизации на spawn'е.
+// Стартовые параметры частицы - ranges для рандомизации на spawn'е.
 // Min == Max → значение детерминированное; Min < Max → uniform random.
 struct ParticleInitModule {
     // Lifetime, секунды.
@@ -18,7 +18,7 @@ struct ParticleInitModule {
     float speedMax = 0.0f;
     bool  speedRandomDirection = true;
 
-    // Size multiplier — итоговый размер = startSize × SizeOverLifetime.Eval(t).
+    // Size multiplier - итоговый размер = startSize × SizeOverLifetime.Eval(t).
     float sizeMin = 1.0f;
     float sizeMax = 1.0f;
 
@@ -30,7 +30,7 @@ struct ParticleInitModule {
     float angularVelMin = 0.0f;
     float angularVelMax = 0.0f;
 
-    // Per-particle starting color — multiplier на ColorOverLifetime gradient.
+    // Per-particle starting color - multiplier на ColorOverLifetime gradient.
     Fire2D::Color colorMin = Fire2D::Color::White();
     Fire2D::Color colorMax = Fire2D::Color::White();
 };

@@ -27,7 +27,7 @@ public:
     FresMount(const FresMount&)            = delete;
     FresMount& operator=(const FresMount&) = delete;
 
-    // path — путь к .fres на диске. .fres грузится целиком в memory
+    // path - путь к .fres на диске. .fres грузится целиком в memory
     // (метаданные + опциональные inline .fpck blob'ы). External .fpck
     // открываются позже относительно директории .fres.
     bool Open(const std::string& fresPath);
@@ -45,7 +45,7 @@ private:
         std::unique_ptr<FpckReader> reader;        // open() сделан
     };
 
-    // Lazy открытие slot'а — для inline берёт span на m_FresBlob, для
+    // Lazy открытие slot'а - для inline берёт span на m_FresBlob, для
     // external загружает файл рядом. Verifies CRC всего .fpck blob'а.
     FpckReader* EnsureFpckOpen(uint16_t fpckIndex);
 
@@ -55,10 +55,10 @@ private:
     std::vector<FpckSlot>                          m_Fpcks;
     // Indexed lookup: asset path → (fpckIndex, entryIndex). Строится один
     // раз при Open. Heterogeneous lookup через string_view доступен через
-    // .find(std::string{key}) — для упрощения держим как string keys.
+    // .find(std::string{key}) - для упрощения держим как string keys.
     std::unordered_map<std::string, std::pair<uint16_t, uint32_t>> m_AssetIndex;
 
-    // Mutex защищает EnsureFpckOpen — он мутирует FpckSlot::reader на первое
+    // Mutex защищает EnsureFpckOpen - он мутирует FpckSlot::reader на первое
     // обращение (cold-load). Без mutex'а worker thread'ы AsyncManifestLoader'а
     // могут гонять две инициализации одного fpck'а.
     mutable std::mutex m_FpckMutex;

@@ -11,16 +11,16 @@ namespace Fire2D {
 namespace Graphics { class LineBatch; }
 using namespace Math;
 
-// ShapeRenderer — production-grade vector graphics component. В отличие
+// ShapeRenderer - production-grade vector graphics component. В отличие
 // от Debug::Draw* (immediate-mode overlay, always on top), shapes здесь
-// рисуются в обычной Phase 2 — уважают gameObject.layer, parent transform,
+// рисуются в обычной Phase 2 - уважают gameObject.layer, parent transform,
 // каждый shape со своим Stroke (color/thickness/join).
 //
 // Use cases: hand-drawn UI accents, neon outlines, terrain strips, magic
 // circles, vector логотипы, hitbox visualization для production billboard'ов,
 // trail'ы со сложной геометрией.
 //
-// Координаты shape'ов — в LOCAL-space (`gameObject->transform` применяется
+// Координаты shape'ов - в LOCAL-space (`gameObject->transform` применяется
 // на render). Move/rotate/scale всего vector-объекта = move владельца.
 //
 // Пример:
@@ -36,7 +36,7 @@ public:
     std::vector<Graphics::Shape> shapes;
     bool enabled = true;
 
-    // Add raw Shape — берёт ownership через move.
+    // Add raw Shape - берёт ownership через move.
     Graphics::Shape& Add(Graphics::Shape s) {
         shapes.push_back(std::move(s));
         return shapes.back();
@@ -44,7 +44,7 @@ public:
 
     void Clear() { shapes.clear(); }
 
-    // Convenience inline-builders — копируют идиомы factory.
+    // Convenience inline-builders - копируют идиомы factory.
     Graphics::Shape& AddLine(Vec2 a, Vec2 b, Graphics::Stroke s = {}) {
         return Add(Graphics::Shape::Line(a, b, s));
     }

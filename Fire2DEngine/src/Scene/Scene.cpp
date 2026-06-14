@@ -15,7 +15,7 @@ using namespace Math;
 Scene::Scene(uint32_t batchSize) : m_Batch(batchSize) {}
 
 std::unique_ptr<Scene> Scene::LoadFromFile(const std::string& path) {
-    FIRE2D_WARN(("Scene::LoadFromFile — заглушка (path=" + path + "). Возвращена пустая сцена.").c_str());
+    FIRE2D_WARN(("Scene::LoadFromFile - заглушка (path=" + path + "). Возвращена пустая сцена.").c_str());
     return std::make_unique<Scene>();
 }
 
@@ -40,7 +40,7 @@ void Scene::Update(float dt) {
         // Порядок выбран сознательно: pre-frame Component'ы (ContentSizeFitter
         // и т.п.) могут готовить состояние, которое сам GameObject (например
         // LayoutGroup) потом читает.
-        // Перед первым OnUpdate каждого компонента — его OnStart (Unity-style
+        // Перед первым OnUpdate каждого компонента - его OnStart (Unity-style
         // per-component initialization; sibling-resolve безопасен здесь).
         obj->ForEachComponent([dt](Component& c) {
             if (!c.m_Started) {
@@ -52,7 +52,7 @@ void Scene::Update(float dt) {
         obj->OnUpdate(dt);
     }
 
-    // LateUpdate — второй проход после всех OnUpdate. Гарантирует, что camera
+    // LateUpdate - второй проход после всех OnUpdate. Гарантирует, что camera
     // и другие "следователи" видят финальные позиции объектов этого кадра.
     for (auto& obj : m_Objects) {
         if (!obj->IsAlive() || !obj->m_Started) continue;
@@ -74,7 +74,7 @@ void Scene::FixedUpdate(float dt) {
     // script, потом Components. Это Unity-like "script sets velocity →
     // physics-like component applies". Без этого KinematicBody2D::OnFixedUpdate
     // (component) применил бы velocity которую Player::OnFixedUpdate (GameObject)
-    // ещё не задал в этом step'е — получили бы 1-frame lag по input'у и
+    // ещё не задал в этом step'е - получили бы 1-frame lag по input'у и
     // confusing visible velocity state (vel.y=-2 на полу вместо 0 после ground-stick
     // обнуления).
     for (auto& obj : m_Objects) {
@@ -84,33 +84,33 @@ void Scene::FixedUpdate(float dt) {
             if (c.m_Started) c.OnFixedUpdate(dt);  // physics-like apply after
         });
     }
-    // Физика — после пользовательского OnFixedUpdate.
+    // Физика - после пользовательского OnFixedUpdate.
     // Integrate forces → narrowphase → resolve → OnTrigger*/OnCollision*.
     m_Physics.Step(dt);
 }
 
 void Scene::Render() {
-    // Сортировка по layer — меньший слой рисуется первым (дальше от камеры).
+    // Сортировка по layer - меньший слой рисуется первым (дальше от камеры).
     std::stable_sort(m_Objects.begin(), m_Objects.end(),
         [](const std::shared_ptr<GameObject>& a,
            const std::shared_ptr<GameObject>& b) {
             return a->layer < b->layer;
         });
 
-    // LineBatch уже открыт в Scene::Update — Debug:: и LineRenderer'ы
+    // LineBatch уже открыт в Scene::Update - Debug:: и LineRenderer'ы
     // могут писать сюда из любой фазы update/render. Закроется ниже.
 
-    // Фаза 0: OnPreRender (фоны, tilemap, parallax) — рисуется ПОД спрайтами.
+    // Фаза 0: OnPreRender (фоны, tilemap, parallax) - рисуется ПОД спрайтами.
     for (const auto& obj : m_Objects) {
         if (!obj->IsAlive()) continue;
         obj->OnPreRender();
     }
 
     // Фаза 1: автоматический SpriteBatch для всех SpriteRenderer-компонентов.
-    // Позиция/поворот берутся через `obj->RenderPosition(alpha)` — GameObject
+    // Позиция/поворот берутся через `obj->RenderPosition(alpha)` - GameObject
     // сам спрашивает свои компоненты, есть ли override (типично от body
     // component'ов с interpolation). Иначе → `transform.position()`.
-    // Scene::Render не знает про interpolation как механизм — это локально
+    // Scene::Render не знает про interpolation как механизм - это локально
     // в body.
     const float renderAlpha = Graphics::RenderAlpha();
     m_Batch.Begin();
@@ -140,7 +140,7 @@ void Scene::Render() {
     }
     m_Batch.End();
 
-    // Фаза 2: ручной рендер — OnRender у каждого объекта (порядок = layer).
+    // Фаза 2: ручной рендер - OnRender у каждого объекта (порядок = layer).
     for (const auto& obj : m_Objects) {
         if (!obj->IsAlive()) continue;
 
@@ -153,7 +153,7 @@ void Scene::Render() {
             }
         }
 
-        // ShapeRenderer — production vector graphics (Line/Curve/Polyline/...).
+        // ShapeRenderer - production vector graphics (Line/Curve/Polyline/...).
         // Transform применяется внутри RenderTo (local-space shapes).
         if (auto* sr = obj->GetComponent<ShapeRenderer>()) {
             sr->RenderTo(m_LineBatch);

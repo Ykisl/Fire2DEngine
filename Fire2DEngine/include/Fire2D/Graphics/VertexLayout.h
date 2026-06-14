@@ -12,7 +12,7 @@ namespace Fire2D::Graphics {
 using namespace Math;
 
 // Трейт: связывает C++-тип поля с RHI-форматом атрибута.
-// При необходимости добавить новый формат — пишется ещё одна специализация.
+// При необходимости добавить новый формат - пишется ещё одна специализация.
 template<typename T> struct VertexFormatOf;
 
 template<> struct VertexFormatOf<float>          { static constexpr RHI::VertexFormat value = RHI::VertexFormat::Float32;   };
@@ -31,8 +31,8 @@ template<> struct VertexFormatOf<Fire2D::Color>  { static constexpr RHI::VertexF
 //                     .Attr(1, &Vertex::color)
 //                     .Build();
 //
-// stride берётся из sizeof(Vertex), формат — из типа поля,
-// offset — из указателя-на-член. Никаких ручных offsetof и магических чисел.
+// stride берётся из sizeof(Vertex), формат - из типа поля,
+// offset - из указателя-на-член. Никаких ручных offsetof и магических чисел.
 template<typename Vertex>
 class VertexLayoutBuilder {
     static_assert(std::is_default_constructible_v<Vertex>,

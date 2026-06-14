@@ -1,10 +1,10 @@
 // Генерация HLSL-префикса с auto-объявленными built-ins/properties.
 //
-// Подход: явные cbuffer'ы — оставляем их через всю компиляцию как UBO.
+// Подход: явные cbuffer'ы - оставляем их через всю компиляцию как UBO.
 //
-//   • cbuffer EngineConstants : register(b0)  — все built-ins (u_ViewProj, ...)
-//   • cbuffer MaterialConstants : register(b1) — не-текстурные properties
-//   • Texture2D + SamplerState — отдельные ресурсы с register(t/s N)
+//   • cbuffer EngineConstants : register(b0)  - все built-ins (u_ViewProj, ...)
+//   • cbuffer MaterialConstants : register(b1) - не-текстурные properties
+//   • Texture2D + SamplerState - отдельные ресурсы с register(t/s N)
 //
 // SPIRV-Cross при транспиле сохранит ИМЕНА (EngineConstants.u_ViewProj),
 // runtime будет писать в UBO через offsets, прочитанные из SPIR-V reflection.
@@ -23,7 +23,7 @@ const char* HlslTypeOf(PropertyType t) {
         case PropertyType::Range:  return "float";
         case PropertyType::Color:  return "float4";
         case PropertyType::Vector: return "float4";
-        default:                   return nullptr; // Texture2D — отдельно
+        default:                   return nullptr; // Texture2D - отдельно
     }
 }
 
@@ -39,16 +39,16 @@ std::string BuildHlslPrefix(const ShaderAsset& asset) {
     o << "#line 1 \"<auto-injected>\"\n";
     o << "// --- Auto-injected by Fire2DShaderc ----------------------------------\n";
 
-    // Column-major matrices — соответствует конвенции GLSL/GL/Vulkan/Metal.
+    // Column-major matrices - соответствует конвенции GLSL/GL/Vulkan/Metal.
     // По умолчанию HLSL хранит матрицы row-major, что после транспиляции даёт
     // `v * M` в GLSL вместо `M * v`. C++ Mat4::Data() возвращает column-major
-    // данные (как требует glUniformMatrix4fv по умолчанию) — этот pragma
+    // данные (как требует glUniformMatrix4fv по умолчанию) - этот pragma
     // согласовывает обе стороны.
     // -------------------------------------------------------------------
     // Engine built-ins → cbuffer EngineConstants (b0)
     // Эти значения движок пишет в runtime до draw'а (Shader::Bind).
     //
-    // `column_major` явно — HLSL default row-major, но GLSL/GL/Vulkan/Metal
+    // `column_major` явно - HLSL default row-major, но GLSL/GL/Vulkan/Metal
     // используют column-major. C++ Mat4::Data() возвращает column-major,
     // совпадает с этим объявлением.
     // -------------------------------------------------------------------
@@ -58,7 +58,7 @@ std::string BuildHlslPrefix(const ShaderAsset& asset) {
     o << "    column_major float4x4 u_Projection;\n";
     o << "    float2   u_CameraPos;\n";
     o << "    float2   _engine_pad0;\n";   // выравнивание до 16 байт
-    o << "    float4   u_Time;\n";          // (t/20, t, t*2, t*3) — Unity _Time
+    o << "    float4   u_Time;\n";          // (t/20, t, t*2, t*3) - Unity _Time
     o << "    float4   u_DeltaTime;\n";     // (dt, 1/dt, smoothDt, 1/smoothDt)
     o << "    float4   u_Resolution;\n";    // (w, h, 1/w, 1/h) viewport size
     o << "    float4   u_SinTime;\n";       // (sin(t/8), sin(t/4), sin(t/2), sin(t))
@@ -86,7 +86,7 @@ std::string BuildHlslPrefix(const ShaderAsset& asset) {
 
     // -------------------------------------------------------------------
     // Texture2D + SamplerState. Слоты раскладываются последовательно;
-    // SPIRV-Cross потом назначит свои binding'и (наша схема — с 2).
+    // SPIRV-Cross потом назначит свои binding'и (наша схема - с 2).
     // -------------------------------------------------------------------
     int slot = 0;
     for (const auto& p : asset.properties) {

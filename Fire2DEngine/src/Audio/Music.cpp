@@ -29,7 +29,7 @@ std::shared_ptr<Music> Music::FromMemory(const void* data, std::size_t size,
     }
 
     auto music = std::shared_ptr<Music>(new Music());
-    // Копируем bytes — decoder ссылается на них в течение жизни Music.
+    // Копируем bytes - decoder ссылается на них в течение жизни Music.
     music->m_OwnedBytes.assign(static_cast<const uint8_t*>(data),
                                 static_cast<const uint8_t*>(data) + size);
 
@@ -85,7 +85,7 @@ Music::~Music() {
 uint32_t Music::Render(float* out, uint32_t frames) {
     if (m_Stopped.load() || !m_DecoderHandle) return 0;
 
-    // Пауза — заполняем silence (чтоб engine не ловил `rendered < chunk`
+    // Пауза - заполняем silence (чтоб engine не ловил `rendered < chunk`
     // как "источник закончился") и не двигаем cursor.
     if (!m_Playing.load()) {
         std::memset(out, 0, sizeof(float) * frames * 2);
@@ -105,13 +105,13 @@ uint32_t Music::Render(float* out, uint32_t frames) {
         }
         if (written >= frames) break;
 
-        // EOF — либо луп, либо stop.
+        // EOF - либо луп, либо stop.
         if (m_Loop.load()) {
             ma_decoder_seek_to_pcm_frame(dec, 0);
             m_Cursor.store(0, std::memory_order_relaxed);
             continue;
         }
-        // Не loop'аем — заполним остаток тишиной, отметим finished.
+        // Не loop'аем - заполним остаток тишиной, отметим finished.
         std::memset(out + written * 2, 0, sizeof(float) * (frames - written) * 2);
         m_Stopped.store(true);
         return frames;
@@ -125,7 +125,7 @@ void Music::Stop() {
 }
 
 void Music::Play() {
-    if (m_Stopped.load()) return;        // Stop — терминальное состояние
+    if (m_Stopped.load()) return;        // Stop - терминальное состояние
     m_Playing.store(true);
 }
 

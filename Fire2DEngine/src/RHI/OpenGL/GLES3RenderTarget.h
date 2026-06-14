@@ -10,9 +10,9 @@ namespace Fire2D::RHI {
 class ITexture;
 
 // Внутри держит до двух FBO:
-//   • m_FBO        — основной (target для draw'ов). Если MSAA — multisample
+//   • m_FBO        - основной (target для draw'ов). Если MSAA - multisample
 //                    renderbuffer'ы; иначе color texture напрямую.
-//   • m_ResolveFBO — только при MSAA — обычный FBO с одной color-texture,
+//   • m_ResolveFBO - только при MSAA - обычный FBO с одной color-texture,
 //                    куда blit'им результат через ResolveRenderTarget.
 class GLES3RenderTarget final : public IRenderTarget {
 public:

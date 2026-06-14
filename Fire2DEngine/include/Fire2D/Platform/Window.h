@@ -56,7 +56,7 @@ struct WindowDesc {
     // Manual frame cap. 0 = unlimited (vsync-driven если vsync=true). Полезно
     // когда vsync недостаточен или отключён: dev-тест на низком FPS (jitter
     // visibility), headless benchmark, мобильная battery preservation.
-    // Обычно при targetFps > 0 vsync ставят false — иначе эффективный FPS =
+    // Обычно при targetFps > 0 vsync ставят false - иначе эффективный FPS =
     // min(refreshRate, targetFps), и vsync ждёт уже после targetFps wait'а.
     int         targetFps = 0;
 };
@@ -90,7 +90,7 @@ public:
     // Runtime mutation. Используется для in-game settings menu: пользователь
     // меняет resolution / fullscreen / vsync / title на лету.
     //
-    // SetFullscreen — borderless-fullscreen на primary monitor (true) или
+    // SetFullscreen - borderless-fullscreen на primary monitor (true) или
     // обратно в windowed (false). При переходе обратно восстанавливается
     // last-windowed size.
     void SetSize       (uint32_t width, uint32_t height);
@@ -100,7 +100,7 @@ public:
     void SetTitle      (const std::string& title);
 
     // Срабатывает синхронно из обработчика ресайза GLFW. На Windows Win32
-    // входит в модальный цикл сообщений при ручном таскании границы —
+    // входит в модальный цикл сообщений при ручном таскании границы -
     // Application::Run() заблокирован, поэтому рендер вызывается отсюда,
     // чтобы кадр перерисовывался прямо во время тяги.
     using ResizeCallback = std::function<void(uint32_t width, uint32_t height)>;
@@ -118,7 +118,7 @@ private:
     bool           m_Fullscreen  = false;
     VsyncMode      m_VsyncMode   = VsyncMode::Hardware;
     bool           m_AllowMaximize = true;
-    // Сохраняем geometry windowed-режима — чтобы восстановить при
+    // Сохраняем geometry windowed-режима - чтобы восстановить при
     // SetFullscreen(false) после SetFullscreen(true).
     int            m_WindowedX = 0, m_WindowedY = 0;
     uint32_t       m_WindowedW = 0, m_WindowedH = 0;

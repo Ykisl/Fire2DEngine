@@ -1,4 +1,4 @@
-// Fire2DFontc — offline шрифтовый компилятор с SDF-выпеканием.
+// Fire2DFontc - offline шрифтовый компилятор с SDF-выпеканием.
 //
 // Использование:
 //   Fire2DFontc --asset path/to/SegoeUI.font --output path/to/SegoeUI.fnt
@@ -21,12 +21,12 @@
 //
 // Атлас всегда печётся как SDF через stbtt_GetCodepointSDF + stb_rect_pack:
 //   • R8 хранит signed distance (0..255, 128 = кромка глифа)
-//   • runtime раскладывает в RGBA8 (1,1,1,distance) — Text.shader умножает
+//   • runtime раскладывает в RGBA8 (1,1,1,distance) - Text.shader умножает
 //     цвет на smoothstep(0.5±fwidth(d), d) → чёткий край при любом размере.
 //
 // Формат .fnt v2 описан в Fire2D/Graphics/FontBinary.h.
 
-// Включаем rect-pack ПЕРВЫМ — stb_truetype при наличии STBRP_VERSION
+// Включаем rect-pack ПЕРВЫМ - stb_truetype при наличии STBRP_VERSION
 // использует внешний rect_pack вместо встроенной упрощённой версии.
 #define STB_RECT_PACK_IMPLEMENTATION
 #include <stb_rect_pack.h>
@@ -278,7 +278,7 @@ bool WriteFile(const std::string& path, const std::vector<uint8_t>& data) {
 
 void PrintHelp() {
     std::fprintf(stderr,
-        "Fire2DFontc — bake .font asset into SDF .fnt atlas\n"
+        "Fire2DFontc - bake .font asset into SDF .fnt atlas\n"
         "\n"
         "Usage:\n"
         "  Fire2DFontc --asset path/to/file.font --output path/to/output.fnt\n");
@@ -314,7 +314,7 @@ bool BakeAllGlyphs(const stbtt_fontinfo& fi, float scale,
             padding, onedge, pixel_dist_scale,
             &w, &h, &xoff, &yoff);
 
-        // Метрики advance — независимо от SDF (стандартные HMetrics).
+        // Метрики advance - независимо от SDF (стандартные HMetrics).
         int advance_unscaled, lsb;
         stbtt_GetCodepointHMetrics(&fi, (int)codepoint, &advance_unscaled, &lsb);
         const float xadvance = advance_unscaled * scale;
@@ -463,7 +463,7 @@ int main(int argc, char** argv) {
     std::vector<uint8_t> atlas((size_t)asset.atlasSize * asset.atlasSize, 0);
     BlitGlyphsIntoAtlas(baked, placement, atlas, asset.atlasSize);
 
-    // 4) Строим glyph table — UV в normalized GL Y-up конвенции, метрики
+    // 4) Строим glyph table - UV в normalized GL Y-up конвенции, метрики
     //    в SDF-расширенных координатах (включая padding по краям).
     const float invW = 1.0f / (float)asset.atlasSize;
     const float invH = 1.0f / (float)asset.atlasSize;
@@ -479,13 +479,13 @@ int main(int argc, char** argv) {
         fg.xadvance  = g.xadvance;
 
         // Глифы без пикселей (пробел, NBSP, прочие whitespace) попадают в
-        // table тоже — runtime использует только xadvance, quad не рисует
+        // table тоже - runtime использует только xadvance, quad не рисует
         // (w/h остаются нулевыми).
         if (p.placed && g.sdfW > 0 && g.sdfH > 0) {
             fg.u0 = p.x          * invW;
             fg.u1 = (p.x+g.sdfW) * invW;
             // UV в top-down V convention: v0 = top edge of glyph (p.y из
-            // rect packer'а — PNG row from top). SpriteBatch/SDFTextBatch
+            // rect packer'а - PNG row from top). SpriteBatch/SDFTextBatch
             // сами переводят в GL bottom-up.
             fg.v0 = (float)(p.y)          * invH;
             fg.v1 = (float)(p.y + g.sdfH) * invH;

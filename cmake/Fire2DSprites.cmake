@@ -1,4 +1,4 @@
-# Fire2DSprites.cmake — bake .sprite → .ftex + .fspr пара.
+# Fire2DSprites.cmake - bake .sprite → .ftex + .fspr пара.
 #
 # Usage:
 #   fire2d_add_sprite(TARGET <exe> ASSET <file.sprite> [OUTPUT_DIR <dir>])

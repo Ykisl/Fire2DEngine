@@ -297,8 +297,8 @@ target_include_directories(Fire2DEngine
 )
 
 # ---- Vendored single-header libs ----
-# stb (image / rect_pack / truetype), miniaudio, TinySoundFont (tsf + tml) —
-# headers лежат в src/ThirdParty/<lib>/. Implementations — отдельные .cpp
+# stb (image / rect_pack / truetype), miniaudio, TinySoundFont (tsf + tml) -
+# headers лежат в src/ThirdParty/<lib>/. Implementations - отдельные .cpp
 # wrapper'ы (stb_image.cpp, miniaudio_impl.cpp, tsf_impl.cpp) уже в
 # FIRE2D_SOURCES выше.
 set(_FIRE2D_TP "${CMAKE_CURRENT_SOURCE_DIR}/src/ThirdParty")
@@ -310,7 +310,7 @@ target_include_directories(Fire2DEngine PRIVATE
 
 # ---- GLFW ----
 if(EMSCRIPTEN)
-    # Порт GLFW3 идёт внутри Emscripten; символы GL — тоже.
+    # Порт GLFW3 идёт внутри Emscripten; символы GL - тоже.
     target_link_options(Fire2DEngine PUBLIC
         "-sUSE_GLFW=3"
         "-sMIN_WEBGL_VERSION=2"
@@ -318,7 +318,7 @@ if(EMSCRIPTEN)
         "-sFULL_ES3=1"
     )
 else()
-    # Vendored 3.4 — external/glfw/ (без docs/tests/examples).
+    # Vendored 3.4 - external/glfw/ (без docs/tests/examples).
     set(GLFW_BUILD_DOCS      OFF CACHE BOOL "" FORCE)
     set(GLFW_BUILD_TESTS     OFF CACHE BOOL "" FORCE)
     set(GLFW_BUILD_EXAMPLES  OFF CACHE BOOL "" FORCE)
@@ -326,9 +326,9 @@ else()
     add_subdirectory(external/glfw EXCLUDE_FROM_ALL)
     target_link_libraries(Fire2DEngine PUBLIC glfw)
 
-    # ---- glad (OpenGL ES 3.0 loader) — pre-generated, без Python/XML ----
+    # ---- glad (OpenGL ES 3.0 loader) - pre-generated, без Python/XML ----
     # gles2.c/gles2.h сгенерированы glad 2.0.6 один раз offline для
-    # api=gles2=3.0. Если понадобится другой API/extensions — перегенерить
+    # api=gles2=3.0. Если понадобится другой API/extensions - перегенерить
     # на glad.sh и заменить src/include в src/ThirdParty/glad/.
     add_library(glad_gles2 STATIC "${_FIRE2D_TP}/glad/src/gles2.c")
     target_include_directories(glad_gles2 PUBLIC
@@ -344,7 +344,7 @@ else()
     target_compile_options(Fire2DEngine PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-# Vendored lz4 (см. cmake/Fire2DLz4.cmake) — линкуется и в Engine, и в
+# Vendored lz4 (см. cmake/Fire2DLz4.cmake) - линкуется и в Engine, и в
 # Fire2DPackc/Manifestc tools.
 target_link_libraries(Fire2DEngine PUBLIC Fire2DLz4)
 
@@ -377,7 +377,7 @@ endif()
 
 # -----------------------------------------------------------------------------
 # Built-in shaders. Компилируются Fire2DShaderc при билде и встраиваются как
-# C++ массивы байт в Fire2DEngine.lib — игре не нужно таскать .fgs.
+# C++ массивы байт в Fire2DEngine.lib - игре не нужно таскать .fgs.
 # -----------------------------------------------------------------------------
 if(TARGET Fire2DShaderc)
     # Пути относительные к Fire2DEngine/ (CALLER's CMAKE_CURRENT_SOURCE_DIR).
@@ -391,7 +391,7 @@ endif()
 # -----------------------------------------------------------------------------
 # Default window icon. Fire2DIconc встраивает assets/Fire2D_Icon_app.png (256)
 # как C++ байт-массив kIcon_Default (F2DI-блоб, 16/32/48 RGBA8) в Fire2DEngine
-# — даёт zero-config иконку любому таргету, линкующему Fire2D::Engine (тот же
+# - даёт zero-config иконку любому таргету, линкующему Fire2D::Engine (тот же
 # приём, что kShader_Sprite). FIRE2D_HAS_DEFAULT_ICON говорит Window.cpp, что
 # символ есть (при FIRE2D_BUILD_TOOLS=OFF дефолта нет → GLFW-иконка).
 # -----------------------------------------------------------------------------

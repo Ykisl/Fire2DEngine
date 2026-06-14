@@ -20,20 +20,20 @@
 
 namespace Fire2D {
 
-// AssetManager — кэш ассетов с weak-ссылками.
+// AssetManager - кэш ассетов с weak-ссылками.
 //
 // Логика: пользователи получают shared_ptr<Texture>. Менеджер хранит weak_ptr
 // по ключу. Повторный запрос с тем же ключом вернёт ту же текстуру, если
-// она ещё жива. Когда последний shared_ptr исчезает — ассет выгружается
+// она ещё жива. Когда последний shared_ptr исчезает - ассет выгружается
 // автоматически (weak_ptr протухает; UnloadUnused() удалит запись).
 //
-// Для удержания "навсегда" — просто держи shared_ptr где-то (например в
+// Для удержания "навсегда" - просто держи shared_ptr где-то (например в
 // GameObject-компоненте). Никаких ref-count-ов вручную считать не надо.
 class FIRE2D_EXPORT AssetManager {
 public:
     // --- Текстуры из файла ----------------------------------------------------
-    // Ключ кэша — сам path. Одинаковые пути с разными opts возвращают ТУ ЖЕ
-    // текстуру (первые opts «выигрывают»). Если нужно раздельно — используй
+    // Ключ кэша - сам path. Одинаковые пути с разными opts возвращают ТУ ЖЕ
+    // текстуру (первые opts «выигрывают»). Если нужно раздельно - используй
     // GetOrCreateTexture с разными ключами.
     std::shared_ptr<Graphics::Texture> LoadTexture(
         const std::string& path,
@@ -48,7 +48,7 @@ public:
         const std::string& key,
         const std::function<std::shared_ptr<Graphics::Texture>()>& factory);
 
-    // Удалить конкретный ключ из кэша. Если на него ещё держат shared_ptr —
+    // Удалить конкретный ключ из кэша. Если на него ещё держат shared_ptr -
     // текстура останется жива, но следующий Load/GetOrCreate создаст новую.
     void Unload(const std::string& key);
 
@@ -60,11 +60,11 @@ public:
     void Clear();
 
     // ---- Frame keep-alive --------------------------------------------------
-    // AssetManager держит weak_ptr — если caller не сохранил shared_ptr,
+    // AssetManager держит weak_ptr - если caller не сохранил shared_ptr,
     // asset выгружается сразу. Это ловушка: два LoadX в одном кадре с одним
     // ключом, между которыми shared_ptr "потерян", приводят к re-load'у с
     // потенциально другими options (filter/sRGB/mips). Поэтому каждый LoadX
-    // / CacheX дополнительно кладёт strong-ref в m_FrameKeepAlive — список,
+    // / CacheX дополнительно кладёт strong-ref в m_FrameKeepAlive - список,
     // который Application::Frame() очищает в начале каждого нового кадра.
     // Эффект: всё загруженное в кадре N живо как минимум до начала кадра N+1;
     // у caller'а full frame чтобы сохранить shared_ptr куда-то постоянно
@@ -83,16 +83,16 @@ public:
     //   1. env FIRE2D_SHADERC
     //   2. рядом с running executable
     //   3. ./tools/Fire2DShaderc.exe
-    //   4. если не найден — silently no-op (логируется один раз)
+    //   4. если не найден - silently no-op (логируется один раз)
     void EnableShaderHotReload(bool enabled);
     bool IsShaderHotReloadEnabled() const { return m_HotReloadEnabled; }
 
-    // Вызывается Application::Frame() каждый кадр (или реже — внутренне
+    // Вызывается Application::Frame() каждый кадр (или реже - внутренне
     // дросселится до ~2 проверок в секунду).
     void TickHotReload();
 
     // --- Шейдеры -------------------------------------------------------------
-    // Загружает .fgs, парсит и собирает RHI-pipeline. Ключ кэша — path.
+    // Загружает .fgs, парсит и собирает RHI-pipeline. Ключ кэша - path.
     // Vertex layout по умолчанию берётся из reflection (записан packager'ом).
     // Передавай override только если нужно non-default packing.
     std::shared_ptr<Graphics::Shader> LoadShader(
@@ -105,11 +105,11 @@ public:
     // Streaming music (для длинных треков 3+ минут). В отличие от
     // LoadAudioClip, который декодит файл целиком в RAM, Music хранит
     // bytes и декодит по chunk'ам прямо в audio callback. Каждый вызов
-    // LoadMusic создаёт **отдельный** инстанс (нет кэша) — типично один
+    // LoadMusic создаёт **отдельный** инстанс (нет кэша) - типично один
     // music-source активен в моменте, а game-code держит shared_ptr сам.
     std::shared_ptr<Music> LoadMusic(const std::string& path);
 
-    // SoundFont (.sf2) — sampleRate берётся из текущего AudioEngine через
+    // SoundFont (.sf2) - sampleRate берётся из текущего AudioEngine через
     // Audio::Current(), поэтому Init движка должен быть до загрузки.
     std::shared_ptr<SoundFont> LoadSoundFont(const std::string& path);
 
@@ -122,31 +122,31 @@ public:
 
     // --- Sprite atlases ------------------------------------------------------
     // Грузит .fsa blob через VFS; внутри atlas сам подтянет свою attached
-    // texture (Assets::LoadTexture с stem из .fsa). После — GetSprite(name)
+    // texture (Assets::LoadTexture с stem из .fsa). После - GetSprite(name)
     // даёт AtlasSprite в O(1).
     //
     // ВАЖНО: после успешной загрузки все sprite'ы атласа авто-регистрируются
     // в global sprite registry. Дальше `GetSprite("name")` даёт sprite без
     // знания, в каком атласе он лежит (Unity-style). Имена унифицированы
-    // globally — дубликаты выдают warning и перезаписываются last-win.
+    // globally - дубликаты выдают warning и перезаписываются last-win.
     std::shared_ptr<Graphics::SpriteAtlas> LoadSpriteAtlas(const std::string& path);
 
     // --- Standalone sprite (.fspr) -----------------------------------------
-    // Грузит .fspr blob через VFS — внутри один sprite с pivot/pixelSize,
+    // Грузит .fspr blob через VFS - внутри один sprite с pivot/pixelSize,
     // ссылающийся на отдельную `.ftex` по URI. Загружает texture через
     // LoadTexture(texturePath), регистрирует AtlasSprite в global sprite
-    // registry под именем из .fspr. После — Assets::GetSprite("Hero") даёт
+    // registry под именем из .fspr. После - Assets::GetSprite("Hero") даёт
     // sprite в O(1), точно так же как для атласных.
     //
     // Возвращает nullptr на error (битый .fspr / failed texture load).
-    // Иначе — указатель на запись в registry (тот же, что вернёт GetSprite).
+    // Иначе - указатель на запись в registry (тот же, что вернёт GetSprite).
     const Graphics::AtlasSprite* LoadSprite(const std::string& path);
 
-    // Lookup в global sprite registry — заполняется автоматически при
+    // Lookup в global sprite registry - заполняется автоматически при
     // LoadSpriteAtlas / LoadSprite. nullptr если не найден.
     const Graphics::AtlasSprite* GetSprite(std::string_view name) const;
 
-    // Ручная регистрация sprite (редко нужно — атлас делает это сам).
+    // Ручная регистрация sprite (редко нужно - атлас делает это сам).
     void RegisterSprite(const std::string& name, const Graphics::AtlasSprite& sprite);
 
     std::size_t CachedCount() const {
@@ -154,15 +154,15 @@ public:
              + m_Shaders.size()  + m_Fonts.size()      + m_SpriteAtlases.size();
     }
 
-    // Низкоуровневая чтение байт ассета. Пробует FileSystem (VFS — .fres
-    // mounts), при промахе fallback на std::ifstream(path) — так dev
+    // Низкоуровневая чтение байт ассета. Пробует FileSystem (VFS - .fres
+    // mounts), при промахе fallback на std::ifstream(path) - так dev
     // workflow без .fres продолжает работать. Возвращает false если ассет
     // не найден ни через VFS, ни на диске.
     static bool ReadAssetBytes(const std::string& uriOrPath,
                                 std::vector<uint8_t>& out);
 
     // Cache-install: положить уже-готовый shared_ptr в кэш под ключом
-    // (обходя disk read и decode). Используется AsyncManifestLoader'ом —
+    // (обходя disk read и decode). Используется AsyncManifestLoader'ом -
     // worker thread читает bytes + decode'ит → main thread upload через
     // CreateFromDecoded → install в кэш. Дальше Assets::LoadX по тому же
     // ключу возвращает из кэша мгновенно.
@@ -243,7 +243,7 @@ FIRE2D_EXPORT std::shared_ptr<Graphics::Font> LoadFont(const std::string& path,
 FIRE2D_EXPORT std::shared_ptr<Graphics::SpriteAtlas> LoadSpriteAtlas(
     const std::string& path);
 
-// Standalone sprite (.fspr) — см. AssetManager::LoadSprite.
+// Standalone sprite (.fspr) - см. AssetManager::LoadSprite.
 FIRE2D_EXPORT const Graphics::AtlasSprite* LoadSprite(const std::string& path);
 
 // Global sprite lookup. Sprite автоматически попадает в registry при загрузке
@@ -261,8 +261,8 @@ FIRE2D_EXPORT void UnmountAllFres();
 // --- Manifest preload -------------------------------------------------------
 // Загружает все ассеты из .manifest blob'а в AssetManager-кэш. Удобный
 // shortcut вокруг IO::ManifestLoader для типичного case "preload everything".
-// uri — путь к manifest blob'у (например "fres://main_scene").
-// groupFilter — пустой = все entries; иначе только указанная группа.
+// uri - путь к manifest blob'у (например "fres://main_scene").
+// groupFilter - пустой = все entries; иначе только указанная группа.
 // Возвращает кол-во успешно загруженных ассетов; 0 = либо манифест не
 // загрузился, либо все entries упали (детали в логе).
 FIRE2D_EXPORT uint32_t PreloadManifest(const std::string& uri,

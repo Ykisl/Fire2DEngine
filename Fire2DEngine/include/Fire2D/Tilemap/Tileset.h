@@ -13,11 +13,11 @@
 namespace Fire2D {
 using namespace Math;
 
-// TileId = 0 зарезервирован как "пустая клетка". Типы тайлов — 1..65535.
+// TileId = 0 зарезервирован как "пустая клетка". Типы тайлов - 1..65535.
 using TileId = uint16_t;
 
 // Метаданные одного типа тайла: как его рисовать, свойства, поведение.
-// customFlags — произвольные биты для игровой логики (например: bit 0 = lethal,
+// customFlags - произвольные биты для игровой логики (например: bit 0 = lethal,
 // bit 1 = climbable, bit 2 = collectible). Расшифровку делает игра.
 struct FIRE2D_EXPORT TileDef {
     Rect uvRect      { 0.0f, 0.0f, 1.0f, 1.0f };   // UV в атласе tileset->atlas
@@ -35,10 +35,10 @@ struct FIRE2D_EXPORT TileDef {
     // DropThroughOneWay() / ignoreOneWay.
     bool oneWay      = false;
     uint32_t customFlags = 0;
-    std::shared_ptr<TileBehavior> behavior;         // nullptr — нет логики
+    std::shared_ptr<TileBehavior> behavior;         // nullptr - нет логики
 };
 
-// Tileset — атлас текстур + таблица TileId -> TileDef.
+// Tileset - атлас текстур + таблица TileId -> TileDef.
 class FIRE2D_EXPORT Tileset {
 public:
     std::shared_ptr<Graphics::Texture> atlas;
@@ -48,7 +48,7 @@ public:
     void Define(TileId id, TileDef def);
 
     // Shortcut: регистрация с UV из пиксельной сетки атласа.
-    // col, row — позиция тайла в атласе (индекс), tileSizePx — размер тайла в пикселях.
+    // col, row - позиция тайла в атласе (индекс), tileSizePx - размер тайла в пикселях.
     // Атлас должен быть установлен ДО вызова (используется размер в пикселях).
     void DefineFromGrid(TileId id, int col, int row, int tileSizePx,
                         bool solid = false,

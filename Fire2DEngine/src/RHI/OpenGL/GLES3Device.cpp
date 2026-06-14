@@ -22,7 +22,7 @@
     #include <dwmapi.h>
 #endif
 
-// EXT_texture_filter_anisotropic — не всегда в glad-заголовке для GLES.
+// EXT_texture_filter_anisotropic - не всегда в glad-заголовке для GLES.
 // Значения фиксированы спекой расширения.
 #ifndef GL_TEXTURE_MAX_ANISOTROPY_EXT
 #define GL_TEXTURE_MAX_ANISOTROPY_EXT 0x84FE
@@ -266,7 +266,7 @@ bool GLES3Device::SupportsTextureFormat(PixelFormat fmt) const {
             return true;
         case PixelFormat::Unknown:
         default:
-            return false;            // задел: compressed форматы — рантайм-проверка
+            return false;            // задел: compressed форматы - рантайм-проверка
     }
 }
 
@@ -274,7 +274,7 @@ void GLES3Device::Shutdown() {
     m_Initialized = false;
     // Сбросить state cache: pipelines, которые могли быть переживут shutdown
     // (статические кэши и т.п.), при разрушении попытаются вызвать
-    // NotifyPipelineDestroyed на уже мёртвом device — крэш.
+    // NotifyPipelineDestroyed на уже мёртвом device - крэш.
     m_CurPipeline = nullptr;
     m_CurProgram  = 0;
 }
@@ -321,7 +321,7 @@ double GLES3Device::GetTime() const {
         DWM_TIMING_INFO info = {};
         info.cbSize = sizeof(info);
         if (SUCCEEDED(DwmGetCompositionTimingInfo(NULL, &info))) {
-            // qpcVBlank — QPC ticks момента последнего VBLANK. Деление на
+            // qpcVBlank - QPC ticks момента последнего VBLANK. Деление на
             // freq даёт секунды. Между двумя кадрами эта величина
             // изменяется на ровно N*qpcRefreshPeriod.
             const double tVblank = (double)info.qpcVBlank /
@@ -468,7 +468,7 @@ std::unique_ptr<IBuffer> GLES3Device::CreateBuffer(const BufferDesc& desc) {
     return std::make_unique<GLES3Buffer>(desc.usage, desc.size, handle, target);
 }
 
-// Convention: engine-space pixel data — top-down (row 0 = top of image).
+// Convention: engine-space pixel data - top-down (row 0 = top of image).
 // GL native = bottom-up, поэтому на upload'е флипаем строки. Future Vulkan/D3D/
 // Metal backend'ы не флипают (их native convention уже top-down), компенсируют
 // через negative-viewport / projection-Y. См. Fire2D/IO/Image/PngDecode.h.
@@ -518,7 +518,7 @@ std::unique_ptr<ITexture> GLES3Device::CreateTexture(const TextureDesc& desc) {
 
     bool hasMipChain = false;
     if (desc.mipDataCount > 1 && desc.mipData) {
-        // Pre-baked mipchain — flip каждого уровня before upload.
+        // Pre-baked mipchain - flip каждого уровня before upload.
         uint32_t w = desc.width;
         uint32_t h = desc.height;
         for (uint32_t i = 0; i < desc.mipDataCount; ++i) {
@@ -599,7 +599,7 @@ std::unique_ptr<IPipeline> GLES3Device::CreatePipeline(const PipelineDesc& desc)
     //   EngineConstants   → binding 0
     //   MaterialConstants → binding 1
     // Для шейдеров без какого-то из блоков (например VS, не читающий
-    // MaterialConstants) индекс будет GL_INVALID_INDEX — вызов пропускается, no-op.
+    // MaterialConstants) индекс будет GL_INVALID_INDEX - вызов пропускается, no-op.
     {
         GLuint engineIdx = glGetUniformBlockIndex(program, "EngineConstants");
         if (engineIdx != GL_INVALID_INDEX) {
@@ -613,7 +613,7 @@ std::unique_ptr<IPipeline> GLES3Device::CreatePipeline(const PipelineDesc& desc)
 
     // Пересчитаем layout из RHI-формата в GL-описание один раз и сохраним
     // в pipeline. На каждый BindVertexBuffer будем применять сохранённые
-    // атрибуты напрямую — без ненадёжного readback'а VAO-состояния.
+    // атрибуты напрямую - без ненадёжного readback'а VAO-состояния.
     std::vector<GLAttribDesc> attribs;
     attribs.reserve(desc.vertexLayout.attributes.size());
     for (const auto& a : desc.vertexLayout.attributes) {
@@ -623,7 +623,7 @@ std::unique_ptr<IPipeline> GLES3Device::CreatePipeline(const PipelineDesc& desc)
         });
     }
 
-    // VAO всё равно создаём — на него завязаны enable/disable атрибутов.
+    // VAO всё равно создаём - на него завязаны enable/disable атрибутов.
     GLuint vao = 0;
     glGenVertexArrays(1, &vao);
 
@@ -652,7 +652,7 @@ std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTarget(const RenderTarge
     const GLsizei S = (GLsizei)(desc.sampleCount > 1 ? desc.sampleCount : 1);
     const bool   msaa = S > 1;
 
-    // Resolve-texture (для MSAA — конечный output, для non-MSAA — color прямой).
+    // Resolve-texture (для MSAA - конечный output, для non-MSAA - color прямой).
     TextureDesc colorDesc{};
     colorDesc.width     = desc.width;
     colorDesc.height    = desc.height;
@@ -669,7 +669,7 @@ std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTarget(const RenderTarge
     }
     const GLuint colorTexHandle = static_cast<GLES3Texture*>(colorTex.get())->Handle();
 
-    // Главный FBO. Если MSAA — color = multisample renderbuffer; иначе сразу
+    // Главный FBO. Если MSAA - color = multisample renderbuffer; иначе сразу
     // прикрепляем texture.
     GLuint fbo = 0;
     glGenFramebuffers(1, &fbo);
@@ -692,7 +692,7 @@ std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTarget(const RenderTarge
                                 GL_TEXTURE_2D, colorTexHandle, 0);
     }
 
-    // Опциональный depth(+stencil) — multisample если MSAA.
+    // Опциональный depth(+stencil) - multisample если MSAA.
     GLuint depthRb = 0;
     if (desc.hasDepth || desc.hasStencil) {
         glGenRenderbuffers(1, &depthRb);
@@ -713,7 +713,7 @@ std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTarget(const RenderTarge
         return nullptr;
     }
 
-    // Resolve FBO — только для MSAA. Привязывает обычную (single-sample) texture
+    // Resolve FBO - только для MSAA. Привязывает обычную (single-sample) texture
     // для последующего blit'а из multisample renderbuffer'а.
     GLuint resolveFbo = 0;
     if (msaa) {

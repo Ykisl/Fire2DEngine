@@ -7,7 +7,7 @@
 
 namespace Fire2D {
 
-// Кнопка — Selectable + callback на click. Аналог Unity Button.
+// Кнопка - Selectable + callback на click. Аналог Unity Button.
 //
 // Использование:
 //   auto* btnGo = Instantiate<GameObject>();

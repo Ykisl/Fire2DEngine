@@ -53,7 +53,7 @@ void ThreadPool::WorkerLoop() {
         try {
             job();
         } catch (...) {
-            // Worker не должен умирать от exception в job — лог уже идёт
+            // Worker не должен умирать от exception в job - лог уже идёт
             // через AsyncManifestLoader.
         }
     }

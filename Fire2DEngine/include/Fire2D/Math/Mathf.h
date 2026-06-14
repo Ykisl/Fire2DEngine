@@ -1,6 +1,6 @@
 #pragma once
 
-// Mathf — аналог UnityEngine.Mathf. Тонкие обёртки над <cmath> + специфичные
+// Mathf - аналог UnityEngine.Mathf. Тонкие обёртки над <cmath> + специфичные
 // Unity-функции: MoveTowards, DeltaAngle, LerpAngle, PingPong, Repeat, SmoothDamp.
 //
 // Базовые функции (Clamp, Lerp, Min, Max, SmoothStep, Saturate) уже определены
@@ -83,11 +83,11 @@ inline float InverseLerp(float a, float b, float v) {
 }
 
 // --- Углы (радианы) -------------------------------------------------------
-// Repeat — зациклить значение в [0, length).
+// Repeat - зациклить значение в [0, length).
 inline float Repeat(float t, float length) {
     return Clamp(t - std::floor(t / length) * length, 0.0f, length);
 }
-// PingPong — 0 → length → 0 → length → …
+// PingPong - 0 → length → 0 → length → …
 inline float PingPong(float t, float length) {
     t = Repeat(t, length * 2.0f);
     return length - Abs(t - length);
@@ -112,7 +112,7 @@ inline float MoveTowards(float current, float target, float maxDelta) {
     if (Abs(target - current) <= maxDelta) return target;
     return current + Sign(target - current) * maxDelta;
 }
-// То же для углов — по кратчайшему пути.
+// То же для углов - по кратчайшему пути.
 inline float MoveTowardsAngle(float current, float target, float maxDelta) {
     const float delta = DeltaAngle(current, target);
     if (-maxDelta < delta && delta < maxDelta) return target;
@@ -121,9 +121,9 @@ inline float MoveTowardsAngle(float current, float target, float maxDelta) {
 }
 
 // --- SmoothDamp (критически-задемпфированная пружина, как в Unity) --------
-// currentVelocity — state, сохраняется между вызовами (передавай по ссылке).
-// smoothTime — время ≈-приближения к цели (секунды).
-// maxSpeed — ограничение скорости (Infinity — без ограничения).
+// currentVelocity - state, сохраняется между вызовами (передавай по ссылке).
+// smoothTime - время ≈-приближения к цели (секунды).
+// maxSpeed - ограничение скорости (Infinity - без ограничения).
 inline float SmoothDamp(float current, float target, float& currentVelocity,
                         float smoothTime, float maxSpeed, float dt)
 {

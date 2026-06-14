@@ -40,7 +40,7 @@ int TestContact(Collider* a, Collider* b, Contact out[kMaxContactsPerPair]) {
 
     if      (ca && cb) n = CircleCircleContact(ca->WorldCenter(), ca->EffectiveRadius(),
                                                 cb->WorldCenter(), cb->EffectiveRadius(), out);
-    // Box-Box — спец fast-path SAT для OBB (быстрее polygon).
+    // Box-Box - спец fast-path SAT для OBB (быстрее polygon).
     else if (ba && bb) n = OBBOBBContact(MakeOBB(ba), MakeOBB(bb), out);
     // Circle vs Box.
     else if (ca && bb) n = CircleOBBContact(ca->WorldCenter(), ca->EffectiveRadius(),
@@ -67,7 +67,7 @@ int AABBVsColliderContact(Vec2 center, Vec2 halfSize, Collider* b,
 {
     if (!b) return 0;
 
-    // Синтезируем axis-aligned OBB вокруг AABB. axisX/Y — единичные world-оси.
+    // Синтезируем axis-aligned OBB вокруг AABB. axisX/Y - единичные world-оси.
     OBB ourOBB;
     ourOBB.center   = center;
     ourOBB.halfSize = halfSize;
@@ -81,7 +81,7 @@ int AABBVsColliderContact(Vec2 center, Vec2 halfSize, Collider* b,
 
     if (cb) {
         // CircleOBBContact: circleIsA=false → normal указывает OBB→Circle.
-        // У нас OBB = "a" (наш AABB), Circle = "b" — это и нужно.
+        // У нас OBB = "a" (наш AABB), Circle = "b" - это и нужно.
         n = CircleOBBContact(cb->WorldCenter(), cb->EffectiveRadius(),
                              ourOBB, out, /*circleIsA=*/false);
     } else if (bb) {

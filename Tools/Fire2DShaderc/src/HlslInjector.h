@@ -9,7 +9,7 @@ namespace Fire2D::Shaderc {
 // Texture2D/SamplerState декларации. Этот prefix вставляется ПЕРЕД
 // пользовательским кодом hlslprogram до компиляции в SPIR-V.
 //
-// Результат — готовый строкой полный HLSL, который можно отдавать glslang.
+// Результат - готовый строкой полный HLSL, который можно отдавать glslang.
 //
 //   FullHlsl = BuildHlslPrefix(asset) + program.source
 std::string BuildHlslPrefix(const ShaderAsset& asset);

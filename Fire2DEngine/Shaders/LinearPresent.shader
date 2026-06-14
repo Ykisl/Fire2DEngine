@@ -2,7 +2,7 @@
 // кодируя sRGB OETF (linear->sRGB на store), когда backbuffer НЕ кодирует
 // аппаратно (GLES3/WebGL2 = true → нужен; будущий _SRGB swapchain = false).
 //
-// Fullscreen quad уже в clip-space (NDC -1..1) — позиции передаются в
+// Fullscreen quad уже в clip-space (NDC -1..1) - позиции передаются в
 // SV_POSITION напрямую, БЕЗ u_ViewProj (камера тут не участвует).
 //
 // _ApplyOETF: >0.5 = кодировать в шейдере (дефолт GLES3); <=0.5 = passthrough
@@ -10,7 +10,7 @@
 //
 // Это движковый built-in (как Sprite/Line/SDF_Text): HLSL → Fire2DShaderc →
 // мульти-таргет .fgs (EMBED kShader_LinearPresent). Никакого backend-
-// специфичного GLSL в C++ — present-pass портируется на Vulkan/D3D/Metal
+// специфичного GLSL в C++ - present-pass портируется на Vulkan/D3D/Metal
 // автоматически.
 
 shader "LinearPresent" {
@@ -24,7 +24,7 @@ shader "LinearPresent" {
         tags { "Queue" = "Overlay" }
 
         pass {
-            // Нет строки blend → opaque (1:1 копия). cull/zwrite off — fullscreen.
+            // Нет строки blend → opaque (1:1 копия). cull/zwrite off - fullscreen.
             cull   Off
             zwrite off
 

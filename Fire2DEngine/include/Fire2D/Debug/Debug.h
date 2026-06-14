@@ -8,10 +8,10 @@
 
 namespace Fire2D::Graphics { class LineBatch; }
 
-// Debug — immediate-mode рисование из любого места кода.
+// Debug - immediate-mode рисование из любого места кода.
 // Все вызовы аккумулируются в LineBatch текущей сцены и рисуются поверх
 // всего остального в конце кадра (последняя фаза Scene::Render).
-// Не требуют Begin/End — просто вызывай из OnUpdate, OnRender, где угодно.
+// Не требуют Begin/End - просто вызывай из OnUpdate, OnRender, где угодно.
 //
 // Каждая линия живёт ОДИН кадр. На следующий кадр буфер очищается.
 //
@@ -36,8 +36,8 @@ FIRE2D_EXPORT void DrawCircle (Vec2 center, float radius, Fire2D::Color color = 
 FIRE2D_EXPORT void DrawArrow  (Vec2 from, Vec2 to, Fire2D::Color color = { 1.0f, 0.5f, 0.0f, 1.0f }, float thickness = 0.03f);
 FIRE2D_EXPORT void DrawCross  (Vec2 center, float size = 0.2f, Fire2D::Color color = Fire2D::Color::Red(), float thickness = 0.03f); // +
 
-// Polyline с corner joins — для terrain'а, debug-полигонов, любых ломаных.
-// Закрытая ломаная (closed=true) — outline. Join: Miter (smooth) / Bevel
+// Polyline с corner joins - для terrain'а, debug-полигонов, любых ломаных.
+// Закрытая ломаная (closed=true) - outline. Join: Miter (smooth) / Bevel
 // (flat) / Round (arc).
 FIRE2D_EXPORT void DrawPolyline(const Vec2* points, size_t count,
                                  Fire2D::Color color = Fire2D::Color::White(),

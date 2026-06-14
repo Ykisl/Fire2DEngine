@@ -6,7 +6,7 @@ namespace Fire2D::IO {
 
 #pragma pack(push, 1)
 
-// Один размер иконки внутри .fico. dataOffset — байтовое смещение RGBA8-блоба
+// Один размер иконки внутри .fico. dataOffset - байтовое смещение RGBA8-блоба
 // (width*height*4 байт, top-down) от начала .fico-блоба.
 struct IconImageEntry {
     uint16_t width;

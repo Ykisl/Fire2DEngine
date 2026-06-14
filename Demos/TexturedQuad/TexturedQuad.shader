@@ -2,7 +2,7 @@
 //
 // Авторинг через обычный HLSL (как движковые Sprite/Line/SDF_Text):
 // Fire2DShaderc оборачивает built-ins (u_ViewProj) в cbuffer EngineConstants,
-// _MainTex/_Tint — в SRV/MaterialConstants. Встраивается в .exe демки через
+// _MainTex/_Tint - в SRV/MaterialConstants. Встраивается в .exe демки через
 // fire2d_add_shader → kShader_TexturedQuad, грузится ParseShaderBinary+FromBinary.
 
 shader "TexturedQuad" {

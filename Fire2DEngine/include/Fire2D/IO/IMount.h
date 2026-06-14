@@ -8,14 +8,14 @@
 
 namespace Fire2D::IO {
 
-// Mount-источник для VFS. Сейчас единственная реализация — FresMount,
+// Mount-источник для VFS. Сейчас единственная реализация - FresMount,
 // но интерфейс готов под будущие (DirMount для dev-overlay, RemoteMount
 // для downloadable assets и т.п.).
 class FIRE2D_EXPORT IMount {
 public:
     virtual ~IMount() = default;
 
-    // Прочитать ассет по логическому пути ("Sprites/Player.png" — без
+    // Прочитать ассет по логическому пути ("Sprites/Player.png" - без
     // "fres://" префикса; парсинг URL делает FileSystem). Возвращает
     // false если path не найден или CRC проверка не прошла.
     // out заполняется RAW (decompressed) байтами.

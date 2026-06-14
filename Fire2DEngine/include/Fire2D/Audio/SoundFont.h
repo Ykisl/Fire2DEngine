@@ -8,18 +8,18 @@
 #include <string>
 #include <cstdint>
 
-// Опаковый TSF-указатель — чтобы не тащить tsf.h в публичный заголовок.
+// Опаковый TSF-указатель - чтобы не тащить tsf.h в публичный заголовок.
 struct tsf;
 
 namespace Fire2D {
 
 class MidiTrack;
 
-// SoundFont — обёртка над TinySoundFont (tsf).
+// SoundFont - обёртка над TinySoundFont (tsf).
 // Загружает .sf2, умеет живой синтез (NoteOn/NoteOff) и рендер MIDI-файла.
 //
 // ВАЖНО: один и тот же SoundFont делит state (активные voices) между
-// живым синтезом и воспроизведением MIDI. Если надо независимо — создавай
+// живым синтезом и воспроизведением MIDI. Если надо независимо - создавай
 // отдельный SoundFont для MIDI.
 //
 // Thread-safety: все TSF-вызовы защищены внутренним мьютексом. Игровой поток
@@ -38,7 +38,7 @@ public:
     ~SoundFont();
 
     // --- Живой синтез (thread-safe) --------------------------------------
-    // preset — номер пресета (0..PresetCount()-1), НЕ MIDI program.
+    // preset - номер пресета (0..PresetCount()-1), НЕ MIDI program.
     // Используй MidiProgramToPreset для маппинга program → preset.
     // velocity в [0..1].
     void NoteOn(int preset, int midiKey, float velocity);
@@ -70,7 +70,7 @@ private:
     friend class MidiTrack;
 
     // TSF-вызовы идут под m_Mutex из любого потока. Render обёрнут тоже.
-    // Это простая модель — lock contention низкий в реальных сценариях.
+    // Это простая модель - lock contention низкий в реальных сценариях.
     void Render(float* out, uint32_t frames);
     void ApplyMidiEventUnlocked(int channel, int status, int data1, int data2);
 

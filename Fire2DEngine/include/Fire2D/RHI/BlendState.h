@@ -14,7 +14,7 @@ enum class BlendFactor : uint8_t {
 
 enum class BlendOp : uint8_t { Add, Subtract, ReverseSubtract, Min, Max };
 
-// Состояние смешивания. По умолчанию выключено — типичный непрозрачный
+// Состояние смешивания. По умолчанию выключено - типичный непрозрачный
 // рендер. Для 2D-спрайтов используется SrcAlpha/OneMinusSrcAlpha.
 struct BlendState {
     bool        enabled  = false;

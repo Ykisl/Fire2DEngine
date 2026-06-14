@@ -29,9 +29,9 @@ std::shared_ptr<Graphics::Texture> MakeCheckerboard() {
                                      : 0xFF303040u; // тёмно-синий
         }
     }
-    // Nearest-фильтр — чтобы пиксели шахматки оставались чёткими при
+    // Nearest-фильтр - чтобы пиксели шахматки оставались чёткими при
     // масштабировании, без блюра.
-    // Pixels written top-down (row 0 = top of image) — engine convention.
+    // Pixels written top-down (row 0 = top of image) - engine convention.
     Graphics::TextureOptions opts;
     opts.minFilter = RHI::TextureFilter::Nearest;
     opts.magFilter = RHI::TextureFilter::Nearest;
@@ -43,7 +43,7 @@ std::shared_ptr<Graphics::Texture> MakeCheckerboard() {
 
 class TexturedQuadDemo : public Application {
 public:
-    TexturedQuadDemo() : Application(WindowDesc{ "Fire2D — Textured Quad", 1280, 720 }) {}
+    TexturedQuadDemo() : Application(WindowDesc{ "Fire2D - Textured Quad", 1280, 720 }) {}
 
     void OnInit() override {
         m_Camera.SetViewSize(2.0f);

@@ -29,12 +29,12 @@ void PhysicsWorld::IntegrateBodies(float dt) {
         }
     }
 
-    // Snapshot prev = current world ДО integrate'а каждого RB — для render-time
+    // Snapshot prev = current world ДО integrate'а каждого RB - для render-time
     // interpolation. Body хранит prev приватно, RenderPositionOverride лерпит.
     for (Rigidbody2D* rb : rigidbodies) rb->SnapshotPreStep();
 
     for (Rigidbody2D* rb : rigidbodies) {
-        // Lazy inertia compute — пользователь либо задал явно, либо ждёт
+        // Lazy inertia compute - пользователь либо задал явно, либо ждёт
         // auto-compute из sibling Circle/Box collider'а.
         if (rb->inertia <= 0.0f) rb->RecomputeInertia();
 
@@ -69,7 +69,7 @@ void PhysicsWorld::IntegrateBodies(float dt) {
             }
         }
 
-        // Normal path — simple teleport.
+        // Normal path - simple teleport.
         const Vec2 pos = rb->gameObject->transform.position();
         rb->gameObject->transform.SetPosition({
             pos.x + rb->velocity.x * dt,

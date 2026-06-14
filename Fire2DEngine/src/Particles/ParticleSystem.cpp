@@ -47,7 +47,7 @@ void ParticleSystem::OnDestroy() {
 
 void ParticleSystem::OnUpdate(float dt) {
     if (m_State == State::Paused) return;
-    // dt-clamp — большие dt (alt-tab, breakpoint) дают teleport. Capping
+    // dt-clamp - большие dt (alt-tab, breakpoint) дают teleport. Capping
     // защищает particles от провала в gravity сквозь весь мир.
     if (dt > 0.1f) dt = 0.1f;
 
@@ -128,7 +128,7 @@ void ParticleSystem::ProcessEmission(float dt) {
         }
     }
 
-    // Bursts — fire'ятся когда m_Time проходит через time'у burst'а.
+    // Bursts - fire'ятся когда m_Time проходит через time'у burst'а.
     for (auto& burst : emission.bursts) {
         if (burst.fired) continue;
         if (m_Time >= burst.time) {
@@ -205,7 +205,7 @@ void ParticleSystem::SpawnOneAt(Vec2 worldPos, Vec2 velocityOverride) {
     p.rotation    = RandRange(init.rotationMin, init.rotationMax);
     p.angularVel  = RandRange(init.angularVelMin, init.angularVelMax);
 
-    // Color — interp между min/max покомпонентно.
+    // Color - interp между min/max покомпонентно.
     const float ct = Rand01();
     p.startColor = LerpColor(init.colorMin, init.colorMax, ct);
 
@@ -240,7 +240,7 @@ void ParticleSystem::AdvanceParticles(float dt) {
 
         p.age += dt;
         if (p.age >= p.lifetime) {
-            // Death — fire subemitters, swap-and-pop.
+            // Death - fire subemitters, swap-and-pop.
             FireSubEmittersForEvent(SubEmitterEvent::Death, p);
             if (i + 1 != m_Particles.size())
                 m_Particles[i] = m_Particles.back();

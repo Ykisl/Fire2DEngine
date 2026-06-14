@@ -1,10 +1,10 @@
 // Fire2DShaderc CLI.
 //
 // Режимы:
-//   --dump-ast   — распарсить .shader и выдать AST как JSON
-//   --target=X   — скомпилировать в указанный target (gles3 пока)
+//   --dump-ast   - распарсить .shader и выдать AST как JSON
+//   --target=X   - скомпилировать в указанный target (gles3 пока)
 //                  выводит [VS] / [FS] секции с GLSL ES 3.00 кодом
-//   (без флага)  — упаковать в .fgs (Phase 1.3, ещё не реализовано)
+//   (без флага)  - упаковать в .fgs (Phase 1.3, ещё не реализовано)
 //
 // Примеры:
 //   Fire2DShaderc --dump-ast       input.shader [-o out.json]
@@ -28,7 +28,7 @@ namespace {
 
 void PrintUsage() {
     std::cerr <<
-        "Fire2DShaderc — .shader compiler\n"
+        "Fire2DShaderc - .shader compiler\n"
         "Usage:\n"
         "  Fire2DShaderc --dump-ast               <input.shader> [-o <out.json>]\n"
         "  Fire2DShaderc --target=gles3|msl|hlsl|spirv  <input.shader> [-o <out>]\n"
@@ -52,7 +52,7 @@ bool WriteFile(const std::string& path, std::string_view content) {
 
 // Скомпилировать один pass для запрошенного target'а (gles3 | msl | hlsl).
 // Spirv target дампит количество слов, не raw bytes (двоичный поток в stdout
-// неудобен) — для inspection используй --emit-bin + hexdump.
+// неудобен) - для inspection используй --emit-bin + hexdump.
 std::string EmitPassForTarget(const Fire2D::Shaderc::ShaderAsset& asset,
                               const Fire2D::Shaderc::ShaderPass&  pass,
                               const std::string& target)

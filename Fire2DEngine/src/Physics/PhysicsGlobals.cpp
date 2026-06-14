@@ -1,6 +1,6 @@
-// namespace Physics:: — глобальный доступ к активному PhysicsWorld'у текущей
+// namespace Physics:: - глобальный доступ к активному PhysicsWorld'у текущей
 // сцены (Unity-style Physics.Raycast и т.п.). Application выставляет Current
-// при смене сцены. Все обёртки null-safe: без мира — пустой результат /
+// при смене сцены. Все обёртки null-safe: без мира - пустой результат /
 // чистая трансляция.
 
 #include "Fire2D/Physics/PhysicsWorld.h"

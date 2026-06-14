@@ -20,10 +20,10 @@ class SpriteRenderer;
 namespace Fire2D::Animation::Tween {
 
 // Factory functions для типичных tween'ов. Все возвращают chainable
-// TweenHandle — .SetEase/.SetLoops/.OnComplete/etc.
+// TweenHandle - .SetEase/.SetLoops/.OnComplete/etc.
 //
 // Owner для lifetime: factories с GameObject/Component автоматически
-// SetOwner — tween auto-killed если объект destroyed. Для ValueTo
+// SetOwner - tween auto-killed если объект destroyed. Для ValueTo
 // owner = nullptr; вызывающий сам отвечает за lifetime ссылочной
 // переменной (capture by reference).
 
@@ -32,7 +32,7 @@ FIRE2D_EXPORT TweenHandle Move    (GameObject& go, Math::Vec2 target,    float d
 FIRE2D_EXPORT TweenHandle Scale   (GameObject& go, Math::Vec2 targetXY,  float duration);
 FIRE2D_EXPORT TweenHandle Rotate  (GameObject& go, float      targetRad, float duration);
 
-// UI Image. Параметр quotably `Fire2D::Color` — внутри namespace ::Tween
+// UI Image. Параметр quotably `Fire2D::Color` - внутри namespace ::Tween
 // функция Color() прячет одноимённую struct, поэтому qualify обязательно.
 FIRE2D_EXPORT TweenHandle Color   (Image& img,     Fire2D::Color targetRGBA, float duration);
 FIRE2D_EXPORT TweenHandle Fade    (Image& img,     float         targetA,    float duration);
@@ -41,7 +41,7 @@ FIRE2D_EXPORT TweenHandle Fade    (Image& img,     float         targetA,    flo
 FIRE2D_EXPORT TweenHandle ColorSR (SpriteRenderer& sr, Fire2D::Color targetRGBA, float duration);
 FIRE2D_EXPORT TweenHandle FadeSR  (SpriteRenderer& sr, float         targetA,    float duration);
 
-// UI (RectTransform — для Canvas-элементов; Move/Scale на обычном Transform
+// UI (RectTransform - для Canvas-элементов; Move/Scale на обычном Transform
 // игнорируются Canvas'ом).
 FIRE2D_EXPORT TweenHandle RectMove (RectTransform& rt, Math::Vec2 anchoredTarget, float duration);
 FIRE2D_EXPORT TweenHandle RectScale(RectTransform& rt, Math::Vec2 targetXY,       float duration);
@@ -52,9 +52,9 @@ FIRE2D_EXPORT TweenHandle ValueTo (float& value, float target, float duration);
 
 // --- Audio ---
 //
-// Volume: per-source volume tween. Берёт shared_ptr — внутри hold'ит weak_ptr,
+// Volume: per-source volume tween. Берёт shared_ptr - внутри hold'ит weak_ptr,
 // если source умер до конца tween'а, apply просто no-op (tween естественно
-// завершится по duration). Default targetVolume — стандартный 0..1.
+// завершится по duration). Default targetVolume - стандартный 0..1.
 //
 // Идиомы:
 //   // Fade-in новой музыки:
@@ -63,7 +63,7 @@ FIRE2D_EXPORT TweenHandle ValueTo (float& value, float target, float duration);
 //   // Fade-out перед сменой сцены:
 //   Tween::Volume(music, 0.0f, 1.0f).OnComplete([music]{ music->Stop(); });
 //
-//   // Ducking — приглушить BGM на время диалога:
+//   // Ducking - приглушить BGM на время диалога:
 //   Tween::Volume(music, 0.3f, 0.4f);    // duck
 //   // ... диалог ...
 //   Tween::Volume(music, 1.0f, 0.4f);    // restore
@@ -75,15 +75,15 @@ FIRE2D_EXPORT TweenHandle ValueTo (float& value, float target, float duration);
 FIRE2D_EXPORT TweenHandle Volume(std::shared_ptr<AudioSource> src,
                                   float targetVolume, float duration);
 
-// MasterVolume — global volume через Audio::Current()->SetMasterVolume.
-// Если Audio::Current() == nullptr — apply no-op (tween естественно завершится).
+// MasterVolume - global volume через Audio::Current()->SetMasterVolume.
+// Если Audio::Current() == nullptr - apply no-op (tween естественно завершится).
 //
 // Идиома: fade-to-silence на смерти / pause-menu / scene transition.
 //   Tween::MasterVolume(0.0f, 0.6f).OnComplete([]{ /* show game over */ });
 FIRE2D_EXPORT TweenHandle MasterVolume(float targetVolume, float duration);
 
-// BusVolume — fade конкретного mixer bus'а. Bus берётся pointer'ом (через
-// Audio::GetBus("Music")). nullptr — apply no-op. Bus живёт весь lifetime
+// BusVolume - fade конкретного mixer bus'а. Bus берётся pointer'ом (через
+// Audio::GetBus("Music")). nullptr - apply no-op. Bus живёт весь lifetime
 // engine'а, так что dangling-проблем нет.
 //
 // Идиома: pause-menu приглушает только music+sfx, оставляя UI на полной:
@@ -95,7 +95,7 @@ FIRE2D_EXPORT TweenHandle BusVolume(AudioBus* bus, float targetVolume, float dur
 
 namespace Fire2D::Animation {
 
-// Создаёт новую пустую Sequence — затем .Append()/.Insert()/etc для
+// Создаёт новую пустую Sequence - затем .Append()/.Insert()/etc для
 // конструирования timeline'а. Сабмитится в TweenManager сразу;
 // тикается автоматически. Children из других Tween:: factory'ев
 // принудительно детачатся из manager'а через Append/Insert.

@@ -17,9 +17,9 @@ namespace Fire2D {
 
 // Glyph quad для SDFTextBatch.
 //
-// position/size/origin/uvRect/color — как у Graphics::Sprite.
-// weight (per-glyph) — bold-offset SDF threshold.
-// italicSkew — горизонтальный shift верхних вершин quad'а в pixel'ах (CPU-side).
+// position/size/origin/uvRect/color - как у Graphics::Sprite.
+// weight (per-glyph) - bold-offset SDF threshold.
+// italicSkew - горизонтальный shift верхних вершин quad'а в pixel'ах (CPU-side).
 struct SDFTextQuad {
     std::shared_ptr<Graphics::Texture> texture;
     Math::Vec2 position   = { 0.0f, 0.0f };

@@ -13,11 +13,11 @@
 
 namespace Fire2D::Graphics {
 
-// SpriteAtlas — рантайм-обёртка над .fsa blob'ом (F2DA). Парсит mета-инфо
+// SpriteAtlas - рантайм-обёртка над .fsa blob'ом (F2DA). Парсит mета-инфо
 // о наборе спрайтов, держит shared_ptr на их общую atlas texture (загружена
 // через Assets::LoadTexture(texturePath) при FromMemory).
 //
-// Один атлас — один draw call для всех спрайтов внутри него (потому что
+// Один атлас - один draw call для всех спрайтов внутри него (потому что
 // общая texture). Это и есть смысл атласа.
 class FIRE2D_EXPORT SpriteAtlas {
 public:
@@ -31,7 +31,7 @@ public:
 
     std::size_t Count() const { return m_Sprites.size(); }
 
-    // Атласная texture — shared со всеми AtlasSprite внутри.
+    // Атласная texture - shared со всеми AtlasSprite внутри.
     const std::shared_ptr<Texture>& AtlasTexture() const { return m_Texture; }
 
     // Полный набор sprite'ов внутри атласа. Используется AssetManager'ом
