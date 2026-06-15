@@ -29,7 +29,15 @@ const char* HlslTypeOf(PropertyType t) {
 
 } // namespace
 
-std::string BuildHlslPrefix(const ShaderAsset& asset) {
+bool NeedsInstanceConstants(std::string_view passSource) {
+    // Simple token-substring scan. Достаточно для phase 2: пользователь либо
+    // декларирует cbuffer ссылками на u_InstanceModels[id] или InstanceConstants,
+    // либо нет. Comment-aware parsing - overkill для строгого matching.
+    return passSource.find("u_InstanceModels") != std::string_view::npos
+        || passSource.find("InstanceConstants") != std::string_view::npos;
+}
+
+std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSource) {
     std::ostringstream o;
 
     // Помечаем prefix как сгенерированный, чтобы glslang error message
@@ -120,6 +128,26 @@ std::string BuildHlslPrefix(const ShaderAsset& asset) {
         ++slot;
     }
     if (slot > 0) o << "\n";
+
+    // -------------------------------------------------------------------
+    // GPU Instancing: cbuffer InstanceConstants (b2) - Phase 2 (см. CLAUDE.md).
+    //
+    // Conditional injection: блок добавляется ТОЛЬКО если пользовательский
+    // HLSL ссылается на InstanceConstants или u_InstanceModels - иначе UBO-
+    // binding=2 не тратится впустую. kMaxInstancesPerBatch=1024 mat4 - mirror
+    // C++-side InstanceConstantsLayout (Graphics/InstanceConstants.h).
+    //
+    // VS читает: float4x4 model = u_InstanceModels[id]; (id = SV_INSTANCEID)
+    // или через helper-макрос GetInstanceModel(id) ниже.
+    // -------------------------------------------------------------------
+    if (NeedsInstanceConstants(passSource)) {
+        o << "cbuffer InstanceConstants : register(b2) {\n";
+        o << "    column_major float4x4 u_InstanceModels[1024];\n";
+        o << "};\n";
+        o << "// Helper для удобства - читать из u_InstanceModels[id]. Чисто косметика;\n";
+        o << "// шейдер может писать u_InstanceModels[id] напрямую.\n";
+        o << "#define GetInstanceModel(id) u_InstanceModels[(id)]\n\n";
+    }
 
     o << "// --- End auto-injected -----------------------------------------------\n\n";
     return o.str();

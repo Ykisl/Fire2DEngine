@@ -151,6 +151,27 @@ public:
     virtual void Draw       (uint32_t vertexCount, uint32_t firstVertex = 0) = 0;
     virtual void DrawIndexed(uint32_t indexCount,  uint32_t firstIndex = 0) = 0;
 
+    // --- GPU Instancing ---------------------------------------------------
+    // Phase 2 (см. CLAUDE.md). instanceCount копий геометрии за один draw call:
+    // VS получает SV_INSTANCEID (gl_InstanceID), читает per-instance Mat4 из
+    // InstanceConstants UBO (binding=2). Backward-compat: default no-op,
+    // backend'ы без поддержки instancing-а просто игнорируют. На GLES3.0
+    // glDrawElementsInstanced - core (без extension probing).
+    virtual void DrawIndexedInstanced(uint32_t indexCount, uint32_t instanceCount,
+                                       uint32_t firstIndex   = 0,
+                                       uint32_t baseInstance = 0) {
+        (void)indexCount; (void)instanceCount; (void)firstIndex; (void)baseInstance;
+    }
+
+    // Per-vertex-attribute divisor для potential per-instance vertex attribs
+    // (location-based instancing, альтернатива UBO-based в InstanceConstants).
+    // divisor=0 - per-vertex (default), >=1 - per-instance (новое значение
+    // каждые N инстансов). На GLES3.0 glVertexAttribDivisor - core. Default
+    // no-op для backend'ов без поддержки.
+    virtual void SetVertexAttribDivisor(uint32_t location, uint32_t divisor) {
+        (void)location; (void)divisor;
+    }
+
     // --- Sampler unit binding --------------------------------------------
     // Ассоциирует sampler-uniform с текстурным юнитом по имени (glUniform1i).
     // GLSL ES 3.0 не поддерживает layout(binding=N) для sampler'ов, поэтому это

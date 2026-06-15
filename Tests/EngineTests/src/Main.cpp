@@ -42,6 +42,7 @@ int main(int, char**) {
     RunPostProcessTests();
     RunPostFxMaskTests();
     RunSpriteMaterialTests();
+    RunInstancingTests();
 
     std::printf("\n%s: %d/%d checks passed, %d failed\n",
                 Test::g_Failures ? "RESULT" : "ALL PASS",

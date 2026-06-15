@@ -25,3 +25,4 @@ void RunPathsTests();       // ProjectSettings (F2PS) + Platform paths (persiste
 void RunPostProcessTests(); // Camera InvViewProj + EngineConstants layout + PostProcessStack scheduling/API
 void RunPostFxMaskTests();  // OccluderStencil bit-semantics + excludeFromPostFx + mask plumbing
 void RunSpriteMaterialTests(); // SpriteRenderer.material default-null contract + field round-trip
+void RunInstancingTests();  // Phase 2 GPU instancing: InstanceConstants layout + chunking

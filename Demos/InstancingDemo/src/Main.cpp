@@ -1,0 +1,121 @@
+// Phase 2 GPU Instancing demo - 5000 кубиков отрендерены за ~6 draw calls
+// через Graphics::DrawMeshInstanced + Primitives::Cube3D + BuiltinShaders::Standard3D().
+//
+// 17×17×17 = 4913 кубов, спин по Y, перспективная камера на (0,0,30).
+// Без instancing'а это 4913 draw calls; со 1024-chunking - 5 chunks по 1024
+// + 1 chunk на 793 = 6 draw calls. Это и есть весь смысл GPU instancing.
+//
+// Backward-compat: существующий Mesh::Draw() путь не изменился - все остальные
+// demo (Triangle, Sprites, и т.д.) работают как раньше.
+
+#include <Fire2D/Fire2D.h>
+#include <Fire2D/Graphics/InstanceConstants.h>
+#include <Fire2D/Math/Mat4.h>
+#include <Fire2D/Math/Vec3.h>
+
+#include <cmath>
+#include <vector>
+
+using namespace Fire2D;
+using namespace Fire2D::Math;
+
+namespace {
+
+class InstancingRoot : public GameObject {
+public:
+    void OnStart() override {
+        // Перспективная камера, смотрит на origin (default forward = -Z).
+        m_Camera.projectionType = Graphics::Camera2D::ProjectionType::Perspective;
+        m_Camera.position3D = { 0.0f, 0.0f, 30.0f };
+        m_Camera.forward    = { 0.0f, 0.0f, -1.0f };
+        m_Camera.up         = { 0.0f, 1.0f,  0.0f };
+        m_Camera.nearZ = 0.1f;
+        m_Camera.farZ  = 200.0f;
+        m_Camera.fov   = 60.0f * 3.14159265f / 180.0f;
+        m_Camera.MakeMain();
+
+        m_Mesh = Graphics::Primitives::Cube3D({ 0.4f, 0.4f, 0.4f });
+        m_Material = std::make_shared<Graphics::Material>(
+            Graphics::BuiltinShaders::Standard3D());
+        m_Material->SetColor("_Tint", Color::White());
+
+        // Grid 17x17x17 = 4913. Распределён вокруг origin, spacing=1.0 ⇒ diameter ~17,
+        // помещается в перспективный фрустум с 30-зум камерой.
+        constexpr int kSide = 17;
+        constexpr float kSpacing = 1.0f;
+        const float kHalf = (kSide - 1) * 0.5f * kSpacing;
+        m_BasePositions.reserve((std::size_t)(kSide * kSide * kSide));
+        for (int z = 0; z < kSide; ++z) {
+            for (int y = 0; y < kSide; ++y) {
+                for (int x = 0; x < kSide; ++x) {
+                    m_BasePositions.push_back({
+                        x * kSpacing - kHalf,
+                        y * kSpacing - kHalf,
+                        z * kSpacing - kHalf,
+                    });
+                }
+            }
+        }
+        m_Instances.resize(m_BasePositions.size());
+
+        FIRE2D_INFO("InstancingDemo: " + std::to_string(m_Instances.size())
+                    + " cubes, max-per-batch " + std::to_string(Graphics::kMaxInstancesPerBatch)
+                    + " → " + std::to_string((m_Instances.size() + Graphics::kMaxInstancesPerBatch - 1)
+                                              / Graphics::kMaxInstancesPerBatch)
+                    + " draw calls");
+    }
+
+    void OnUpdate(float dt) override {
+        m_Time += dt;
+
+        // Cube spins on Y. Per-instance phase offset чтобы было анимировано
+        // (одна и та же rotation для всех ничего интересного не покажет).
+        for (std::size_t i = 0; i < m_BasePositions.size(); ++i) {
+            const Vec3& p = m_BasePositions[i];
+            const float phase = (float)i * 0.013f;
+            const Mat4 R = Mat4::RotationY(m_Time * 1.0f + phase);
+            const Mat4 T = Mat4::Translation(p);
+            // model = T * R (column-major: применяется как T * (R * vert))
+            m_Instances[i] = T * R;
+        }
+    }
+
+    void OnRender() override {
+        if (!m_Mesh || !m_Material) return;
+        Graphics::DrawMeshInstanced(*m_Mesh, *m_Material, m_Instances);
+    }
+
+private:
+    Graphics::Camera2D                  m_Camera;
+    std::shared_ptr<Graphics::Mesh>     m_Mesh;
+    std::shared_ptr<Graphics::Material> m_Material;
+    std::vector<Vec3>                   m_BasePositions;
+    std::vector<Mat4>                   m_Instances;
+    float                               m_Time = 0.0f;
+};
+
+class InstancingScene : public Scene {
+public:
+    void OnLoad() override {
+        clearColor = { 0.06f, 0.06f, 0.10f, 1.0f };
+        Instantiate<InstancingRoot>();
+    }
+};
+
+class InstancingDemo : public Application {
+public:
+    InstancingDemo()
+        : Application(WindowDesc{ "Fire2D - GPU Instancing Demo (4913 cubes)", 1280, 720 }) {}
+
+    void OnInit() override {
+        LoadScene(std::make_unique<InstancingScene>());
+    }
+};
+
+} // namespace
+
+int main(int, char**) {
+    InstancingDemo demo;
+    demo.Run();
+    return 0;
+}

@@ -60,7 +60,7 @@ std::string EmitPassForTarget(const Fire2D::Shaderc::ShaderAsset& asset,
     using namespace Fire2D::Shaderc;
     std::ostringstream out;
 
-    const std::string hlsl = BuildHlslPrefix(asset) + pass.program.source;
+    const std::string hlsl = BuildHlslPrefix(asset, pass.program.source) + pass.program.source;
 
     auto emitStage = [&](SpirvStage stage, const char* tag, const std::string& entry) {
         auto spv = CompileHlslToSpirv(hlsl, stage, entry, /*defines*/{}, asset.sourcePath);

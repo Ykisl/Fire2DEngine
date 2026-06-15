@@ -8,6 +8,7 @@ set(FIRE2D_SOURCES
     src/Core/Time.cpp
     src/Graphics/BuiltinShaders.cpp
     src/Graphics/EngineConstants.cpp
+    src/Graphics/InstanceConstants.cpp
     src/Graphics/Text/Font.cpp
     src/Graphics/GraphicsContext.cpp
     src/Graphics/Material.cpp
@@ -389,6 +390,7 @@ if(TARGET Fire2DShaderc)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/SDF_Text.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/LinearPresent.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/MaskResolve.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Standard3D.shader)
 endif()
 
 # -----------------------------------------------------------------------------

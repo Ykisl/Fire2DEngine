@@ -598,6 +598,7 @@ std::unique_ptr<IPipeline> GLES3Device::CreatePipeline(const PipelineDesc& desc)
     // Соглашение совпадает с Fire2DShaderc и Graphics::EngineConstants:
     //   EngineConstants   → binding 0
     //   MaterialConstants → binding 1
+    //   InstanceConstants → binding 2 (GPU instancing - Phase 2)
     // Для шейдеров без какого-то из блоков (например VS, не читающий
     // MaterialConstants) индекс будет GL_INVALID_INDEX - вызов пропускается, no-op.
     {
@@ -608,6 +609,10 @@ std::unique_ptr<IPipeline> GLES3Device::CreatePipeline(const PipelineDesc& desc)
         GLuint matIdx = glGetUniformBlockIndex(program, "MaterialConstants");
         if (matIdx != GL_INVALID_INDEX) {
             glUniformBlockBinding(program, matIdx, 1);
+        }
+        GLuint instIdx = glGetUniformBlockIndex(program, "InstanceConstants");
+        if (instIdx != GL_INVALID_INDEX) {
+            glUniformBlockBinding(program, instIdx, 2);
         }
     }
 
@@ -989,6 +994,21 @@ void GLES3Device::DrawIndexed(uint32_t indexCount, uint32_t firstIndex) {
     size_t byteOffset = firstIndex * (m_IndexType == GL_UNSIGNED_SHORT ? 2 : 4);
     glDrawElements(m_CurPrimitive, (GLsizei)indexCount, m_IndexType,
                    (const void*)byteOffset);
+}
+
+void GLES3Device::DrawIndexedInstanced(uint32_t indexCount, uint32_t instanceCount,
+                                        uint32_t firstIndex, uint32_t baseInstance) {
+    // GLES3.0 не поддерживает baseInstance (это core 4.2 / glDrawElementsInstancedBaseInstance).
+    // На нашем таргете baseInstance=0 - норма; high-level Graphics::DrawMeshInstanced
+    // эмулирует chunked offset через UBO update (subset Mat4'ов) вместо baseInstance.
+    (void)baseInstance;
+    size_t byteOffset = firstIndex * (m_IndexType == GL_UNSIGNED_SHORT ? 2 : 4);
+    glDrawElementsInstanced(m_CurPrimitive, (GLsizei)indexCount, m_IndexType,
+                             (const void*)byteOffset, (GLsizei)instanceCount);
+}
+
+void GLES3Device::SetVertexAttribDivisor(uint32_t location, uint32_t divisor) {
+    glVertexAttribDivisor((GLuint)location, (GLuint)divisor);
 }
 
 // ---------------------------------------------------------------------------

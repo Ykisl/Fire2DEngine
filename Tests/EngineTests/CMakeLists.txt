@@ -20,6 +20,7 @@ add_executable(TestEngine
     src/PostProcessTests.cpp
     src/PostFxMaskTests.cpp
     src/SpriteMaterialTests.cpp
+    src/InstancingTests.cpp
 )
 target_include_directories(TestEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src

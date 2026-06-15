@@ -5,6 +5,7 @@
 #include "Fire2D/Graphics/Mesh.h"
 #include "Fire2D/Graphics/Vertex2D.h"
 #include "Fire2D/Math/Rect.h"
+#include "Fire2D/Math/Vec3.h"
 #include <memory>
 
 namespace Fire2D::Graphics::Primitives {
@@ -35,6 +36,14 @@ FIRE2D_EXPORT std::unique_ptr<Mesh> Quad(
 // Круг из `segments` треугольников, центр в `center`, радиус `radius`.
 FIRE2D_EXPORT std::unique_ptr<Mesh> Circle(
     Vec2 center, float radius, int segments = 32,
+    Fire2D::Color color = Fire2D::Color::White());
+
+// 3D-куб: 24 уникальных вершины (4 per face, 6 faces) + 36 indices. Layout =
+// StandardVertex3DLayout (Vec3 pos + Vec2 uv + Color). Pre-baked face-direction
+// тинт (top brightest, bottom darkest, sides medium) для unlit-with-bake
+// освещения - кубы хорошо видно даже без shader-light'а. Phase 2 (instancing).
+FIRE2D_EXPORT std::shared_ptr<Mesh> Cube3D(
+    Vec3 halfSize = { 0.5f, 0.5f, 0.5f },
     Fire2D::Color color = Fire2D::Color::White());
 
 } // namespace Fire2D::Graphics::Primitives

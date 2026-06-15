@@ -1,11 +1,16 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Math/Mat4.h"
 #include "Fire2D/RHI/IRenderDevice.h"
+
+#include <span>
 
 namespace Fire2D::Graphics {
 
 class Camera2D; // fwd (Graphics::Camera = Graphics::Camera2D alias - см. Camera2D.h)
+class Mesh;
+class Material;
 
 // --- Текущее устройство рендеринга -----------------------------------------
 // Application выставляет его в конструкторе и снимает в деструкторе; фабрики
@@ -41,5 +46,27 @@ FIRE2D_EXPORT float SmoothDeltaTime();
 // "render interpolation".
 FIRE2D_EXPORT void  SetRenderAlpha(float alpha);
 FIRE2D_EXPORT float RenderAlpha();
+
+// --- GPU Instancing -------------------------------------------------------
+// Phase 2 (см. CLAUDE.md). Unity-parity static API.
+//
+// Рисует `instances.size()` копий `mesh` с разными model-матрицами,
+// материалом `material` за минимум draw calls. Auto-chunking: при
+// instances.size() > kMaxInstancesPerBatch (1024) разбивает на N chunk'ов,
+// каждый - один device->DrawIndexedInstanced.
+//
+// Шейдер должен:
+//   • Прочитать SV_INSTANCEID (int id : SV_InstanceID) в VS-входе.
+//   • Прочитать model = GetInstanceModel(id) или u_InstanceModels[id]
+//     (Fire2DShaderc авто-инжектит cbuffer InstanceConstants при ссылке).
+//   • Использовать model в pos: float4 worldPos = mul(model, float4(i.pos, 1));
+//
+// Backward compat: существующий Mesh::Draw() путь не затронут. У material
+// должны быть подходящие render state'ы и vertex layout (Vertex3D для 3D
+// сцен). Используется MainCamera (через EngineConstants UBO как обычно) -
+// caller должен убедиться что main camera установлена и в нужном режиме
+// (Orthographic/Perspective).
+FIRE2D_EXPORT void DrawMeshInstanced(Mesh& mesh, Material& material,
+                                      std::span<const Math::Mat4> instances);
 
 } // namespace Fire2D::Graphics

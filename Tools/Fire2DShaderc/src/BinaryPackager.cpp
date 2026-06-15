@@ -336,7 +336,7 @@ PackPassVariants(BinWriter& w, const ShaderAsset& asset, const ShaderPass& pass,
     }
     // 2. Дальше - обычный pipeline: HLSL prefix (built-ins + properties) +
     //    препроцессированный пользовательский код.
-    const std::string hlsl = BuildHlslPrefix(asset) + preprocessed->source;
+    const std::string hlsl = BuildHlslPrefix(asset, preprocessed->source) + preprocessed->source;
 
     // Reflection одинакова для всех вариантов pass'а (структура свободных
     // переменных не зависит от #define'ов). Берём из baseline'а.

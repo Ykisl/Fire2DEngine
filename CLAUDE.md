@@ -54,8 +54,10 @@ Fire2D/
 │   │                       # + post-fx occluder mask (excludeFromPostFx, M = A/B)
 │   ├── SpriteMaterialDemo/ # SpriteRenderer.material (кастом-материал на спрайте):
 │   │                       # SpriteWave.shader - подводный тинт по world.y + u_Time
-│   └── UiDemo/             # Canvas/RectTransform/Image - HP-бар, corner icon, центр-logo
-│                           # (CanvasScaler автоматом подстраивает разрешение)
+│   ├── UiDemo/             # Canvas/RectTransform/Image - HP-бар, corner icon, центр-logo
+│   │                       # (CanvasScaler автоматом подстраивает разрешение)
+│   └── InstancingDemo/     # GPU instancing: 4913 кубов в 17x17x17 perspective grid,
+│                           # один Graphics::DrawMeshInstanced -> 5 draw calls
 ├── Tests/
 │   ├── Common/TestHarness.h # CHECK/CHECK_NEAR/Suite (общий, exit-code==failures)
 │   ├── PhysicsTests/       # headless регрессия kinematic-коллизий (271 check)
@@ -2086,6 +2088,56 @@ Vertex layout split:
   пути. Sprite шейдер: `float3 a_Pos : POSITION`.
 - **`Vertex2D`** (Vec2+Vec2+Color, 32B) - UI (SDFTextBatch), PostBlitter
   fullscreen NDC quads, MaskResolve. Intrinsic 2D, не мигрируется.
+
+---
+
+## GPU Instancing (Phase 2)
+
+Unity-parity static-style API для many-dynamic-objects (мобы, projectiles,
+items). Один draw call на 1024 instance'а.
+
+```cpp
+// Game-side: build per-instance Mat4 array.
+std::vector<Math::Mat4> instances;
+for (int i = 0; i < 5000; ++i) {
+    instances.push_back(Math::Mat4::TRS(positions[i], rotations[i], {1,1,1}));
+}
+
+// Draw - auto-chunks при >1024 instances.
+Graphics::DrawMeshInstanced(*cubeMesh, *standard3DMat, instances);
+// 5000 cubes -> 5 draw calls (4×1024 + 1×904). Без instancing'а - 5000.
+```
+
+**Архитектура:**
+- `Mat4 u_InstanceModels[1024]` в `InstanceConstants` UBO (binding=2),
+  64KB - GLES3 / WebGL2 максимум.
+- Shader через `SV_INSTANCEID` + `GetInstanceModel(int id)` helper читает
+  свой Mat4 (HlslInjector auto-инжектит cbuffer + helper когда видит
+  `u_InstanceModels` или `InstanceConstants` в коде шейдера).
+- `Graphics::DrawMeshInstanced(mesh, mat, span<Mat4>)` - chunked auto-dispatch.
+- RHI: `IRenderDevice::DrawIndexedInstanced(indexCount, instanceCount, ...)`
+  + `SetVertexAttribDivisor(loc, divisor)` (GLES3 core, no extension).
+
+**Built-in 3D Standard shader** (`BuiltinShaders::Standard3D()`):
+- vec3 a_Pos + vec2 a_UV + vec4 color
+- Uses `GetInstanceModel(gl_InstanceID)` для per-instance TRS
+- Opaque (`ZWrite On, ZTest LEqual, Cull Back`), `_MainTex * _Tint`
+- Подходит для voxel-mobs, projectiles, items
+
+**Primitives::Cube3D(halfSize, color)** - 24 unique vertex / 36 index куб
+(Vertex3D layout), per-face baked color tint (top=1.0/sides=0.85/bottom=0.7
+для unlit pseudo-shading). Хорошо смотрится без lighting'а.
+
+**Что отложено** (см. [[project_phase_25_and_x_deferred]] в auto-memory):
+- `MeshRenderer` Component (Unity-equivalent single-mesh GameObject) - Phase 2.5
+- Auto-batching `MeshRenderer`'ов с shared mesh+material - Phase X
+- `Material::enableInstancing` flag - вместе с Phase X
+
+**Демо**: `Demos/InstancingDemo` - 17×17×17 = 4913 кубов в perspective-камере,
+каждый со своим phase-offset spin'ом. 5 draw calls на 4913 кубов.
+
+**No shader binary version bump** (Phase 2 не трогает EngineConstants UBO -
+`InstanceConstants` отдельный binding=2, opt-in). v10 (Phase 1) остаётся.
 
 ---
 

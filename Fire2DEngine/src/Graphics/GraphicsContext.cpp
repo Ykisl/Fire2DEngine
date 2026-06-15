@@ -1,5 +1,11 @@
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Camera2D.h"   // полное определение Camera2D
+#include "Fire2D/Graphics/InstanceConstants.h"
+#include "Fire2D/Graphics/Material.h"
+#include "Fire2D/Graphics/Mesh.h"
+#include "Fire2D/RHI/IBuffer.h"
+
+#include <cstring>
 
 namespace Fire2D::Graphics {
 
@@ -29,5 +35,57 @@ void  SetRenderAlpha(float a) {
     s_RenderAlpha = a < 0.0f ? 0.0f : (a >= 1.0f ? 0.9999f : a);
 }
 float RenderAlpha() { return s_RenderAlpha; }
+
+// --- GPU Instancing -------------------------------------------------------
+
+void DrawMeshInstanced(Mesh& mesh, Material& material,
+                       std::span<const Math::Mat4> instances) {
+    if (instances.empty()) return;
+
+    auto* device = CurrentDevice();
+    if (!device) return;
+
+    auto* vb = mesh.VertexBuffer();
+    auto* ib = mesh.IndexBuffer();
+    if (!vb || !ib) return;   // instancing требует indexed mesh
+
+    auto* instUbo = InstanceConstantsUbo();
+    if (!instUbo) return;     // device без UBO-поддержки - silent skip
+
+    const std::size_t total = instances.size();
+    const std::size_t kChunk = (std::size_t)kMaxInstancesPerBatch;
+
+    // Multi-pass material: применяем каждый pass для КАЖДОГО chunk'а.
+    // Внутри одного chunk'а - один DrawIndexedInstanced.
+    const uint32_t passes = material.PassCount();
+    if (passes == 0) return;
+
+    for (std::size_t offset = 0; offset < total; offset += kChunk) {
+        const std::size_t count = (offset + kChunk <= total)
+                                  ? kChunk : (total - offset);
+
+        // Загрузить chunk Mat4'ов в UBO. Используем sub-range update (от offset
+        // 0, count*sizeof(Mat4)) - остаток UBO остаётся неинициализированным,
+        // но VS читает только [0..count). Это и быстрее (меньше bytes) и
+        // подходит для GLES3 (glBufferSubData может быть orphan-friendly).
+        const Math::Mat4* src = instances.data() + offset;
+        const std::size_t bytes = count * sizeof(Math::Mat4);
+        instUbo->Update(src, bytes, 0);
+
+        // BindUniformBuffer ставится один раз на chunk; ApplyPass переставляет
+        // EngineConstants и MaterialConstants - они на других binding'ах,
+        // конфликта нет. Но binding=2 (instance) надо переставить ПОСЛЕ
+        // ApplyPass (на случай, если backend сбросил при BindPipeline).
+        for (uint32_t p = 0; p < passes; ++p) {
+            material.ApplyPass(p);
+            device->BindUniformBuffer(kInstanceConstantsBinding, instUbo);
+
+            device->BindVertexBuffer(vb);
+            device->BindIndexBuffer(ib, mesh.IndexFormat());
+            device->DrawIndexedInstanced(mesh.IndexCount(), (uint32_t)count,
+                                          /*firstIndex=*/0, /*baseInstance=*/0);
+        }
+    }
+}
 
 } // namespace Fire2D::Graphics

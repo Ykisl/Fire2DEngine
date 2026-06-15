@@ -59,6 +59,9 @@ public:
     void BindUniformBuffer(uint32_t binding, IBuffer* buffer) override;
     void Draw       (uint32_t vertexCount, uint32_t firstVertex = 0) override;
     void DrawIndexed(uint32_t indexCount,  uint32_t firstIndex   = 0) override;
+    void DrawIndexedInstanced(uint32_t indexCount, uint32_t instanceCount,
+                               uint32_t firstIndex = 0, uint32_t baseInstance = 0) override;
+    void SetVertexAttribDivisor(uint32_t location, uint32_t divisor) override;
 
     void SetUniform1i  (const char* name, int32_t v) override;  // sampler unit binding
 
