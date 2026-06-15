@@ -16,7 +16,7 @@ void Rigidbody2D::ApplyImpulseAt(Math::Vec2 impulse, Math::Vec2 worldPoint) {
     if (isKinematic || mass <= 0.0f) return;
     velocity += impulse * (1.0f / mass);
     if (inertia > 0.0f) {
-        const Math::Vec2 center = gameObject ? gameObject->transform.position()
+        const Math::Vec2 center = gameObject ? Math::Vec2{ gameObject->transform.position() }
                                               : Math::Vec2{ 0.0f, 0.0f };
         const float rx = worldPoint.x - center.x;
         const float ry = worldPoint.y - center.y;

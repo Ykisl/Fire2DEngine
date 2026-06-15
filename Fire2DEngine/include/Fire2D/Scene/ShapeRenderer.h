@@ -13,7 +13,7 @@ using namespace Math;
 
 // ShapeRenderer - production-grade vector graphics component. В отличие
 // от Debug::Draw* (immediate-mode overlay, always on top), shapes здесь
-// рисуются в обычной Phase 2 - уважают gameObject.layer, parent transform,
+// рисуются в обычной Phase 2 - уважают gameObject.sortingLayer, parent transform,
 // каждый shape со своим Stroke (color/thickness/join).
 //
 // Use cases: hand-drawn UI accents, neon outlines, terrain strips, magic

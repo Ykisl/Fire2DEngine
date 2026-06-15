@@ -34,7 +34,7 @@ void PhysicsWorld::IntegrateCCD(Rigidbody2D* rb, float dt) {
     }
     if (!self) {
         const Vec2 pos = rb->gameObject->transform.position();
-        rb->gameObject->transform.SetPosition({
+        rb->gameObject->transform.SetPosition(Vec2{
             pos.x + rb->velocity.x * dt,
             pos.y + rb->velocity.y * dt
         });
@@ -72,7 +72,7 @@ void PhysicsWorld::IntegrateCCD(Rigidbody2D* rb, float dt) {
         if (!hit.hit || hit.toi >= 1.0f) {
             // No collision - full move.
             const Vec2 pos = rb->gameObject->transform.position();
-            rb->gameObject->transform.SetPosition({
+            rb->gameObject->transform.SetPosition(Vec2{
                 pos.x + delta.x, pos.y + delta.y
             });
             return;
@@ -82,7 +82,7 @@ void PhysicsWorld::IntegrateCCD(Rigidbody2D* rb, float dt) {
         // мгновенно re-collide'ит в той же точке (toi=0 floods iter limit).
         const float advance = std::max(0.0f, hit.toi - kBackOff);
         const Vec2 pos = rb->gameObject->transform.position();
-        rb->gameObject->transform.SetPosition({
+        rb->gameObject->transform.SetPosition(Vec2{
             pos.x + delta.x * advance,
             pos.y + delta.y * advance
         });

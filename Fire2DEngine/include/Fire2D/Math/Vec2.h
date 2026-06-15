@@ -3,12 +3,21 @@
 
 namespace Fire2D::Math {
 
+struct Vec3; // forward declaration - implicit slice ctor defined below
+
 struct Vec2 {
     float x = 0.0f, y = 0.0f;
 
     constexpr Vec2() = default;
-    constexpr Vec2(float s) : x(s), y(s) {}
+    // Broadcast ctor EXPLICIT (Vec2 v(5) - ok, Vec2 v = 5 - ошибка). Если
+    // оставить implicit - в SetPosition({x, y}) brace-init становится
+    // двусмысленным: Vec2(float, float) vs Vec3(Vec2(float), float). С
+    // explicit-broadcast двушаговая цепочка float -> Vec2 -> Vec3 не работает.
+    explicit constexpr Vec2(float s) : x(s), y(s) {}
     constexpr Vec2(float x_, float y_) : x(x_), y(y_) {}
+    // Implicit slice from Vec3 - semantic for a 2D engine where Z is sort-only.
+    // Defined inline below (needs Vec3 to be complete).
+    Vec2(const Vec3& v);
 
     // --- Операторы ---------------------------------------------------------
     constexpr Vec2 operator-() const        { return { -x, -y }; }
@@ -199,3 +208,8 @@ inline           Vec2  Normalize(Vec2 v)        { return v.Normalized(); }
 inline constexpr Vec2  Perpendicular(Vec2 v)    { return Vec2::Perpendicular(v); }
 
 } // namespace Fire2D::Math
+
+// Vec3 is forward-declared above; Vec2(const Vec3&) is defined inline here so
+// that any TU that includes Vec2.h also gets the slice ctor body. Include order
+// (Vec2 → Vec3 → inline Vec2::Vec2(const Vec3&)) avoids circular #include.
+#include "Fire2D/Math/Vec3.h"

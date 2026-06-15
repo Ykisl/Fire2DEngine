@@ -24,6 +24,14 @@ using namespace Math;
 //   shader.SetMat4("u_ViewProj", cam.ViewProjection());
 class Camera2D {
 public:
+    // Unity-style controls для Scene::Render sort:
+    //   Default    - по transform.position.z (sort along view-Z, sort-axis)
+    //   CustomAxis - по dot(pos.XY(), transparencySortAxis); типично (0, 1)
+    //                для top-down (объект "ниже" по Y - ближе → рисуется поверх).
+    enum class TransparencySortMode { Default, CustomAxis };
+    TransparencySortMode transparencySortMode = TransparencySortMode::Default;
+    Vec2                 transparencySortAxis = { 0.0f, 1.0f };
+
     Vec2  position = { 0.0f, 0.0f };
     float rotation = 0.0f; // радианы, вокруг Z
     float zoom     = 1.0f; // > 1 - ближе (объекты крупнее)

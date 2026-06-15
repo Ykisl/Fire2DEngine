@@ -64,8 +64,8 @@ public:
         auto* sr    = AddComponent<SpriteRenderer>();
         sr->texture = MakeCircle({ 1.0f, 0.4f, 0.1f, 1.0f });
         sr->size    = { 0.5f, 0.25f };
-        transform.localPosition = { 0.7f, 0.0f }; // впереди игрока по X в его локальной системе
-        layer = 2;
+        transform.localPosition = { 0.7f, 0.0f, 0.0f }; // впереди игрока по X в его локальной системе
+        sortingLayer = 2;
     }
 };
 
@@ -77,7 +77,7 @@ public:
         auto* sr    = AddComponent<SpriteRenderer>();
         sr->texture = MakeCircle({ 1.0f, 0.9f, 0.2f, 1.0f });
         sr->size    = { 1.2f, 1.2f };
-        layer = 1;
+        sortingLayer = 1;
 
         // Collider - триггер, будет ловить врагов при физ-шаге.
         AddComponent<CircleCollider>(0.6f);
@@ -170,7 +170,8 @@ public:
     void OnUpdate(float dt) override {
         m_Phase                += m_Speed * dt;
         transform.localPosition = { Mathf::Cos(m_Phase) * m_Radius,
-                                     Mathf::Sin(m_Phase) * m_Radius };
+                                     Mathf::Sin(m_Phase) * m_Radius,
+                                     0.0f };
         transform.localRotation = m_Phase * 2.0f;
     }
 private:
@@ -247,8 +248,10 @@ void Player::OnUpdate(float dt) {
     if (IsKeyDown(Key::S)) dir.y -= 1;
     if (IsKeyDown(Key::A)) dir.x -= 1;
     if (IsKeyDown(Key::D)) dir.x += 1;
-    if (dir != Vec2::Zero())
-        transform.SetPosition(transform.position() + dir.Normalized() * (8.0f * dt));
+    if (dir != Vec2::Zero()) {
+        const Vec2 pos2 = transform.position();   // slice Vec3->Vec2
+        transform.SetPosition(pos2 + dir.Normalized() * (8.0f * dt));
+    }
     transform.localRotation += dt * 1.5f;
 
     // Лазер: ЛКМ - Raycast<Enemy> от игрока в направлении курсора.

@@ -90,6 +90,12 @@ public:
 
     bool enabled = true; // выключить не удаляя компонент
 
+    // Unity-style fine-grained порядок отрисовки ВНУТРИ одного sortingLayer.
+    // Сортировка Scene::Render: (gameObject.sortingLayer, sortingOrder,
+    // transform.position.z OR camera.customAxis dot pos). Stable_sort -
+    // равные ключи сохраняют instantiate-порядок.
+    int sortingOrder = 0;
+
     // Удобный shortcut для sprite из atlas'а - копирует texture + uvRect
     // и подгоняет origin под pivot спрайта. size остаётся за пользователем
     // (атлас знает pixel size; world size зависит от sr.size в meters).

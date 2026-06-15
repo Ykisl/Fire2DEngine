@@ -86,8 +86,10 @@ void PhysicsWorld::ResolveContacts(std::vector<PairContact>& pairs) {
         const float invIB = rbB ? rbB->InvInertia() : 0.0f;
         if (invMA + invMB <= 0.0f) continue;
 
-        const Vec2 posA = goA ? goA->transform.position() : Vec2{ 0, 0 };
-        const Vec2 posB = goB ? goB->transform.position() : Vec2{ 0, 0 };
+        // Ternary с Vec3/Vec2 ambiguous (взаимные implicit конверсии) -
+        // склеиваем через Vec2-result явно.
+        const Vec2 posA = goA ? Vec2{ goA->transform.position() } : Vec2{ 0, 0 };
+        const Vec2 posB = goB ? Vec2{ goB->transform.position() } : Vec2{ 0, 0 };
         const Vec2 rA{ c.point.x - posA.x, c.point.y - posA.y };
         const Vec2 rB{ c.point.x - posB.x, c.point.y - posB.y };
 
@@ -192,8 +194,8 @@ void PhysicsWorld::ResolveContacts(std::vector<PairContact>& pairs) {
     constexpr int kPositionIterations = 3;
     for (int iter = 0; iter < kPositionIterations; ++iter) {
         for (auto& r : resolves) {
-            const Vec2 posA = r.goA ? r.goA->transform.position() : Vec2{ 0, 0 };
-            const Vec2 posB = r.goB ? r.goB->transform.position() : Vec2{ 0, 0 };
+            const Vec2 posA = r.goA ? Vec2{ r.goA->transform.position() } : Vec2{ 0, 0 };
+            const Vec2 posB = r.goB ? Vec2{ r.goB->transform.position() } : Vec2{ 0, 0 };
             const float dAn = (posA.x - r.posA0.x) * r.n.x + (posA.y - r.posA0.y) * r.n.y;
             const float dBn = (posB.x - r.posB0.x) * r.n.x + (posB.y - r.posB0.y) * r.n.y;
             const float depth = r.pen0 - (dBn - dAn);
@@ -203,12 +205,12 @@ void PhysicsWorld::ResolveContacts(std::vector<PairContact>& pairs) {
             const float correctMag = (depth - kSlop) * kPercent / invSum;
             const Vec2 corr{ r.n.x * correctMag, r.n.y * correctMag };
             if (r.rbA) {
-                r.goA->transform.SetPosition({ posA.x - corr.x * r.invMA,
-                                                posA.y - corr.y * r.invMA });
+                r.goA->transform.SetPosition(Vec2{ posA.x - corr.x * r.invMA,
+                                                    posA.y - corr.y * r.invMA });
             }
             if (r.rbB) {
-                r.goB->transform.SetPosition({ posB.x + corr.x * r.invMB,
-                                                posB.y + corr.y * r.invMB });
+                r.goB->transform.SetPosition(Vec2{ posB.x + corr.x * r.invMB,
+                                                    posB.y + corr.y * r.invMB });
             }
         }
     }

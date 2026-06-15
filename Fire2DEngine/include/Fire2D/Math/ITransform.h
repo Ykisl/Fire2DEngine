@@ -2,6 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Math/Vec2.h"
+#include "Fire2D/Math/Vec3.h"
 
 namespace Fire2D {
 
@@ -14,15 +15,20 @@ namespace Fire2D {
 // Hierarchy (parent/child) НЕ часть этого интерфейса - она живёт на уровне
 // GameObject. RectTransform лазит в GameObject::GetParent()->GetComponent<RectTransform>()
 // чтобы найти свой "родительский rect".
+//
+// position() / scale() / SetPosition() возвращают/принимают Vec3 - Z-ось
+// используется как sort-axis (Unity-parity для будущей 3D-перспективы и
+// для transparencySortMode). Физика 2D - implicit Vec3->Vec2 slice безопасен
+// в большинстве call-sites (см. Vec2.h).
 class FIRE2D_EXPORT ITransform {
 public:
     virtual ~ITransform() = default;
 
-    virtual Math::Vec2 position() const = 0;
+    virtual Math::Vec3 position() const = 0;
     virtual float      rotation() const = 0;
-    virtual Math::Vec2 scale()    const = 0;
+    virtual Math::Vec3 scale()    const = 0;
 
-    virtual void SetPosition(Math::Vec2 world) = 0;
+    virtual void SetPosition(Math::Vec3 world) = 0;
     virtual void SetRotation(float world)      = 0;
 
     // Размер в world-units. Для обычного Transform смысла не имеет - { 0, 0 }.

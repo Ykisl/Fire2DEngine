@@ -22,30 +22,50 @@ class Scene;      // forward
 // Transform - как в Unity.
 //
 //   Локальная система (прямой доступ к полям, как Unity transform.localPosition):
-//       localPosition, localRotation, localScale
+//       localPosition (Vec3), localRotation, localScale (Vec3)
 //
 //   Мировая система (вычисляется по цепочке родителей, как Unity transform.position):
-//       position(),   rotation(),   scale()          - геттеры
-//       SetPosition(v), SetRotation(r), SetScale(v)  - сеттеры (конвертируют в local)
+//       position(),   rotation(),   scale()          - геттеры (Vec3 для pos/scale)
+//       SetPosition(v), SetRotation(r)               - сеттеры (конвертируют в local)
 //
 // Если у объекта нет родителя: local == world.
+//
+// **Vec3 (включая Z)**: Z-ось - sort-axis (Unity-parity для transparencySortMode
+// и для будущей 3D-перспективы). Hierarchy для Z аддитивна (НЕТ rotation вокруг
+// X/Y - rotation остаётся 2D вокруг Z), scale.z мультипликативна.
+//
+// SetPosition(Vec2) - удобный overload: сохраняет текущий z (backward compat
+// для кода, который мыслит в 2D и пишет {x, y}).
 //
 // Реализует ITransform - тот же контракт, что у RectTransform для UI.
 class FIRE2D_EXPORT Transform : public ITransform {
 public:
-    Vec2  localPosition = { 0.0f, 0.0f };
+    Vec3  localPosition = { 0.0f, 0.0f, 0.0f };
     float localRotation = 0.0f;
-    Vec2  localScale    = { 1.0f, 1.0f };
+    Vec3  localScale    = { 1.0f, 1.0f, 1.0f };
 
     // Мировые координаты (Unity: transform.position/rotation/lossyScale).
-    Vec2  position() const override;
+    Vec3  position() const override;
     float rotation() const override;
-    Vec2  scale()    const override;
+    Vec3  scale()    const override;
 
     // Установка в мировой системе (Unity: transform.position = v).
     // Автоматически конвертирует в local через обратный transform родителя.
-    void SetPosition(Vec2 world) override;
+    //
+    // Два overload'а:
+    //   SetPosition(Vec3)  - полная перезапись XYZ.
+    //   SetPosition(Vec2)  - сохраняет текущий world.z (backward compat для
+    //                         кода, мыслящего в 2D и пишущего {x, y}).
+    //
+    // Vec3(float,float,float) НЕ имеет default'а z, поэтому brace-init
+    // {x, y} однозначно матчится на Vec2 overload - двусмысленности нет.
+    void SetPosition(Vec3 world) override;
+    void SetPosition(Vec2 world);
     void SetRotation(float world) override;
+
+    // Z-shortcuts (Unity-style transform.position.z get/set без полного Vec3).
+    void  SetZ(float z);
+    float Z() const { return position().z; }
 
 private:
     friend class GameObject;
@@ -70,8 +90,11 @@ private:
 class FIRE2D_EXPORT GameObject {
 public:
     std::string name;
-    Transform   transform; // local поля + world getters/setters
-    int         layer = 0; // порядок отрисовки
+    Transform   transform;   // local поля + world getters/setters
+    // Unity-style sorting layer. Объекты сортируются по тройке
+    // (sortingLayer, SpriteRenderer.sortingOrder, Z или custom axis).
+    // Раньше называлось `layer`; HARD-renamed - alias'а нет.
+    int         sortingLayer = 0;
 
     // --- Компоненты --------------------------------------------------------
     template<typename T, typename... Args>
@@ -145,7 +168,11 @@ public:
     // Это центральная точка интеграции: Scene::Render вызывает только
     // `obj->RenderPosition(alpha)` / `RenderRotation(alpha)` без знания о
     // том кто и как интерполирует. Поведением управляет body component.
-    Math::Vec2 RenderPosition(float alpha) const {
+    //
+    // Возвращается Vec3 (с Z из transform); body overrides пишут Vec2 (XY) и
+    // мы склеиваем Z из transform.position() - body-интерполяция касается
+    // только XY-плоскости (физика 2D).
+    Math::Vec3 RenderPosition(float alpha) const {
         Math::Vec2 result;
         bool overridden = false;
         ForEachComponent([&](const Component& c) {
@@ -155,7 +182,9 @@ public:
                 overridden = true;
             }
         });
-        return overridden ? result : transform.position();
+        const Math::Vec3 base = transform.position();
+        if (overridden) return Math::Vec3{ result.x, result.y, base.z };
+        return base;
     }
     float RenderRotation(float alpha) const {
         float result = 0.0f;
@@ -249,16 +278,18 @@ private:
 // --- Реализация Transform ---------------------------------------------------
 // Определяем после GameObject, т.к. нужен доступ к m_Parent и transform родителя.
 
-inline Vec2 Transform::position() const {
+inline Vec3 Transform::position() const {
     if (!m_Owner || !m_Owner->m_Parent) return localPosition;
     const Transform& p = m_Owner->m_Parent->transform;
-    const Vec2  pp = p.position();
+    const Vec3  pp = p.position();
     const float pr = p.rotation();
-    const Vec2  ps = p.scale();
-    const Vec2  scaled{ localPosition.x * ps.x, localPosition.y * ps.y };
+    const Vec3  ps = p.scale();
+    // 2D-вращение применяется только к XY; Z остаётся sort-axis без поворота.
+    const Vec2  scaledXY{ localPosition.x * ps.x, localPosition.y * ps.y };
     const float c = std::cos(pr), s = std::sin(pr);
-    return { pp.x + c*scaled.x - s*scaled.y,
-             pp.y + s*scaled.x + c*scaled.y };
+    return Vec3{ pp.x + c*scaledXY.x - s*scaledXY.y,
+                 pp.y + s*scaledXY.x + c*scaledXY.y,
+                 pp.z + localPosition.z * ps.z };
 }
 
 inline float Transform::rotation() const {
@@ -266,28 +297,46 @@ inline float Transform::rotation() const {
     return m_Owner->m_Parent->transform.rotation() + localRotation;
 }
 
-inline Vec2 Transform::scale() const {
+inline Vec3 Transform::scale() const {
     if (!m_Owner || !m_Owner->m_Parent) return localScale;
-    const Vec2 ps = m_Owner->m_Parent->transform.scale();
-    return { ps.x * localScale.x, ps.y * localScale.y };
+    const Vec3 ps = m_Owner->m_Parent->transform.scale();
+    return Vec3{ ps.x * localScale.x,
+                 ps.y * localScale.y,
+                 ps.z * localScale.z };
 }
 
-inline void Transform::SetPosition(Vec2 world) {
+inline void Transform::SetPosition(Vec3 world) {
     if (!m_Owner || !m_Owner->m_Parent) { localPosition = world; return; }
     const Transform& p = m_Owner->m_Parent->transform;
-    const Vec2  pp = p.position();
+    const Vec3  pp = p.position();
     const float pr = p.rotation();
-    const Vec2  ps = p.scale();
+    const Vec3  ps = p.scale();
     const Vec2  d{ world.x - pp.x, world.y - pp.y };
     // Обратное вращение на -pr и обратный scale.
     const float c = std::cos(-pr), s = std::sin(-pr);
     const Vec2  unrot{ c*d.x - s*d.y, s*d.x + c*d.y };
-    localPosition = { unrot.x / ps.x, unrot.y / ps.y };
+    localPosition = Vec3{ unrot.x / ps.x,
+                          unrot.y / ps.y,
+                          (world.z - pp.z) / ps.z };
+}
+
+inline void Transform::SetPosition(Vec2 world) {
+    // Preserves текущий world.z - удобно для 2D-кода, не знающего о Z.
+    const float curZ = position().z;
+    SetPosition(Vec3{ world.x, world.y, curZ });
 }
 
 inline void Transform::SetRotation(float world) {
     if (!m_Owner || !m_Owner->m_Parent) { localRotation = world; return; }
     localRotation = world - m_Owner->m_Parent->transform.rotation();
+}
+
+inline void Transform::SetZ(float z) {
+    // Прямой shortcut в local-z (Unity transform.position.z = ...).
+    if (!m_Owner || !m_Owner->m_Parent) { localPosition.z = z; return; }
+    const float pz = m_Owner->m_Parent->transform.position().z;
+    const float ps = m_Owner->m_Parent->transform.scale().z;
+    localPosition.z = (z - pz) / ps;
 }
 
 } // namespace Fire2D

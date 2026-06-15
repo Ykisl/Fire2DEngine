@@ -45,11 +45,13 @@ public:
     Math::Rect GetRect() const;
 
     // --- ITransform ---
-    // position() - pivot point этого rect'а в canvas-pixel space.
-    Math::Vec2 position() const override;
+    // position() - pivot point этого rect'а в canvas-pixel space (z=0).
+    Math::Vec3 position() const override;
     float      rotation() const override;
-    Math::Vec2 scale()    const override;
-    void       SetPosition(Math::Vec2 world) override;
+    Math::Vec3 scale()    const override;
+    // SetPosition: устанавливает anchored-позицию так, чтобы pivot оказался
+    // в world.xy. Z игнорируется (UI 2D-overlay).
+    void       SetPosition(Math::Vec3 world) override;
     void       SetRotation(float world) override;
     Math::Vec2 size() const override;
 

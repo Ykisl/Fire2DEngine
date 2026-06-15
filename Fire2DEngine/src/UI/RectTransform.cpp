@@ -71,9 +71,9 @@ Rect RectTransform::GetRect() const {
              render.x, render.y };
 }
 
-Vec2 RectTransform::position() const {
+Math::Vec3 RectTransform::position() const {
     const Rect r = GetRect();
-    return { r.x + r.width * pivot.x, r.y + r.height * pivot.y };
+    return Math::Vec3{ r.x + r.width * pivot.x, r.y + r.height * pivot.y, 0.0f };
 }
 
 float RectTransform::rotation() const {
@@ -86,19 +86,20 @@ float RectTransform::rotation() const {
     return localRotation;
 }
 
-Vec2 RectTransform::scale() const {
-    if (!gameObject) return localScale;
+Math::Vec3 RectTransform::scale() const {
+    if (!gameObject) return Math::Vec3{ localScale.x, localScale.y, 1.0f };
     if (auto* parent = gameObject->GetParent()) {
         if (auto* prt = parent->GetComponent<RectTransform>()) {
-            const Vec2 ps = prt->scale();
-            return { ps.x * localScale.x, ps.y * localScale.y };
+            const Math::Vec3 ps = prt->scale();
+            return Math::Vec3{ ps.x * localScale.x, ps.y * localScale.y, 1.0f };
         }
     }
-    return localScale;
+    return Math::Vec3{ localScale.x, localScale.y, 1.0f };
 }
 
-// SetPosition: меняем anchoredPosition так, чтобы pivot-point оказался в world.
-void RectTransform::SetPosition(Vec2 world) {
+// SetPosition: меняем anchoredPosition так, чтобы pivot-point оказался в world.xy.
+// Z игнорируется - UI работает в 2D-overlay.
+void RectTransform::SetPosition(Math::Vec3 world) {
     const Rect r        = GetRect();
     const Vec2 curPivot = { r.x + r.width * pivot.x, r.y + r.height * pivot.y };
     const Vec2 delta    = { world.x - curPivot.x, world.y - curPivot.y };

@@ -305,8 +305,8 @@ public:
 
 ```cpp
 std::string name;
-Transform   transform;  // local + world API (см. ниже)
-int         layer = 0;  // порядок отрисовки (меньше = дальше)
+Transform   transform;     // local + world API (см. ниже)
+int         sortingLayer = 0;  // Unity-style. Sort key #1 в Scene::Render.
 
 // Компоненты (один T на объект)
 T*  AddComponent<T>(args...)
@@ -323,31 +323,47 @@ bool   IsAlive() const
 Scene* GetScene() const
 ```
 
+**Порядок рендера (Unity-parity tuple)** — Scene::Render делает `stable_sort`
+по тройке `(sortingLayer, SpriteRenderer.sortingOrder, depthKey)`:
+- `sortingLayer` (GameObject, int) - coarse bucket. Меньше = дальше.
+- `sortingOrder` (SpriteRenderer, int, default 0) - fine-grain внутри bucket'а.
+- `depthKey` - per-camera:
+  - `Camera2D::TransparencySortMode::Default` (default) - `transform.position().z`
+  - `Camera2D::TransparencySortMode::CustomAxis` - `dot(pos.xy, transparencySortAxis)`.
+    Top-down RPG: axis = `{0, 1}` → объекты с большим Y рисуются СПЕРЕДИ
+    (sort ascending - lower Y first = далеко).
+- Stable_sort гарантирует Instantiate-order при полных tie.
+
 **Destroy каскадный:** `Destroy()` на родителе помечает всех детей.
 
 **PurgeDestroyed** корректно разрывает parent/child связи - никаких dangling pointers.
 
 ---
 
-## Transform - Unity-style (local + world)
+## Transform - Unity-style (local + world, Vec3)
 
-`GameObject::transform` - это НЕ `Transform2D`, а класс `Fire2D::Transform`:
+`GameObject::transform` - класс `Fire2D::Transform`. Vec3 (с Z) - Unity-parity
+для render-sort + закладка под 3D. Физика, тайлы, UI - всё ещё 2D (получают
+Vec2 через implicit slice). Z - чистый sort-axis, не имеет 3D-rotation.
 
 ```cpp
 class Transform {
 public:
     // Локальные поля (прямой доступ, как Unity transform.localPosition)
-    Vec2  localPosition;
-    float localRotation;
-    Vec2  localScale = { 1, 1 };
+    Vec3  localPosition;            // { 0, 0, 0 } default
+    float localRotation;            // 2D вокруг Z
+    Vec3  localScale = { 1, 1, 1 }; // z-scale пока render-noop, для будущей 3D
 
-    // Мировые getters (вычисляются по цепочке родителей)
-    Vec2  position() const;
+    // Мировые getters (через цепочку родителей, Vec3)
+    Vec3  position() const;          // implicit Vec3->Vec2 slice ОК
     float rotation() const;
-    Vec2  scale() const;
+    Vec3  scale() const;
 
-    // Мировые setters - конвертируют в local учитывая parent
-    void SetPosition(Vec2 world);
+    // Мировые setters
+    void SetPosition(Vec3 world);    // ПОЛНАЯ перезапись XYZ
+    void SetPosition(Vec2 world);    // overload: XY перезаписывает, Z preserves
+    void SetZ(float z);              // shortcut: только z
+    float Z() const;                 // shortcut: position().z
     void SetRotation(float world);
 };
 ```
@@ -355,21 +371,45 @@ public:
 **Правило выбора:**
 - Работаешь в parent-относительной системе → `localPosition`
 - Работаешь в мире → `position()` / `SetPosition()`
-- Корневой объект (нет parent) - одно и то же
+- Sort-axis (Unity-parity) → `SetZ(z)` / `Z()` shortcuts, либо `SetPosition(Vec3{x,y,z})`
+- Корневой объект (нет parent) - local == world
+
+**Vec2/Vec3 API (важно знать)**:
+- `SetPosition({x, y})` brace-init → Vec2 overload → preserves z. Lock-in tested.
+- `SetPosition({x, y, z})` brace-init → Vec3 overload → full overwrite.
+- `SetPosition(myVec2)` (typed) → Vec2 overload → preserves z.
+- `SetPosition(myVec3)` (typed) → Vec3 overload → full overwrite.
+- **`Vec3{x, y}` 2-арг brace-init НЕ работает** (нет default'а на z). Пиши
+  `Vec3{x, y, 0}` явно. Vec3(Vec2, z=0) ctor - **explicit** (`Vec3 v{myVec2}`).
+- **`Vec2(float s)` broadcast - explicit** (`Vec2 v(5)` ok, `Vec2 v = 5` ошибка).
+  Это намеренно: иначе SetPosition({x, y}) был бы двусмысленным.
+- **Vec2(Vec3) slice - implicit** (физика по-прежнему пишет `Vec2 pos = transform.position()`,
+  z silently dropped). Это семантически корректно: физика - 2D by design.
 
 **Пример:**
 
 ```cpp
-// Движение игрока в мире
+// 2D-движение игрока в мире - SetPosition(Vec2) preserves z
 transform.SetPosition(transform.position() + dir.Normalized() * speed * dt);
+// (position() -> Vec3, неявно slice'нется в Vec2 на + dir, потом обратно
+//  через SetPosition(Vec2) overload который preserves z)
 
-// Дочерний "ствол" впереди игрока
+// Sort-axis для UI-overlay - игрок над врагами в same sortingLayer
+transform.SetZ(0.1f);
+
+// Дочерний "ствол" впереди игрока - локально от Player'а
 child->SetParent(player);
-child->transform.localPosition = { 0.7f, 0.0f };  // локально от Player'а
-// world-позицию получим при рендере автоматически
+child->transform.localPosition = { 0.7f, 0.0f, 0.0f };
+
+// Top-down RPG: персонаж за деревом по Y
+cam->transparencySortMode = Camera2D::TransparencySortMode::CustomAxis;
+cam->transparencySortAxis = { 0, 1 };
+// Теперь объекты с большим world.y рисуются СПЕРЕДИ автоматически.
 ```
 
 Математика (TRS-композиция без матриц, ~8 FLOP на уровень иерархии).
+Z в hierarchy аддитивна (`world.z = parent.world.z + local.z`), без вращения.
+Scale Z мультипликативна.
 
 ---
 
@@ -386,6 +426,9 @@ sr->color   = { 1, 1, 1, 1 };
 sr->uvRect  = { 0, 0, 1, 1 };
 sr->flipX   = false;     // runtime mirror - Unity-style, свапает UV.x на draw
 sr->flipY   = false;     // ... UV.y. Не трогает texture, без side-effects.
+sr->sortingOrder = 0;    // Unity-parity fine-grain sort внутри sortingLayer'а.
+                         // Полный sort-key: (gameObject.sortingLayer, sortingOrder,
+                         // transform.position.z OR camera.customAxis dot).
 
 // Pseudo-3D rotation (CPU-side в SpriteBatch, никаких custom-шейдеров):
 sr->yaw     = 0.0f;      // Y-axis spin (card flip, coin)
@@ -457,6 +500,12 @@ cam->MakeMain();
 cam->position = { 5, 3 };   // это Camera2D::position, не transform
 cam->zoom     = 2.0f;
 cam->rotation = 0.3f;
+
+// Render-sort tuple #3 (depthKey) per-camera:
+cam->transparencySortMode = Camera2D::TransparencySortMode::Default;
+                                          // Default: sort by position.z (Unity-parity)
+                                          // CustomAxis: sort by dot(pos.xy, axis)
+cam->transparencySortAxis = { 0, 1 };     // top-down RPG: высокий Y = передний план
 
 Vec2 world = cam->ScreenToWorld(Input::MousePosition());
 Rect bounds = cam->VisibleWorldBounds();

@@ -32,8 +32,9 @@ KinematicBody2D::MoveResult KinematicBody2D::MoveAndCollide(Math::Vec2 delta) {
     auto* world = Physics::Current();
     if (!world) {
         // Нет физмира - простая трансляция.
-        r.position = gameObject->transform.position() + delta;
-        gameObject->transform.SetPosition(r.position);
+        const Math::Vec2 pos2 = gameObject->transform.position();   // slice to XY
+        r.position = pos2 + delta;
+        gameObject->transform.SetPosition(r.position);   // Vec2 overload preserves z
         lastMove = r;
         return r;
     }
@@ -42,7 +43,8 @@ KinematicBody2D::MoveResult KinematicBody2D::MoveAndCollide(Math::Vec2 delta) {
     // движение и trigger/overlap-проверки PhysicsWorld'а (WorldCenter)
     // расходились бы на offset.
     const Math::Vec2 shapeOffset = shape ? shape->offset : Math::Vec2{ 0.0f, 0.0f };
-    const Math::Vec2 from = gameObject->transform.position() + shapeOffset;
+    const Math::Vec2 pos2 = gameObject->transform.position();   // slice to XY
+    const Math::Vec2 from = pos2 + shapeOffset;
 
     // Self-ignore: не push'аться от собственного hitbox'а.
     auto* selfCollider = shape ? shape : gameObject->GetComponent<Collider>();

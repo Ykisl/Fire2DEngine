@@ -55,10 +55,15 @@ TweenHandle Move(GameObject& go, Vec2 target, float duration) {
     GameObject* p = &go;
     impl->apply = [p, lazy, target](float t) {
         if (!lazy->captured) {
-            lazy->value    = p->transform.position();
+            // Capture XY only - Z остаётся sort-axis (Tween 2D).
+            const Math::Vec3 cur = p->transform.position();
+            lazy->value    = Vec2{ cur.x, cur.y };
             lazy->captured = true;
         }
-        p->transform.SetPosition(LerpV2(lazy->value, target, t));
+        const Vec2 v = LerpV2(lazy->value, target, t);
+        // Preserve Z: текущая Z под объектом.
+        const float z = p->transform.position().z;
+        p->transform.SetPosition(Math::Vec3{ v.x, v.y, z });
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }
@@ -69,10 +74,13 @@ TweenHandle Scale(GameObject& go, Vec2 target, float duration) {
     GameObject* p = &go;
     impl->apply = [p, lazy, target](float t) {
         if (!lazy->captured) {
-            lazy->value    = p->transform.localScale;
+            // localScale - Vec3; tween работает в XY (2D), Z остаётся.
+            const Math::Vec3 ls = p->transform.localScale;
+            lazy->value    = Vec2{ ls.x, ls.y };
             lazy->captured = true;
         }
-        p->transform.localScale = LerpV2(lazy->value, target, t);
+        const Vec2 v = LerpV2(lazy->value, target, t);
+        p->transform.localScale = Math::Vec3{ v.x, v.y, p->transform.localScale.z };
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }

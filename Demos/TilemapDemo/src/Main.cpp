@@ -164,7 +164,7 @@ public:
         auto* sr = AddComponent<SpriteRenderer>();
         sr->texture = tex;
         sr->size    = { 0.9f, 0.9f };
-        layer = 1;
+        sortingLayer = 1;
     }
 
     void Die() {

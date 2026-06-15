@@ -71,7 +71,7 @@ void PhysicsWorld::IntegrateBodies(float dt) {
 
         // Normal path - simple teleport.
         const Vec2 pos = rb->gameObject->transform.position();
-        rb->gameObject->transform.SetPosition({
+        rb->gameObject->transform.SetPosition(Vec2{
             pos.x + rb->velocity.x * dt,
             pos.y + rb->velocity.y * dt
         });

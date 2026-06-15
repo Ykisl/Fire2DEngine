@@ -28,7 +28,7 @@ void RunSceneGraphTests() {
     // ---------- Transform local/world composition ----------
     { // root: world == local
         GameObject go;
-        go.transform.localPosition = { 5, 2 };
+        go.transform.localPosition = { 5, 2, 0 };
         go.transform.localRotation = 0.3f;
         NearVec(go.transform.position(), Vec2(5, 2), 1e-6);
         CHECK_NEAR(go.transform.rotation(), 0.3, 1e-6);
@@ -36,21 +36,21 @@ void RunSceneGraphTests() {
     { // child of rotated parent
         GameObject parent, child;
         parent.transform.localRotation = (float)(kPi / 2);
-        child.transform.localPosition = { 2, 0 };
+        child.transform.localPosition = { 2, 0, 0 };
         child.SetParent(&parent);
         NearVec(child.transform.position(), Vec2(0, 2), 1e-4);
     }
     { // child of scaled parent
         GameObject parent, child;
-        parent.transform.localScale = { 2, 2 };
-        child.transform.localPosition = { 1, 0 };
+        parent.transform.localScale = { 2, 2, 1 };
+        child.transform.localPosition = { 1, 0, 0 };
         child.SetParent(&parent);
         NearVec(child.transform.position(), Vec2(2, 0), 1e-5);
     }
     { // scale + rotation chain down 3 levels
         GameObject gp, p, c;
-        gp.transform.localScale = { 2, 2 };
-        p.transform.localScale = { 3, 3 };
+        gp.transform.localScale = { 2, 2, 1 };
+        p.transform.localScale = { 3, 3, 1 };
         p.SetParent(&gp);
         NearVec(p.transform.scale(), Vec2(6, 6), 1e-5);
         gp.transform.localRotation = (float)(kPi / 4);
@@ -61,11 +61,30 @@ void RunSceneGraphTests() {
     { // SetPosition round-trip through rotated+scaled parent
         GameObject parent, child;
         parent.transform.localRotation = 0.7f;
-        parent.transform.localScale = { 2, 3 };
-        parent.transform.localPosition = { 4, -1 };
+        parent.transform.localScale = { 2, 3, 1 };
+        parent.transform.localPosition = { 4, -1, 0 };
         child.SetParent(&parent);
+        // {9, 5} brace-init -> SetPosition(Vec2) overload -> preserves z=0
         child.transform.SetPosition({ 9, 5 });
         NearVec(child.transform.position(), Vec2(9, 5), 1e-4);
+    }
+    { // Vec3-API preserve-z contract: SetPosition(Vec2) сохраняет z,
+      // SetPosition(Vec3) перезаписывает z, SetZ() меняет только z.
+        GameObject go;
+        go.transform.localPosition = { 5, 2, 0.5f };
+        CHECK_NEAR(go.transform.position().z, 0.5, 1e-6);
+        // Vec3 overload - полная перезапись XYZ.
+        go.transform.SetPosition(Math::Vec3{ 1, 2, 0.9f });
+        CHECK_NEAR(go.transform.position().z, 0.9, 1e-6);
+        // {x, y} brace-init -> Vec2 overload -> preserves z=0.9 (НЕ zero).
+        go.transform.SetPosition({ 7, 8 });
+        CHECK_NEAR(go.transform.position().x, 7.0, 1e-6);
+        CHECK_NEAR(go.transform.position().y, 8.0, 1e-6);
+        CHECK_NEAR(go.transform.position().z, 0.9, 1e-6);  // preserved!
+        // SetZ shortcut - только z, XY не трогается.
+        go.transform.SetZ(0.3f);
+        CHECK_NEAR(go.transform.position().x, 7.0, 1e-6);
+        CHECK_NEAR(go.transform.position().z, 0.3, 1e-6);
     }
 
     // ---------- Component add/get (dynamic_cast, not typeid-exact) ----------

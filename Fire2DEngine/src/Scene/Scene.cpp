@@ -2,6 +2,7 @@
 #include "Fire2D/Scene/SpriteRenderer.h"
 #include "Fire2D/Scene/LineRenderer.h"
 #include "Fire2D/Scene/ShapeRenderer.h"
+#include "Fire2D/Graphics/Camera2D.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Sprite.h"
 #include "Fire2D/Debug/Debug.h"
@@ -90,11 +91,37 @@ void Scene::FixedUpdate(float dt) {
 }
 
 void Scene::Render() {
-    // Сортировка по layer - меньший слой рисуется первым (дальше от камеры).
+    // Unity-style сортировка: 3-уровневая (sortingLayer, sortingOrder,
+    // depth-key). Depth-key зависит от Camera::transparencySortMode:
+    //   Default    - transform.position.z (sort-axis)
+    //   CustomAxis - dot(pos.XY(), camera.transparencySortAxis); типично (0,1)
+    //                для top-down (объект "ниже" по экрану = ближе → поверх).
+    // Stable_sort: равные ключи сохраняют instantiate-порядок (Unity semantics).
+    Graphics::Camera2D* cam = Graphics::MainCamera();
+    const auto mode = cam ? cam->transparencySortMode
+                          : Graphics::Camera2D::TransparencySortMode::Default;
+    const Vec2 axis = cam ? cam->transparencySortAxis : Vec2{ 0.0f, 1.0f };
+
+    auto depthKey = [&](const GameObject& obj) -> float {
+        const Vec3 p = obj.transform.position();
+        if (mode == Graphics::Camera2D::TransparencySortMode::CustomAxis) {
+            return p.x * axis.x + p.y * axis.y;
+        }
+        return p.z;
+    };
+    auto sortOrderOf = [](const GameObject& obj) -> int {
+        if (auto* sr = obj.GetComponent<SpriteRenderer>()) return sr->sortingOrder;
+        return 0;
+    };
+
     std::stable_sort(m_Objects.begin(), m_Objects.end(),
-        [](const std::shared_ptr<GameObject>& a,
-           const std::shared_ptr<GameObject>& b) {
-            return a->layer < b->layer;
+        [&](const std::shared_ptr<GameObject>& a,
+            const std::shared_ptr<GameObject>& b) {
+            if (a->sortingLayer != b->sortingLayer)
+                return a->sortingLayer < b->sortingLayer;
+            const int oa = sortOrderOf(*a), ob = sortOrderOf(*b);
+            if (oa != ob) return oa < ob;
+            return depthKey(*a) < depthKey(*b);
         });
 
     // LineBatch уже открыт в Scene::Update - Debug:: и LineRenderer'ы
