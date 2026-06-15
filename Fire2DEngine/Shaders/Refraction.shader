@@ -28,7 +28,8 @@ shader "Refraction" {
         pass {
             blend  SrcAlpha OneMinusSrcAlpha
             cull   Off
-            zwrite off
+            ztest  LessEqual    // depth-тест против opaque: передний opaque перекрывает воду
+            zwrite off          // прозрачная - depth НЕ пишем (painter-sort внутри бакета)
 
             hlslprogram {
                 #pragma vertex   vert

@@ -76,6 +76,8 @@ public:
     // биндит его этому материалу (для рефракции/отражения). Принудительно гоняет
     // сцену через offscreen-RT (как post-fx). Opt-in: ставь ТОЛЬКО на refraction/
     // water-материалах (иначе лишний RT round-trip). Чистый bool, не UBO/reflection.
+    // v1: путь SpriteRenderer.material (grab триггерится скан-ом SpriteRenderer'ов
+    // и биндится в SpriteBatch). Mesh::Draw-материалы grab пока НЕ получают.
     void SetGrabsSceneColor(bool v) { m_GrabsSceneColor = v; }
     bool GrabsSceneColor() const    { return m_GrabsSceneColor; }
 
@@ -131,7 +133,8 @@ private:
     bool                            m_PostFxOccluder = false;
 
     // Scene-color grab opt-in (см. SetGrabsSceneColor). Чистый bool - читается
-    // Scene::Render (партиционирование) для решения "снимать ли scene-color".
+    // ТОЛЬКО Scene::NeedsSceneColorGrab() (pre-Render скан Application'а) для
+    // решения "снимать ли scene-color". НЕ влияет на renderQueue-партиционирование.
     bool                            m_GrabsSceneColor = false;
 
     // Unity-style render queue (см. SetRenderQueue). Default 3000 (Transparent)

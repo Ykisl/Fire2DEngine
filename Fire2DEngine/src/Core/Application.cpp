@@ -143,6 +143,10 @@ Application::~Application() {
     Physics::SetCurrent(nullptr);
     Assets::SetCurrent(nullptr);
     Graphics::SetMainCamera(nullptr);
+    // Сбросить глобальный scene-color grab ДО уничтожения device/окна - иначе
+    // последний grab-RT (anchored через AsTexture) удалялся бы из GL на
+    // static-teardown без живого контекста (UB на строгих драйверах).
+    Graphics::SetSceneColorTexture(nullptr);
     Graphics::SetCurrentDevice(nullptr);
     if (m_Device) m_Device->Shutdown();
 

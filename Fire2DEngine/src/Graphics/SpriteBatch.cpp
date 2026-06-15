@@ -146,8 +146,12 @@ void SpriteBatch::Flush() {
     // в этом кадре. Bind-by-name - no-op для шейдера без `_SceneColor` sampler
     // (тот же контракт, что у `_MainTex`/`_PostFxMask`).
     if (mat != m_Material.get() && mat != m_OccluderAlphaMaterial.get()) {
-        if (const auto& sceneColor = SceneColorTexture())
-            mat->SetTexture("_SceneColor", sceneColor, 1);
+        // Биндим ВСЕГДА (с Black-фоллбэком при отсутствии grab'а) - иначе при
+        // транзиентном пропадании grab'а (RT-alloc fail на ресайзе) кастом-
+        // материал держал бы текстуру прошлого кадра (stale, возможно не того
+        // размера). Та же логика, что у _PostFxMask в PostBlitter.
+        const auto& sceneColor = SceneColorTexture();
+        mat->SetTexture("_SceneColor", sceneColor ? sceneColor : Texture::Black(), 1);
     }
 
     // Загрузить CPU-буфер в GPU один раз - он переиспользуется всеми pass'ами.
