@@ -13,7 +13,7 @@ using namespace Math;
 
 // Фабрики стандартных примитивов. Все возвращают Mesh с единым layout =
 // StandardVertexLayout() (Vec3 pos + Vec2 uv + Color), совместимым со ВСЕМИ
-// built-in шейдерами (Sprite/Line/Standard3D) и кастом-шейдерами с
+// built-in шейдерами (Sprite/Line/Standard) и кастом-шейдерами с
 // `float3 a_Pos : POSITION`. 2D-примитивы кладут z=0. Y-вверх.
 //
 // LINEAR-ПАЙПЛАЙН: цвета вершин пишутся СЫРЫМИ (НЕ через ColorPipeline::

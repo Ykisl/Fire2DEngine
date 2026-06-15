@@ -48,7 +48,7 @@ FIRE2D_EXPORT std::shared_ptr<Shader> SDFText(const RHI::VertexLayout& vertexLay
 // (Vec3 pos + Vec2 uv + Color color). Подходит для Graphics::DrawMeshInstanced
 // с Primitives::Cube и любой Vertex-геометрией. Opaque (ZWrite On,
 // ZTest LEqual, CullBack).
-FIRE2D_EXPORT std::shared_ptr<Shader> Standard3D();
+FIRE2D_EXPORT std::shared_ptr<Shader> Standard();
 
 // Per-object refraction/water (transparent bucket). Сэмплит scene-color grab
 // `_SceneColor` (снимок opaque-прохода за объектом) с волновым смещением =

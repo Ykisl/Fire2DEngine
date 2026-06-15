@@ -1,5 +1,5 @@
 // Phase 2 GPU instancing demo - 5000 куба с per-instance Mat4 через
-// Graphics::DrawMeshInstanced + Standard3D встроенный шейдер.
+// Graphics::DrawMeshInstanced + Standard встроенный шейдер.
 projectsettings {
     company     "Fire2D"
     product     "Fire2D Instancing Demo"

@@ -2120,7 +2120,7 @@ Graphics::DrawMeshInstanced(*cubeMesh, *standard3DMat, instances);
 - RHI: `IRenderDevice::DrawIndexedInstanced(indexCount, instanceCount, ...)`
   + `SetVertexAttribDivisor(loc, divisor)` (GLES3 core, no extension).
 
-**Built-in 3D Standard shader** (`BuiltinShaders::Standard3D()`):
+**Built-in 3D Standard shader** (`BuiltinShaders::Standard()`):
 - vec3 a_Pos + vec2 a_UV + vec4 color
 - Uses `GetInstanceModel(gl_InstanceID)` для per-instance TRS
 - Opaque (`ZWrite On, ZTest LEqual, Cull Back`), `_MainTex * _Tint`

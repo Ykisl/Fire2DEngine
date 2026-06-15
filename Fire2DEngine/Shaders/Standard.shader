@@ -1,4 +1,4 @@
-// Standard3D - встроенный шейдер для GPU instancing (Phase 2).
+// Standard - встроенный шейдер для GPU instancing (Phase 2).
 //
 // Vertex input - стандартный Vertex (pos:Vec3, uv:Vec2, color:Color). VS
 // читает SV_InstanceID, выбирает u_InstanceModels[id] из InstanceConstants
@@ -13,7 +13,7 @@
 // батча непрозрачных 3D-объектов; для transparency используй кастомный
 // материал с blend.
 
-shader "Standard3D" {
+shader "Standard" {
 
     properties {
         _MainTex ("Main Texture", 2D)    = "white"
