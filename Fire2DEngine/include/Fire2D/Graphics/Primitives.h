@@ -30,10 +30,25 @@ FIRE2D_EXPORT std::unique_ptr<Mesh> Triangle(
     Vec2 p2, Fire2D::Color c2);
 
 // Прямоугольник, заполненный сплошным цветом.
+//
+// **ВАЖНО про vertex layout**: Quad возвращает Mesh<Vertex2D> (vec2 a_Pos).
+// Совместим только с **vec2-шейдерами** (PostBlitter, MaskResolve,
+// LinearPresent, custom-demo шейдеры типа Outline/Triangle/TexturedQuad).
+// **НЕ совмещается** с built-in шейдерами Sprite/Line/Standard3D (все vec3
+// после Phase 1) - GPU прочтёт мусор → сломанная геометрия.
+// Для использования с vec3-шейдером (Line/Sprite/Standard3D) - см. Quad3D ниже.
 FIRE2D_EXPORT std::unique_ptr<Mesh> Quad(
     const Rect& rect, Fire2D::Color color = Fire2D::Color::White());
 
+// 3D-вариант Quad: Mesh<Vertex3D> (vec3 a_Pos с z=0). Для использования с
+// built-in vec3-шейдерами (Line, Sprite, Standard3D) при ручном рисовании
+// quad'а через Mesh+Material (вне SpriteBatch/LineBatch). Типичный кейс -
+// custom mesh-окклюдер с Line-шейдером (WaterDemo MeshOccluder pattern).
+FIRE2D_EXPORT std::unique_ptr<Mesh> Quad3D(
+    const Rect& rect, Fire2D::Color color = Fire2D::Color::White());
+
 // Круг из `segments` треугольников, центр в `center`, радиус `radius`.
+// (Vertex2D, см. Quad - те же правила vec2-only.)
 FIRE2D_EXPORT std::unique_ptr<Mesh> Circle(
     Vec2 center, float radius, int segments = 32,
     Fire2D::Color color = Fire2D::Color::White());

@@ -34,6 +34,20 @@ std::unique_ptr<Mesh> Quad(const Rect& r, Fire2D::Color color) {
                                RHI::BufferAccess::Static, "primitive.quad");
 }
 
+std::unique_ptr<Mesh> Quad3D(const Rect& r, Fire2D::Color color) {
+    // Идентично Quad, но Vec3 position (z=0) - совместимо с built-in vec3
+    // шейдерами (Line/Sprite/Standard3D) после Phase 1 vertex-layout миграции.
+    std::array<Vertex3D, 4> v{ {
+        { { r.Left(),  r.Bottom(), 0.0f }, { 0.0f, 0.0f }, color },
+        { { r.Right(), r.Bottom(), 0.0f }, { 1.0f, 0.0f }, color },
+        { { r.Right(), r.Top(),    0.0f }, { 1.0f, 1.0f }, color },
+        { { r.Left(),  r.Top(),    0.0f }, { 0.0f, 1.0f }, color },
+    } };
+    std::array<uint16_t, 6> idx{ 0, 1, 2, 0, 2, 3 };
+    return Mesh::CreateIndexed(std::span{ v }, std::span{ idx },
+                               RHI::BufferAccess::Static, "primitive.quad3d");
+}
+
 std::unique_ptr<Mesh> Circle(Vec2 center, float radius, int segments, Fire2D::Color color) {
     if (segments < 3) segments = 3;
 
