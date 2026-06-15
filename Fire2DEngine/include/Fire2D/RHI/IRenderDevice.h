@@ -136,6 +136,18 @@ public:
     // в шейдере.
     virtual void ResolveRenderTarget(IRenderTarget* rt) = 0;
 
+    // --- Readback ---------------------------------------------------------
+    // Читает прямоугольник пикселей color-attachment'а ТЕКУЩЕГО bound
+    // framebuffer (RT через BindRenderTarget, либо backbuffer) в out как RGBA8
+    // (4 байта/пиксель, w*h*4 байт). Координаты в пикселях, origin = bottom-left
+    // (GL-конвенция; см. Origin() - для top-down используй IO::FlipPixelsY).
+    // Для render-тестов, скриншотов, editor-preview. Default no-op (out не
+    // трогается) - backend'ы без readback безопасны; caller сам зануляет буфер.
+    virtual void ReadPixelsRGBA8(uint32_t x, uint32_t y, uint32_t w, uint32_t h,
+                                 void* out) {
+        (void)x; (void)y; (void)w; (void)h; (void)out;
+    }
+
     // --- Draw -------------------------------------------------------------
     virtual void BindPipeline(IPipeline* pipeline) = 0;
     virtual void BindVertexBuffer(IBuffer* buffer) = 0;

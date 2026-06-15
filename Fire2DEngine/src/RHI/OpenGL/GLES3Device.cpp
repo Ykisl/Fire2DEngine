@@ -865,6 +865,12 @@ void GLES3Device::Clear(uint32_t flags) {
     if (flags & ClearFlag_Depth) glDepthMask(prevDepthMask);
 }
 
+void GLES3Device::ReadPixelsRGBA8(uint32_t x, uint32_t y, uint32_t w, uint32_t h, void* out) {
+    if (!out || w == 0 || h == 0) return;
+    glReadPixels((GLint)x, (GLint)y, (GLsizei)w, (GLsizei)h,
+                 GL_RGBA, GL_UNSIGNED_BYTE, out);
+}
+
 void GLES3Device::ApplyBlendState(const BlendState& bs) {
     if (bs.enabled) {
         glEnable(GL_BLEND);
