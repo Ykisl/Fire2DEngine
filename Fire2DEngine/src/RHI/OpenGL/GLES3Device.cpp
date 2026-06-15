@@ -848,7 +848,21 @@ void GLES3Device::Clear(uint32_t flags) {
     if (flags & ClearFlag_Color)   mask |= GL_COLOR_BUFFER_BIT;
     if (flags & ClearFlag_Depth)   mask |= GL_DEPTH_BUFFER_BIT;
     if (flags & ClearFlag_Stencil) mask |= GL_STENCIL_BUFFER_BIT;
-    if (mask) glClear(mask);
+    if (!mask) return;
+
+    // glClear(GL_DEPTH_BUFFER_BIT) гейтится через glDepthMask: если предыдущий
+    // state оставил write-маску GL_FALSE (напр. UI/overlay-пасс с zwrite off в
+    // конце кадра), очистка depth была бы замаскирована в no-op - depth-буфер
+    // сцены не очистился бы между кадрами, opaque-3D накапливал бы stale-глубину
+    // (тот же класс бага, что у stencil-write-маски в ApplyStencilState).
+    // Форсим запись на время clear'а и восстанавливаем прежнюю маску.
+    GLboolean prevDepthMask = GL_TRUE;
+    if (flags & ClearFlag_Depth) {
+        glGetBooleanv(GL_DEPTH_WRITEMASK, &prevDepthMask);
+        glDepthMask(GL_TRUE);
+    }
+    glClear(mask);
+    if (flags & ClearFlag_Depth) glDepthMask(prevDepthMask);
 }
 
 void GLES3Device::ApplyBlendState(const BlendState& bs) {
