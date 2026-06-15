@@ -2008,17 +2008,24 @@ tileMaterial->SetPostFxOccluder(true); // кастом-меш (Mesh+Material, л
 - **Дефолт "black" = эффект везде**: маски нет (нет окклюдеров / не-GL backend /
   сбой RT) → `_PostFxMask` чёрная → эффект применяется ко всему (pre-feature
   поведение). Шейдеры без `_PostFxMask` не затрагиваются (bind по имени - no-op).
-- **Метит ВЕСЬ quad/меш** (без alpha-теста, fixed-function) - для непрозрачных/
-  прямоугольных окклюдеров; у спрайта с прозрачными краями будет прямоугольный
-  ореол без эффекта. Per-alpha окклюзия потребовала бы alpha-тест pass (сломал бы
-  no-shader-change инвариант) - вне v1.
+- **Whole-quad по умолчанию** (без alpha-теста, fixed-function) - дёшево и shader-
+  agnostic; для непрозрачных/прямоугольных окклюдеров. У спрайта с прозрачными
+  краями был бы прямоугольный ореол - для этого есть **per-pixel toggle**:
+  - `SpriteRenderer::occluderAlphaTest = true` (opt-in): occluder-спрайт рисуется
+    ALPHA_TEST-вариантом built-in Sprite-шейдера (discard при alpha<0.5) - discard'-
+    нутые фрагменты не пишут stencil → маска по форме спрайта. Цена: цвет окклюдера
+    тоже alpha-tested (жёсткие края) - норм для cutout-террейна. (С кастомным
+    `sr->material` флаг игнор - см. ниже.)
+  - **Кастомный шейдер/меш-окклюдер**: per-pixel БЕСПЛАТНО - просто `discard`
+    прозрачные фрагменты в своём шейдере (отброшенный фрагмент не доходит до записи
+    stencil). Движку ничего делать не надо; так же для кастом-cutoff (свой _Cutoff).
 - Маска R8, делит depth/stencil RB scene-RT (`CreateRenderTargetSharingDepthStencil`).
   sceneRT получает stencil только когда post активен; резолв безусловный (один
   дешёвый R8-квад). Бит 0 stencil зарезервирован (`Graphics::kPostFxOccluderBit`).
 - Файлы: `Graphics/OccluderStencil.{h,cpp}`, `Graphics/PostProcess/PostFxMask.{h,cpp}`,
   built-in `Shaders/MaskResolve.shader`. Демо: `Demos/WaterDemo` (передние блоки -
-  спрайт + кастом-меш окклюдеры; **клавиша M** - A/B "вода поверх блоков" vs "блоки
-  чёткие"). **ABI не менялся** (`_PostFxMask` - обычное property, bind по имени).
+  спрайт + кастом-меш + круг-cutout окклюдеры; **M** - A/B "вода поверх блоков", **N**
+  - per-pixel vs whole-quad на круге). **ABI не менялся** (`_PostFxMask` - property).
 
 ### Цвет / порядок / детали
 

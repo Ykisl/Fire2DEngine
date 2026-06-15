@@ -49,6 +49,10 @@ public:
 private:
     void EnsureInitialized();
     void Flush();
+    // Лениво создаёт built-in Sprite материал с ALPHA_TEST keyword (_Cutoff=0.5)
+    // для per-pixel occluder'ов (Sprite::occluderAlphaTest). Identity этого
+    // материала становится flush-key'ом → alpha-occluder'ы идут отдельным run'ом.
+    Material* EnsureOccluderAlphaMaterial();
 
     uint32_t m_MaxSprites;
     uint32_t m_Count = 0;
@@ -59,6 +63,7 @@ private:
     bool     m_NeedsVFlip  = false;
 
     std::shared_ptr<Material>        m_Material;     // batch default (built-in Sprite, либо SetMaterial)
+    std::shared_ptr<Material>        m_OccluderAlphaMaterial;  // built-in Sprite + ALPHA_TEST (per-pixel occluder), lazy
     std::unique_ptr<RHI::IBuffer>    m_VB;
     std::unique_ptr<RHI::IBuffer>    m_IB;
     std::vector<Vertex2D>            m_VertCPU;

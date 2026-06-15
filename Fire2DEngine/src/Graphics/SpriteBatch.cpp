@@ -92,6 +92,20 @@ void SpriteBatch::EnsureInitialized() {
     m_Initialized = true;
 }
 
+Material* SpriteBatch::EnsureOccluderAlphaMaterial() {
+    if (!m_OccluderAlphaMaterial) {
+        auto shader = BuiltinShaders::Sprite();
+        if (!shader) return nullptr;
+        m_OccluderAlphaMaterial = std::make_shared<Material>(shader);
+        m_OccluderAlphaMaterial->EnableKeyword("ALPHA_TEST");  // discard при alpha < _Cutoff
+        // _Cutoff=0.5 (вместо shader-дефолта 0.1) общий для ВСЕХ per-pixel
+        // occluder'ов батча - per-sprite cutoff невозможен без ломки батчинга;
+        // нужен особый порог → используй кастомный sr->material со своим _Cutoff.
+        m_OccluderAlphaMaterial->SetFloat("_Cutoff", 0.5f);
+    }
+    return m_OccluderAlphaMaterial.get();
+}
+
 void SpriteBatch::Begin() {
     EnsureInitialized();
     m_InBatch     = true;
@@ -134,11 +148,11 @@ void SpriteBatch::Flush() {
     // (srcColor=One вместо SrcAlpha): корректное компоновка без тёмной
     // окантовки по краям alpha. Весь батч = одна текстура (flush на её смене),
     // поэтому premul-ность постоянна для батча.
-    // ТОЛЬКО на batch-дефолтном (built-in Sprite) материале - это движковое
-    // удобство для встроенного шейдера. Кастом-материал управляет blend сам
-    // (baked в его .shader: additive/custom) - не клобберим его, даже если
-    // _MainTex premultiplied.
-    const bool premul = (mat == m_Material.get())
+    // ТОЛЬКО на batch-дефолтном built-in Sprite материале (обычном или ALPHA_TEST-
+    // варианте для per-pixel occluder'ов) - это движковое удобство для встроенного
+    // шейдера. Кастом-материал управляет blend сам (baked в его .shader:
+    // additive/custom) - не клобберим его, даже если _MainTex premultiplied.
+    const bool premul = (mat == m_Material.get() || mat == m_OccluderAlphaMaterial.get())
                      && m_CurTexture && m_CurTexture->IsPremultiplied();
 
     // Multi-pass loop: для встроенного Sprite shader pass всего один,
@@ -185,9 +199,20 @@ void SpriteBatch::Flush() {
 void SpriteBatch::Draw(const Sprite& s) {
     if (!m_InBatch) return;
     EnsureInitialized();
+    if (!m_Initialized) return;   // нет device - не строим device-зависимые материалы (incl ALPHA_TEST)
 
-    // Эффективный материал спрайта: per-sprite override или batch-дефолт.
-    const std::shared_ptr<Material>& eff = s.material ? s.material : m_Material;
+    // Эффективный материал спрайта: per-sprite override, иначе batch-дефолт.
+    // Per-pixel occluder (Sprite::occluderAlphaTest, без кастом-материала) →
+    // built-in ALPHA_TEST-материал: discard прозрачных фрагментов → они не пишут
+    // occluder-stencil → маска по форме спрайта. Identity материала = flush-key,
+    // поэтому alpha-occluder'ы автоматически идут отдельным run'ом. Если ALPHA_TEST-
+    // материал не создался - fallback на whole-quad (m_Material), graceful.
+    const bool alphaOcc = s.excludeFromPostFx && s.occluderAlphaTest && !s.material;
+    if (alphaOcc) EnsureOccluderAlphaMaterial();
+    const std::shared_ptr<Material>& eff =
+        s.material                                ? s.material
+      : (alphaOcc && m_OccluderAlphaMaterial)     ? m_OccluderAlphaMaterial
+                                                  : m_Material;
     // Occluder: per-instance флаг ИЛИ material-флаг (унифицировано с Mesh::Draw,
     // который смотрит Material::IsPostFxOccluder). Постоянен внутри run'а
     // (материал - flush-key, текстура тоже).

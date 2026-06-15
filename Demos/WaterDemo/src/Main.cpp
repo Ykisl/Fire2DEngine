@@ -15,10 +15,12 @@
 // тинт+рефракцию. Одна фича: вода-поверх-блоков + рефракция-фона + тинт.
 //
 // Управление: 1 - toggle water on/off; M - toggle occluder mask (A/B "вода
-// поверх блоков" vs "блоки чёткие").
+// поверх блоков" vs "блоки чёткие"); N - toggle per-pixel маску круг-окклюдера
+// (occluderAlphaTest: маска по кругу vs прямоугольный ореол).
 
 #include <Fire2D/Fire2D.h>
 
+#include <cstdint>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -46,6 +48,47 @@ SpriteRenderer* SpawnOccluderBlock(Scene* sc, Vec2 pos, Vec2 size, Color col) {
     go->layer = 10;
     auto* sr = go->GetComponent<SpriteRenderer>();
     sr->excludeFromPostFx = true;
+    return sr;
+}
+
+// Процедурная круг-текстура с alpha (белый круг, прозрачный фон) - НЕпрямоугольный
+// окклюдер для демонстрации per-pixel маски (occluderAlphaTest).
+std::shared_ptr<Graphics::Texture> MakeCircleTexture() {
+    const int N = 64;
+    std::vector<std::uint8_t> px(static_cast<std::size_t>(N) * N * 4);
+    const float c = (N - 1) * 0.5f;
+    const float r = N * 0.46f;
+    for (int y = 0; y < N; ++y) {
+        for (int x = 0; x < N; ++x) {
+            const float dx = x - c, dy = y - c;
+            const float d  = std::sqrt(dx * dx + dy * dy);
+            float a = 1.0f - (d - (r - 1.0f)) / 2.0f;   // 2px мягкая кромка
+            if (a < 0.0f) a = 0.0f; else if (a > 1.0f) a = 1.0f;
+            std::uint8_t* p = &px[(static_cast<std::size_t>(y) * N + x) * 4];
+            p[0] = 255; p[1] = 255; p[2] = 255;
+            p[3] = static_cast<std::uint8_t>(a * 255.0f);
+        }
+    }
+    Graphics::TextureOptions o;
+    o.minFilter = RHI::TextureFilter::Linear;
+    o.magFilter = RHI::TextureFilter::Linear;
+    return Graphics::Texture::FromPixels(px.data(), N, N, RHI::PixelFormat::RGBA8, o);
+}
+
+// НЕпрямоугольный окклюдер (круг). occluderAlphaTest=true → маска по форме круга
+// (per-pixel), а не по bounding-box quad'у. Без alphaTest вода исключилась бы из
+// КВАДРАТА вокруг круга (прямоугольный "ореол без воды").
+SpriteRenderer* SpawnAlphaOccluder(Scene* sc, Vec2 pos, float size,
+                                   std::shared_ptr<Graphics::Texture> tex) {
+    auto* go = sc->Instantiate<GameObject>();
+    auto* sr = go->AddComponent<SpriteRenderer>();
+    sr->texture           = std::move(tex);
+    sr->size              = { size, size };
+    sr->color             = Color{ 0.85f, 0.45f, 0.30f, 1 };
+    sr->excludeFromPostFx = true;
+    sr->occluderAlphaTest = true;   // per-pixel (по кругу), не по quad'у
+    go->layer = 10;
+    go->transform.SetPosition(pos);
     return sr;
 }
 
@@ -116,23 +159,35 @@ private:
 };
 
 // M - тоглит occluder-маркировку на переднем террейне (A/B "вода поверх блоков"
-// vs "блоки чёткие поверх воды").
+// vs "блоки чёткие поверх воды"). N - тоглит per-pixel маску круг-окклюдера
+// (occluderAlphaTest: по кругу vs квадратный ореол).
 class MaskController : public GameObject {
 public:
-    MaskController(std::vector<SpriteRenderer*> blocks, std::vector<MeshOccluder*> meshes)
-        : m_Blocks(std::move(blocks)), m_Meshes(std::move(meshes)) {}
+    MaskController(std::vector<SpriteRenderer*> blocks, std::vector<MeshOccluder*> meshes,
+                   SpriteRenderer* circleOcc)
+        : m_Blocks(std::move(blocks)), m_Meshes(std::move(meshes)), m_CircleOcc(circleOcc) {}
     void OnUpdate(float) override {
-        if (!Input::IsKeyPressed(Input::Key::M)) return;
-        m_On = !m_On;
-        for (auto* sr : m_Blocks) if (sr) sr->excludeFromPostFx = m_On;
-        for (auto* mo : m_Meshes) if (mo) mo->SetOcclude(m_On);
-        FIRE2D_INFO(std::string("PostFx occluder mask: ") +
-                    (m_On ? "ON (передний террейн чёткий)" : "OFF (вода поверх всего)"));
+        if (Input::IsKeyPressed(Input::Key::M)) {
+            m_On = !m_On;
+            for (auto* sr : m_Blocks) if (sr) sr->excludeFromPostFx = m_On;
+            for (auto* mo : m_Meshes) if (mo) mo->SetOcclude(m_On);
+            FIRE2D_INFO(std::string("PostFx occluder mask: ") +
+                        (m_On ? "ON (передний террейн чёткий)" : "OFF (вода поверх всего)"));
+        }
+        if (m_CircleOcc && Input::IsKeyPressed(Input::Key::N)) {
+            m_AlphaTest = !m_AlphaTest;
+            m_CircleOcc->occluderAlphaTest = m_AlphaTest;
+            FIRE2D_INFO(std::string("Circle occluder: ") +
+                        (m_AlphaTest ? "per-pixel (маска по кругу)"
+                                     : "whole-quad (прямоугольный ореол)"));
+        }
     }
 private:
     std::vector<SpriteRenderer*> m_Blocks;
     std::vector<MeshOccluder*>   m_Meshes;
+    SpriteRenderer*              m_CircleOcc = nullptr;
     bool m_On = true;
+    bool m_AlphaTest = true;
 };
 
 class WaterScene : public Scene {
@@ -174,6 +229,12 @@ public:
         occMeshes.push_back(Instantiate<MeshOccluder>(
             Rect{ 4.0f, -3.5f, 1.4f, 5.5f }, Color{ 0.30f, 0.34f, 0.40f, 1 }));
 
+        // НЕпрямоугольный окклюдер (круг, alpha-cutout) - per-pixel маска
+        // (occluderAlphaTest=true): вода исключается по форме КРУГА, без
+        // квадратного ореола. N переключает per-pixel vs whole-quad.
+        SpriteRenderer* circleOcc =
+            SpawnAlphaOccluder(this, { -0.2f, 0.4f }, 2.6f, MakeCircleTexture());
+
         // --- Water post-эффект ---
         Graphics::MaterialEffect* fx = nullptr;
         if (auto shader = Assets::LoadShader("fres://Water")) {
@@ -188,7 +249,7 @@ public:
             FIRE2D_ERROR("WaterDemo: failed to load fres://Water");
         }
         Instantiate<WaterController>(fx);
-        Instantiate<MaskController>(occBlocks, occMeshes);
+        Instantiate<MaskController>(occBlocks, occMeshes, circleOcc);
     }
 };
 

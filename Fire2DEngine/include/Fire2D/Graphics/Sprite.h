@@ -26,6 +26,12 @@ struct Sprite {
     // _MainTex; a_Pos = world-позиция (батч строит world-space quad'ы) - VS может
     // прокинуть её варьингом. Flush-key батча (отдельный draw call на смене).
     std::shared_ptr<Material> material;
+    // Post-fx occluder per-pixel ("маска по рендеру"): когда true И спрайт -
+    // occluder (excludeFromPostFx) И материал встроенный (material==null), маска
+    // следует alpha спрайта (ALPHA_TEST discard) вместо всего quad'а. С кастомным
+    // material per-pixel определяет твой шейдер сам (discard прозрачных). См.
+    // SpriteRenderer::occluderAlphaTest.
+    bool  occluderAlphaTest = false;
     Vec2  position = { 0.0f, 0.0f };
     Vec2  size     = { 1.0f, 1.0f };
     Vec2  origin   = { 0.5f, 0.5f };

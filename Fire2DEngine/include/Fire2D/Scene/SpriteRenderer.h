@@ -63,9 +63,21 @@ public:
     // post-эффекта - пишет occluder-stencil-бит в scene-проходе, post-шейдер
     // через _PostFxMask возвращает по нему нетронутую сцену. Идиома: передний
     // solid-террейн `sr->excludeFromPostFx = true;` остаётся чётким поверх воды.
-    // NB: метит ВЕСЬ quad (без alpha-теста) - для непрозрачных/прямоугольных
-    // окклюдеров; у спрайта с прозрачными краями появится прямоугольный ореол.
+    // NB: по умолчанию метит ВЕСЬ quad (без alpha-теста). Для per-pixel ("маски
+    // по рендеру") - occluderAlphaTest ниже.
     bool excludeFromPostFx = false;
+
+    // Per-pixel occluder mask ("маска по рендеру", opt-in). Когда true И спрайт
+    // помечен excludeFromPostFx И БЕЗ кастомного material - occluder-маска (и
+    // отрисовка) следует alpha спрайта: движок рисует occluder ALPHA_TEST-
+    // вариантом Sprite-шейдера (discard при alpha<0.5), discard'нутые фрагменты
+    // не пишут occluder-stencil → маска по форме спрайта, без прямоугольного
+    // ореола вокруг прозрачных краёв. Цена: цвет окклюдера тоже становится alpha-
+    // tested (жёсткие края) - норм для cutout-террейна. С КАСТОМНЫМ material флаг
+    // игнорируется: per-pixel определяет твой шейдер сам (`discard` прозрачных
+    // фрагментов - отброшенный фрагмент не пишет stencil). default false =
+    // whole-quad (дёшево, shader-agnostic).
+    bool occluderAlphaTest = false;
 
     // Pseudo-3D rotation (CPU-side в SpriteBatch). См. Graphics::Sprite.
     //   yaw   - Y-axis spin (card flip, coin)

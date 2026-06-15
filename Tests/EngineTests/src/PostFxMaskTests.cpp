@@ -80,12 +80,14 @@ void RunPostFxMaskTests() {
     {
         Graphics::Sprite sp;
         CHECK(!sp.excludeFromPostFx);                         // дефолт false (opt-in)
+        CHECK(!sp.occluderAlphaTest);                         // дефолт false (whole-quad)
         sp.excludeFromPostFx = true;
         CHECK(sp.excludeFromPostFx);
     }
     {
         SpriteRenderer sr;
         CHECK(!sr.excludeFromPostFx);                         // дефолт false
+        CHECK(!sr.occluderAlphaTest);                         // дефолт false (whole-quad, backward-compat)
     }
 
     // ---------- PostProcessContext::mask() дефолт ----------
