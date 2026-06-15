@@ -47,6 +47,16 @@ function(fire2d_add_font)
         set(_asset "${CMAKE_CURRENT_SOURCE_DIR}/${F2DF_ASSET}")
     endif()
 
+    # Bidirectional dedup: skip если файл уже cook'нут (см. Fire2DAssets.cmake).
+    _fire2d_check_already_registered(${F2DF_TARGET} "${_asset}" _already)
+    if(_already)
+        return()
+    endif()
+
+    # Регистрируем — fire2d_add_assets skip'ает уже обработанные файлы.
+    set_property(TARGET ${F2DF_TARGET} APPEND
+                 PROPERTY FIRE2D_REGISTERED_ASSETS "${_asset}")
+
     get_filename_component(_basename "${_asset}" NAME_WE)
     # OUTPUT_DIR: по умолчанию per-target `library/` - стандартная
     # convention для cooked-assets. fire2d_add_pack автоматически читает

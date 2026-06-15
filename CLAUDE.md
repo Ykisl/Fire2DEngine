@@ -1004,10 +1004,54 @@ bin/<MyDemo>.fres                       ← shipped bundle
 
 ### CMake helper
 
+Два paradigm'а:
+- **Umbrella `fire2d_add_assets`** (recommended) — сканит SOURCE_DIR, dispatch'ит
+  cooker'ы автоматом по расширению, читает `.meta` siblings для per-file overrides.
+  Минимум boilerplate в CMakeLists.
+- **Low-level explicit `fire2d_add_<font/shader/textures/...>`** — для тонкого
+  контроля (cooker args, custom OUTPUT_DIR, embedded vs external mode, asset вне
+  стандартного assets/ layout'а).
+
 Все cooked-helpers по умолчанию пишут в per-target `${CMAKE_CURRENT_BINARY_DIR}/
 library/` и регистрируют output через `FIRE2D_PACK_DEPS`, поэтому
 `fire2d_add_pack` без аргументов автоматом подбирает их (плюс корректный build-
-order). Передавай `OUTPUT_DIR` только для loose-file deployment (без bundle):
+order).
+
+#### Pattern A: `fire2d_add_assets` (umbrella)
+
+```cmake
+add_executable(DemoMyDemo src/Main.cpp)
+target_link_libraries(DemoMyDemo PRIVATE Fire2D::Engine)
+
+# Один scan-call закрывает все стандартные cookers (.shader, .font, .manifest,
+# .spriteatlas, .sprite, .png/.jpg/.tga/.bmp). Unknown extensions (.ogg/.wav/etc) —
+# auto-raw copy в library/. Per-file overrides через `<file>.meta` (см. ниже).
+fire2d_add_assets(TARGET     DemoMyDemo
+                  SOURCE_DIR assets
+                  [EXCLUDE   <regex>])   # relative-path regex skip
+
+fire2d_add_pack(TARGET DemoMyDemo)        # default SOURCES = library/
+```
+
+**`.meta` файлы (sibling per-asset):**
+```
+// assets/Sprites/Player.png.meta — per-file image options
+mipmaps  true
+srgb     true
+
+// assets/Raw/Config.shader.meta — keep shader source as-is in bundle
+pack     raw       // cook (default) | raw (copy as-is) | skip (don't pack)
+```
+
+Файлы с `pack skip` полностью игнорируются. С `pack raw` копируются в `library/`
+как есть (entry в bundle с original name). `pack cook` (default) — dispatch к
+cooker'у по расширению.
+
+Когда `fire2d_add_assets` вызван, на target ставится свойство
+`FIRE2D_ASSETS_HANDLED=ON`, и `fire2d_add_pack` skip'ает default safety-net
+`EXCLUDE_EXT` (assets уже отфильтровал всё лишнее).
+
+#### Pattern B: low-level explicit
 
 ```cmake
 add_executable(DemoMyDemo src/Main.cpp)
@@ -1022,12 +1066,20 @@ fire2d_add_textures(TARGET     DemoMyDemo
                     MIPMAPS)
 
 # Default SOURCES = library/. Для не-cooked файлов (audio и т.п.) — добавь
-# assets/ и отсеки source-форматы которые уже cooked'ом заменены.
+# assets/ и отсеки source-форматы которые уже cooked'ом заменены. (Default
+# EXCLUDE_EXT в fire2d_add_pack уже включает все Fire2D source-форматы как
+# safety net — этот ручной EXCLUDE_EXT тут для совместимости и наглядности.)
 fire2d_add_pack(TARGET      DemoMyDemo
                 SOURCES     "${CMAKE_CURRENT_BINARY_DIR}/library" assets
-                EXCLUDE_EXT .font .png .jpg .jpeg .tga .bmp)
+                EXCLUDE_EXT .png .jpg .jpeg .tga .bmp)
 # Опции: [OUTPUT path] [NAME logical] [EXTERNAL] [STRIP_EXT ...]
 ```
+
+Mix-style **тоже OK** — можно вызвать explicit `fire2d_add_shader(MODE EMBED)`
+для одного шейдера, потом `fire2d_add_assets(SOURCE_DIR assets)` для остального.
+Explicit регистрирует свой input в `FIRE2D_REGISTERED_ASSETS`, assets его skip'ает
+(no double-cook). Live примеры: `Demos/UiDemo` (umbrella) vs `Demos/SpriteMaterialDemo`
+(low-level explicit) — оба собирают идентичный .fres.
 
 `SOURCES` принимает несколько папок - мерж по relative path. Дубликаты
 overlay'ятся (последний выигрывает) - позволяет cooked'у перекрывать source.

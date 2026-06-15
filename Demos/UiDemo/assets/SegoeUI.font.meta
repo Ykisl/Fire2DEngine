@@ -1,0 +1,6 @@
+// SegoeUI.font ссылается на C:/Windows/Fonts/segoeui.ttf — Windows-only.
+// На Windows сборка через explicit fire2d_add_font (ранее в CMakeLists), который
+// зарегистрирует файл в FIRE2D_REGISTERED_ASSETS, и fire2d_add_assets его skip'нет.
+// На не-Windows этот meta делает fire2d_add_assets skip'ом по-default'у,
+// предотвращая ошибку сборки от отсутствующего TTF.
+pack skip

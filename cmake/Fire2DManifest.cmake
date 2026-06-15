@@ -40,6 +40,16 @@ function(fire2d_add_manifest)
         set(_asset "${CMAKE_CURRENT_SOURCE_DIR}/${F2DM_ASSET}")
     endif()
 
+    # Bidirectional dedup: skip если файл уже cook'нут (см. Fire2DAssets.cmake).
+    _fire2d_check_already_registered(${F2DM_TARGET} "${_asset}" _already)
+    if(_already)
+        return()
+    endif()
+
+    # Регистрируем — fire2d_add_assets skip'ает уже обработанные файлы.
+    set_property(TARGET ${F2DM_TARGET} APPEND
+                 PROPERTY FIRE2D_REGISTERED_ASSETS "${_asset}")
+
     # OUTPUT_DIR default = library/ (см. fire2d_add_font для convention).
     if(NOT F2DM_OUTPUT_DIR)
         set(F2DM_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/library")

@@ -2,38 +2,30 @@ add_executable(DemoUiDemo src/Main.cpp)
 target_link_libraries(DemoUiDemo PRIVATE Fire2D::Engine)
 set_target_properties(DemoUiDemo PROPERTIES OUTPUT_NAME "UiDemo")
 
-# Все cooked-артефакты пишутся в library/ по дефолту (см. cmake/Fire2D*.cmake).
-# fire2d_add_pack автоматом подбирает их через target property FIRE2D_PACK_DEPS.
-
-# Декларативный font asset (assets/SegoeUI.font) → library/SegoeUI.fnt.
-# Source ссылка на segoeui.ttf - Windows-абсолютный путь, поэтому только под Win.
+# === Asset pipeline через fire2d_add_assets (umbrella scanner) ===
+#
+# fire2d_add_assets recursively сканит assets/ и dispatch'ит cooker'ы по
+# расширению + опционально читает .meta sibling-файлы для per-file overrides.
+# Mips/SRGB/PREMUL/skip-mode задаются через .meta (см. SegoeUI.font.meta,
+# Sprites/TestCircle.png.meta как примеры).
+# AtlasSrc/ исключаем regex'ом - эти PNG'ы консумятся через shapes.spriteatlas,
+# не cook'аются как standalone textures.
+#
+# SegoeUI.font: на Windows cook'ается explicit'ом (Windows-абсолютный путь к
+# segoeui.ttf); на других платформах SegoeUI.font.meta { pack skip } делает
+# fire2d_add_assets no-op для этого файла.
 if(WIN32)
-    fire2d_add_font(TARGET DemoUiDemo
-                    ASSET  assets/SegoeUI.font)
+    fire2d_add_font(TARGET DemoUiDemo ASSET assets/SegoeUI.font)
 endif()
 
-# Bulk-bake assets/Sprites/*.png → library/Sprites/*.ftex с mipmaps.
-# AtlasSrc/ исключаем - этот PNG'ы идут только в .spriteatlas.
-fire2d_add_textures(TARGET     DemoUiDemo
-                    SOURCE_DIR assets
-                    MIPMAPS
-                    EXCLUDE    "AtlasSrc/")
+fire2d_add_assets(TARGET     DemoUiDemo
+                  SOURCE_DIR assets
+                  EXCLUDE    "AtlasSrc/")
 
-# Bake .spriteatlas → .fsa + _atlas.ftex.
-fire2d_add_spriteatlases(TARGET     DemoUiDemo
-                          SOURCE_DIR assets)
-
-# Text manifest → binary .fam.
-fire2d_add_manifest(TARGET DemoUiDemo
-                    ASSET  assets/main.manifest)
-
-# Pack: SOURCES = library/ (cooked) + assets (для не-cooked файлов типа .ogg).
-# EXCLUDE_EXT отсекает source-форматы из assets/ - в .fres попадают только
-# cooked artefacts (.fnt/.ftex/.fam/.fsa) + raw assets (audio и т.п.).
-fire2d_add_pack(TARGET  DemoUiDemo
-                SOURCES "${CMAKE_CURRENT_BINARY_DIR}/library" assets
-                EXCLUDE_EXT .font .manifest .spriteatlas
-                            .png .jpg .jpeg .tga .bmp)
+# fire2d_add_pack: SOURCES default = library/ (куда assets всё положил).
+# fire2d_add_assets выставил FIRE2D_ASSETS_HANDLED на target → pack skip'ает
+# default safety-net EXCLUDE_EXT (всё уже отфильтровано на assets-этапе).
+fire2d_add_pack(TARGET DemoUiDemo)
 
 # Иконка приложения. Без ICON = дефолтная иконка движка (демонстрация хелпера):
 # на Windows пёчёт .ico/.rc (иконка .exe в Explorer) + window-override.

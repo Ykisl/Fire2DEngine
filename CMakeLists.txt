@@ -71,6 +71,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DManifest.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSpriteAtlases.cmake)
 # fire2d_add_sprite() / fire2d_add_sprites() - bake .sprite → .ftex + .fspr.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSprites.cmake)
+# fire2d_add_assets() - umbrella scanner + auto-cook dispatcher (.meta-aware).
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DAssets.cmake)
 # fire2d_add_icon() - иконка приложения (Fire2DIconc → .ico/.rc/.fico/favicon).
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DIcon.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DProjectSettings.cmake)

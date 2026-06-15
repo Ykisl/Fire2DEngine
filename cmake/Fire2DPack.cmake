@@ -33,14 +33,38 @@ function(fire2d_add_pack)
     set(_multi SOURCES EXCLUDE_EXT STRIP_EXT)
     cmake_parse_arguments(FP "${_opts}" "${_one}" "${_multi}" ${ARGN})
 
+    if(NOT FP_TARGET)
+        message(FATAL_ERROR "fire2d_add_pack: TARGET required")
+    endif()
+
     # Default strip-ext: cooked artefacts хранятся в .fres без расширения.
     # Пользователь может расширить через STRIP_EXT.
     list(APPEND FP_STRIP_EXT .fnt .ftex .fam .fsa .fgs .fspr)
     list(REMOVE_DUPLICATES FP_STRIP_EXT)
 
-    if(NOT FP_TARGET)
-        message(FATAL_ERROR "fire2d_add_pack: TARGET required")
+    # Default exclude-ext: Fire2D source-форматы НИКОГДА не должны попадать в
+    # .fres (cooked артефакты их заменяют). Safety net: если разработчик
+    # положил .shader/.font/etc в SOURCES dir, pack их отбросит.
+    #
+    # ИСКЛЮЧЕНИЕ: если на target вызван fire2d_add_assets - skip default
+    # exclude. Assets-pipeline уже отфильтровал source-файлы (либо cook'нул в
+    # library/, либо raw-copy'нул, либо skip'нул через .meta). Default exclude
+    # в этом случае избыточен и блокировал бы raw-режим для .shader/.font.
+    # Пользователь всё ещё может pass'ить explicit EXCLUDE_EXT - они работают
+    # независимо от safety net.
+    set(_assets_handled "")
+    if(TARGET ${FP_TARGET})
+        get_target_property(_assets_handled ${FP_TARGET} FIRE2D_ASSETS_HANDLED)
     endif()
+    # Explicit STREQUAL "ON" check - не truthy. Защита от случайного 'OFF'
+    # значения (которое в truthy-семантике зашло бы как TRUE и пропустило
+    # safety net).
+    if(NOT "${_assets_handled}" STREQUAL "ON")
+        list(APPEND FP_EXCLUDE_EXT
+            .shader .font .spriteatlas .sprite .manifest .projectsettings .meta
+            .png .jpg .jpeg .tga .bmp)
+    endif()
+    list(REMOVE_DUPLICATES FP_EXCLUDE_EXT)
     # Default SOURCES = per-target library/. fire2d_add_<X> по умолчанию
     # пишут туда, и FIRE2D_PACK_DEPS добавит правильный build-ordering.
     if(NOT FP_SOURCES)

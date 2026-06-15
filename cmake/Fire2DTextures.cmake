@@ -1,14 +1,18 @@
-# Fire2DTextures.cmake - bulk-bake PNG/JPG/TGA/BMP в .ftex.
+# Fire2DTextures.cmake - bake PNG/JPG/TGA/BMP в .ftex.
 #
-# Usage:
+# Usage (singular, per-file):
+#   fire2d_add_texture(TARGET <exe> ASSET <file.png>
+#                      [OUTPUT_DIR <dir>]
+#                      [REL_DIR <subdir>]        # relative dir внутри cooked-dir
+#                      [MIPMAPS] [SRGB] [PREMUL])
+#
+# Usage (bulk, scan SOURCE_DIR):
 #   fire2d_add_textures(TARGET     <exe-target>
 #                       SOURCE_DIR <dir>
-#                       OUTPUT_DIR <cooked-dir>
-#                       [MIPMAPS]                 # генерить mipchain
-#                       [SRGB]                    # пометить как sRGB
-#                       [PREMUL]                  # premultiplied alpha
+#                       [OUTPUT_DIR <cooked-dir>]
+#                       [MIPMAPS] [SRGB] [PREMUL]
 #                       [EXTENSIONS .png .jpg]    # default: png/jpg/jpeg/tga/bmp
-#                       [EXCLUDE <regex>])        # фильтр относ. пути
+#                       [EXCLUDE <regex>])
 #
 # Сканит SOURCE_DIR на configure-step, для каждого matching файла
 # регистрирует custom_command: Fire2DTexc.exe <src> → <cooked>/<relpath>.ftex.
@@ -17,6 +21,68 @@
 #
 # Затем fire2d_add_pack(SOURCES SOURCE_DIR cooked-dir) подхватит .ftex
 # из cooked-dir и упакует в .fres (с автоматическим STRIP_EXT .ftex).
+
+# Per-file texture cooker. Используется fire2d_add_assets (через .meta override
+# на конкретные файлы) и game-кодом для нестандартных одиночных текстур.
+function(fire2d_add_texture)
+    set(_opts MIPMAPS SRGB PREMUL)
+    set(_one TARGET ASSET OUTPUT_DIR REL_DIR)
+    cmake_parse_arguments(FT "${_opts}" "${_one}" "" ${ARGN})
+
+    if(NOT FT_TARGET OR NOT FT_ASSET)
+        message(FATAL_ERROR "fire2d_add_texture: TARGET и ASSET обязательны")
+    endif()
+    if(NOT TARGET Fire2DTexc)
+        message(FATAL_ERROR
+            "fire2d_add_texture: Fire2DTexc недоступен (FIRE2D_BUILD_TOOLS=OFF?).")
+    endif()
+
+    if(NOT IS_ABSOLUTE "${FT_ASSET}")
+        set(FT_ASSET "${CMAKE_CURRENT_SOURCE_DIR}/${FT_ASSET}")
+    endif()
+    if(NOT FT_OUTPUT_DIR)
+        set(FT_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/library")
+    elseif(NOT IS_ABSOLUTE "${FT_OUTPUT_DIR}")
+        set(FT_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/${FT_OUTPUT_DIR}")
+    endif()
+
+    # Bidirectional dedup: skip если файл уже cook'нут (см. Fire2DAssets.cmake).
+    _fire2d_check_already_registered(${FT_TARGET} "${FT_ASSET}" _already)
+    if(_already)
+        return()
+    endif()
+
+    get_filename_component(_stem "${FT_ASSET}" NAME_WE)
+    if(FT_REL_DIR)
+        set(_out "${FT_OUTPUT_DIR}/${FT_REL_DIR}/${_stem}.ftex")
+    else()
+        set(_out "${FT_OUTPUT_DIR}/${_stem}.ftex")
+    endif()
+
+    set(_extra)
+    if(FT_MIPMAPS)
+        list(APPEND _extra "--mipmaps")
+    endif()
+    if(FT_SRGB)
+        list(APPEND _extra "--srgb")
+    endif()
+    if(FT_PREMUL)
+        list(APPEND _extra "--premul")
+    endif()
+
+    add_custom_command(
+        OUTPUT  "${_out}"
+        COMMAND $<TARGET_FILE:Fire2DTexc>
+                --input "${FT_ASSET}" --output "${_out}" ${_extra}
+        DEPENDS "${FT_ASSET}" Fire2DTexc
+        COMMENT "Fire2DTexc: ${_stem}.ftex"
+        VERBATIM
+    )
+    set_property(TARGET ${FT_TARGET} APPEND PROPERTY FIRE2D_PACK_DEPS "${_out}")
+    # Регистрируем — fire2d_add_assets skip'ает уже обработанные файлы.
+    set_property(TARGET ${FT_TARGET} APPEND
+                 PROPERTY FIRE2D_REGISTERED_ASSETS "${FT_ASSET}")
+endfunction()
 
 function(fire2d_add_textures)
     set(_opts MIPMAPS SRGB PREMUL)
@@ -54,6 +120,7 @@ function(fire2d_add_textures)
         list(APPEND _globs "${FT_SOURCE_DIR}/*${_e}")
     endforeach()
     file(GLOB_RECURSE _src_files LIST_DIRECTORIES FALSE ${_globs})
+    list(SORT _src_files)
 
     set(_extra_args)
     if(FT_MIPMAPS)
@@ -66,6 +133,12 @@ function(fire2d_add_textures)
         list(APPEND _extra_args "--premul")
     endif()
 
+    # Снимок уже-cook'нутых файлов для per-file dedup'а внутри loop.
+    get_target_property(_registered ${FT_TARGET} FIRE2D_REGISTERED_ASSETS)
+    if(NOT _registered)
+        set(_registered "")
+    endif()
+
     set(_all_texture_outputs)
     foreach(_src IN LISTS _src_files)
         if(FT_EXCLUDE)
@@ -73,6 +146,10 @@ function(fire2d_add_textures)
             if(_rel_for_test MATCHES "${FT_EXCLUDE}")
                 continue()
             endif()
+        endif()
+        # Bidirectional dedup: skip если уже cook'нут другим макросом.
+        if("${_src}" IN_LIST _registered)
+            continue()
         endif()
 
         file(RELATIVE_PATH _rel "${FT_SOURCE_DIR}" "${_src}")
@@ -95,6 +172,9 @@ function(fire2d_add_textures)
             VERBATIM
         )
         list(APPEND _all_texture_outputs "${_out}")
+        # Регистрируем — fire2d_add_assets skip'ает уже обработанные файлы.
+        set_property(TARGET ${FT_TARGET} APPEND
+                     PROPERTY FIRE2D_REGISTERED_ASSETS "${_src}")
     endforeach()
 
     if(_all_texture_outputs)

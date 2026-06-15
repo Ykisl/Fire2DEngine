@@ -47,6 +47,12 @@ function(fire2d_add_sprite)
         set(FA_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/${FA_OUTPUT_DIR}")
     endif()
 
+    # Bidirectional dedup: skip если файл уже cook'нут (см. Fire2DAssets.cmake).
+    _fire2d_check_already_registered(${FA_TARGET} "${FA_ASSET}" _already)
+    if(_already)
+        return()
+    endif()
+
     get_filename_component(_stem "${FA_ASSET}" NAME_WE)
     set(_outTex  "${FA_OUTPUT_DIR}/${_stem}_image.ftex")
     set(_outFspr "${FA_OUTPUT_DIR}/${_stem}.fspr")
@@ -69,6 +75,9 @@ function(fire2d_add_sprite)
     add_dependencies(${FA_TARGET} ${_helper})
     set_property(TARGET ${FA_TARGET} APPEND
                  PROPERTY FIRE2D_PACK_DEPS "${_outTex}" "${_outFspr}")
+    # Регистрируем — fire2d_add_assets skip'ает уже обработанные файлы.
+    set_property(TARGET ${FA_TARGET} APPEND
+                 PROPERTY FIRE2D_REGISTERED_ASSETS "${FA_ASSET}")
 endfunction()
 
 function(fire2d_add_sprites)
@@ -97,6 +106,13 @@ function(fire2d_add_sprites)
     endif()
 
     file(GLOB_RECURSE _decls LIST_DIRECTORIES FALSE "${FA_SOURCE_DIR}/*.sprite")
+    list(SORT _decls)
+
+    # Снимок уже-cook'нутых файлов для per-file dedup'а в loop.
+    get_target_property(_registered ${FA_TARGET} FIRE2D_REGISTERED_ASSETS)
+    if(NOT _registered)
+        set(_registered "")
+    endif()
 
     set(_all_outputs)
     foreach(_decl IN LISTS _decls)
@@ -105,6 +121,10 @@ function(fire2d_add_sprites)
             if(_rel_for_test MATCHES "${FA_EXCLUDE}")
                 continue()
             endif()
+        endif()
+        # Bidirectional dedup: skip если уже cook'нут другим макросом.
+        if("${_decl}" IN_LIST _registered)
+            continue()
         endif()
         file(RELATIVE_PATH _rel "${FA_SOURCE_DIR}" "${_decl}")
         get_filename_component(_relDir "${_rel}" DIRECTORY)
@@ -133,6 +153,9 @@ function(fire2d_add_sprites)
             VERBATIM
         )
         list(APPEND _all_outputs "${_outTex}" "${_outFspr}")
+        # Регистрируем — fire2d_add_assets skip'ает уже обработанные файлы.
+        set_property(TARGET ${FA_TARGET} APPEND
+                     PROPERTY FIRE2D_REGISTERED_ASSETS "${_decl}")
     endforeach()
 
     if(_all_outputs)

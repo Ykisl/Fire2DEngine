@@ -64,6 +64,20 @@ function(fire2d_add_shader)
         set(_input "${F2DS_SHADER}")
     endif()
 
+    # Bidirectional dedup: skip если этот файл уже был cook'нут (e.g.
+    # fire2d_add_assets обработал его до нас) - предотвращает custom_command
+    # collision.
+    _fire2d_check_already_registered(${F2DS_TARGET} "${_input}" _already)
+    if(_already)
+        return()
+    endif()
+
+    # Регистрируем абсолютный путь в target property — fire2d_add_assets
+    # видит это и skip'ает автоматическую обработку этого файла (защита от
+    # double-cook'а при mixed explicit + auto-scan usage).
+    set_property(TARGET ${F2DS_TARGET} APPEND
+                 PROPERTY FIRE2D_REGISTERED_ASSETS "${_input}")
+
     if(F2DS_MODE STREQUAL "EMBED")
         # ---- .shader → .cpp с byte-массивом, встраивается в target ----
         set(_gen_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/shaders")
