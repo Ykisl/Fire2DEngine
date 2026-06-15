@@ -39,11 +39,15 @@ void CheckRoundTrip(const Graphics::Camera2D& cam, Vec2 world) {
 void RunPostProcessTests() {
     Test::Suite s("PostProcess");
 
-    // ---------- EngineConstants layout (u_InvViewProj append) ----------
+    // ---------- EngineConstants layout (u_InvViewProj + 3D-camera append) ----------
     // static_assert в заголовке уже гейтит компиляцию; дублируем рантайм-CHECK
     // как явную регрессию на размер/offset.
-    CHECK(sizeof(Graphics::EngineConstantsLayout) == 352);
-    CHECK(offsetof(Graphics::EngineConstantsLayout, u_InvViewProj) == 288);
+    // v10 (Phase 1 3D-pipeline): + u_CameraForward/Up/NearFarFovAspect = 400 байт.
+    CHECK(sizeof(Graphics::EngineConstantsLayout) == 400);
+    CHECK(offsetof(Graphics::EngineConstantsLayout, u_InvViewProj)      == 288);
+    CHECK(offsetof(Graphics::EngineConstantsLayout, u_CameraForward)    == 352);
+    CHECK(offsetof(Graphics::EngineConstantsLayout, u_CameraUp)         == 368);
+    CHECK(offsetof(Graphics::EngineConstantsLayout, u_NearFarFovAspect) == 384);
 
     // ---------- Camera2D::InverseViewProjection round-trip ----------
     // Сетка конфигов: position / rotation / zoom / aspect.

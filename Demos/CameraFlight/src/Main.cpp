@@ -143,7 +143,7 @@ public:
         for (const auto& p : m_Particles) {
             Graphics::Sprite s;
             s.texture  = m_Texture;
-            s.position = p.pos;
+            s.position = Vec3{ p.pos };
             s.size     = { p.size, p.size };
             s.rotation = p.rotation;
             s.color    = p.color;

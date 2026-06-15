@@ -71,6 +71,15 @@ public:
     void SetPostFxOccluder(bool v) { m_PostFxOccluder = v; }
     bool IsPostFxOccluder() const  { return m_PostFxOccluder; }
 
+    // Unity-style render queue. Scene::Render партиционирует объекты по
+    // renderQueue: <2500 = Opaque (front-to-back, ztest+zwrite), >=2500 =
+    // Transparent (back-to-front, ztest-only). Default 3000 (Transparent) -
+    // чтобы существующие материалы вели себя как до миграции (painter-sort,
+    // depth-write выкл - стандарт 2D). Геометрия без material (legacy/Tilemap/
+    // ShapeRenderer и т.п.) тоже считается Transparent.
+    void SetRenderQueue(int q) { m_RenderQueue = q; }
+    int  RenderQueue() const   { return m_RenderQueue; }
+
     // Сколько pass'ов у шейдера. Для single-pass = 1.
     uint32_t PassCount() const;
 
@@ -112,6 +121,11 @@ private:
     // Post-fx occluder render-state метка (см. SetPostFxOccluder). Чистый bool,
     // не участвует в UBO/reflection - читается только Mesh::Draw.
     bool                            m_PostFxOccluder = false;
+
+    // Unity-style render queue (см. SetRenderQueue). Default 3000 (Transparent)
+    // - совместимость с существующими 2D-материалами под новый 3-bucket Scene::
+    // Render. Чистое int-поле, не участвует в UBO.
+    int                             m_RenderQueue = 3000;
 };
 
 } // namespace Fire2D::Graphics

@@ -48,6 +48,7 @@ public:
     void Clear(uint32_t flags) override;
     void SetBlendState(const BlendState& blend) override { ApplyBlendState(blend); }
     void SetStencilState(const StencilState& stencil) override { ApplyStencilState(stencil); }
+    void SetDepthState(const DepthState& depth) override { ApplyDepthState(depth); }
     void BindRenderTarget(IRenderTarget* rt) override;
     void ResolveRenderTarget(IRenderTarget* rt) override;
 

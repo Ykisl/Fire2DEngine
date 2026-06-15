@@ -105,7 +105,7 @@ void Text::Render(RectTransform& rt, GraphicContext& ctx) {
                 } else {
                     Graphics::Sprite s;
                     s.texture  = font->Atlas();
-                    s.position = { (left + right) * 0.5f, (bot + top) * 0.5f };
+                    s.position = { (left + right) * 0.5f, (bot + top) * 0.5f, 0.0f };
                     s.size     = { right - left, top - bot };
                     s.origin   = { 0.5f, 0.5f };
                     s.rotation = 0.0f;

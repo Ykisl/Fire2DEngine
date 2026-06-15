@@ -53,7 +53,7 @@ public:
         auto draw = [&](Vec2 pos, Vec2 size, Color col) {
             Graphics::Sprite s;
             s.texture  = m_Tex;
-            s.position = pos;
+            s.position = Vec3{ pos };
             s.size     = size;
             s.color    = col;
             m_Batch.Draw(s);

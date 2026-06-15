@@ -29,7 +29,7 @@ void RunShaderBinaryTests() {
         CHECK(!sprite->subShaders.empty());
         CHECK(!sprite->subShaders[0].passes.empty());
         const auto& pass = sprite->subShaders[0].passes[0];
-        CHECK(pass.vertexLayout.stride == 32);   // matches Vertex2D
+        CHECK(pass.vertexLayout.stride == 36);   // matches Vertex3D (Vec3 pos + Vec2 uv + Vec4 color)
         bool hasMainTex = false;
         for (const auto& sb : pass.samplers) if (sb.name == "_MainTex") hasMainTex = true;
         CHECK(hasMainTex);

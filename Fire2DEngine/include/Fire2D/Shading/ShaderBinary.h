@@ -82,7 +82,12 @@ inline constexpr char     kShaderBinaryMagic[8] = { 'F','2','D','S','H','A','D',
 //     screen→world в post-fx шейдерах. Layout EngineConstants теперь 352 байта.
 //     Все v8 .fgs объявляют старый 288-байтный cbuffer против 352-байтного
 //     backing-буфера → невалидны, пересобрать ассеты (Fire2DShaderc).
-inline constexpr uint32_t kShaderBinaryVersion  = 9;
+// v10: + u_CameraForward / u_CameraUp / u_NearFarFovAspect в EngineConstants
+//     для Unity-like 3D-pipeline (Phase 1: perspective-камера, 3D-pos сцен).
+//     Layout EngineConstants теперь 400 байт (offset 352/368/384). Также
+//     встроенные Sprite/Line шейдеры теперь читают vec3 a_Pos вместо vec2 -
+//     SpriteBatch/LineBatch перешли на StandardVertex3DLayout.
+inline constexpr uint32_t kShaderBinaryVersion  = 10;
 
 // Под какую платформу скомпилирован blob. Один pass может нести blob'ы под
 // несколько targets - runtime выбирает соответствующий своему IRenderDevice.

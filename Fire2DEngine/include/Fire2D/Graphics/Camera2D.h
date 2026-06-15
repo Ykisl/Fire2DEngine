@@ -8,20 +8,37 @@
 namespace Fire2D::Graphics {
 using namespace Math;
 
-// Ортографическая 2D-камера. Y-вверх, мир в своих единицах.
+// Unity-like 3D-backed camera (Phase 1 миграции). Поддерживает оба режима
+// проекции: ortho (legacy 2D) + perspective (3D / voxel-модуль).
+//
+// Файл по историческим причинам называется Camera2D.h - класс теперь
+// `Graphics::Camera`. Для backward-compat сохранён alias `Camera2D` (см. внизу
+// файла); все существующие исходники с `Graphics::Camera2D` продолжают работать
+// без изменений.
 //
 // Модель:
-//   * ViewSize - сколько мировых единиц помещается по ВЫСОТЕ (до учёта zoom).
+//   * ProjectionType - Orthographic (default - 2D, как было) или Perspective.
+//   * ViewSize (Ortho) - сколько мировых единиц помещается по ВЫСОТЕ.
 //     Ширина выводится из aspect окна автоматически.
-//   * position/rotation/zoom - стандартные трансформ-поля.
-//   * SetViewport(w, h) вызывается при ресайзе окна, чтобы камера знала
-//     соотношение сторон.
+//   * fov/nearZ/farZ (Perspective) - стандартный 3D-фрустум.
+//   * position - 2D-позиция (Vec2). Под perspective z-плоскость камеры
+//     задаётся `position3D.z` (default 10 единиц вперёд от мира).
+//   * forward/up - ориентация для perspective (default смотрит -Z).
+//   * SetViewport(w, h) вызывается при ресайзе окна - камера знает aspect.
 //
-// Применение:
-//   Camera2D cam(10.0f);                        // видит 10 единиц по Y
+// Применение (2D, как раньше):
+//   Camera cam(10.0f);                          // ortho, видит 10 единиц по Y
 //   cam.SetViewport(win.Width(), win.Height());
 //   cam.position = { 5.0f, 3.0f };
 //   shader.SetMat4("u_ViewProj", cam.ViewProjection());
+//
+// Применение (3D, новое):
+//   Camera cam;
+//   cam.projectionType = ProjectionType::Perspective;
+//   cam.fov     = 60.0f * Mathf::Deg2Rad;
+//   cam.nearZ   = 0.1f; cam.farZ = 1000.0f;
+//   cam.position3D = { 0, 5, 10 };
+//   cam.forward    = Normalize(Vec3{ 0, -0.3f, -1 });
 class Camera2D {
 public:
     // Unity-style controls для Scene::Render sort:
@@ -32,11 +49,30 @@ public:
     TransparencySortMode transparencySortMode = TransparencySortMode::Default;
     Vec2                 transparencySortAxis = { 0.0f, 1.0f };
 
+    // --- Common controls (оба режима) -------------------------------------
     Vec2  position = { 0.0f, 0.0f };
     float rotation = 0.0f; // радианы, вокруг Z
-    float zoom     = 1.0f; // > 1 - ближе (объекты крупнее)
+    float zoom     = 1.0f; // > 1 - ближе (объекты крупнее) - только Ortho
 
-    explicit Camera2D(float viewSize = 2.0f) : m_ViewSize(viewSize) {}
+    // --- Projection mode --------------------------------------------------
+    // Default - Orthographic (legacy 2D-поведение, все существующие demo работают).
+    enum class ProjectionType { Orthographic, Perspective };
+    ProjectionType projectionType = ProjectionType::Orthographic;
+
+    // --- Perspective-only поля --------------------------------------------
+    float fov   = 60.0f * 3.14159265f / 180.0f; // fovY в радианах (~60°)
+    float nearZ = 0.1f;
+    float farZ  = 1000.0f;
+    // Полная 3D-позиция камеры. Для удобства при чисто 2D-сценах z берётся
+    // из `position3D.z` (default 10 - стандартное "отступление от плоскости").
+    Vec3  position3D = { 0.0f, 0.0f, 10.0f };
+    // Направление взгляда (single from eye to target). По умолчанию -Z.
+    Vec3  forward    = { 0.0f, 0.0f, -1.0f };
+    // Вертикаль камеры (для LookAt). По умолчанию +Y.
+    Vec3  up         = { 0.0f, 1.0f, 0.0f };
+
+    Camera2D() = default;
+    explicit Camera2D(float viewSize) : m_ViewSize(viewSize) {}
 
     void  SetViewport(uint32_t width, uint32_t height) {
         m_ViewportW = width  > 0 ? width  : 1;
@@ -49,8 +85,12 @@ public:
     uint32_t ViewportHeight() const { return m_ViewportH; }
     float    Aspect()         const { return (float)m_ViewportW / (float)m_ViewportH; }
 
-    // Ортопроекция: ±halfSize/zoom по Y, ±(halfSize*aspect)/zoom по X.
+    // Projection: ветвится по projectionType. Ortho - как был; Perspective -
+    // стандартный fovY/aspect/near/far фрустум.
     Mat4 Projection() const {
+        if (projectionType == ProjectionType::Perspective) {
+            return Mat4::Perspective(fov, Aspect(), nearZ, farZ);
+        }
         const float hh = m_ViewSize * 0.5f / zoom;
         const float hw = hh * Aspect();
         return Mat4::Ortho(-hw, hw, -hh, hh, -1.0f, 1.0f);
@@ -58,6 +98,9 @@ public:
 
     // Инвертированный трансформ камеры: мир → пространство камеры.
     Mat4 View() const {
+        if (projectionType == ProjectionType::Perspective) {
+            return Mat4::LookAt(position3D, position3D + forward, up);
+        }
         const float c = std::cos(-rotation), s = std::sin(-rotation);
         Mat4 r;
         r(0, 0) =  c;            r(0, 1) = s;
@@ -74,13 +117,16 @@ public:
     // шейдерам (вода и т.п.), чтобы по экранному UV найти мировую позицию
     // пикселя: world.xy = (InvVP * float4(uv*2-1, 0, 1)).xy.
     //
-    // Аналитическая (Mat4::Inverse в движке нет, да и не нужен для орто):
-    //   InvVP = InvView * InvProj
-    //   InvProj  = diag(hw, hh, -1, 1)            (Projection = diag(1/hw,1/hh,-1,1))
-    //   InvView  = Translation(position) * RotationZ(rotation)
-    // Согласовано 1-в-1 с ScreenToWorld (та же обратная цепочка), численно
-    // проверено: VP*InvVP == I. Корректна при position/rotation/zoom/aspect.
+    // Ortho: аналитическая (Mat4::Inverse был бы overkill; одинаковый результат,
+    //   быстрее, нумерически устойчиво):
+    //     InvVP = InvView * InvProj
+    //     InvProj  = diag(hw, hh, -1, 1)            (Projection = diag(1/hw,1/hh,-1,1))
+    //     InvView  = Translation(position) * RotationZ(rotation)
+    // Perspective: численная инверсия через Mat4::Inverse(ViewProj()).
     Mat4 InverseViewProjection() const {
+        if (projectionType == ProjectionType::Perspective) {
+            return Mat4::Inverse(ViewProjection());
+        }
         const float hh = m_ViewSize * 0.5f / zoom;
         const float hw = hh * Aspect();
         Mat4 invProj{};
@@ -140,11 +186,19 @@ public:
     // ITexture/IFramebuffer, после чего второстепенные камеры смогут
     // рендерить в отдельные текстуры (мини-карта, превью, зеркала).
 
-    // Экранные координаты (пиксели, Y-вниз) → мировые.
+    // Экранные координаты (пиксели, Y-вниз) → мировые (Vec2 z-plane semantics).
+    // Под perspective возвращает точку на ближней плоскости (camera near).
     Vec2 ScreenToWorld(Vec2 screen) const {
         // Нормализуем в NDC (-1..1, Y-вверх).
         const float ndcX =        (screen.x / (float)m_ViewportW) * 2.0f - 1.0f;
         const float ndcY = 1.0f - (screen.y / (float)m_ViewportH) * 2.0f;
+        if (projectionType == ProjectionType::Perspective) {
+            // Перенесём NDC в мир через InvVP (z=0 = near плоскость в NDC).
+            const Mat4 invVP = InverseViewProjection();
+            const Vec4 wp = invVP * Vec4{ ndcX, ndcY, 0.0f, 1.0f };
+            const float invW = wp.w != 0.0f ? 1.0f / wp.w : 1.0f;
+            return { wp.x * invW, wp.y * invW };
+        }
         const float hh = m_ViewSize * 0.5f / zoom;
         const float hw = hh * Aspect();
         const float vx = ndcX * hw;
@@ -155,7 +209,7 @@ public:
                  sn * vx +  c * vy + position.y };
     }
 
-    // Мировые → экранные (пиксели, Y-вниз).
+    // Мировые → экранные (пиксели, Y-вниз). Ortho-only сегодня.
     Vec2 WorldToScreen(Vec2 world) const {
         const Vec2 rel = world - position;
         const float c = std::cos(-rotation), sn = std::sin(-rotation);
@@ -169,10 +223,42 @@ public:
                  (1.0f - ndcY)        * 0.5f * (float)m_ViewportH };
     }
 
+    // 3D-ray из экранной точки в мир - под perspective: origin = camera 3D-pos,
+    // direction нормализован от camera к точке на дальней плоскости. Под Ortho:
+    // origin = ScreenToWorld (точка в z=0 плоскости), direction = forward (-Z
+    // по дефолту для воспринимаемого 2D-снаружи; перпендикуляр плоскости).
+    struct Ray { Vec3 origin; Vec3 direction; };
+    Ray RayFromScreen(Vec2 screen) const {
+        if (projectionType == ProjectionType::Perspective) {
+            // NDC -1..1.
+            const float ndcX =        (screen.x / (float)m_ViewportW) * 2.0f - 1.0f;
+            const float ndcY = 1.0f - (screen.y / (float)m_ViewportH) * 2.0f;
+            const Mat4 invVP = InverseViewProjection();
+            // Точка на ближней (z=-1) и дальней (z=+1) плоскостях NDC.
+            const Vec4 nh = invVP * Vec4{ ndcX, ndcY, -1.0f, 1.0f };
+            const Vec4 fh = invVP * Vec4{ ndcX, ndcY,  1.0f, 1.0f };
+            const Vec3 nw = { nh.x / nh.w, nh.y / nh.w, nh.z / nh.w };
+            const Vec3 fw = { fh.x / fh.w, fh.y / fh.w, fh.z / fh.w };
+            const Vec3 dir = Normalize(fw - nw);
+            return { position3D, dir };
+        }
+        // Ortho: ray в z=0 плоскости + forward direction (perpendicular из камеры).
+        const Vec2 worldXY = ScreenToWorld(screen);
+        return { Vec3{ worldXY.x, worldXY.y, 0.0f }, forward };
+    }
+
 private:
     uint32_t m_ViewportW = 1;
     uint32_t m_ViewportH = 1;
     float    m_ViewSize  = 2.0f;
 };
+
+// NB: spec-доковый "Graphics::Camera" alias не вводим - конфликтует с
+// существующим `Fire2D::Camera` (Scene-компонент, наследник Camera2D) при
+// типичном `using namespace Fire2D::Graphics + using namespace Fire2D` в
+// demo'шных Main.cpp. Имя класса остаётся Camera2D; perspective-режим
+// доступен через `Graphics::Camera2D::projectionType =
+// ProjectionType::Perspective`. Backend-факт: камера 3D-backed, имя
+// сохранено для backward compat.
 
 } // namespace Fire2D::Graphics

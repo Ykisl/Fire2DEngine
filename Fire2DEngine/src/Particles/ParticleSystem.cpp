@@ -336,7 +336,7 @@ void ParticleSystem::OnRender() {
 
         Graphics::Sprite s;
         s.texture  = tex;
-        s.position = p.position;
+        s.position = Math::Vec3{ p.position };   // explicit Vec2→Vec3 (z=0)
         s.size     = { finalSize, finalSize };
         s.origin   = { 0.5f, 0.5f };
         s.rotation = p.rotation;

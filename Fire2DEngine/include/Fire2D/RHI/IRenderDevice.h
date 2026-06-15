@@ -3,6 +3,7 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/RHI/BlendState.h"
+#include "Fire2D/RHI/DepthState.h"
 #include "Fire2D/RHI/StencilState.h"
 #include "Fire2D/RHI/RHITypes.h"
 #include "Fire2D/RHI/TextureOrigin.h"
@@ -118,6 +119,12 @@ public:
     // едет на ЛЮБОМ шейдере/vertex-layout'е). Default no-op для backend'ов,
     // которые не реализуют (маска просто не сформируется - best-effort).
     virtual void SetStencilState(const StencilState& stencil) { (void)stencil; }
+    // Переопределить depth-state поверх текущего pipeline'а (вне его baked
+    // RenderState), как SetBlendState/SetStencilState. Сбрасывается следующим
+    // BindPipeline. Нужно для 3-bucket pass'ов в Scene::Render (opaque ztest+
+    // zwrite, transparent ztest-only, UI off) без отдельных pipeline'ов на
+    // каждый материал. Default no-op для backend'ов, которые не реализуют.
+    virtual void SetDepthState(const DepthState& depth) { (void)depth; }
     // Сделать render target активным. nullptr - отрисовка идёт в backbuffer
     // (window default framebuffer). Auto-устанавливает viewport под размер RT;
     // для backbuffer'а пользователь сам вызывает SetViewport.

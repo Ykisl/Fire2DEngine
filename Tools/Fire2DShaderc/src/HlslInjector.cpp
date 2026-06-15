@@ -85,6 +85,9 @@ std::string BuildHlslPrefix(const ShaderAsset& asset) {
     o << "    float4   u_SinTime;\n";       // (sin(t/8), sin(t/4), sin(t/2), sin(t))
     o << "    float4   u_CosTime;\n";       // (cos(t/8), cos(t/4), cos(t/2), cos(t))
     o << "    column_major float4x4 u_InvViewProj;\n"; // inverse(ViewProj): clip→world (post-fx screen→world)
+    o << "    float4   u_CameraForward;\n";    // xyz = forward, w = pad (3D-camera direction)
+    o << "    float4   u_CameraUp;\n";         // xyz = up,      w = pad (3D-camera up)
+    o << "    float4   u_NearFarFovAspect;\n"; // (near, far, fovY rad, aspect) - perspective metadata
     o << "};\n\n";
 
     // -------------------------------------------------------------------

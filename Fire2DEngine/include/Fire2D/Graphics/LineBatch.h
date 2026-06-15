@@ -4,7 +4,7 @@
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/LineJoin.h"
 #include "Fire2D/Graphics/Stroke.h"
-#include "Fire2D/Graphics/Vertex2D.h"
+#include "Fire2D/Graphics/Vertex3D.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
 #include "Fire2D/RHI/IBuffer.h"
@@ -98,7 +98,7 @@ private:
     bool     m_Initialized = false;
     bool     m_InBatch     = false;
 
-    std::vector<Vertex2D>        m_VertCPU;   // 4 вершины на линию
+    std::vector<Vertex3D>        m_VertCPU;   // 4 вершины на линию (z=0 по умолчанию)
     std::shared_ptr<Material>    m_DefaultMaterial; // built-in Line shader
     std::shared_ptr<Material>    m_Material;        // current active (default or user-set)
     std::unique_ptr<RHI::IBuffer> m_VB;

@@ -38,7 +38,7 @@ public:
             if (!t) return;
             Graphics::Sprite s;
             s.texture  = t;
-            s.position = pos;
+            s.position = Vec3{ pos };
             s.size     = { 4.0f, 4.0f };   // крупно + linear-фильтр → край виден
             s.color    = Color::White();
             m_Batch.Draw(s);

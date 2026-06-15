@@ -3,6 +3,7 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Math/Mat4.h"
 #include "Fire2D/Math/Vec2.h"
+#include "Fire2D/Math/Vec4.h"
 #include "Fire2D/RHI/IBuffer.h"
 
 #include <cstddef>
@@ -12,6 +13,7 @@ namespace Fire2D::Graphics {
 
 using Math::Mat4;
 using Math::Vec2;
+using Math::Vec4;
 
 // std140 layout движкового UBO. Поля и их offset'ы фиксированы и должны
 // точно совпадать с тем, что Fire2DShaderc инжектит в HLSL prefix:
@@ -27,33 +29,42 @@ using Math::Vec2;
 //       float4   u_Resolution;  // (w, h, 1/w, 1/h)
 //       float4   u_SinTime;     // (sin(t/8), sin(t/4), sin(t/2), sin(t))
 //       float4   u_CosTime;     // (cos(t/8), cos(t/4), cos(t/2), cos(t))
-//       float4x4 u_InvViewProj; // inverse(ViewProj): clip(NDC) → world
+//       float4x4 u_InvViewProj;     // inverse(ViewProj): clip(NDC) → world
+//       float4   u_CameraForward;   // xyz=forward, w=pad (Unity-like 3D pipeline)
+//       float4   u_CameraUp;        // xyz=up, w=pad
+//       float4   u_NearFarFovAspect;// x=near, y=far, z=fovY (rad), w=aspect
 //   };
 //
 // Любое изменение layout'а ломает совместимость с уже скомпилированными
 // .fgs - поднимай Shading::kShaderBinaryVersion в этом случае.
 struct EngineConstantsLayout {
-    Mat4 u_ViewProj      {};   // offset 0   (64 bytes)
-    Mat4 u_View          {};   // offset 64  (64 bytes)
-    Mat4 u_Projection    {};   // offset 128 (64 bytes)
-    Vec2 u_CameraPos     {};   // offset 192 (8 bytes)
-    Vec2 _engine_pad0    {};   // offset 200 (8 bytes)
-    Math::Vec4 u_Time       {};   // offset 208 (16 bytes)
-    Math::Vec4 u_DeltaTime  {};   // offset 224 (16 bytes)
-    Math::Vec4 u_Resolution {};   // offset 240 (16 bytes)
-    Math::Vec4 u_SinTime    {};   // offset 256 (16 bytes)
-    Math::Vec4 u_CosTime    {};   // offset 272 (16 bytes)
-    Mat4 u_InvViewProj   {};   // offset 288 (64 bytes) - screen→world для post-fx
-    // total 352 bytes
+    Mat4 u_ViewProj           {};   // offset 0   (64 bytes)
+    Mat4 u_View               {};   // offset 64  (64 bytes)
+    Mat4 u_Projection         {};   // offset 128 (64 bytes)
+    Vec2 u_CameraPos          {};   // offset 192 (8 bytes)
+    Vec2 _engine_pad0         {};   // offset 200 (8 bytes)
+    Vec4 u_Time               {};   // offset 208 (16 bytes)
+    Vec4 u_DeltaTime          {};   // offset 224 (16 bytes)
+    Vec4 u_Resolution         {};   // offset 240 (16 bytes)
+    Vec4 u_SinTime            {};   // offset 256 (16 bytes)
+    Vec4 u_CosTime            {};   // offset 272 (16 bytes)
+    Mat4 u_InvViewProj        {};   // offset 288 (64 bytes) - screen→world для post-fx
+    Vec4 u_CameraForward      {};   // offset 352 (16 bytes) - 3D-camera forward.xyz
+    Vec4 u_CameraUp           {};   // offset 368 (16 bytes) - 3D-camera up.xyz
+    Vec4 u_NearFarFovAspect   {};   // offset 384 (16 bytes) - (near, far, fovY, aspect)
+    // total 400 bytes
 };
 
-// u_CosTime кончается на 288 (= 18*16, выровнено по 16); std140-выравнивание
-// mat4 = 16, поэтому u_InvViewProj ложится на offset 288 БЕЗ вставленного
-// паддинга - все прежние offset'ы неизменны, новый размер 352 (кратно 16).
-static_assert(sizeof(EngineConstantsLayout) == 352,
-              "EngineConstants layout must be exactly 352 bytes for std140");
+static_assert(sizeof(EngineConstantsLayout) == 400,
+              "EngineConstants layout must be exactly 400 bytes for std140");
 static_assert(offsetof(EngineConstantsLayout, u_InvViewProj) == 288,
-              "u_InvViewProj must append at offset 288 (zero std140 padding)");
+              "u_InvViewProj must be at offset 288 (zero std140 padding)");
+static_assert(offsetof(EngineConstantsLayout, u_CameraForward) == 352,
+              "u_CameraForward must append at offset 352");
+static_assert(offsetof(EngineConstantsLayout, u_CameraUp) == 368,
+              "u_CameraUp must be at offset 368");
+static_assert(offsetof(EngineConstantsLayout, u_NearFarFovAspect) == 384,
+              "u_NearFarFovAspect must be at offset 384");
 
 // Binding point - то же значение, что Fire2DShaderc записал в шейдер.
 inline constexpr uint32_t kEngineConstantsBinding   = 0;

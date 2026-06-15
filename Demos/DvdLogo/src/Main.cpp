@@ -96,7 +96,7 @@ public:
         m_Texture = MakeDvdLogoTexture();
 
         m_Sprite.texture  = m_Texture;
-        m_Sprite.position = { 0.0f, 0.0f };
+        m_Sprite.position = { 0.0f, 0.0f, 0.0f };
         m_Sprite.size     = { 6.0f, 6.0f * 35.0f / 83.0f };
         m_Sprite.color    = kPalette[0];
 
@@ -104,7 +104,10 @@ public:
     }
 
     void OnUpdate(float dt) override {
-        m_Sprite.position += m_Velocity * dt;
+        // m_Velocity - Vec2 (intrinsic 2D); sprite.position теперь Vec3 (Phase 1).
+        // Apply XY delta компонентно (z остаётся 0).
+        m_Sprite.position.x += m_Velocity.x * dt;
+        m_Sprite.position.y += m_Velocity.y * dt;
 
         const Rect bounds = m_Camera.VisibleWorldBounds();
         const Vec2 half   = m_Sprite.size * 0.5f;

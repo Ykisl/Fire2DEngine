@@ -513,6 +513,30 @@ Rect bounds = cam->VisibleWorldBounds();
 
 `Camera` = `Component + Graphics::Camera2D` (множественное наследование), весь Camera2D API доступен напрямую.
 
+### Perspective camera (Phase 1 — 3D-ready)
+
+`Camera2D` (имя историческое, класс универсальный) поддерживает оба
+projection-режима. Для real-3D / voxel:
+
+```cpp
+cam->projectionType = Camera2D::ProjectionType::Perspective;
+cam->fov         = 60.0f * Mathf::Deg2Rad;
+cam->nearZ       = 0.1f;
+cam->farZ        = 1000.0f;
+cam->position3D  = { 0, 0, 10 };          // 3D-позиция (вместо 2D position)
+cam->forward     = { 0, 0, -1 };          // куда смотрим
+cam->up          = { 0, 1, 0 };
+
+// Picking (3D ray из камеры через mouse) - perspective-aware:
+Camera2D::Ray r = cam->RayFromScreen(Input::MousePosition());
+// auto hit = Voxel::Raycast(r.origin, r.direction, maxDist);
+```
+
+`Projection() / View() / InverseViewProjection() / ScreenToWorld()` авто-
+branch'атся по `projectionType`. Ortho-режим - идентичный pre-Phase 1 (default).
+Perspective - `Mat4::Perspective` + `Mat4::LookAt`, `InverseViewProjection`
+через новый `Mat4::Inverse`.
+
 ---
 
 ## Физика - **Flint**
@@ -2030,6 +2054,38 @@ void main() { o_Color = texture(u_MainTex, v_UV) * v_Color * u_Tint; }
 - `mat4 u_InvViewProj` - inverse(ViewProj), clip(NDC)→world. Для post-fx screen→world
   (вода и т.п.): `float2 world = mul(u_InvViewProj, float4(uv*2-1, 0, 1)).xy`
 - `vec2 u_CameraPos`
+- `vec3 u_CameraForward`, `vec3 u_CameraUp` (perspective billboarding / skybox)
+- `vec2 u_NearFar` + fov/aspect в `u_NearFarFovAspect` (depth recovery в шейдерах)
+
+---
+
+## Render passes - Unity-like 3-bucket (Phase 1)
+
+`Scene::Render` делит объекты по `Material::renderQueue` (Unity-equivalent
+int, default 3000) на три прохода:
+
+| Pass | Queue | DepthState | Sort | Что |
+|---|---|---|---|---|
+| 1. **Opaque** | <2500 | test+write | front-to-back | Voxel chunks, 3D-меши, cutout |
+| 2. **Transparent** | >=2500 | test only | back-to-front | Спрайты (default), particles, blended |
+| 3. **UI** | — | off | hierarchy order | Canvas + Debug LineBatch |
+
+Pre-Phase 1 поведение сохранено: все existing материалы default'ятся в
+`renderQueue=3000` -> transparent bucket -> painter-sort + depth-test-on/
+write-off с очищенным depth buffer = идентичный визуал, byte-for-byte.
+
+Для Phase 3 voxel chunks: `mat->renderQueue = 2000;` (opaque), плюс шейдер
+с `ZWrite On, ZTest LEqual` (Unity-style depth state bake'ится в pass).
+RHI runtime override через `device.SetDepthState(...)` доступен (внутри
+Scene::Render вызывается per pass), но текущая семантика - shader-baked
+depth state PEREVA**живёт** runtime override (Unity-pattern). Voxel-шейдеры
+будут декларировать свой ztest/zwrite напрямую.
+
+Vertex layout split:
+- **`Vertex3D`** (Vec3+Vec2+Color, 36B) - SpriteBatch, LineBatch, world-mesh
+  пути. Sprite шейдер: `float3 a_Pos : POSITION`.
+- **`Vertex2D`** (Vec2+Vec2+Color, 32B) - UI (SDFTextBatch), PostBlitter
+  fullscreen NDC quads, MaskResolve. Intrinsic 2D, не мигрируется.
 
 ---
 
@@ -2138,8 +2194,13 @@ tileMaterial->SetPostFxOccluder(true); // кастом-меш (Mesh+Material, л
 - Файлы: `Graphics/PostProcess/{PostEffect,MaterialEffect,PostProcessContext,
   PostProcessStack,PostBlitter}`. Демо: `Demos/WaterDemo` (headline), `Demos/PostFxDemo`
   (WAVE/GRAYSCALE/VIGNETTE через стек).
-- **NB shader ABI v9**: добавление `u_InvViewProj` подняло `kShaderBinaryVersion`
-  8→9. In-tree rebuild регенерит все `.fgs`; downstream `.fres`-бандлы - перекукить.
+- **NB shader ABI v10** (Phase 1 Unity-like 3D pipeline): EngineConstants
+  расширен 352->400 байт (`u_CameraForward`/`u_CameraUp`/`u_NearFarFovAspect` -
+  perspective camera state). `kShaderBinaryVersion` 9->10. Built-in Sprite/Line
+  шейдеры - `float3 a_Pos : POSITION` (Vertex3D); SDF_Text/MaskResolve/
+  LinearPresent остались `float2 a_Pos` (UI/fullscreen NDC). v9 (`u_InvViewProj`)
+  и v8 baseline здесь же. In-tree rebuild регенерит все `.fgs`; downstream
+  `.fres` бандлы - перекукить.
 
 ---
 

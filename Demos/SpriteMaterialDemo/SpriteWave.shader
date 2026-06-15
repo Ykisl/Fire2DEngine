@@ -35,7 +35,7 @@ shader "SpriteWave" {
                 #pragma fragment frag
 
                 struct VsIn {
-                    float2 pos   : POSITION;     // WORLD-позиция (батч строит world-space quad)
+                    float3 pos   : POSITION;     // WORLD-позиция (батч строит world-space quad - Vec3 Phase 1)
                     float2 uv    : TEXCOORD0;
                     float4 color : COLOR;
                 };
@@ -44,15 +44,15 @@ shader "SpriteWave" {
                     float4 pos   : SV_POSITION;
                     float2 uv    : TEXCOORD0;
                     float4 color : COLOR;
-                    float2 world : TEXCOORD1;    // прокинутая world-позиция
+                    float2 world : TEXCOORD1;    // прокинутая world-позиция (xy)
                 };
 
                 VsOut vert(VsIn i) {
                     VsOut o;
-                    o.pos   = mul(u_ViewProj, float4(i.pos, 0, 1));
+                    o.pos   = mul(u_ViewProj, float4(i.pos, 1));
                     o.uv    = i.uv;
                     o.color = i.color;
-                    o.world = i.pos;            // a_Pos уже world-space
+                    o.world = i.pos.xy;         // a_Pos уже world-space
                     return o;
                 }
 

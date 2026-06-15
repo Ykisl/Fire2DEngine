@@ -268,6 +268,13 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
         data.u_CosTime    = { std::cos(t*0.125f), std::cos(t*0.25f),
                               std::cos(t*0.5f),  std::cos(t) };
         data.u_InvViewProj = cam->InverseViewProjection();  // screen→world для post-fx
+        // 3D-camera built-ins (Phase 1 Unity-like pipeline). Под ortho-камерой
+        // forward = по умолчанию -Z (cam->forward), up = +Y, near/far/fov - дефолты
+        // (под ortho-проекцию используются как metadata). Шейдеры, не читающие
+        // эти поля, не затронуты.
+        data.u_CameraForward    = { cam->forward.x, cam->forward.y, cam->forward.z, 0.0f };
+        data.u_CameraUp         = { cam->up.x,      cam->up.y,      cam->up.z,      0.0f };
+        data.u_NearFarFovAspect = { cam->nearZ, cam->farZ, cam->fov, cam->Aspect() };
         if (auto* ubo = EngineConstantsUbo()) {
             ubo->Update(&data, sizeof(data), 0);
             d->BindUniformBuffer(kEngineConstantsBinding, ubo);

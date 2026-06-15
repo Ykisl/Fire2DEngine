@@ -27,7 +27,7 @@ shader "Line" {
                 #pragma fragment frag
 
                 struct VsIn {
-                    float2 pos   : POSITION;
+                    float3 pos   : POSITION;     // Vertex3D - Unity-like 3D pipeline
                     float2 uv    : TEXCOORD0;
                     float4 color : COLOR;
                 };
@@ -40,7 +40,7 @@ shader "Line" {
 
                 VsOut vert(VsIn i) {
                     VsOut o;
-                    o.pos   = mul(u_ViewProj, float4(i.pos, 0, 1));
+                    o.pos   = mul(u_ViewProj, float4(i.pos, 1));
                     o.uv    = i.uv;
                     o.color = i.color;
                     return o;

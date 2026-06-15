@@ -130,6 +130,76 @@ struct Mat4 {
                 r(rr, c) = (*this)(c, rr);
         return r;
     }
+
+    // Numerical 4x4 inverse через cofactor expansion. Возвращает identity если
+    // матрица сингулярна (|det| < epsilon) - graceful fallback вместо
+    // деления на ноль. Используется для u_InvViewProj в perspective-камере
+    // (Ortho хранит analytical-инверсию в Camera::InverseViewProjection).
+    static Mat4 Inverse(const Mat4& src) {
+        const float* m = src.m;
+        float inv[16];
+
+        inv[0]  =  m[5]*m[10]*m[15] - m[5]*m[11]*m[14] - m[9]*m[6]*m[15]
+                 + m[9]*m[7]*m[14]  + m[13]*m[6]*m[11] - m[13]*m[7]*m[10];
+        inv[4]  = -m[4]*m[10]*m[15] + m[4]*m[11]*m[14] + m[8]*m[6]*m[15]
+                 - m[8]*m[7]*m[14]  - m[12]*m[6]*m[11] + m[12]*m[7]*m[10];
+        inv[8]  =  m[4]*m[9]*m[15]  - m[4]*m[11]*m[13] - m[8]*m[5]*m[15]
+                 + m[8]*m[7]*m[13]  + m[12]*m[5]*m[11] - m[12]*m[7]*m[9];
+        inv[12] = -m[4]*m[9]*m[14]  + m[4]*m[10]*m[13] + m[8]*m[5]*m[14]
+                 - m[8]*m[6]*m[13]  - m[12]*m[5]*m[10] + m[12]*m[6]*m[9];
+
+        inv[1]  = -m[1]*m[10]*m[15] + m[1]*m[11]*m[14] + m[9]*m[2]*m[15]
+                 - m[9]*m[3]*m[14]  - m[13]*m[2]*m[11] + m[13]*m[3]*m[10];
+        inv[5]  =  m[0]*m[10]*m[15] - m[0]*m[11]*m[14] - m[8]*m[2]*m[15]
+                 + m[8]*m[3]*m[14]  + m[12]*m[2]*m[11] - m[12]*m[3]*m[10];
+        inv[9]  = -m[0]*m[9]*m[15]  + m[0]*m[11]*m[13] + m[8]*m[1]*m[15]
+                 - m[8]*m[3]*m[13]  - m[12]*m[1]*m[11] + m[12]*m[3]*m[9];
+        inv[13] =  m[0]*m[9]*m[14]  - m[0]*m[10]*m[13] - m[8]*m[1]*m[14]
+                 + m[8]*m[2]*m[13]  + m[12]*m[1]*m[10] - m[12]*m[2]*m[9];
+
+        inv[2]  =  m[1]*m[6]*m[15]  - m[1]*m[7]*m[14]  - m[5]*m[2]*m[15]
+                 + m[5]*m[3]*m[14]  + m[13]*m[2]*m[7]  - m[13]*m[3]*m[6];
+        inv[6]  = -m[0]*m[6]*m[15]  + m[0]*m[7]*m[14]  + m[4]*m[2]*m[15]
+                 - m[4]*m[3]*m[14]  - m[12]*m[2]*m[7]  + m[12]*m[3]*m[6];
+        inv[10] =  m[0]*m[5]*m[15]  - m[0]*m[7]*m[13]  - m[4]*m[1]*m[15]
+                 + m[4]*m[3]*m[13]  + m[12]*m[1]*m[7]  - m[12]*m[3]*m[5];
+        inv[14] = -m[0]*m[5]*m[14]  + m[0]*m[6]*m[13]  + m[4]*m[1]*m[14]
+                 - m[4]*m[2]*m[13]  - m[12]*m[1]*m[6]  + m[12]*m[2]*m[5];
+
+        inv[3]  = -m[1]*m[6]*m[11]  + m[1]*m[7]*m[10]  + m[5]*m[2]*m[11]
+                 - m[5]*m[3]*m[10]  - m[9]*m[2]*m[7]   + m[9]*m[3]*m[6];
+        inv[7]  =  m[0]*m[6]*m[11]  - m[0]*m[7]*m[10]  - m[4]*m[2]*m[11]
+                 + m[4]*m[3]*m[10]  + m[8]*m[2]*m[7]   - m[8]*m[3]*m[6];
+        inv[11] = -m[0]*m[5]*m[11]  + m[0]*m[7]*m[9]   + m[4]*m[1]*m[11]
+                 - m[4]*m[3]*m[9]   - m[8]*m[1]*m[7]   + m[8]*m[3]*m[5];
+        inv[15] =  m[0]*m[5]*m[10]  - m[0]*m[6]*m[9]   - m[4]*m[1]*m[10]
+                 + m[4]*m[2]*m[9]   + m[8]*m[1]*m[6]   - m[8]*m[2]*m[5];
+
+        float det = m[0]*inv[0] + m[1]*inv[4] + m[2]*inv[8] + m[3]*inv[12];
+        if (det > -1e-12f && det < 1e-12f) return Mat4::Identity();
+        det = 1.0f / det;
+        Mat4 r{};
+        for (int i = 0; i < 16; ++i) r.m[i] = inv[i] * det;
+        return r;
+    }
+
+    // View-matrix LookAt (right-handed, GL-convention). eye, target, up
+    // в world-space; камера смотрит из eye в target, up задаёт вертикаль.
+    // Эквивалент GLM::lookAt - совместима с Mat4::Perspective.
+    static Mat4 LookAt(Vec3 eye, Vec3 target, Vec3 up) {
+        Vec3 f = Normalize(target - eye);          // forward (in -Z направлении после view)
+        Vec3 s = Normalize(Cross(f, up));          // right
+        Vec3 u = Cross(s, f);                       // true up
+
+        Mat4 r;
+        r(0, 0) =  s.x; r(1, 0) =  s.y; r(2, 0) =  s.z;
+        r(0, 1) =  u.x; r(1, 1) =  u.y; r(2, 1) =  u.z;
+        r(0, 2) = -f.x; r(1, 2) = -f.y; r(2, 2) = -f.z;
+        r(3, 0) = -Dot(s, eye);
+        r(3, 1) = -Dot(u, eye);
+        r(3, 2) =  Dot(f, eye);
+        return r;
+    }
 };
 
 } // namespace Fire2D::Math

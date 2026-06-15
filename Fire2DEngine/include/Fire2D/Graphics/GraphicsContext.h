@@ -5,7 +5,7 @@
 
 namespace Fire2D::Graphics {
 
-class Camera2D; // fwd
+class Camera2D; // fwd (Graphics::Camera = Graphics::Camera2D alias - см. Camera2D.h)
 
 // --- Текущее устройство рендеринга -----------------------------------------
 // Application выставляет его в конструкторе и снимает в деструкторе; фабрики

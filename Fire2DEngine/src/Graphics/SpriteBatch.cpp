@@ -61,7 +61,7 @@ void SpriteBatch::EnsureInitialized() {
         RHI::BufferDesc vb{};
         vb.usage       = RHI::BufferUsage::Vertex;
         vb.access      = RHI::BufferAccess::Dynamic;
-        vb.size        = m_VertCPU.size() * sizeof(Vertex2D);
+        vb.size        = m_VertCPU.size() * sizeof(Vertex3D);
         vb.initialData = nullptr;
         vb.debugName   = "spritebatch.vbo";
         m_VB = device->CreateBuffer(vb);
@@ -141,7 +141,7 @@ void SpriteBatch::Flush() {
     }
 
     // Загрузить CPU-буфер в GPU один раз - он переиспользуется всеми pass'ами.
-    const size_t bytes = (size_t)m_Count * 4 * sizeof(Vertex2D);
+    const size_t bytes = (size_t)m_Count * 4 * sizeof(Vertex3D);
     m_VB->Update(m_VertCPU.data(), bytes, 0);
 
     // Premultiplied-alpha текстура (флаг PremulAlpha в .ftex) → premul-blend
@@ -267,8 +267,10 @@ void SpriteBatch::Draw(const Sprite& s) {
         const float sp = std::sin(s.pitch);
 
         auto project3D = [&](Vec2 p) -> Vec2 {
-            // Local (x, y, z=0).
-            float lx = p.x, ly = p.y, lz = 0.0f;
+            // Local (x, y, z=s.position.z). Unity-like 3D pipeline: z из sprite
+            // position позволяет card-flip/yaw на спрайтах с настоящим depth.
+            // На спрайтах с z=0 (legacy 2D, default) - идентично прежнему поведению.
+            float lx = p.x, ly = p.y, lz = s.position.z;
 
             // Yaw around Y axis.
             float x1 = lx * cy + lz * sy;
@@ -325,11 +327,15 @@ void SpriteBatch::Draw(const Sprite& s) {
     // (SpriteRenderer/particles/tilemap/scene все идут сюда). Toggle OFF → no-op.
     const Fire2D::Color col = ColorPipeline::ToRender(s.color);
 
-    Vertex2D* v = &m_VertCPU[m_Count * 4];
-    v[0] = { pBL, { u0, vBot }, col };
-    v[1] = { pBR, { u1, vBot }, col };
-    v[2] = { pTR, { u1, vTop }, col };
-    v[3] = { pTL, { u0, vTop }, col };
+    // Vertex z = s.position.z. Под Unity-like 3D pipeline: opaque depth-sort и
+    // perspective-камера видят настоящую глубину; на legacy 2D (z=0 default)
+    // - идентично прежнему 2D-поведению.
+    const float vz = s.position.z;
+    Vertex3D* v = &m_VertCPU[m_Count * 4];
+    v[0] = { Vec3{ pBL.x, pBL.y, vz }, { u0, vBot }, col };
+    v[1] = { Vec3{ pBR.x, pBR.y, vz }, { u1, vBot }, col };
+    v[2] = { Vec3{ pTR.x, pTR.y, vz }, { u1, vTop }, col };
+    v[3] = { Vec3{ pTL.x, pTL.y, vz }, { u0, vTop }, col };
     ++m_Count;
 }
 
@@ -339,7 +345,7 @@ void SpriteBatch::Draw(const std::shared_ptr<Texture>& texture,
 {
     Sprite s;
     s.texture  = texture;
-    s.position = position;
+    s.position = Vec3{ position };   // explicit Vec2→Vec3 (z=0 default)
     s.size     = size;
     s.color    = color;
     s.rotation = rotation;

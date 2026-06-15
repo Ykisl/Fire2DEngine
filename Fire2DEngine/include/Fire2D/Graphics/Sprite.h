@@ -4,6 +4,7 @@
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
+#include "Fire2D/Math/Vec3.h"
 
 #include <memory>
 
@@ -32,7 +33,12 @@ struct Sprite {
     // material per-pixel определяет твой шейдер сам (discard прозрачных). См.
     // SpriteRenderer::occluderAlphaTest.
     bool  occluderAlphaTest = false;
-    Vec2  position = { 0.0f, 0.0f };
+    // Sprite mid-world position. Z carries through to vertex.position.z в
+    // SpriteBatch для Unity-like 3D pipeline (Phase 1) - opaque depth-sort,
+    // perspective-камера, voxel/Minecraft модуль в будущем. Default z=0 -
+    // backward compat (Vec3{x,y,0}). Vec2 -> Vec3 implicit-conv доступен через
+    // explicit Vec3{vec2} ctor; Scene::Render передаёт Vec3 напрямую.
+    Vec3  position = { 0.0f, 0.0f, 0.0f };
     Vec2  size     = { 1.0f, 1.0f };
     Vec2  origin   = { 0.5f, 0.5f };
     float rotation = 0.0f; // радианы - Z-axis (in-plane / "roll")

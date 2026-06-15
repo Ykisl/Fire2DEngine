@@ -1683,7 +1683,7 @@ void Tilemap::OnPreRender() {
                     if (gx < gx0 || gx > gx1 || gy < gy0 || gy > gy1) continue;
 
                     s.position = { origin.x + (gx + 0.5f) * ts,
-                                   origin.y + (gy + 0.5f) * ts };
+                                   origin.y + (gy + 0.5f) * ts, 0.0f };
                     s.uvRect   = d->uvRect;
                     m_Batch.Draw(s);
                 }
