@@ -41,9 +41,9 @@ function(fire2d_add_textures)
         get_filename_component(FT_SOURCE_DIR "${FT_SOURCE_DIR}" ABSOLUTE
             BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
     endif()
-    # OUTPUT_DIR default = Library/ (см. fire2d_add_font для convention).
+    # OUTPUT_DIR default = library/ (см. fire2d_add_font для convention).
     if(NOT FT_OUTPUT_DIR)
-        set(FT_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/Library")
+        set(FT_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/library")
     elseif(NOT IS_ABSOLUTE "${FT_OUTPUT_DIR}")
         set(FT_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/${FT_OUTPUT_DIR}")
     endif()

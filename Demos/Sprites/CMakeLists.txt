@@ -2,11 +2,11 @@ add_executable(DemoSprites src/Main.cpp)
 target_link_libraries(DemoSprites PRIVATE Fire2D::Engine)
 set_target_properties(DemoSprites PROPERTIES OUTPUT_NAME "Sprites")
 
-# Единая идентичность проекта из ProjectSettings: runtime-блоб (company/product/
-# version → persistentDataPath) + иконка (поле icon) + метаданные .exe (Windows
-# VERSIONINFO из company/product/version/copyright/description).
+# Единая идентичность проекта из project_settings/: runtime-блоб (company/
+# product/version → persistentDataPath) + иконка (поле icon) + метаданные .exe
+# (Windows VERSIONINFO из company/product/version/copyright/description).
 if(TARGET Fire2DSettingsc)
-    fire2d_add_project(TARGET DemoSprites DIR ProjectSettings)
+    fire2d_add_project(TARGET DemoSprites DIR project_settings)
 endif()
 
 if(EMSCRIPTEN)

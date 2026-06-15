@@ -7,7 +7,7 @@ set_target_properties(DemoPremulDemo PROPERTIES OUTPUT_NAME "PremulDemo")
 # он создаёт <target>_Textures custom target → коллизия):
 #   pm/glow.ftex - с --premul (флаг PremulAlpha, RGB×A)
 #   st/glow.ftex - без флага (обычная straight-alpha)
-set(_lib "${CMAKE_CURRENT_BINARY_DIR}/Library")
+set(_lib "${CMAKE_CURRENT_BINARY_DIR}/library")
 set(_src "${CMAKE_CURRENT_SOURCE_DIR}/assets/glow.png")
 set(_pm  "${_lib}/pm/glow.ftex")
 set(_st  "${_lib}/st/glow.ftex")
@@ -26,7 +26,7 @@ add_dependencies(DemoPremulDemo DemoPremulDemo_Tex)
 # Зарегистрировать cooked .ftex'ы для pack'а (build-ordering + rebuild).
 set_property(TARGET DemoPremulDemo APPEND PROPERTY FIRE2D_PACK_DEPS "${_pm}" "${_st}")
 
-# Pack Library/ → PremulDemo.fres. Entries (STRIP_EXT .ftex): pm/glow, st/glow.
+# Pack library/ → PremulDemo.fres. Entries (STRIP_EXT .ftex): pm/glow, st/glow.
 fire2d_add_pack(TARGET DemoPremulDemo)
 
 if(EMSCRIPTEN)

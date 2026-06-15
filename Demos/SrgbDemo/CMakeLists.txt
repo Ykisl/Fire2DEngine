@@ -2,14 +2,14 @@ add_executable(DemoSrgbDemo src/Main.cpp)
 target_link_libraries(DemoSrgbDemo PRIVATE Fire2D::Engine)
 set_target_properties(DemoSrgbDemo PROPERTIES OUTPUT_NAME "SrgbDemo")
 
-# Запекаем assets/gradient.png → Library/gradient.ftex С ФЛАГОМ SRGB - это и
+# Запекаем assets/gradient.png → library/gradient.ftex С ФЛАГОМ SRGB - это и
 # есть проверяемая нога: FromTextureBlob при linear ON прочитает флаг и
 # зальёт текстуру как RGBA8_SRGB (GPU линеаризует на сэмпле).
 fire2d_add_textures(TARGET     DemoSrgbDemo
                     SOURCE_DIR assets
                     SRGB)
 
-# Pack cooked Library/ → SrgbDemo.fres (STRIP_EXT убирает .ftex → entry "gradient").
+# Pack cooked library/ → SrgbDemo.fres (STRIP_EXT убирает .ftex → entry "gradient").
 fire2d_add_pack(TARGET DemoSrgbDemo)
 
 if(EMSCRIPTEN)

@@ -1,4 +1,4 @@
-# Fire2DProjectSettings.cmake - запечь ProjectSettings проекта в бинарь.
+# Fire2DProjectSettings.cmake - запечь project_settings/ проекта в бинарь.
 #
 # Usage:
 #   fire2d_add_project_settings(TARGET <exe>
@@ -38,7 +38,7 @@ function(fire2d_add_project_settings)
         set(PS_SYMBOL "${PS_TARGET}")
     endif()
     if(NOT PS_OUTPUT_DIR)
-        set(PS_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/ProjectSettings")
+        set(PS_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/project_settings")
     endif()
 
     # Платформа сборки → имя платформенного конфига.
@@ -73,10 +73,10 @@ function(fire2d_add_project_settings)
                 --symbol ${PS_SYMBOL}
                 --register
         DEPENDS ${_deps} Fire2DSettingsc
-        COMMENT "Fire2DSettingsc: ${PS_TARGET} ProjectSettings (${_plat})"
+        COMMENT "Fire2DSettingsc: ${PS_TARGET} project_settings (${_plat})"
         VERBATIM)
 
     target_sources(${PS_TARGET} PRIVATE "${_cpp}")
-    add_custom_target(${PS_TARGET}_ProjectSettings DEPENDS "${_cpp}")
-    add_dependencies(${PS_TARGET} ${PS_TARGET}_ProjectSettings)
+    add_custom_target(${PS_TARGET}_project_settings DEPENDS "${_cpp}")
+    add_dependencies(${PS_TARGET} ${PS_TARGET}_project_settings)
 endfunction()

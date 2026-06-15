@@ -40,9 +40,9 @@ function(fire2d_add_manifest)
         set(_asset "${CMAKE_CURRENT_SOURCE_DIR}/${F2DM_ASSET}")
     endif()
 
-    # OUTPUT_DIR default = Library/ (см. fire2d_add_font для convention).
+    # OUTPUT_DIR default = library/ (см. fire2d_add_font для convention).
     if(NOT F2DM_OUTPUT_DIR)
-        set(F2DM_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/Library")
+        set(F2DM_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/library")
     elseif(NOT IS_ABSOLUTE "${F2DM_OUTPUT_DIR}")
         set(F2DM_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/${F2DM_OUTPUT_DIR}")
     endif()

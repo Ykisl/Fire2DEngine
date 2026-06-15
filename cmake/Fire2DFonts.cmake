@@ -48,7 +48,7 @@ function(fire2d_add_font)
     endif()
 
     get_filename_component(_basename "${_asset}" NAME_WE)
-    # OUTPUT_DIR: по умолчанию per-target `Library/` - стандартная
+    # OUTPUT_DIR: по умолчанию per-target `library/` - стандартная
     # convention для cooked-assets. fire2d_add_pack автоматически читает
     # оттуда и FIRE2D_PACK_DEPS picks up все .fnt без явных SOURCES.
     # Передавай OUTPUT_DIR <abs-path> только если хочешь другое место
@@ -56,7 +56,7 @@ function(fire2d_add_font)
     if(F2DF_OUTPUT_DIR)
         set(_out_dir "${F2DF_OUTPUT_DIR}")
     else()
-        set(_out_dir "${CMAKE_CURRENT_BINARY_DIR}/Library")
+        set(_out_dir "${CMAKE_CURRENT_BINARY_DIR}/library")
     endif()
     set(_out "${_out_dir}/${_basename}.fnt")
 

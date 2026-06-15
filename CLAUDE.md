@@ -937,7 +937,7 @@ code-дефолты** (`company="DefaultCompany"`, `product="App"`, `version="0.
 (`Windows`/`Web`/`Linux`); при сборке платформенный мёржится поверх базы.
 
 ```
-ProjectSettings/
+project_settings/
     ProjectConfig.projectsettings        // база
     WindowsPlatformConfig.projectsettings // оверрайд + платформенные поля
     WebPlatformConfig.projectsettings
@@ -951,7 +951,7 @@ projectsettings {
     version     "1.0.0"
     copyright   "(c) DefaultCompany"
     description "My game"
-    icon        "AppIcon.png"              // лежит в самой ProjectSettings/
+    icon        "AppIcon.png"              // лежит в самой project_settings/
 }
 // WebPlatformConfig.projectsettings - только отличия
 projectsettings { product "ProjectName (Web)" }
@@ -960,7 +960,7 @@ projectsettings { product "ProjectName (Web)" }
 **Единый хелпер `fire2d_add_project`** - вся идентичность проекта из конфига:
 ```cmake
 # runtime-блоб + иконка (поле icon) + метаданные .exe (Windows VERSIONINFO).
-fire2d_add_project(TARGET MyGame DIR ProjectSettings)
+fire2d_add_project(TARGET MyGame DIR project_settings)
 ```
 Делает три вещи из конфига:
 1. **Runtime** - `company/product/version` → persistentDataPath + `ProjectSettings::*`.
@@ -981,7 +981,7 @@ auto custom = Fire2D::ProjectSettings::Get("myKey", "fallback");  // расши�
 
 Application на старте логирует identity + persistentDataPath. App-identity НЕ
 живёт в `WindowDesc` (намеренно - это конфиг проекта, не параметр окна).
-Пример: `Demos/Sprites/ProjectSettings/` (ProjectConfig + WebPlatformConfig).
+Пример: `Demos/Sprites/project_settings/` (ProjectConfig + WebPlatformConfig).
 
 ---
 
@@ -997,34 +997,34 @@ Application на старте логирует identity + persistentDataPath. Ap
 ```
 Demos/<MyDemo>/assets/                  ← source (PNG, OGG, .font, ...)
                 ↓ fire2d_add_font / fire2d_add_textures / ...
-build/.../cooked-assets/                ← intermediate (.fnt, .ftex)
+build/.../library/                      ← intermediate (.fnt, .ftex)
                 ↓ fire2d_add_pack → Fire2DPackc.exe
 bin/<MyDemo>.fres                       ← shipped bundle
 ```
 
 ### CMake helper
 
+Все cooked-helpers по умолчанию пишут в per-target `${CMAKE_CURRENT_BINARY_DIR}/
+library/` и регистрируют output через `FIRE2D_PACK_DEPS`, поэтому
+`fire2d_add_pack` без аргументов автоматом подбирает их (плюс корректный build-
+order). Передавай `OUTPUT_DIR` только для loose-file deployment (без bundle):
+
 ```cmake
 add_executable(DemoMyDemo src/Main.cpp)
 target_link_libraries(DemoMyDemo PRIVATE Fire2D::Engine)
 
-set(_cooked "${CMAKE_CURRENT_BINARY_DIR}/cooked-assets")
+# .font → library/<name>.fnt
+fire2d_add_font(TARGET DemoMyDemo ASSET assets/SegoeUI.font)
 
-# .font → cooked/<name>.fnt (OUTPUT_DIR обязателен для pack pipeline)
-fire2d_add_font(TARGET DemoMyDemo
-                ASSET assets/SegoeUI.font
-                OUTPUT_DIR "${_cooked}")
-
-# Bulk PNG/JPG/TGA → cooked/<...>/<name>.ftex (опционально mipchain)
+# Bulk PNG/JPG/TGA → library/<...>/<name>.ftex (опционально mipchain)
 fire2d_add_textures(TARGET     DemoMyDemo
                     SOURCE_DIR assets
-                    OUTPUT_DIR "${_cooked}"
                     MIPMAPS)
 
-# assets/ (non-image) + cooked → MyDemo.fres рядом с .exe.
-# Исключаем source-форматы (раз cooked заменяет их) + .font (declaration).
+# Default SOURCES = library/. Для не-cooked файлов (audio и т.п.) — добавь
+# assets/ и отсеки source-форматы которые уже cooked'ом заменены.
 fire2d_add_pack(TARGET      DemoMyDemo
-                SOURCES     assets "${_cooked}"
+                SOURCES     "${CMAKE_CURRENT_BINARY_DIR}/library" assets
                 EXCLUDE_EXT .font .png .jpg .jpeg .tga .bmp)
 # Опции: [OUTPUT path] [NAME logical] [EXTERNAL] [STRIP_EXT ...]
 ```

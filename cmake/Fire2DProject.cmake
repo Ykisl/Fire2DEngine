@@ -1,12 +1,12 @@
-# Fire2DProject.cmake - единая точка идентичности проекта из ProjectSettings.
+# Fire2DProject.cmake - единая точка идентичности проекта из project_settings/.
 #
 # Usage:
-#   fire2d_add_project(TARGET <exe> DIR <ProjectSettings-папка> [SYMBOL <id>])
+#   fire2d_add_project(TARGET <exe> DIR <project_settings-папка> [SYMBOL <id>])
 #
 # Делает ВСЁ из конфига (ProjectConfig + <Platform>PlatformConfig в DIR):
 #   1. Запекает runtime-блоб (company/product/version/...) - fire2d_add_project_settings.
 #   2. Иконка из поля `icon` (путь относительно DIR - иконка лежит в самой
-#      ProjectSettings-папке) - гоняет fire2d_add_icon (window-иконка + Windows
+#      project_settings/-папке) - гоняет fire2d_add_icon (window-иконка + Windows
 #      .exe .ico). Нет поля - остаётся дефолтная иконка движка.
 #   3. Windows: VERSIONINFO .rc из company/product/version/copyright/description →
 #      windres → метаданные .exe (Explorer → Свойства → Подробно).
@@ -69,7 +69,7 @@ function(fire2d_add_project)
     endif()
 
     # 2. Иконка из поля `icon` (опционально). Путь относительно DIR -
-    #    иконка живёт в самой ProjectSettings-папке (самодостаточная идентичность).
+    #    иконка живёт в самой project_settings/-папке (самодостаточная идентичность).
     _fire2d_resolve_field(_icon "${_dirAbs}" "${_plat}" "icon")
     if(NOT _icon STREQUAL "")
         set(_iconAbs "${_icon}")
@@ -146,7 +146,7 @@ function(fire2d_add_project)
             set(FP_ORIGINAL "${FP_TARGET}.exe")
         endif()
 
-        set(_rc "${CMAKE_CURRENT_BINARY_DIR}/ProjectSettings/${FP_TARGET}_versioninfo.rc")
+        set(_rc "${CMAKE_CURRENT_BINARY_DIR}/project_settings/${FP_TARGET}_versioninfo.rc")
         configure_file(
             "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/templates/Fire2DVersionInfo.rc.in"
             "${_rc}" @ONLY)

@@ -2,14 +2,14 @@
 #
 # Usage:
 #   fire2d_add_pack(TARGET <exe-target>
-#                   [SOURCES <dir> [<dir> ...]]  # default: Library/
+#                   [SOURCES <dir> [<dir> ...]]  # default: library/
 #                   [OUTPUT <path>]              # default: <exeName>.fres
 #                   [NAME <logical>]             # default "assets"
 #                   [EXTERNAL]                   # положить .fpck рядом отдельно
 #                   [EXCLUDE_EXT <.ext> ...]     # исключить расширения
 #                   [STRIP_EXT   <.ext> ...])    # хранить без расширения
 #
-# Convention: если SOURCES не указан - пакуется per-target `Library/` папка
+# Convention: если SOURCES не указан - пакуется per-target `library/` папка
 # (по умолчанию туда пишут fire2d_add_<font/textures/shader/manifest/...>).
 # Все эти helpers ещё и публикуют свои output-файлы через target property
 # FIRE2D_PACK_DEPS - fire2d_add_pack читает её и добавляет в DEPENDS,
@@ -41,10 +41,10 @@ function(fire2d_add_pack)
     if(NOT FP_TARGET)
         message(FATAL_ERROR "fire2d_add_pack: TARGET required")
     endif()
-    # Default SOURCES = per-target Library/. fire2d_add_<X> по умолчанию
+    # Default SOURCES = per-target library/. fire2d_add_<X> по умолчанию
     # пишут туда, и FIRE2D_PACK_DEPS добавит правильный build-ordering.
     if(NOT FP_SOURCES)
-        set(FP_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/Library")
+        set(FP_SOURCES "${CMAKE_CURRENT_BINARY_DIR}/library")
     endif()
     if(NOT TARGET Fire2DPackc)
         message(FATAL_ERROR

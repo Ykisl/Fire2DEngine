@@ -23,7 +23,7 @@
 #
 # MODE EXTERNAL:
 #   • Шейдер компилируется в .fgs через --emit-bin
-#   • Default OUTPUT_DIR = per-target ${CMAKE_CURRENT_BINARY_DIR}/Library/
+#   • Default OUTPUT_DIR = per-target ${CMAKE_CURRENT_BINARY_DIR}/library/
 #     (та же convention что у fire2d_add_font/textures/manifest). fire2d_add_pack
 #     по дефолту читает оттуда и FIRE2D_PACK_DEPS обеспечивает build-order.
 #     Передавай OUTPUT_DIR <runtime-dir> только если хочешь loose-file
@@ -80,11 +80,11 @@ function(fire2d_add_shader)
         target_sources(${F2DS_TARGET} PRIVATE "${_gen_cpp}")
 
     elseif(F2DS_MODE STREQUAL "EXTERNAL")
-        # ---- .shader → .fgs в OUTPUT_DIR (default: per-target Library/) ----
+        # ---- .shader → .fgs в OUTPUT_DIR (default: per-target library/) ----
         if(F2DS_OUTPUT_DIR)
             set(_out_dir "${F2DS_OUTPUT_DIR}")
         else()
-            set(_out_dir "${CMAKE_CURRENT_BINARY_DIR}/Library")
+            set(_out_dir "${CMAKE_CURRENT_BINARY_DIR}/library")
         endif()
         file(MAKE_DIRECTORY "${_out_dir}")
         set(_out_bin "${_out_dir}/${_basename}.fgs")

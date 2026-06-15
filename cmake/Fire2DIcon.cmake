@@ -4,7 +4,7 @@
 #   fire2d_add_icon(TARGET <exe>
 #                   [ICON <path>]       # source PNG; default = иконка движка
 #                   [SIZES 16,32,48,256]
-#                   [OUTPUT_DIR <dir>]) # default per-target Library/
+#                   [OUTPUT_DIR <dir>]) # default per-target icon/
 #
 # Что делает (Fire2DIconc пёчёт из одного PNG нужный формат под платформу):
 #   Windows : <t>_icon.ico + <t>_icon.rc → windres линкует иконку В EXE-ФАЙЛ
@@ -43,11 +43,11 @@ function(fire2d_add_icon)
         set(FI_ICON "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../Fire2DEngine/assets/Fire2D_Icon.png")
     endif()
 
-    # ВАЖНО: НЕ Library/ - иконочные .ico/.rc/.cpp линкуются (target_sources),
-    # а НЕ пакуются в .fres. Library/ пакуется fire2d_add_pack'ом → артефакты
-    # туда нельзя. Отдельный Icon/.
+    # ВАЖНО: НЕ library/ - иконочные .ico/.rc/.cpp линкуются (target_sources),
+    # а НЕ пакуются в .fres. library/ пакуется fire2d_add_pack'ом → артефакты
+    # туда нельзя. Отдельный icon/.
     if(NOT FI_OUTPUT_DIR)
-        set(FI_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/Icon")
+        set(FI_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/icon")
     endif()
 
     set(_sizes_arg)
@@ -95,7 +95,7 @@ function(fire2d_add_icon)
     endif()
 
     if(_outputs)
-        add_custom_target(${FI_TARGET}_Icon DEPENDS ${_outputs})
-        add_dependencies(${FI_TARGET} ${FI_TARGET}_Icon)
+        add_custom_target(${FI_TARGET}_icon DEPENDS ${_outputs})
+        add_dependencies(${FI_TARGET} ${FI_TARGET}_icon)
     endif()
 endfunction()

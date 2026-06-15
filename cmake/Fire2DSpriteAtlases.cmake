@@ -37,9 +37,9 @@ function(fire2d_add_spriteatlases)
         get_filename_component(FA_SOURCE_DIR "${FA_SOURCE_DIR}" ABSOLUTE
             BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
     endif()
-    # OUTPUT_DIR default = Library/ (см. fire2d_add_font для convention).
+    # OUTPUT_DIR default = library/ (см. fire2d_add_font для convention).
     if(NOT FA_OUTPUT_DIR)
-        set(FA_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/Library")
+        set(FA_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/library")
     elseif(NOT IS_ABSOLUTE "${FA_OUTPUT_DIR}")
         set(FA_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/${FA_OUTPUT_DIR}")
     endif()
