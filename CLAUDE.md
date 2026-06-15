@@ -52,6 +52,8 @@ Fire2D/
 │   ├── WaterDemo/          # headline post-fx: world-space вода (screen→world через
 │   │                       # u_InvViewProj, волна/absorption/каустика/рефракция)
 │   │                       # + post-fx occluder mask (excludeFromPostFx, M = A/B)
+│   ├── SpriteMaterialDemo/ # SpriteRenderer.material (кастом-материал на спрайте):
+│   │                       # SpriteWave.shader - подводный тинт по world.y + u_Time
 │   └── UiDemo/             # Canvas/RectTransform/Image - HP-бар, corner icon, центр-logo
 │                           # (CanvasScaler автоматом подстраивает разрешение)
 ├── Tests/
@@ -390,11 +392,39 @@ sr->yaw     = 0.0f;      // Y-axis spin (card flip, coin)
 sr->pitch   = 0.0f;      // X-axis tilt
 sr->perspectiveStrength = 1.0f;  // 0 = ortho, 0.5..1.5 = nice perspective
 
+// Кастомный материал (Unity SpriteRenderer.material). null = встроенный Sprite-
+// шейдер (поведение не меняется). См. ниже.
+sr->material = myMat;
+
 sr->enabled = true;
 ```
 
 `flipX/flipY` - типично для facing-direction: `sr->flipX = (velocity.x < 0)`.
 `Image::flipX/flipY` работает идентично для UI.
+
+**Кастомный материал (`sr->material`, Unity SpriteRenderer.material).** По умолчанию
+`null` → встроенный Sprite-шейдер (текущее поведение). Назначь свой `Material` -
+спрайт рендерится им, оставаясь в общем SpriteBatch:
+```cpp
+auto mat = std::make_shared<Graphics::Material>(Assets::LoadShader("fres://MySprite"));
+mat->SetFloat("_MyParam", 1.0f);   // game ставит свои uniform'ы
+sr->material = mat;
+```
+- **Стандартный sprite vertex-layout** (`pos`/`uv`/`color` = Vertex2D) - VS шейдера
+  объявляет `POSITION`/`TEXCOORD0`/`COLOR`. Движок ставит built-in'ы (u_ViewProj,
+  u_Time, ...) и текстуру спрайта в `_MainTex` (объяви Texture2D `_MainTex`).
+- **`a_Pos` (POSITION) = WORLD-позиция** (батч строит world-space quad'ы) - VS может
+  прокинуть её варьингом, чтобы FS сравнил `world.y` с волнистой поверхностью и т.п.
+  (per-sprite вода без post-fx). a_Pos world-space на 2D fast-path (pitch==yaw==0).
+- `color`/`flipX`/`flipY`/`origin`/`uvRect` продолжают работать (формируют
+  геометрию/uv/vertex-color независимо от материала).
+- **`_MainTex` engine-driven** каждый кадр (текстура спрайта, strong-ref) - не
+  задавай вручную; общий sprite-материал пинит последнюю отрисованную текстуру.
+- **Batch-break на смене материала** (flush-key наряду с текстурой/occluder) -
+  отдельный draw call. Для единичных спецспрайтов это норма; не делай КАЖДЫЙ спрайт
+  с уникальным материалом (потеряешь батчинг).
+- Демо: `Demos/SpriteMaterialDemo` (SpriteWave.shader - подводный тинт по world.y +
+  u_Time; клавиша 1 - A/B custom vs built-in).
 
 **Pseudo-3D `pitch/yaw` рендеринг.** SpriteBatch::Draw делает CPU-side 3D
 rotation (yaw → pitch → Z roll → perspective project → translate) - ничего
@@ -2717,6 +2747,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - Graphics: Camera2D, Texture, Shader, Material, Mesh, SpriteBatch, Primitives
 - Input: клавиатура, мышь, геймпад (до 4)
 - **Компонентная система**: Component с OnAttach/OnStart/OnFixedUpdate/OnUpdate/OnLateUpdate (per-component lifecycle, как у GameObject), SpriteRenderer, Camera
+- **SpriteRenderer.material (Unity-style кастом-материал на спрайте)**: `sr->material` (shared_ptr<Material>, default null → встроенный Sprite-шейдер, поведение не меняется). SpriteBatch уважает как flush-key (texture + occluder + material) - спрайт с кастом-материалом = отдельный draw call. Стандартный sprite vertex-layout (pos/uv/color), движковые built-in'ы (u_ViewProj/u_Time/...) + текстура спрайта в `_MainTex` (engine-driven каждый кадр); `a_Pos` = world-позиция (батч строит world-space quad'ы, 2D fast-path) - VS прокидывает варьингом для world.y-эффектов. premul-override применяется только к built-in пути (кастом сам рулит blend). Material::SetPostFxOccluder тоже метит спрайт occluder'ом (унифицировано с Mesh). Демо: `Demos/SpriteMaterialDemo` (SpriteWave.shader)
 - **Scene как сущность**: OnLoad/OnUnload, `Application::LoadScene(unique_ptr)`, `clearColor` на Scene
 - **Transform иерархия**: Unity-style local/world API (`localPosition` + `position()/SetPosition()`), каскадный Destroy
 - **Math**: Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, **Mathf**, **Vec2 Unity-API**

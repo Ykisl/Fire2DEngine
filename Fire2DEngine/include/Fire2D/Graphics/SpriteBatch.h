@@ -58,11 +58,16 @@ private:
     // (нужен V-flip для compensation flip-on-upload), Vulkan/D3D/Metal = false.
     bool     m_NeedsVFlip  = false;
 
-    std::shared_ptr<Material>        m_Material;
+    std::shared_ptr<Material>        m_Material;     // batch default (built-in Sprite, либо SetMaterial)
     std::unique_ptr<RHI::IBuffer>    m_VB;
     std::unique_ptr<RHI::IBuffer>    m_IB;
     std::vector<Vertex2D>            m_VertCPU;
+    bool                             m_RunActive = false;  // открыт ли run (не перегружаем m_CurTexture==null)
     std::shared_ptr<Texture>         m_CurTexture;
+    // Эффективный материал текущего run'а (Sprite::material ?: m_Material). Это
+    // flush-key наряду с текстурой/occluder: спрайт с другим материалом идёт
+    // отдельным run'ом (отдельный draw call). Держим shared_ptr - жив на Flush.
+    std::shared_ptr<Material>        m_CurMaterial;
     // Occluder-флаг текущего run'а (post-fx mask). Это flush-key наряду с
     // текстурой: спрайты одной текстуры, но разной occluder-метки идут
     // отдельными run'ами с разным stencil-state. См. Sprite::excludeFromPostFx.

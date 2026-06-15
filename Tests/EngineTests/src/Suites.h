@@ -24,3 +24,4 @@ void RunUiLogicTests();     // CanvasScaler KAT, HitTest, Selectable/Slider/Togg
 void RunPathsTests();       // ProjectSettings (F2PS) + Platform paths (persistent/data/temp)
 void RunPostProcessTests(); // Camera InvViewProj + EngineConstants layout + PostProcessStack scheduling/API
 void RunPostFxMaskTests();  // OccluderStencil bit-semantics + excludeFromPostFx + mask plumbing
+void RunSpriteMaterialTests(); // SpriteRenderer.material default-null contract + field round-trip

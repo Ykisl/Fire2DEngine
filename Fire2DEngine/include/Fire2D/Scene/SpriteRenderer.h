@@ -9,6 +9,8 @@
 
 #include <memory>
 
+namespace Fire2D::Graphics { class Material; }
+
 namespace Fire2D {
 using namespace Math;
 
@@ -26,6 +28,25 @@ using namespace Math;
 class FIRE2D_EXPORT SpriteRenderer : public Component {
 public:
     std::shared_ptr<Graphics::Texture> texture;
+
+    // Кастомный материал (Unity SpriteRenderer.material). null → встроенный
+    // Sprite-шейдер (поведение не меняется). Игра ставит свои uniform'ы через
+    // material->SetX(). color/flipX/flipY/origin/uvRect продолжают работать.
+    // Batch-break на смене материала (отдельный draw call - для единичных
+    // спецспрайтов это ок; НЕ делай уникальный материал на каждый спрайт).
+    // Контракт шейдера:
+    //  - СТАНДАРТНЫЙ sprite vertex-layout: VS-входы POSITION/TEXCOORD0/COLOR
+    //    (= Vertex2D). Иной layout (напр. SDF-text с weight) → битая геометрия.
+    //  - Движковые built-in'ы доступны (u_ViewProj/u_Time/...).
+    //  - _MainTex движок ставит САМ каждый кадр = текстура этого спрайта (держит
+    //    strong-ref). НЕ задавай _MainTex вручную; общий sprite-материал пинит
+    //    последнюю отрисованную им текстуру.
+    //  - a_Pos = WORLD-позиция (батч строит world-space quad'ы) - VS прокидывает
+    //    её варьингом, FS сравнивает world.y с поверхностью и т.п. ТОЛЬКО на 2D
+    //    fast-path (pitch==yaw==0); с pseudo-3D (pitch/yaw) a_Pos спроецирован.
+    //  - Material::SetPostFxOccluder(true) на sprite-материале тоже метит спрайт
+    //    occluder'ом (как excludeFromPostFx) - см. post-fx occluder mask.
+    std::shared_ptr<Graphics::Material> material;
 
     Vec2  size    = { 1.0f, 1.0f };  // базовый размер в мировых единицах
     Vec2  origin  = { 0.5f, 0.5f };  // pivot: (0,0)=bottom-left, (0.5,0.5)=center

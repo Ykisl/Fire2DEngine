@@ -137,6 +137,7 @@ void Scene::Render() {
         s.yaw      = sr->yaw;
         s.perspectiveStrength = sr->perspectiveStrength;
         s.excludeFromPostFx   = sr->excludeFromPostFx;  // post-fx occluder (flush-key в батче)
+        s.material            = sr->material;           // кастом-материал (flush-key, null = built-in)
         m_Batch.Draw(s);
     }
     m_Batch.End();

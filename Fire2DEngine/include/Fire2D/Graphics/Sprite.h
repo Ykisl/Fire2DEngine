@@ -10,6 +10,8 @@
 namespace Fire2D::Graphics {
 using namespace Math;
 
+class Material;
+
 // Простейший спрайт: текстура + трансформ + цвет + область UV.
 // Мировая точка привязки - position. origin задаёт, где в спрайте эта
 // точка находится в нормализованных координатах [0..1]:
@@ -18,6 +20,12 @@ using namespace Math;
 //   (1, 1)   - верхний-правый.
 struct Sprite {
     std::shared_ptr<Texture> texture;
+    // Кастомный материал (Unity SpriteRenderer.material). null → встроенный
+    // Sprite-шейдер (дефолт). На стандартном sprite vertex-layout (pos/uv/color);
+    // движок ставит built-in'ы (u_ViewProj/u_Time/...) + текстуру спрайта в
+    // _MainTex; a_Pos = world-позиция (батч строит world-space quad'ы) - VS может
+    // прокинуть её варьингом. Flush-key батча (отдельный draw call на смене).
+    std::shared_ptr<Material> material;
     Vec2  position = { 0.0f, 0.0f };
     Vec2  size     = { 1.0f, 1.0f };
     Vec2  origin   = { 0.5f, 0.5f };

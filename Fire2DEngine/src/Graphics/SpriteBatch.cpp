@@ -96,8 +96,10 @@ void SpriteBatch::Begin() {
     EnsureInitialized();
     m_InBatch     = true;
     m_Count       = 0;
+    m_RunActive   = false;
     m_CurTexture  = nullptr;
     m_CurOccluder = false;
+    m_CurMaterial = nullptr;
 }
 
 void SpriteBatch::End() {
@@ -112,9 +114,16 @@ void SpriteBatch::Flush() {
     auto* device = CurrentDevice();
     if (!device) return;
 
-    // Привязать текущую текстуру к материалу.
+    // Эффективный материал run'а: per-sprite override (Sprite::material) или
+    // batch-дефолт (built-in Sprite / SetMaterial). m_CurMaterial выставлен на
+    // старте run'а; fallback на m_Material для безопасности.
+    Material* mat = m_CurMaterial ? m_CurMaterial.get() : m_Material.get();
+    if (!mat) return;
+
+    // Привязать текущую текстуру к материалу (custom-материал получает текстуру
+    // спрайта в _MainTex - как built-in Sprite).
     if (m_CurTexture) {
-        m_Material->SetTexture("_MainTex", m_CurTexture, 0);
+        mat->SetTexture("_MainTex", m_CurTexture, 0);
     }
 
     // Загрузить CPU-буфер в GPU один раз - он переиспользуется всеми pass'ами.
@@ -125,13 +134,18 @@ void SpriteBatch::Flush() {
     // (srcColor=One вместо SrcAlpha): корректное компоновка без тёмной
     // окантовки по краям alpha. Весь батч = одна текстура (flush на её смене),
     // поэтому premul-ность постоянна для батча.
-    const bool premul = m_CurTexture && m_CurTexture->IsPremultiplied();
+    // ТОЛЬКО на batch-дефолтном (built-in Sprite) материале - это движковое
+    // удобство для встроенного шейдера. Кастом-материал управляет blend сам
+    // (baked в его .shader: additive/custom) - не клобберим его, даже если
+    // _MainTex premultiplied.
+    const bool premul = (mat == m_Material.get())
+                     && m_CurTexture && m_CurTexture->IsPremultiplied();
 
     // Multi-pass loop: для встроенного Sprite shader pass всего один,
     // но если пользователь подсунет multi-pass material - отрисуем все.
-    const uint32_t passes = m_Material->PassCount();
+    const uint32_t passes = mat->PassCount();
     for (uint32_t p = 0; p < passes; ++p) {
-        m_Material->ApplyPass(p);
+        mat->ApplyPass(p);
         // ApplyPass биндит pipeline → ставит baked straight-blend шейдера.
         // Override ПОСЛЕ него; сбросится следующим BindPipeline (next Flush/
         // material) - per-draw, без утечки в другие батчи.
@@ -159,29 +173,43 @@ void SpriteBatch::Flush() {
     if (m_CurOccluder) device->SetStencilState(StencilDisabled());
 
     m_Count = 0;
-    // Сбросить texture state, чтобы следующий Draw мог корректно подхватить
-    // новую текстуру через `if (!m_CurTexture)` (раньше после Flush текстура
-    // оставалась старой, и весь батч после первой смены рендерился под чужим
-    // _MainTex).
+    // Закрыть run, чтобы следующий Draw начал новый и корректно подхватил
+    // текстуру/материал/occluder (раньше после Flush состояние оставалось
+    // старым, и батч после первой смены рендерился под чужим _MainTex).
+    m_RunActive   = false;
     m_CurTexture  = nullptr;
     m_CurOccluder = false;
+    m_CurMaterial = nullptr;
 }
 
 void SpriteBatch::Draw(const Sprite& s) {
     if (!m_InBatch) return;
     EnsureInitialized();
 
-    // Смена текстуры, смена occluder-метки (flush-key) или переполнение → сброс
-    // батча. Occluder-метка должна быть постоянной внутри run'а - на неё ставится
-    // единый per-run stencil-state в Flush.
-    if ((m_CurTexture && (m_CurTexture != s.texture
-                          || s.excludeFromPostFx != m_CurOccluder))
+    // Эффективный материал спрайта: per-sprite override или batch-дефолт.
+    const std::shared_ptr<Material>& eff = s.material ? s.material : m_Material;
+    // Occluder: per-instance флаг ИЛИ material-флаг (унифицировано с Mesh::Draw,
+    // который смотрит Material::IsPostFxOccluder). Постоянен внутри run'а
+    // (материал - flush-key, текстура тоже).
+    const bool occ = s.excludeFromPostFx || (eff && eff->IsPostFxOccluder());
+
+    // Flush-key: смена текстуры, occluder-метки ИЛИ материала (либо переполнение).
+    // Все три должны быть постоянны внутри run'а - на run ставится единый
+    // материал (Flush) и единый stencil-state. m_RunActive - явный признак
+    // открытого run'а (НЕ перегружаем m_CurTexture==null: спрайт с null-текстурой
+    // - валидный draw white-quad'а через public Draw, и его материал/occluder
+    // тоже должны быть flush-key).
+    if ((m_RunActive && (m_CurTexture != s.texture
+                         || occ != m_CurOccluder
+                         || eff.get() != m_CurMaterial.get()))
         || m_Count >= m_MaxSprites) {
         Flush();
     }
-    if (!m_CurTexture) {
+    if (!m_RunActive) {
         m_CurTexture  = s.texture;
-        m_CurOccluder = s.excludeFromPostFx;
+        m_CurOccluder = occ;
+        m_CurMaterial = eff;
+        m_RunActive   = true;
     }
 
     // Локальные координаты углов относительно pivot (в мировых единицах).
