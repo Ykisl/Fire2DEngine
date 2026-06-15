@@ -10,6 +10,8 @@
 namespace Fire2D::Shading {
     extern const std::uint8_t kShader_Sprite[]; extern const std::size_t kShader_Sprite_Size;
     extern const std::uint8_t kShader_Line[];   extern const std::size_t kShader_Line_Size;
+    extern const std::uint8_t kShader_LinearPresent[]; extern const std::size_t kShader_LinearPresent_Size;
+    extern const std::uint8_t kShader_MaskResolve[];   extern const std::size_t kShader_MaskResolve_Size;
 }
 
 using namespace Fire2D;
@@ -46,6 +48,21 @@ void RunShaderBinaryTests() {
     auto line = Shading::ParseShaderBinary(Shading::kShader_Line, Shading::kShader_Line_Size);
     CHECK(line.has_value());
     if (line) CHECK(line->name == "Line");
+
+    // ---------- мигрированные fullscreen built-ins (v11: float2 -> float3 a_Pos) ----------
+    // Эти два шейдера сменили stride 32->36 в Vertex-унификации. Пиннинг reflected
+    // stride защищает от регрессии обратно в float2 (которую ни сборка, ни RenderTests
+    // не ловят - Mesh layout-agnostic, mismatch = тихий GPU-мусор). Кормятся
+    // Primitives::Quad (Vertex/vec3), поэтому ДОЛЖНЫ быть 36.
+    auto present = Shading::ParseShaderBinary(Shading::kShader_LinearPresent, Shading::kShader_LinearPresent_Size);
+    CHECK(present.has_value());
+    if (present && !present->subShaders.empty() && !present->subShaders[0].passes.empty())
+        CHECK(present->subShaders[0].passes[0].vertexLayout.stride == 36);
+
+    auto mask = Shading::ParseShaderBinary(Shading::kShader_MaskResolve, Shading::kShader_MaskResolve_Size);
+    CHECK(mask.has_value());
+    if (mask && !mask->subShaders.empty() && !mask->subShaders[0].passes.empty())
+        CHECK(mask->subShaders[0].passes[0].vertexLayout.stride == 36);
 
     // ---------- rejection ----------
     const std::uint8_t bad[16] = { 'X','X','X','X','X','X','X','X', 0,0,0,0,0,0,0,0 };

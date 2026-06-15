@@ -6,7 +6,10 @@
 
 namespace Fire2D {
 
-// Вершина SDF-текста: то же что Vertex + `weight` (для bold).
+// Вершина SDF-текста: Vec2 pos + uv + color + `weight` (для bold). ОТЛИЧАЕТСЯ
+// от стандартного Graphics::Vertex (тот Vec3 pos) - SDF_Text.shader намеренно
+// остаётся float2 a_Pos, поэтому это отдельный вершинный тип. НЕ расширять
+// position до Vec3 без правки SDF_Text.shader (иначе тихий mismatch на GPU).
 //   weight = 0    - нормальная толщина (порог 0.5 в шейдере)
 //   weight = +X   - bold (порог 0.5 - X → больше пикселей считаются "внутри",
 //                  глиф толще)

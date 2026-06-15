@@ -2253,6 +2253,13 @@ tileMaterial->SetPostFxOccluder(true); // кастом-меш (Mesh+Material, л
   `float2`->`float3 a_Pos` (vertex-layout reflection этих `.fgs`: stride 32->36);
   только SDF_Text остался `float2` (отдельный VertexSDFText с `weight`).
   `kShaderBinaryVersion` 10->11.
+  - **Downstream C++ миграция (HARD BREAK, без compat-алиасов)**: потребители
+    (напр. BuddyPathOfThreats) при бампе submodule'а правят исходники:
+    `Camera2D`->`BaseCamera`, `Vertex2D`/`Vertex3D`->`Vertex`,
+    `StandardVertex{2D,3D}Layout`->`StandardVertexLayout`, `Quad3D`->`Quad`,
+    `Cube3D`->`Cube`, а 2-компонентные vertex-позиции `{x,y}` -> `{x,y,0}`
+    (Vertex.position = Vec3). Это громкая ошибка КОМПИЛЯЦИИ (не тихий мусор) +
+    перекук `.fres`.
 - **v10** (Phase 1 Unity-like 3D pipeline): EngineConstants расширен 352->400 байт
   (`u_CameraForward`/`u_CameraUp`/`u_NearFarFovAspect`). Built-in Sprite/Line -
   `float3 a_Pos : POSITION`. v9 (`u_InvViewProj`) и v8 baseline здесь же. In-tree
