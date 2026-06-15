@@ -34,6 +34,11 @@
 #   srgb     true         # (для image-форматов: --srgb)
 #   premul   true         # (для image-форматов: --premul)
 #   mipmaps  true         # (для image-форматов: --mipmaps)
+#   filter   nearest      # (для image-форматов: --filter nearest|linear)
+#                         # bake filter choice в .ftex header - runtime
+#                         # форсит этот фильтр независимо от TextureOptions caller'а
+#                         # (pixel-art: filter nearest; default - sentinel "Default" -
+#                         # уважает opts.minFilter/magFilter, обратная совместимость)
 #
 # Этот же файл будет расширяться under demand: per-cooker options для
 # других форматов (font pixel_size override, etc).
@@ -230,6 +235,7 @@ function(fire2d_add_assets)
             _fire2d_read_meta(_srgb    "${_meta_path}" "srgb")
             _fire2d_read_meta(_premul  "${_meta_path}" "premul")
             _fire2d_read_meta(_mipmaps "${_meta_path}" "mipmaps")
+            _fire2d_read_meta(_filter  "${_meta_path}" "filter")
             set(_opts)
             if(_srgb STREQUAL "true")
                 list(APPEND _opts SRGB)
@@ -239,6 +245,15 @@ function(fire2d_add_assets)
             endif()
             if(_mipmaps STREQUAL "true")
                 list(APPEND _opts MIPMAPS)
+            endif()
+            if(_filter)
+                # FILTER - single-value arg fire2d_add_texture; "FILTER value"
+                # пара через ${_opts} раскрывается в "FILTER nearest|linear",
+                # cmake_parse_arguments скушает корректно. Нормализуем case до
+                # передачи (Fire2DTexc принимает только lowercase nearest|linear,
+                # 'Nearest'/'NEAREST' в .meta иначе ломал бы билд).
+                string(TOLOWER "${_filter}" _filter)
+                list(APPEND _opts FILTER "${_filter}")
             endif()
             # Preserve relative subdir в cooked output (для namespacing типа
             # Sprites/Player.png → library/Sprites/Player.ftex).

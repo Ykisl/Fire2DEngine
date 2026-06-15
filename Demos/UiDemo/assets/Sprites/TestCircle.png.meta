@@ -1,2 +1,9 @@
 // MIPMAPS = mip chain в .ftex (для UI с zoom'ом)
 mipmaps true
+
+// FILTER = nearest. Демонстрирует filter-bake в .ftex header — runtime
+// форсит RHI::TextureFilter::Nearest независимо от TextureOptions caller'а.
+// Подходит для pixel-art и UI-иконок где не хочется bilinear blur при scale.
+// Default (опустить ключ) = sentinel "Default" в header (0 bits) → caller's
+// TextureOptions.minFilter применяется (обратная совместимость).
+filter nearest

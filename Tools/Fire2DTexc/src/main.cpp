@@ -45,6 +45,8 @@ struct CliArgs {
     bool     premultiplied  = false;
     bool     singleChannel  = false;
     bool     verbose        = false;
+    Fire2D::IO::TextureFilterChoice filter =
+        Fire2D::IO::TextureFilterChoice::Default;
 };
 
 void PrintUsage() {
@@ -53,7 +55,8 @@ void PrintUsage() {
         "Usage:\n"
         "  Fire2DTexc --input <image> --output <name.ftex>\n"
         "             [--mipmaps] [--srgb] [--premul]\n"
-        "             [--single-channel] [--verbose]\n";
+        "             [--single-channel] [--filter <nearest|linear>]\n"
+        "             [--verbose]\n";
 }
 
 bool ParseCli(int argc, char** argv, CliArgs& out) {
@@ -73,6 +76,23 @@ bool ParseCli(int argc, char** argv, CliArgs& out) {
         else if (a == "--srgb")           { out.srgb = true; }
         else if (a == "--premul")         { out.premultiplied = true; }
         else if (a == "--single-channel") { out.singleChannel = true; }
+        else if (a == "--filter") {
+            if (i + 1 >= argc) {
+                std::cerr << "Fire2DTexc: --filter requires a value (nearest|linear)\n";
+                return false;
+            }
+            std::string_view v = argv[++i];
+            if      (v == "nearest") out.filter = Fire2D::IO::TextureFilterChoice::Nearest;
+            else if (v == "linear")  out.filter = Fire2D::IO::TextureFilterChoice::Linear;
+            else {
+                std::cerr << "Fire2DTexc: unknown filter '" << v
+                          << "' (expected nearest|linear). Trilinear is "
+                             "implicit when filter=linear + --mipmaps. Other "
+                             "filter modes (anisotropic, etc.) are reserved "
+                             "but not yet supported.\n";
+                return false;
+            }
+        }
         else if (a == "--verbose" || a == "-v") { out.verbose = true; }
         else if (a == "--help"    || a == "-h") { PrintUsage(); return false; }
         else { std::cerr << "Unknown arg: " << a << "\n"; PrintUsage(); return false; }
@@ -197,6 +217,7 @@ int main(int argc, char** argv) {
     header.flags    = 0;
     if (args.srgb)          header.flags |= static_cast<uint16_t>(TextureFlags::SRgb);
     if (args.premultiplied) header.flags |= static_cast<uint16_t>(TextureFlags::PremulAlpha);
+    header.flags |= Fire2D::IO::EncodeFilter(args.filter);
     // FlipYBaked НЕ устанавливаем - engine convention: pixel data всегда
     // top-down (PNG-natural). RHI слой адаптирует под native UV-convention
     // backend'а (GL flips on upload, Vulkan/D3D as-is).

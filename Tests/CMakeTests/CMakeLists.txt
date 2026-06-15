@@ -121,6 +121,23 @@ _fire2d_test_assert_eq("${_v}" "" "meta: empty file returns empty")
 _fire2d_read_meta(_v "${_TEST_TMP}/nonexistent.meta" "pack")
 _fire2d_test_assert_eq("${_v}" "" "meta: non-existent file returns empty")
 
+# `filter` key (для image-форматов: --filter nearest|linear). Parser generic -
+# проверяем что значение пробрасывается дословно (валидация - на стороне CLI).
+file(WRITE "${_meta1}" "filter nearest\n")
+_fire2d_read_meta(_v "${_meta1}" "filter")
+_fire2d_test_assert_eq("${_v}" "nearest" "meta: filter nearest parsed")
+
+file(WRITE "${_meta1}" "filter linear\n")
+_fire2d_read_meta(_v "${_meta1}" "filter")
+_fire2d_test_assert_eq("${_v}" "linear" "meta: filter linear parsed")
+
+# filter alongside other image options - типичный pixel-art meta файл
+file(WRITE "${_meta1}" "filter nearest\nsrgb false\nmipmaps false\n")
+_fire2d_read_meta(_v "${_meta1}" "filter")
+_fire2d_test_assert_eq("${_v}" "nearest" "meta: filter alongside other keys")
+_fire2d_read_meta(_v "${_meta1}" "srgb")
+_fire2d_test_assert_eq("${_v}" "false" "meta: srgb alongside filter")
+
 # ============================================================================
 # Category 2: _fire2d_check_already_registered dedup-guard
 # ============================================================================

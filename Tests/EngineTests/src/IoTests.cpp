@@ -88,6 +88,42 @@ void RunIoTests() {
         auto d = Graphics::Texture::DecodeFromMemory(blob.data(), blob.size());
         CHECK(d.ok && d.premultiplied);
     }
+    {   // Filter=Default (flags=0): backward-compat sentinel - old .ftex
+        std::vector<uint8_t> px(16, 0x55);
+        auto blob = BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px, /*flags=*/0);
+        auto d = Graphics::Texture::DecodeFromMemory(blob.data(), blob.size());
+        CHECK(d.ok);
+        CHECK(d.filter == IO::TextureFilterChoice::Default);
+    }
+    {   // Filter=Nearest round-trip via EncodeFilter
+        std::vector<uint8_t> px(16, 0x55);
+        const uint16_t flags = IO::EncodeFilter(IO::TextureFilterChoice::Nearest);
+        auto blob = BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px, flags);
+        auto d = Graphics::Texture::DecodeFromMemory(blob.data(), blob.size());
+        CHECK(d.ok);
+        CHECK(d.filter == IO::TextureFilterChoice::Nearest);
+    }
+    {   // Filter=Linear round-trip via EncodeFilter
+        std::vector<uint8_t> px(16, 0x55);
+        const uint16_t flags = IO::EncodeFilter(IO::TextureFilterChoice::Linear);
+        auto blob = BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px, flags);
+        auto d = Graphics::Texture::DecodeFromMemory(blob.data(), blob.size());
+        CHECK(d.ok);
+        CHECK(d.filter == IO::TextureFilterChoice::Linear);
+    }
+    {   // Combined: SRgb | EncodeFilter(Nearest) - both detected, no bit overlap.
+        // ExtractFilter pulls the filter sub-field without disturbing other flags.
+        const uint16_t flags = (uint16_t)IO::TextureFlags::SRgb
+                             | IO::EncodeFilter(IO::TextureFilterChoice::Nearest);
+        CHECK(IO::ExtractFilter(flags) == IO::TextureFilterChoice::Nearest);
+        CHECK((flags & (uint16_t)IO::TextureFlags::SRgb) != 0);
+        // And round-trip through .ftex blob → DecodeFromMemory preserves filter.
+        std::vector<uint8_t> px(16, 0x55);
+        auto blob = BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px, flags);
+        auto d = Graphics::Texture::DecodeFromMemory(blob.data(), blob.size());
+        CHECK(d.ok);
+        CHECK(d.filter == IO::TextureFilterChoice::Nearest);
+    }
     {   // rejection: unknown format
         std::vector<uint8_t> px(16, 0);
         auto blob = BuildFtex(2, 2, IO::TextureFormat::Unknown, 1, px);

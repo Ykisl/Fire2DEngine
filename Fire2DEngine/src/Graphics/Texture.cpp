@@ -127,12 +127,25 @@ std::shared_ptr<Texture> Texture::FromTextureBlob(
         return nullptr;
     }
 
+    // Per-texture filter override (bits 3-4 of flags). Default/Reserved -
+    // keep caller's opts. Nearest/Linear - force both min and mag.
+    auto choice = IO::ExtractFilter(header.flags);
+    RHI::TextureFilter minF = opts.minFilter;
+    RHI::TextureFilter magF = opts.magFilter;
+    if (choice == IO::TextureFilterChoice::Nearest) {
+        minF = RHI::TextureFilter::Nearest;
+        magF = RHI::TextureFilter::Nearest;
+    } else if (choice == IO::TextureFilterChoice::Linear) {
+        minF = RHI::TextureFilter::Linear;
+        magF = RHI::TextureFilter::Linear;
+    }
+
     RHI::TextureDesc d{};
     d.width  = header.width;
     d.height = header.height;
     d.format = pf;
-    d.minFilter = opts.minFilter;
-    d.magFilter = opts.magFilter;
+    d.minFilter = minF;
+    d.magFilter = magF;
     d.wrapU     = opts.wrapU;
     d.wrapV     = opts.wrapV;
     if (header.mipCount > 1) {
@@ -208,6 +221,8 @@ Texture::DecodedTexture Texture::DecodeFromMemory(
         }
         out.premultiplied =
             (h.flags & static_cast<uint16_t>(IO::TextureFlags::PremulAlpha)) != 0;
+        // Per-texture filter (bits 3-4); Default if old/unbaked .ftex.
+        out.filter = IO::ExtractFilter(h.flags);
         out.width  = h.width;
         out.height = h.height;
 
@@ -263,12 +278,24 @@ std::shared_ptr<Texture> Texture::CreateFromDecoded(
     mipPtrs.reserve(decoded.mips.size());
     for (const auto& m : decoded.mips) mipPtrs.push_back(m.data());
 
+    // Per-texture filter override carried from header through DecodedTexture.
+    // Default/Reserved - caller's opts apply (backward compat).
+    RHI::TextureFilter minF = opts.minFilter;
+    RHI::TextureFilter magF = opts.magFilter;
+    if (decoded.filter == IO::TextureFilterChoice::Nearest) {
+        minF = RHI::TextureFilter::Nearest;
+        magF = RHI::TextureFilter::Nearest;
+    } else if (decoded.filter == IO::TextureFilterChoice::Linear) {
+        minF = RHI::TextureFilter::Linear;
+        magF = RHI::TextureFilter::Linear;
+    }
+
     RHI::TextureDesc d{};
     d.width     = decoded.width;
     d.height    = decoded.height;
     d.format    = decoded.format;
-    d.minFilter = opts.minFilter;
-    d.magFilter = opts.magFilter;
+    d.minFilter = minF;
+    d.magFilter = magF;
     d.wrapU     = opts.wrapU;
     d.wrapV     = opts.wrapV;
     if (decoded.mips.size() > 1) {

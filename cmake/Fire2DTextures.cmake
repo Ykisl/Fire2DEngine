@@ -4,13 +4,17 @@
 #   fire2d_add_texture(TARGET <exe> ASSET <file.png>
 #                      [OUTPUT_DIR <dir>]
 #                      [REL_DIR <subdir>]        # relative dir внутри cooked-dir
-#                      [MIPMAPS] [SRGB] [PREMUL])
+#                      [MIPMAPS] [SRGB] [PREMUL]
+#                      [FILTER <nearest|linear>]) # bake filter choice в .ftex header
 #
 # Usage (bulk, scan SOURCE_DIR):
 #   fire2d_add_textures(TARGET     <exe-target>
 #                       SOURCE_DIR <dir>
 #                       [OUTPUT_DIR <cooked-dir>]
 #                       [MIPMAPS] [SRGB] [PREMUL]
+#                       [FILTER <nearest|linear>] # применяется ко ВСЕМ текстурам;
+#                                                 # per-file override - через
+#                                                 # fire2d_add_assets + .meta
 #                       [EXTENSIONS .png .jpg]    # default: png/jpg/jpeg/tga/bmp
 #                       [EXCLUDE <regex>])
 #
@@ -26,7 +30,7 @@
 # на конкретные файлы) и game-кодом для нестандартных одиночных текстур.
 function(fire2d_add_texture)
     set(_opts MIPMAPS SRGB PREMUL)
-    set(_one TARGET ASSET OUTPUT_DIR REL_DIR)
+    set(_one TARGET ASSET OUTPUT_DIR REL_DIR FILTER)
     cmake_parse_arguments(FT "${_opts}" "${_one}" "" ${ARGN})
 
     if(NOT FT_TARGET OR NOT FT_ASSET)
@@ -60,6 +64,12 @@ function(fire2d_add_texture)
     endif()
 
     set(_extra)
+    if(FT_FILTER)
+        # Нормализуем case - Fire2DTexc принимает только lowercase
+        # (nearest|linear). Юзер мог написать FILTER Nearest в CMakeLists.
+        string(TOLOWER "${FT_FILTER}" FT_FILTER)
+        list(APPEND _extra "--filter" "${FT_FILTER}")
+    endif()
     if(FT_MIPMAPS)
         list(APPEND _extra "--mipmaps")
     endif()
@@ -86,7 +96,7 @@ endfunction()
 
 function(fire2d_add_textures)
     set(_opts MIPMAPS SRGB PREMUL)
-    set(_one TARGET SOURCE_DIR OUTPUT_DIR EXCLUDE)
+    set(_one TARGET SOURCE_DIR OUTPUT_DIR EXCLUDE FILTER)
     set(_multi EXTENSIONS)
     cmake_parse_arguments(FT "${_opts}" "${_one}" "${_multi}" ${ARGN})
 
@@ -122,7 +132,13 @@ function(fire2d_add_textures)
     file(GLOB_RECURSE _src_files LIST_DIRECTORIES FALSE ${_globs})
     list(SORT _src_files)
 
+    # Bulk variant: один FILTER применяется ко ВСЕМ найденным текстурам.
+    # Per-file override - через fire2d_add_assets + sibling .meta (filter <…>).
     set(_extra_args)
+    if(FT_FILTER)
+        string(TOLOWER "${FT_FILTER}" FT_FILTER)
+        list(APPEND _extra_args "--filter" "${FT_FILTER}")
+    endif()
     if(FT_MIPMAPS)
         list(APPEND _extra_args "--mipmaps")
     endif()

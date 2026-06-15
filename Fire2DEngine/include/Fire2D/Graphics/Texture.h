@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/IO/Texture/TextureFlags.h"
 #include "Fire2D/RHI/ITexture.h"
 #include <cstdint>
 #include <memory>
@@ -59,6 +60,10 @@ public:
         uint32_t            height   = 0;
         RHI::PixelFormat    format   = RHI::PixelFormat::RGBA8;
         bool                premultiplied = false; // RGB уже умножен на alpha
+        // Per-texture filter choice extracted from TextureHeader::flags (F2DT path).
+        // Default = header has no opinion; CreateFromDecoded uses opts.minFilter/magFilter.
+        // PNG path leaves this Default by struct init.
+        IO::TextureFilterChoice filter = IO::TextureFilterChoice::Default;
         // Mip levels. Для не-mipchain текстуры - один элемент (mip 0).
         // Каждый mip размером (max(width/2^i,1) * max(height/2^i,1) * bpp).
         std::vector<std::vector<uint8_t>> mips;
