@@ -234,7 +234,7 @@ SamplerState _MainTex_sampler : register(s0);
 
 ### Vertex layout
 
-Layout автоматически выводится из `struct VsIn` через SPIR-V reflection. Не нужно передавать `StandardVertex2DLayout` руками - packager пропишет `(location, format, offset, stride)` в bin.
+Layout автоматически выводится из `struct VsIn` через SPIR-V reflection. Не нужно передавать `StandardVertexLayout` руками - packager пропишет `(location, format, offset, stride)` в bin.
 
 Пример кастомного layout:
 ```hlsl

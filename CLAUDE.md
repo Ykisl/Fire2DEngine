@@ -14,8 +14,8 @@ Fire2D/
 │   │   ├── Audio/          # AudioEngine, AudioSource, AudioClip,
 │   │   │                   # SoundFont (SF2), MidiTrack (MIDI)
 │   │   ├── Core/           # Application, AssetManager, Log
-│   │   ├── Graphics/       # Camera2D, Texture, Shader, Material, Mesh,
-│   │   │                   # Primitives, Sprite, SpriteBatch, Vertex2D,
+│   │   ├── Graphics/       # BaseCamera, Texture, Shader, Material, Mesh,
+│   │   │                   # Primitives, Sprite, SpriteBatch, Vertex,
 │   │   │                   # VertexLayout, GraphicsContext
 │   │   │   └── Text/       # Font (SDF/раст. атлас), FontBinary (формат .fnt)
 │   │   ├── Input/          # Input, Keys, Gamepad
@@ -116,7 +116,7 @@ Platform/Window  +  Input  +  Physics  +  Audio  +  Tilemap
     ↓
 RHI (IRenderDevice / GLES3Device)
     ↓
-Graphics (Shader/Texture/Mesh/Material/SpriteBatch/Camera2D)
+Graphics (Shader/Texture/Mesh/Material/SpriteBatch/BaseCamera)
     ↓
 Math (Vec2/Mat4/Rect/Mathf…)
 ```
@@ -330,8 +330,8 @@ Scene* GetScene() const
 - `sortingLayer` (GameObject, int) - coarse bucket. Меньше = дальше.
 - `sortingOrder` (SpriteRenderer, int, default 0) - fine-grain внутри bucket'а.
 - `depthKey` - per-camera:
-  - `Camera2D::TransparencySortMode::Default` (default) - `transform.position().z`
-  - `Camera2D::TransparencySortMode::CustomAxis` - `dot(pos.xy, transparencySortAxis)`.
+  - `BaseCamera::TransparencySortMode::Default` (default) - `transform.position().z`
+  - `BaseCamera::TransparencySortMode::CustomAxis` - `dot(pos.xy, transparencySortAxis)`.
     Top-down RPG: axis = `{0, 1}` → объекты с большим Y рисуются СПЕРЕДИ
     (sort ascending - lower Y first = далеко).
 - Stable_sort гарантирует Instantiate-order при полных tie.
@@ -404,7 +404,7 @@ child->SetParent(player);
 child->transform.localPosition = { 0.7f, 0.0f, 0.0f };
 
 // Top-down RPG: персонаж за деревом по Y
-cam->transparencySortMode = Camera2D::TransparencySortMode::CustomAxis;
+cam->transparencySortMode = BaseCamera::TransparencySortMode::CustomAxis;
 cam->transparencySortAxis = { 0, 1 };
 // Теперь объекты с большим world.y рисуются СПЕРЕДИ автоматически.
 ```
@@ -455,7 +455,7 @@ auto mat = std::make_shared<Graphics::Material>(Assets::LoadShader("fres://MySpr
 mat->SetFloat("_MyParam", 1.0f);   // game ставит свои uniform'ы
 sr->material = mat;
 ```
-- **Стандартный sprite vertex-layout** (`pos`/`uv`/`color` = Vertex2D) - VS шейдера
+- **Стандартный sprite vertex-layout** (`pos`/`uv`/`color` = Vertex) - VS шейдера
   объявляет `POSITION`/`TEXCOORD0`/`COLOR`. Движок ставит built-in'ы (u_ViewProj,
   u_Time, ...) и текстуру спрайта в `_MainTex` (объяви Texture2D `_MainTex`).
 - **`a_Pos` (POSITION) = WORLD-позиция** (батч строит world-space quad'ы) - VS может
@@ -499,12 +499,12 @@ Image (UI) имеет те же поля - менюшные animation'ы чер�
 auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(20.0f);  // view size
 cam->MakeMain();
 
-cam->position = { 5, 3 };   // это Camera2D::position, не transform
+cam->position = { 5, 3 };   // это BaseCamera::position, не transform
 cam->zoom     = 2.0f;
 cam->rotation = 0.3f;
 
 // Render-sort tuple #3 (depthKey) per-camera:
-cam->transparencySortMode = Camera2D::TransparencySortMode::Default;
+cam->transparencySortMode = BaseCamera::TransparencySortMode::Default;
                                           // Default: sort by position.z (Unity-parity)
                                           // CustomAxis: sort by dot(pos.xy, axis)
 cam->transparencySortAxis = { 0, 1 };     // top-down RPG: высокий Y = передний план
@@ -513,15 +513,15 @@ Vec2 world = cam->ScreenToWorld(Input::MousePosition());
 Rect bounds = cam->VisibleWorldBounds();
 ```
 
-`Camera` = `Component + Graphics::Camera2D` (множественное наследование), весь Camera2D API доступен напрямую.
+`Camera` = `Component + Graphics::BaseCamera` (множественное наследование), весь BaseCamera API доступен напрямую.
 
 ### Perspective camera (Phase 1 — 3D-ready)
 
-`Camera2D` (имя историческое, класс универсальный) поддерживает оба
-projection-режима. Для real-3D / voxel:
+`BaseCamera` (low-level класс камеры; компонент `Fire2D::Camera` его
+наследует) поддерживает оба projection-режима. Для real-3D / voxel:
 
 ```cpp
-cam->projectionType = Camera2D::ProjectionType::Perspective;
+cam->projectionType = BaseCamera::ProjectionType::Perspective;
 cam->fov         = 60.0f * Mathf::Deg2Rad;
 cam->nearZ       = 0.1f;
 cam->farZ        = 1000.0f;
@@ -530,7 +530,7 @@ cam->forward     = { 0, 0, -1 };          // куда смотрим
 cam->up          = { 0, 1, 0 };
 
 // Picking (3D ray из камеры через mouse) - perspective-aware:
-Camera2D::Ray r = cam->RayFromScreen(Input::MousePosition());
+BaseCamera::Ray r = cam->RayFromScreen(Input::MousePosition());
 // auto hit = Voxel::Raycast(r.origin, r.direction, maxDist);
 ```
 
@@ -1280,7 +1280,7 @@ sprite.uvRect = { 0.0f, 2.0f/3.0f, 1.0f/3.0f, 1.0f/3.0f };
 - `Fire2DFontc` (font glyph baker) - `v0 = p.y * invH` ✓
 - Procedural / user code - пишет напрямую в top-down ✓
 
-**Low-level `Mesh::Vertex2D.uv` - НЕ под этой конвенцией.** Raw mesh primitives
+**Low-level `Mesh::Vertex.uv` - НЕ под этой конвенцией.** Raw mesh primitives
 (`Primitives::Quad`, custom mesh для PostFx) пишут UV в **GL-native bottom-up**:
 sprite-bottom vertex получает `uv.v = 0`, top → `uv.v = 1`. Это совпадает
 с shader sampling: `texture(_MainTex, uv)` после flip-on-upload даёт PNG-bottom
@@ -1288,7 +1288,7 @@ sprite-bottom vertex получает `uv.v = 0`, top → `uv.v = 1`. Это с�
 sampling, custom geometry с прямым shader-доступом.
 
 Резюме: **high-level user-facing UV (Sprite/Image/Text) = top-down**;
-**low-level raw mesh UV (Primitives, custom Vertex2D) = bottom-up**.
+**low-level raw mesh UV (Primitives, custom Vertex) = bottom-up**.
 
 Fire2DTexc CLI:
 ```
@@ -1994,7 +1994,7 @@ using namespace Fire2D::Graphics;
 auto mat = std::make_shared<Material>(BuiltinShaders::Sprite());  // texture*color*_Tint
 // BuiltinShaders::Line()          - линии/Debug/ShapeRenderer (_MainTex=white)
 // BuiltinShaders::LinearPresent() - present-pass linear-пайплайна (OETF blit)
-// BuiltinShaders::SDFText(layout) - SDF-текст (вершина шире Vertex2D → layout явно)
+// BuiltinShaders::SDFText(layout) - SDF-текст (вершина шире Vertex → layout явно)
 ```
 
 ### Mesh + Primitives
@@ -2006,9 +2006,9 @@ mesh->Draw();
 
 // Или через Primitives
 namespace P = Fire2D::Graphics::Primitives;
-auto tri  = P::Triangle(a, ca, b, cb, c, cc);
-auto quad = P::Quad(Rect{-0.5f, -0.5f, 1, 1}, {1, 1, 1, 1});
-auto circ = P::Circle({0, 0}, 1.0f, 32, {1, 1, 0, 1});
+auto tri  = P::Triangle(a, ca, b, cb, c, cc);              // z=0
+auto quad = P::Quad(Rect{-0.5f, -0.5f, 1, 1}, {1, 1, 1, 1}); // z=0, единый Quad
+auto cube = P::Cube({0.5f, 0.5f, 0.5f}, {1, 1, 0, 1});     // 3D, для instancing
 ```
 
 ### SpriteBatch (низкоуровневый, ручной)
@@ -2083,11 +2083,13 @@ Scene::Render вызывается per pass), но текущая семанти
 depth state PEREVA**живёт** runtime override (Unity-pattern). Voxel-шейдеры
 будут декларировать свой ztest/zwrite напрямую.
 
-Vertex layout split:
-- **`Vertex3D`** (Vec3+Vec2+Color, 36B) - SpriteBatch, LineBatch, world-mesh
-  пути. Sprite шейдер: `float3 a_Pos : POSITION`.
-- **`Vertex2D`** (Vec2+Vec2+Color, 32B) - UI (SDFTextBatch), PostBlitter
-  fullscreen NDC quads, MaskResolve. Intrinsic 2D, не мигрируется.
+Единый вершинный стандарт (после унификации Vertex2D/Vertex3D):
+- **`Vertex`** (Vec3 pos + Vec2 uv + Color, 36B) - ВСЁ: SpriteBatch, LineBatch,
+  Primitives, world-mesh, fullscreen-NDC квады (present/post/mask, z=0). Шейдер:
+  `float3 a_Pos : POSITION`. Один стандарт - нет vec2/vec3-путаницы.
+- **`VertexSDFText`** (+ per-vertex `weight` для bold) - ЕДИНСТВЕННОЕ исключение:
+  UI SDF-текст (SDFTextBatch). Шире стандартного Vertex, поэтому отдельный
+  (шейдер SDF_Text по-прежнему `float2 a_Pos`).
 
 ---
 
@@ -2124,8 +2126,8 @@ Graphics::DrawMeshInstanced(*cubeMesh, *standard3DMat, instances);
 - Opaque (`ZWrite On, ZTest LEqual, Cull Back`), `_MainTex * _Tint`
 - Подходит для voxel-mobs, projectiles, items
 
-**Primitives::Cube3D(halfSize, color)** - 24 unique vertex / 36 index куб
-(Vertex3D layout), per-face baked color tint (top=1.0/sides=0.85/bottom=0.7
+**Primitives::Cube(halfSize, color)** - 24 unique vertex / 36 index куб
+(Vertex layout), per-face baked color tint (top=1.0/sides=0.85/bottom=0.7
 для unlit pseudo-shading). Хорошо смотрится без lighting'а.
 
 **Что отложено** (см. [[project_phase_25_and_x_deferred]] в auto-memory):
@@ -2246,13 +2248,15 @@ tileMaterial->SetPostFxOccluder(true); // кастом-меш (Mesh+Material, л
 - Файлы: `Graphics/PostProcess/{PostEffect,MaterialEffect,PostProcessContext,
   PostProcessStack,PostBlitter}`. Демо: `Demos/WaterDemo` (headline), `Demos/PostFxDemo`
   (WAVE/GRAYSCALE/VIGNETTE через стек).
-- **NB shader ABI v10** (Phase 1 Unity-like 3D pipeline): EngineConstants
-  расширен 352->400 байт (`u_CameraForward`/`u_CameraUp`/`u_NearFarFovAspect` -
-  perspective camera state). `kShaderBinaryVersion` 9->10. Built-in Sprite/Line
-  шейдеры - `float3 a_Pos : POSITION` (Vertex3D); SDF_Text/MaskResolve/
-  LinearPresent остались `float2 a_Pos` (UI/fullscreen NDC). v9 (`u_InvViewProj`)
-  и v8 baseline здесь же. In-tree rebuild регенерит все `.fgs`; downstream
-  `.fres` бандлы - перекукить.
+- **NB shader ABI v11** (унификация Vertex2D/Vertex3D -> единый Vertex):
+  EngineConstants НЕ менялся (400 б). MaskResolve/LinearPresent мигрированы
+  `float2`->`float3 a_Pos` (vertex-layout reflection этих `.fgs`: stride 32->36);
+  только SDF_Text остался `float2` (отдельный VertexSDFText с `weight`).
+  `kShaderBinaryVersion` 10->11.
+- **v10** (Phase 1 Unity-like 3D pipeline): EngineConstants расширен 352->400 байт
+  (`u_CameraForward`/`u_CameraUp`/`u_NearFarFovAspect`). Built-in Sprite/Line -
+  `float3 a_Pos : POSITION`. v9 (`u_InvViewProj`) и v8 baseline здесь же. In-tree
+  rebuild регенерит все `.fgs`; downstream `.fres` бандлы - перекукить.
 
 ---
 
@@ -2965,7 +2969,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - CMake + Emscripten + native (MinGW UCRT64 GCC 15.2)
 - GLFW + OpenGL ES 3.0 / WebGL2
 - RHI: Buffer, Texture, Shader, Pipeline (GLES3)
-- Graphics: Camera2D, Texture, Shader, Material, Mesh, SpriteBatch, Primitives
+- Graphics: BaseCamera, Texture, Shader, Material, Mesh, SpriteBatch, Primitives
 - Input: клавиатура, мышь, геймпад (до 4)
 - **Компонентная система**: Component с OnAttach/OnStart/OnFixedUpdate/OnUpdate/OnLateUpdate (per-component lifecycle, как у GameObject), SpriteRenderer, Camera
 - **SpriteRenderer.material (Unity-style кастом-материал на спрайте)**: `sr->material` (shared_ptr<Material>, default null → встроенный Sprite-шейдер, поведение не меняется). SpriteBatch уважает как flush-key (texture + occluder + material) - спрайт с кастом-материалом = отдельный draw call. Стандартный sprite vertex-layout (pos/uv/color), движковые built-in'ы (u_ViewProj/u_Time/...) + текстура спрайта в `_MainTex` (engine-driven каждый кадр); `a_Pos` = world-позиция (батч строит world-space quad'ы, 2D fast-path) - VS прокидывает варьингом для world.y-эффектов. premul-override применяется только к built-in пути (кастом сам рулит blend). Material::SetPostFxOccluder тоже метит спрайт occluder'ом (унифицировано с Mesh). Демо: `Demos/SpriteMaterialDemo` (SpriteWave.shader)
@@ -2981,7 +2985,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий
 - **Input latch**: `IsKeyPressed/Released` через event-latch (не state-diff) - не теряет fast-tap на низком FPS
 - **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) - `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_View/u_Projection/u_InvViewProj/u_CameraPos/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы. **Binary v9** (`kShaderBinaryVersion`): добавление `u_InvViewProj` (EngineConstants 288→352)
-- **Post-processing (game-level fullscreen)**: `Graphics::PostProcessStack` (ping-pong RT A/B + temp-пул + scheduling) + `Application::AddPostEffect(mat)` → `MaterialEffect*` / `PostProcess()` / `ClearPostEffects()`. `PostEffect` база (multi-pass через `PostProcessContext::AcquireTemp/Blit`, `source()/sceneColor()/destination()`). Активные эффекты форсят scene→RT независимо от linear-toggle; интермедиаты RGBA16F (linear, нет banding) / RGBA8_SRGB fallback (device probe `SupportsColorRenderableFloat`) / RGBA8 (gamma); единый OETF на present (из `isLinear`). Built-in `u_InvViewProj` (screen→world) + `Camera2D::InverseViewProjection()`. Пост-шейдеры: passthrough VS + `PostFx.hlsli` (`PostUvToWorld`). Auto-clear стека при смене сцены. **Occluder mask**: per-draw флаг (`SpriteRenderer/Sprite::excludeFromPostFx`, `Material::SetPostFxOccluder`, low-level `Graphics::OccluderStencilWrite()`) исключает помеченные draw'ы из эффекта - пишут stencil-бит в scene-проходе (fixed-function, любой шейдер/layout без правок), движок резолвит в R8 (`PostFxMask`, shared depth-stencil RB) и биндит пост-шейдерам как `_PostFxMask` (дефолт "black" = эффект везде; bind по имени - no-op для шейдеров без него; ABI не менялся). Решает "вода поверх блоков" + рефракцию-фона + тинт игрока одной фичей. Демо: WaterDemo (headline; M = A/B mask), PostFxDemo (мигрирован). См. секцию "Post-processing" выше
+- **Post-processing (game-level fullscreen)**: `Graphics::PostProcessStack` (ping-pong RT A/B + temp-пул + scheduling) + `Application::AddPostEffect(mat)` → `MaterialEffect*` / `PostProcess()` / `ClearPostEffects()`. `PostEffect` база (multi-pass через `PostProcessContext::AcquireTemp/Blit`, `source()/sceneColor()/destination()`). Активные эффекты форсят scene→RT независимо от linear-toggle; интермедиаты RGBA16F (linear, нет banding) / RGBA8_SRGB fallback (device probe `SupportsColorRenderableFloat`) / RGBA8 (gamma); единый OETF на present (из `isLinear`). Built-in `u_InvViewProj` (screen→world) + `BaseCamera::InverseViewProjection()`. Пост-шейдеры: passthrough VS + `PostFx.hlsli` (`PostUvToWorld`). Auto-clear стека при смене сцены. **Occluder mask**: per-draw флаг (`SpriteRenderer/Sprite::excludeFromPostFx`, `Material::SetPostFxOccluder`, low-level `Graphics::OccluderStencilWrite()`) исключает помеченные draw'ы из эффекта - пишут stencil-бит в scene-проходе (fixed-function, любой шейдер/layout без правок), движок резолвит в R8 (`PostFxMask`, shared depth-stencil RB) и биндит пост-шейдерам как `_PostFxMask` (дефолт "black" = эффект везде; bind по имени - no-op для шейдеров без него; ABI не менялся). Решает "вода поверх блоков" + рефракцию-фона + тинт игрока одной фичей. Демо: WaterDemo (headline; M = A/B mask), PostFxDemo (мигрирован). См. секцию "Post-processing" выше
 - **UI**: `Canvas` (GameObject + CanvasScaler: ConstantPixelSize, ScaleWithScreenSize × {MatchWidthOrHeight log-blend, Expand, Shrink}), `RectTransform` (Unity-style anchors/pivot/sizeDelta/anchoredPosition), `Math::ITransform` интерфейс. `Graphic` базовый Component + `GraphicContext` (Canvas не знает про конкретные UI-элементы). `Image` (texture + color + uvRect). `Text` (UTF-8, multi-line, rich-text парсер). Resize-aware каждый кадр. Демо `Demos/UiDemo/`
 - **SDF Text (TMP-style)**: offline `.font` declarative asset → `Tools/Fire2DFontc` → `.fnt` (header + glyphs + R8 atlas, формат v2). `Graphics::Font` runtime читает blob, заливает atlas. `SDF_Text.shader` (EMBED) - `smoothstep` по distance + per-vertex `weight` для **настоящего** bold через сдвиг SDF порога (без bold-fontа). `<b>/<i>/<color>/<size>/<br>` rich-text теги. `SDFTextBatch` с `VertexSDFText` (pos+uv+color+weight) - отдельный batch для текста. CMake `fire2d_add_font()`. ASCII + Latin-1 supp + Cyrillic + явные chars по умолчанию
 - **UI EventSystem + Button (Unity-style)**: `IPointerHandler` интерфейс (Enter/Exit/Down/Up/Click), `EventSystem` GameObject опрашивает мышь и диспатчит через `Canvas::HitTest` + `Canvas::ScreenToCanvas` (инверсия CanvasScaler). `Selectable` базовый Component с state-machine (Normal/Selected/Hover/Pressed/Disabled) и автоматическим color-tint на targetGraphic. `Button : Selectable` + `std::function<void()> onClick`. EventSystem держит exclusive **Selected** state - последний кликнутый Selectable. `Scene::FindObjectsOfType<T>()` и `GetRootGameObjects()`. `Component::OnUpdate/OnLateUpdate` lifecycle hooks
