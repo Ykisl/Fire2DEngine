@@ -8,7 +8,7 @@
 // _MainTex по умолчанию "white" (1x1) → для треугольника без текстуры даёт
 // identity: white * vertex-color * _Tint = vertex-color * _Tint (тот же приём,
 // что Line.shader для color-only линий). Заодно UV остаётся «живым» - reflected
-// vertex-layout полностью совпадает со стандартным Vertex2D мешем Primitives.
+// vertex-layout полностью совпадает со стандартным Vertex мешем Primitives.
 
 shader "Triangle" {
 
@@ -29,7 +29,7 @@ shader "Triangle" {
                 #pragma fragment frag
 
                 struct VsIn {
-                    float2 pos   : POSITION;
+                    float3 pos   : POSITION;
                     float2 uv    : TEXCOORD0;
                     float4 color : COLOR;
                 };
@@ -42,7 +42,7 @@ shader "Triangle" {
 
                 VsOut vert(VsIn i) {
                     VsOut o;
-                    o.pos   = mul(u_ViewProj, float4(i.pos, 0, 1));
+                    o.pos   = mul(u_ViewProj, float4(i.pos, 1));
                     o.uv    = i.uv;
                     o.color = i.color;
                     return o;

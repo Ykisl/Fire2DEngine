@@ -4,7 +4,7 @@
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Sprite.h"
-#include "Fire2D/Graphics/Vertex3D.h"
+#include "Fire2D/Graphics/Vertex.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 
 #include <cstdint>
@@ -43,7 +43,7 @@ public:
               float rotation = 0.0f);
 
     // Заменить стандартный sprite-шейдер своим (например, для эффектов).
-    // Шейдер должен принимать StandardVertex3DLayout и семплер u_MainTex.
+    // Шейдер должен принимать StandardVertexLayout и семплер u_MainTex.
     void SetMaterial(std::shared_ptr<Material> material);
 
 private:
@@ -66,7 +66,7 @@ private:
     std::shared_ptr<Material>        m_OccluderAlphaMaterial;  // built-in Sprite + ALPHA_TEST (per-pixel occluder), lazy
     std::unique_ptr<RHI::IBuffer>    m_VB;
     std::unique_ptr<RHI::IBuffer>    m_IB;
-    std::vector<Vertex3D>            m_VertCPU;
+    std::vector<Vertex>            m_VertCPU;
     bool                             m_RunActive = false;  // открыт ли run (не перегружаем m_CurTexture==null)
     std::shared_ptr<Texture>         m_CurTexture;
     // Эффективный материал текущего run'а (Sprite::material ?: m_Material). Это

@@ -12,7 +12,7 @@
 // мир сцены - это и даёт screen→world для воды/искажений/world-space эффектов.
 
 struct FullscreenVsIn {
-    float2 pos   : POSITION;
+    float3 pos   : POSITION;
     float2 uv    : TEXCOORD0;
     float4 color : COLOR;
 };
@@ -26,7 +26,7 @@ struct FullscreenVsOut {
 
 FullscreenVsOut vert(FullscreenVsIn i) {
     FullscreenVsOut o;
-    o.pos   = float4(i.pos, 0, 1);   // a_Pos уже clip-space NDC
+    o.pos   = float4(i.pos, 1);   // a_Pos уже clip-space NDC
     o.uv    = i.uv;
     o.color = i.color;
     return o;

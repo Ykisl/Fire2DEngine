@@ -62,7 +62,7 @@ FIRE2D_EXPORT float RenderAlpha();
 //   • Использовать model в pos: float4 worldPos = mul(model, float4(i.pos, 1));
 //
 // Backward compat: существующий Mesh::Draw() путь не затронут. У material
-// должны быть подходящие render state'ы и vertex layout (Vertex3D для 3D
+// должны быть подходящие render state'ы и vertex layout (Vertex для 3D
 // сцен). Используется MainCamera (через EngineConstants UBO как обычно) -
 // caller должен убедиться что main camera установлена и в нужном режиме
 // (Orthographic/Perspective).

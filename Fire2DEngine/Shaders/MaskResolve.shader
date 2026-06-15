@@ -27,7 +27,7 @@ shader "MaskResolve" {
                 #pragma fragment frag
 
                 struct VsIn {
-                    float2 pos   : POSITION;
+                    float3 pos   : POSITION;
                     float2 uv    : TEXCOORD0;
                     float4 color : COLOR;
                 };
@@ -40,7 +40,7 @@ shader "MaskResolve" {
 
                 VsOut vert(VsIn i) {
                     VsOut o;
-                    o.pos   = float4(i.pos, 0, 1);   // уже clip-space NDC
+                    o.pos   = float4(i.pos, 1);   // уже clip-space NDC
                     o.uv    = i.uv;
                     o.color = i.color;               // прокидываем (иначе COLOR-вход вырежется)
                     return o;

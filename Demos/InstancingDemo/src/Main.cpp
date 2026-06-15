@@ -1,5 +1,5 @@
 // Phase 2 GPU Instancing demo - 5000 кубиков отрендерены за ~6 draw calls
-// через Graphics::DrawMeshInstanced + Primitives::Cube3D + BuiltinShaders::Standard3D().
+// через Graphics::DrawMeshInstanced + Primitives::Cube + BuiltinShaders::Standard3D().
 //
 // 17×17×17 = 4913 кубов, спин по Y, перспективная камера на (0,0,30).
 // Без instancing'а это 4913 draw calls; со 1024-chunking - 5 chunks по 1024
@@ -34,7 +34,7 @@ public:
         m_Camera.fov   = 60.0f * 3.14159265f / 180.0f;
         m_Camera.MakeMain();
 
-        m_Mesh = Graphics::Primitives::Cube3D({ 0.4f, 0.4f, 0.4f });
+        m_Mesh = Graphics::Primitives::Cube({ 0.4f, 0.4f, 0.4f });
         m_Material = std::make_shared<Graphics::Material>(
             Graphics::BuiltinShaders::Standard3D());
         m_Material->SetColor("_Tint", Color::White());

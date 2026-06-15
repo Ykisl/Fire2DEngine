@@ -1,10 +1,10 @@
 // ParseShaderBinary (.fgs reflection) против ВСТРОЕННЫХ blob'ов движка -
-// реальные фикстуры, без hand-assembly. + StandardVertex2DLayout reflection.
+// реальные фикстуры, без hand-assembly. + StandardVertexLayout reflection.
 #include "TestHarness.h"
 #include "Suites.h"
 #include <Fire2D/Shading/ShaderAsset.h>
 #include <Fire2D/Graphics/VertexLayout.h>
-#include <Fire2D/Graphics/Vertex2D.h>
+#include <Fire2D/Graphics/Vertex.h>
 #include <cstdint>
 
 namespace Fire2D::Shading {
@@ -17,9 +17,10 @@ using namespace Fire2D;
 void RunShaderBinaryTests() {
     Test::Suite s("ShaderBinary");
 
-    // StandardVertex2DLayout reflection.
-    CHECK(Graphics::StandardVertex2DLayout().stride == sizeof(Graphics::Vertex2D));
-    CHECK(sizeof(Graphics::Vertex2D) == 32);
+    // StandardVertexLayout reflection. Единый Vertex = Vec3 pos + Vec2 uv +
+    // Color = 36 байт (после унификации Vertex2D/Vertex3D -> Vertex).
+    CHECK(Graphics::StandardVertexLayout().stride == sizeof(Graphics::Vertex));
+    CHECK(sizeof(Graphics::Vertex) == 36);
 
     // ---------- Sprite built-in ----------
     auto sprite = Shading::ParseShaderBinary(Shading::kShader_Sprite, Shading::kShader_Sprite_Size);
@@ -29,7 +30,7 @@ void RunShaderBinaryTests() {
         CHECK(!sprite->subShaders.empty());
         CHECK(!sprite->subShaders[0].passes.empty());
         const auto& pass = sprite->subShaders[0].passes[0];
-        CHECK(pass.vertexLayout.stride == 36);   // matches Vertex3D (Vec3 pos + Vec2 uv + Vec4 color)
+        CHECK(pass.vertexLayout.stride == 36);   // matches Vertex (Vec3 pos + Vec2 uv + Vec4 color)
         bool hasMainTex = false;
         for (const auto& sb : pass.samplers) if (sb.name == "_MainTex") hasMainTex = true;
         CHECK(hasMainTex);

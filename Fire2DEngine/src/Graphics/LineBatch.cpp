@@ -47,7 +47,7 @@ void LineBatch::EnsureInitialized() {
         RHI::BufferDesc vb{};
         vb.usage       = RHI::BufferUsage::Vertex;
         vb.access      = RHI::BufferAccess::Dynamic;
-        vb.size        = m_VertCPU.size() * sizeof(Vertex3D);
+        vb.size        = m_VertCPU.size() * sizeof(Vertex);
         vb.initialData = nullptr;
         vb.debugName   = "linebatch.vbo";
         m_VB = device->CreateBuffer(vb);
@@ -104,7 +104,7 @@ void LineBatch::Flush() {
     auto* device = CurrentDevice();
     if (!device) return;
 
-    const size_t bytes = size_t(m_LineCount) * 4 * sizeof(Vertex3D);
+    const size_t bytes = size_t(m_LineCount) * 4 * sizeof(Vertex);
     m_VB->Update(m_VertCPU.data(), bytes, 0);
 
     const uint32_t passes = m_Material->PassCount();
@@ -133,7 +133,7 @@ void LineBatch::AddLine(Vec2 a, Vec2 b, Fire2D::Color color, float thickness) {
 
     const Fire2D::Color col = ColorPipeline::ToRender(color);  // GPU-граница
     // Vec2 input API: wrap в Vec3{x,y,0} - z=0 для 2D debug/overlay путей.
-    Vertex3D* v = &m_VertCPU[m_LineCount * 4];
+    Vertex* v = &m_VertCPU[m_LineCount * 4];
     v[0] = { Vec3{ a.x - p.x, a.y - p.y, 0.0f }, { 0, 0 }, col };
     v[1] = { Vec3{ a.x + p.x, a.y + p.y, 0.0f }, { 0, 1 }, col };
     v[2] = { Vec3{ b.x + p.x, b.y + p.y, 0.0f }, { 1, 1 }, col };
@@ -332,7 +332,7 @@ void LineBatch::AddPolyline(const Vec2* pts, size_t count, const Stroke& stroke,
         const float uB = vertU(arcB);
 
         if (m_LineCount >= m_MaxLines) Flush();
-        Vertex3D* v = &m_VertCPU[m_LineCount * 4];
+        Vertex* v = &m_VertCPU[m_LineCount * 4];
         v[0] = { Vec3{ pa.x - startOff.x, pa.y - startOff.y, 0.0f }, { uA, 0.0f }, cA };
         v[1] = { Vec3{ pa.x + startOff.x, pa.y + startOff.y, 0.0f }, { uA, 1.0f }, cA };
         v[2] = { Vec3{ pb.x + endOff.x,   pb.y + endOff.y,   0.0f }, { uB, 1.0f }, cB };
@@ -365,7 +365,7 @@ void LineBatch::AddPolyline(const Vec2* pts, size_t count, const Stroke& stroke,
 
             if (stroke.join == LineJoin::Bevel) {
                 if (m_LineCount >= m_MaxLines) Flush();
-                Vertex3D* v = &m_VertCPU[m_LineCount * 4];
+                Vertex* v = &m_VertCPU[m_LineCount * 4];
                 v[0] = { Vec3{ P.x, P.y, 0.0f }, { u, 0.5f }, cornerC };
                 v[1] = { Vec3{ A.x, A.y, 0.0f }, { u, 1.0f }, cornerC };
                 v[2] = { Vec3{ B.x, B.y, 0.0f }, { u, 0.0f }, cornerC };
@@ -387,7 +387,7 @@ void LineBatch::AddPolyline(const Vec2* pts, size_t count, const Stroke& stroke,
                 const float a = angA + step * static_cast<float>(s);
                 const Vec2 curPt{ P.x + std::cos(a) * halfT, P.y + std::sin(a) * halfT };
                 if (m_LineCount >= m_MaxLines) Flush();
-                Vertex3D* v = &m_VertCPU[m_LineCount * 4];
+                Vertex* v = &m_VertCPU[m_LineCount * 4];
                 v[0] = { Vec3{ P.x,      P.y,      0.0f }, { u, 0.5f }, cornerC };
                 v[1] = { Vec3{ prevPt.x, prevPt.y, 0.0f }, { u, 1.0f }, cornerC };
                 v[2] = { Vec3{ curPt.x,  curPt.y,  0.0f }, { u, 0.0f }, cornerC };

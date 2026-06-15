@@ -39,14 +39,14 @@ FIRE2D_EXPORT std::shared_ptr<Shader> LinearPresent();
 FIRE2D_EXPORT std::shared_ptr<Shader> MaskResolve();
 
 // SDF-текст (per-vertex weight для TMP-style bold). Вершинный формат шире
-// стандартного Vertex2D, поэтому layout передаётся явно - UI-слой даёт
+// стандартного Vertex, поэтому layout передаётся явно - UI-слой даёт
 // UI::VertexSDFTextLayout(). НЕ кэшируется (layout - параметр).
 FIRE2D_EXPORT std::shared_ptr<Shader> SDFText(const RHI::VertexLayout& vertexLayout = {});
 
 // Phase 2 instancing - стандартный 3D-шейдер с per-instance Mat4 из
-// InstanceConstants (cbuffer b2). Vertex layout = StandardVertex3DLayout
+// InstanceConstants (cbuffer b2). Vertex layout = StandardVertexLayout
 // (Vec3 pos + Vec2 uv + Color color). Подходит для Graphics::DrawMeshInstanced
-// с Primitives::Cube3D и любой Vertex3D-геометрией. Opaque (ZWrite On,
+// с Primitives::Cube и любой Vertex-геометрией. Opaque (ZWrite On,
 // ZTest LEqual, CullBack).
 FIRE2D_EXPORT std::shared_ptr<Shader> Standard3D();
 

@@ -25,7 +25,7 @@
 #include "Fire2D/Graphics/PostProcess/MaterialEffect.h"
 #include "Fire2D/Graphics/PostProcess/PostProcessContext.h"
 #include "Fire2D/Debug/Debug.h"
-#include "Fire2D/Graphics/Vertex2D.h"
+#include "Fire2D/Graphics/Vertex.h"
 #include "Fire2D/Graphics/VertexLayout.h"
 #include "Fire2D/Input/Gamepad.h"
 #include "Fire2D/Input/Input.h"

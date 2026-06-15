@@ -130,7 +130,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/PostProcess/PostProcessStack.h
     include/Fire2D/Graphics/PostProcess/PostBlitter.h
     include/Fire2D/Debug/Debug.h
-    include/Fire2D/Graphics/Vertex2D.h
+    include/Fire2D/Graphics/Vertex.h
     include/Fire2D/Graphics/VertexLayout.h
     include/Fire2D/Input/Gamepad.h
     include/Fire2D/Input/Input.h

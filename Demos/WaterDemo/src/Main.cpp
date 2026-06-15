@@ -102,10 +102,10 @@ public:
     MeshOccluder(Rect worldRect, Color col) : m_Rect(worldRect), m_Col(col) {}
 
     void OnInit() override {
-        // Quad3D (Vertex3D) — built-in Line shader после Phase 1 ожидает vec3
-        // a_Pos. Использование Quad (Vertex2D) здесь приводит к чтению мусора
+        // Quad (Vertex) — built-in Line shader после Phase 1 ожидает vec3
+        // a_Pos. Использование Quad (Vertex) здесь приводит к чтению мусора
         // GPU'ом за пределами vertex'а → искажённая геометрия.
-        m_Mesh = Graphics::Primitives::Quad3D(m_Rect, m_Col);
+        m_Mesh = Graphics::Primitives::Quad(m_Rect, m_Col);
         m_Mat  = std::make_shared<Graphics::Material>(Graphics::BuiltinShaders::Line());
         m_Mat->SetPostFxOccluder(m_Occlude);
         m_Mesh->SetMaterial(m_Mat);

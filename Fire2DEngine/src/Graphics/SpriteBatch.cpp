@@ -61,7 +61,7 @@ void SpriteBatch::EnsureInitialized() {
         RHI::BufferDesc vb{};
         vb.usage       = RHI::BufferUsage::Vertex;
         vb.access      = RHI::BufferAccess::Dynamic;
-        vb.size        = m_VertCPU.size() * sizeof(Vertex3D);
+        vb.size        = m_VertCPU.size() * sizeof(Vertex);
         vb.initialData = nullptr;
         vb.debugName   = "spritebatch.vbo";
         m_VB = device->CreateBuffer(vb);
@@ -141,7 +141,7 @@ void SpriteBatch::Flush() {
     }
 
     // Загрузить CPU-буфер в GPU один раз - он переиспользуется всеми pass'ами.
-    const size_t bytes = (size_t)m_Count * 4 * sizeof(Vertex3D);
+    const size_t bytes = (size_t)m_Count * 4 * sizeof(Vertex);
     m_VB->Update(m_VertCPU.data(), bytes, 0);
 
     // Premultiplied-alpha текстура (флаг PremulAlpha в .ftex) → premul-blend
@@ -331,7 +331,7 @@ void SpriteBatch::Draw(const Sprite& s) {
     // perspective-камера видят настоящую глубину; на legacy 2D (z=0 default)
     // - идентично прежнему 2D-поведению.
     const float vz = s.position.z;
-    Vertex3D* v = &m_VertCPU[m_Count * 4];
+    Vertex* v = &m_VertCPU[m_Count * 4];
     v[0] = { Vec3{ pBL.x, pBL.y, vz }, { u0, vBot }, col };
     v[1] = { Vec3{ pBR.x, pBR.y, vz }, { u1, vBot }, col };
     v[2] = { Vec3{ pTR.x, pTR.y, vz }, { u1, vTop }, col };

@@ -27,7 +27,7 @@ shader "Line" {
                 #pragma fragment frag
 
                 struct VsIn {
-                    float3 pos   : POSITION;     // Vertex3D - Unity-like 3D pipeline
+                    float3 pos   : POSITION;     // Vertex - Unity-like 3D pipeline
                     float2 uv    : TEXCOORD0;
                     float4 color : COLOR;
                 };

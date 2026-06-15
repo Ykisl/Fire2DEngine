@@ -72,7 +72,7 @@ inline constexpr char     kShaderBinaryMagic[8] = { 'F','2','D','S','H','A','D',
 // v5: + u_DeltaTime, u_Resolution, u_SinTime, u_CosTime - расширенный набор
 //     built-in переменных. Layout EngineConstants теперь 288 байт.
 // v6: per-pass vertex layout (auto-reflected из SPIR-V). Runtime больше не
-//     требует передавать StandardVertex2DLayout вручную.
+//     требует передавать StandardVertexLayout вручную.
 // v7: метаданные для hot-reload - source .shader path и список зависимых
 //     .hlsli файлов (абсолютные пути на build-машине). Записываются в конце
 //     файла после fallback'а.
@@ -86,8 +86,14 @@ inline constexpr char     kShaderBinaryMagic[8] = { 'F','2','D','S','H','A','D',
 //     для Unity-like 3D-pipeline (Phase 1: perspective-камера, 3D-pos сцен).
 //     Layout EngineConstants теперь 400 байт (offset 352/368/384). Также
 //     встроенные Sprite/Line шейдеры теперь читают vec3 a_Pos вместо vec2 -
-//     SpriteBatch/LineBatch перешли на StandardVertex3DLayout.
-inline constexpr uint32_t kShaderBinaryVersion  = 10;
+//     SpriteBatch/LineBatch перешли на StandardVertexLayout.
+// v11: унификация Vertex2D + Vertex3D -> единый Graphics::Vertex (Vec3 pos +
+//     Vec2 uv + Color). Встроенные fullscreen-NDC шейдеры (LinearPresent,
+//     MaskResolve) перешли с float2 на float3 a_Pos - vertex-layout reflection
+//     этих .fgs изменился (stride 32->36). EngineConstants НЕ менялся (400 б).
+//     SDF_Text по-прежнему float2 (отдельный VertexSDFText с weight). Все v10
+//     .fgs/.fres - перекукить (Fire2DShaderc; in-tree rebuild регенерит сам).
+inline constexpr uint32_t kShaderBinaryVersion  = 11;
 
 // Под какую платформу скомпилирован blob. Один pass может нести blob'ы под
 // несколько targets - runtime выбирает соответствующий своему IRenderDevice.

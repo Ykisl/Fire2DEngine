@@ -1,13 +1,13 @@
 // Standard3D - встроенный шейдер для GPU instancing (Phase 2).
 //
-// Vertex input - стандартный Vertex3D (pos:Vec3, uv:Vec2, color:Color). VS
+// Vertex input - стандартный Vertex (pos:Vec3, uv:Vec2, color:Color). VS
 // читает SV_InstanceID, выбирает u_InstanceModels[id] из InstanceConstants
 // cbuffer (HlslInjector авто-инжектит при ссылке на InstanceConstants /
 // u_InstanceModels), применяет model * pos * u_ViewProj.
 //
 // Fragment: texture * vertex.color * _Tint. _MainTex по умолчанию "white"
 // (тинт-only, как Triangle.shader); если задана, текстура per-face UV (см.
-// Primitives::Cube3D).
+// Primitives::Cube).
 //
 // Render queue / state - opaque 3D (ZTest LEqual, ZWrite On). Подходит для
 // батча непрозрачных 3D-объектов; для transparency используй кастомный

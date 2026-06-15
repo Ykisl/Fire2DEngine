@@ -25,7 +25,7 @@ void Canvas::OnInit() {
 
     // Отдельный batch для SDF-текста - собственный VertexSDFText (с
     // per-vertex weight для TMP-style bold) + встроенный SDF_Text шейдер.
-    // Layout передаём явно (вершина шире стандартного Vertex2D).
+    // Layout передаём явно (вершина шире стандартного Vertex).
     if (auto textShader = Graphics::BuiltinShaders::SDFText(VertexSDFTextLayout())) {
         auto textMat = std::make_shared<Graphics::Material>(textShader);
         m_TextBatch  = std::make_unique<SDFTextBatch>(textMat, 4096);

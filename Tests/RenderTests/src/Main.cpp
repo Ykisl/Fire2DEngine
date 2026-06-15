@@ -70,8 +70,8 @@ void RunDepthClearTest(RHI::IRenderDevice* device) {
     cam.SetViewport(rtd.width, rtd.height);
     cam.MakeMain();
 
-    // Большой quad (Vertex3D для vec3 Line-шейдера), покрывает центр RT.
-    auto quad = Primitives::Quad3D(Math::Rect{ -10.0f, -10.0f, 20.0f, 20.0f },
+    // Большой quad (Vertex для vec3 Line-шейдера), покрывает центр RT.
+    auto quad = Primitives::Quad(Math::Rect{ -10.0f, -10.0f, 20.0f, 20.0f },
                                    Color::Red());
     auto mat  = std::make_shared<Material>(BuiltinShaders::Line());
     mat->SetColor("_Tint", Color::White());

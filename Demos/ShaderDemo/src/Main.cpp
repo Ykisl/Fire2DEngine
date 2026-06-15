@@ -57,7 +57,7 @@ public:
 
         // ---- Sprite (single-pass) - из внешнего .fgs ----
         if (auto shader = Assets::LoadShader(
-                "Sprite.fgs", Graphics::StandardVertex2DLayout()))
+                "Sprite.fgs", Graphics::StandardVertexLayout()))
         {
             m_SpriteMaterial = std::make_shared<Graphics::Material>(shader);
             m_SpriteMaterial->SetTexture("_MainTex", texture);

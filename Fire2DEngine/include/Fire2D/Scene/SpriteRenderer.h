@@ -36,7 +36,7 @@ public:
     // спецспрайтов это ок; НЕ делай уникальный материал на каждый спрайт).
     // Контракт шейдера:
     //  - СТАНДАРТНЫЙ sprite vertex-layout: VS-входы POSITION/TEXCOORD0/COLOR
-    //    (= Vertex3D, Phase 1 миграции - `float3 pos : POSITION`). Иной layout
+    //    (= Vertex, Phase 1 миграции - `float3 pos : POSITION`). Иной layout
     //    (напр. SDF-text с weight, или float2 pos) → битая геометрия.
     //  - Движковые built-in'ы доступны (u_ViewProj/u_Time/...).
     //  - _MainTex движок ставит САМ каждый кадр = текстура этого спрайта (держит

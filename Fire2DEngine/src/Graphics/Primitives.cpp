@@ -1,10 +1,9 @@
 #include "Fire2D/Graphics/Primitives.h"
-#include "Fire2D/Graphics/Vertex3D.h"
+#include "Fire2D/Graphics/Vertex.h"
 #include "Fire2D/Math/Math.h"
 
 #include <array>
 #include <cmath>
-#include <vector>
 
 namespace Fire2D::Graphics::Primitives {
 using namespace Math;
@@ -14,30 +13,16 @@ std::unique_ptr<Mesh> Triangle(
     Vec2 p1, Fire2D::Color c1,
     Vec2 p2, Fire2D::Color c2)
 {
-    std::array<Vertex2D, 3> v{ {
-        { p0, { 0.0f, 0.0f }, c0 },
-        { p1, { 1.0f, 0.0f }, c1 },
-        { p2, { 0.5f, 1.0f }, c2 },
+    std::array<Vertex, 3> v{ {
+        { { p0.x, p0.y, 0.0f }, { 0.0f, 0.0f }, c0 },
+        { { p1.x, p1.y, 0.0f }, { 1.0f, 0.0f }, c1 },
+        { { p2.x, p2.y, 0.0f }, { 0.5f, 1.0f }, c2 },
     } };
     return Mesh::Create(std::span{ v }, RHI::BufferAccess::Static, "primitive.triangle");
 }
 
 std::unique_ptr<Mesh> Quad(const Rect& r, Fire2D::Color color) {
-    std::array<Vertex2D, 4> v{ {
-        { { r.Left(),  r.Bottom() }, { 0.0f, 0.0f }, color },
-        { { r.Right(), r.Bottom() }, { 1.0f, 0.0f }, color },
-        { { r.Right(), r.Top()    }, { 1.0f, 1.0f }, color },
-        { { r.Left(),  r.Top()    }, { 0.0f, 1.0f }, color },
-    } };
-    std::array<uint16_t, 6> idx{ 0, 1, 2, 0, 2, 3 };
-    return Mesh::CreateIndexed(std::span{ v }, std::span{ idx },
-                               RHI::BufferAccess::Static, "primitive.quad");
-}
-
-std::unique_ptr<Mesh> Quad3D(const Rect& r, Fire2D::Color color) {
-    // Идентично Quad, но Vec3 position (z=0) - совместимо с built-in vec3
-    // шейдерами (Line/Sprite/Standard3D) после Phase 1 vertex-layout миграции.
-    std::array<Vertex3D, 4> v{ {
+    std::array<Vertex, 4> v{ {
         { { r.Left(),  r.Bottom(), 0.0f }, { 0.0f, 0.0f }, color },
         { { r.Right(), r.Bottom(), 0.0f }, { 1.0f, 0.0f }, color },
         { { r.Right(), r.Top(),    0.0f }, { 1.0f, 1.0f }, color },
@@ -45,41 +30,12 @@ std::unique_ptr<Mesh> Quad3D(const Rect& r, Fire2D::Color color) {
     } };
     std::array<uint16_t, 6> idx{ 0, 1, 2, 0, 2, 3 };
     return Mesh::CreateIndexed(std::span{ v }, std::span{ idx },
-                               RHI::BufferAccess::Static, "primitive.quad3d");
+                               RHI::BufferAccess::Static, "primitive.quad");
 }
 
-std::unique_ptr<Mesh> Circle(Vec2 center, float radius, int segments, Fire2D::Color color) {
-    if (segments < 3) segments = 3;
-
-    std::vector<Vertex2D> verts;
-    verts.reserve((size_t)segments + 1);
-    verts.push_back({ center, { 0.5f, 0.5f }, color });
-    for (int i = 0; i < segments; ++i) {
-        const float t = (float)i / (float)segments * Tau;
-        const float cx = std::cos(t), sy = std::sin(t);
-        verts.push_back({
-            { center.x + cx * radius, center.y + sy * radius },
-            { 0.5f + cx * 0.5f,       0.5f + sy * 0.5f       },
-            color,
-        });
-    }
-
-    std::vector<uint16_t> idx;
-    idx.reserve((size_t)segments * 3);
-    for (int i = 0; i < segments; ++i) {
-        idx.push_back(0);
-        idx.push_back((uint16_t)(1 + i));
-        idx.push_back((uint16_t)(1 + (i + 1) % segments));
-    }
-
-    return Mesh::CreateIndexed(std::span<Vertex2D>{verts},
-                               std::span<uint16_t>{idx},
-                               RHI::BufferAccess::Static, "primitive.circle");
-}
-
-std::shared_ptr<Mesh> Cube3D(Vec3 hs, Fire2D::Color base) {
+std::shared_ptr<Mesh> Cube(Vec3 hs, Fire2D::Color base) {
     // 24 уникальных вершины: каждая грань (6) имеет 4 свои вершины - так
-    // UV на грань полная [0,1]×[0,1] (atlas-friendly), а baked face-color
+    // UV на грань полная [0,1]x[0,1] (atlas-friendly), а baked face-color
     // не размывается через shared corners.
     //
     // Face-direction tint: верх ярче, низ темнее, бока средние - имитирует
@@ -90,9 +46,9 @@ std::shared_ptr<Mesh> Cube3D(Vec3 hs, Fire2D::Color base) {
 
     const float x = hs.x, y = hs.y, z = hs.z;
 
-    // 6 faces × 4 verts. Каждый блок - CCW (front face), winding согласован
+    // 6 faces x 4 verts. Каждый блок - CCW (front face), winding согласован
     // с CullMode::Back при default frontFace=CCW. UV: (0,0) bottom-left.
-    std::array<Vertex3D, 24> v {{
+    std::array<Vertex, 24> v {{
         // +X (right) - normal facing +X
         { { +x, -y, +z }, { 0, 0 }, cMid }, // 0 BL
         { { +x, -y, -z }, { 1, 0 }, cMid }, // 1 BR
@@ -125,7 +81,7 @@ std::shared_ptr<Mesh> Cube3D(Vec3 hs, Fire2D::Color base) {
         { { +x, +y, -z }, { 0, 1 }, cMid }, // 23
     }};
 
-    // 6 faces × 2 tris × 3 indices = 36. Каждая face: (0,1,2, 0,2,3) - quad split.
+    // 6 faces x 2 tris x 3 indices = 36. Каждая face: (0,1,2, 0,2,3) - quad split.
     std::array<uint16_t, 36> idx {{
         0,1,2,    0,2,3,    // +X
         4,5,6,    4,6,7,    // -X
@@ -137,7 +93,7 @@ std::shared_ptr<Mesh> Cube3D(Vec3 hs, Fire2D::Color base) {
 
     return std::shared_ptr<Mesh>(
         Mesh::CreateIndexed(std::span{ v }, std::span{ idx },
-                            RHI::BufferAccess::Static, "primitive.cube3d")
+                            RHI::BufferAccess::Static, "primitive.cube")
             .release());
 }
 

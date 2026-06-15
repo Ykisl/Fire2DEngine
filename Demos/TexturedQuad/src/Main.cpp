@@ -1,6 +1,6 @@
 // Демо «Textured Quad».
 // Процедурная шахматка 64×64 загружается как текстура через Texture::FromPixels
-// и отображается на квадрате с помощью Material + стандартного Vertex2D-layout.
+// и отображается на квадрате с помощью Material + стандартного Vertex-layout.
 
 #include <Fire2D/Fire2D.h>
 #include <cstdint>
