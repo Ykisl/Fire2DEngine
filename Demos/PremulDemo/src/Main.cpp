@@ -49,7 +49,7 @@ public:
     }
 
 private:
-    Graphics::Camera2D                 m_Cam;
+    Graphics::BaseCamera                 m_Cam;
     Graphics::SpriteBatch              m_Batch{ 16 };
     std::shared_ptr<Graphics::Texture> m_Straight;
     std::shared_ptr<Graphics::Texture> m_Premul;

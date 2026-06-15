@@ -8,13 +8,16 @@
 namespace Fire2D::Graphics {
 using namespace Math;
 
-// Unity-like 3D-backed camera (Phase 1 миграции). Поддерживает оба режима
-// проекции: ortho (legacy 2D) + perspective (3D / voxel-модуль).
+// Unity-like 3D-backed camera. Поддерживает оба режима проекции: ortho (2D)
+// + perspective (3D / voxel-модуль). Это LOW-LEVEL класс (view/projection/
+// viewport-математика), используется и standalone (SpriteBatch/LineBatch
+// читают MainCamera; InstancingDemo/RenderTests держат его напрямую), и как
+// база Scene-компонента `Fire2D::Camera` (Scene/Camera.h).
 //
-// Файл по историческим причинам называется Camera2D.h - класс теперь
-// `Graphics::Camera`. Для backward-compat сохранён alias `Camera2D` (см. внизу
-// файла); все существующие исходники с `Graphics::Camera2D` продолжают работать
-// без изменений.
+// Нейминг: low-level класс - `Graphics::BaseCamera`; единый публичный
+// Camera-тип для игрового кода - Scene-компонент `Fire2D::Camera`
+// (AddComponent<Camera>()). Разные имена => нет коллизии под
+// `using namespace Fire2D + Fire2D::Graphics`.
 //
 // Модель:
 //   * ProjectionType - Orthographic (default - 2D, как было) или Perspective.
@@ -39,7 +42,7 @@ using namespace Math;
 //   cam.nearZ   = 0.1f; cam.farZ = 1000.0f;
 //   cam.position3D = { 0, 5, 10 };
 //   cam.forward    = Normalize(Vec3{ 0, -0.3f, -1 });
-class Camera2D {
+class BaseCamera {
 public:
     // Unity-style controls для Scene::Render sort:
     //   Default    - по transform.position.z (sort along view-Z, sort-axis)
@@ -71,8 +74,8 @@ public:
     // Вертикаль камеры (для LookAt). По умолчанию +Y.
     Vec3  up         = { 0.0f, 1.0f, 0.0f };
 
-    Camera2D() = default;
-    explicit Camera2D(float viewSize) : m_ViewSize(viewSize) {}
+    BaseCamera() = default;
+    explicit BaseCamera(float viewSize) : m_ViewSize(viewSize) {}
 
     void  SetViewport(uint32_t width, uint32_t height) {
         m_ViewportW = width  > 0 ? width  : 1;
@@ -252,13 +255,5 @@ private:
     uint32_t m_ViewportH = 1;
     float    m_ViewSize  = 2.0f;
 };
-
-// NB: spec-доковый "Graphics::Camera" alias не вводим - конфликтует с
-// существующим `Fire2D::Camera` (Scene-компонент, наследник Camera2D) при
-// типичном `using namespace Fire2D::Graphics + using namespace Fire2D` в
-// demo'шных Main.cpp. Имя класса остаётся Camera2D; perspective-режим
-// доступен через `Graphics::Camera2D::projectionType =
-// ProjectionType::Perspective`. Backend-факт: камера 3D-backed, имя
-// сохранено для backward compat.
 
 } // namespace Fire2D::Graphics

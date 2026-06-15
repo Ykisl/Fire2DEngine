@@ -1,6 +1,6 @@
 #include "Fire2D/Tilemap/Tilemap.h"
 #include "Fire2D/Core/Log.h"
-#include "Fire2D/Graphics/Camera2D.h"
+#include "Fire2D/Graphics/BaseCamera.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Sprite.h"
 #include "Physics/CapsuleResolve.h"

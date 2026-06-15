@@ -1,5 +1,5 @@
 #include "Fire2D/Graphics/Shader.h"
-#include "Fire2D/Graphics/Camera2D.h"
+#include "Fire2D/Graphics/BaseCamera.h"
 #include "Fire2D/Graphics/EngineConstants.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Core/Log.h"

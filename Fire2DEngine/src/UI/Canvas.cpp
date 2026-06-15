@@ -20,7 +20,7 @@ using Math::Vec2;
 Canvas::Canvas() = default;
 
 void Canvas::OnInit() {
-    m_UiCamera = std::make_unique<Graphics::Camera2D>(1.0f);
+    m_UiCamera = std::make_unique<Graphics::BaseCamera>(1.0f);
     m_Batch    = std::make_unique<Graphics::SpriteBatch>(1024);
 
     // Отдельный batch для SDF-текста - собственный VertexSDFText (с

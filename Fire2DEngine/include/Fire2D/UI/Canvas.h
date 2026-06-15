@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
-#include "Fire2D/Graphics/Camera2D.h"
+#include "Fire2D/Graphics/BaseCamera.h"
 #include "Fire2D/Graphics/SpriteBatch.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
@@ -93,7 +93,7 @@ public:
     void OnRender() override;
 
 private:
-    std::unique_ptr<Graphics::Camera2D>    m_UiCamera;
+    std::unique_ptr<Graphics::BaseCamera>    m_UiCamera;
     std::unique_ptr<Graphics::SpriteBatch> m_Batch;     // Images (Sprite shader)
     std::unique_ptr<SDFTextBatch>          m_TextBatch; // SDF Text (с per-vertex weight)
     Math::Vec2                             m_CanvasSize = { 0.0f, 0.0f };

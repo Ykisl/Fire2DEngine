@@ -147,7 +147,7 @@ public:
     }
 
 private:
-    Graphics::Camera2D                   m_Camera;
+    Graphics::BaseCamera                   m_Camera;
     Graphics::SpriteBatch                m_Batch{ 16 };
     std::shared_ptr<Graphics::Texture>   m_Texture;
     Graphics::Sprite                     m_Sprite;

@@ -103,7 +103,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Core/Application.h
     include/Fire2D/Core/AssetManager.h
     include/Fire2D/Core/Log.h
-    include/Fire2D/Graphics/Camera2D.h
+    include/Fire2D/Graphics/BaseCamera.h
     include/Fire2D/Graphics/Color.h
     include/Fire2D/Graphics/Text/Font.h
     include/Fire2D/Graphics/Text/FontGlyph.h

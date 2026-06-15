@@ -19,7 +19,7 @@
 #include <Fire2D/Graphics/Material.h>
 #include <Fire2D/Graphics/Mesh.h>
 #include <Fire2D/Graphics/Primitives.h>
-#include <Fire2D/Graphics/Camera2D.h>
+#include <Fire2D/Graphics/BaseCamera.h>
 #include <Fire2D/Math/Rect.h>
 
 #include <cstdint>
@@ -66,7 +66,7 @@ void RunDepthClearTest(RHI::IRenderDevice* device) {
 
     // Камера - чтобы u_ViewProj не был вырожденным. Ortho => quad z=0 проецируется
     // в depth 0.5 (< очищенной 1.0), что и нужно strict-less финальному проходу.
-    Camera2D cam(2.0f);
+    BaseCamera cam(2.0f);
     cam.SetViewport(rtd.width, rtd.height);
     cam.MakeMain();
 

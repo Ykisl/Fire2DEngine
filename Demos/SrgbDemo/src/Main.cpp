@@ -88,7 +88,7 @@ private:
                     (m_Tex ? (on ? "RGBA8_SRGB" : "RGBA8") : "FAILED") + ")");
     }
 
-    Graphics::Camera2D                 m_Cam;
+    Graphics::BaseCamera                 m_Cam;
     Graphics::SpriteBatch              m_Batch{ 64 };
     std::shared_ptr<Graphics::Texture> m_Tex;
 };

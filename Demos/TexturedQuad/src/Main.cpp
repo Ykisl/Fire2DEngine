@@ -70,7 +70,7 @@ public:
     }
 
 private:
-    Graphics::Camera2D                  m_Camera;
+    Graphics::BaseCamera                  m_Camera;
     std::shared_ptr<Graphics::Material> m_Material;
     std::unique_ptr<Graphics::Mesh>     m_Mesh;
 };

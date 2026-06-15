@@ -1,12 +1,12 @@
 #pragma once
 
 #include "Component.h"
-#include "Fire2D/Graphics/Camera2D.h"
+#include "Fire2D/Graphics/BaseCamera.h"
 
 namespace Fire2D {
 
 // Компонент камеры - аналог Camera в Unity.
-// Наследует все поля и методы Camera2D напрямую:
+// Наследует все поля и методы BaseCamera напрямую:
 //   position, rotation, zoom, SetViewSize(), MakeMain(),
 //   ScreenToWorld(), WorldToScreen(), VisibleWorldBounds() …
 //
@@ -21,10 +21,10 @@ namespace Fire2D {
 //   auto* cam = Instantiate<GameObject>()->AddComponent<Camera>();
 //   cam->SetViewSize(20.0f);
 //   cam->MakeMain();
-class FIRE2D_EXPORT Camera : public Component, public Graphics::Camera2D {
+class FIRE2D_EXPORT Camera : public Component, public Graphics::BaseCamera {
 public:
     Camera() = default;
-    explicit Camera(float viewSize) : Graphics::Camera2D(viewSize) {}
+    explicit Camera(float viewSize) : Graphics::BaseCamera(viewSize) {}
 
     // При уничтожении объекта - освобождаем слот главной камеры.
     ~Camera() override {

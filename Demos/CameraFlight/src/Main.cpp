@@ -100,7 +100,7 @@ public:
     }
 
 private:
-    Graphics::Camera2D m_Cam;
+    Graphics::BaseCamera m_Cam;
 };
 
 // Система частиц: обновляет и рисует 10 000 спрайтов вручную.

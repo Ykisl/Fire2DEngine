@@ -8,7 +8,7 @@
 
 namespace Fire2D::Graphics {
 
-class Camera2D; // fwd (Graphics::Camera = Graphics::Camera2D alias - см. Camera2D.h)
+class BaseCamera; // fwd - low-level камера (см. BaseCamera.h); компонент - Fire2D::Camera
 class Mesh;
 class Material;
 
@@ -20,15 +20,15 @@ FIRE2D_EXPORT void                SetCurrentDevice(RHI::IRenderDevice* device);
 FIRE2D_EXPORT RHI::IRenderDevice* CurrentDevice();
 
 // --- Главная камера --------------------------------------------------------
-// В сцене может существовать произвольное число Camera2D. «Главная» -
+// В сцене может существовать произвольное число BaseCamera. «Главная» -
 // та, через которую движок рендерит в главный экран. В будущем
 // второстепенные камеры будут получать targetTexture и рендерить в
 // render target'ы (мини-карта, превью, отражения - паттерн Unity).
 //
 // Application автоматически синхронизирует viewport главной камеры с
 // размером окна каждый кадр.
-FIRE2D_EXPORT void       SetMainCamera(Camera2D* cam);
-FIRE2D_EXPORT Camera2D*  MainCamera();
+FIRE2D_EXPORT void       SetMainCamera(BaseCamera* cam);
+FIRE2D_EXPORT BaseCamera*  MainCamera();
 
 // --- Frame timing ---------------------------------------------------------
 // Application::Frame() выставляет dt текущего кадра, чтобы Shader::Bind

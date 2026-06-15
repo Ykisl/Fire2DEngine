@@ -1,11 +1,11 @@
-// Post-processing: Camera2D::InverseViewProjection round-trip + EngineConstants
+// Post-processing: BaseCamera::InverseViewProjection round-trip + EngineConstants
 // layout (u_InvViewProj append) + PostProcessStack pure scheduling + management
 // API. Всё headless (без GL): математика + чистые функции + список эффектов.
 // Пиксельная корректность (banding, V-flip) проверяется визуально в WaterDemo.
 #include "TestHarness.h"
 #include "Suites.h"
 
-#include <Fire2D/Graphics/Camera2D.h>
+#include <Fire2D/Graphics/BaseCamera.h>
 #include <Fire2D/Graphics/EngineConstants.h>
 #include <Fire2D/Graphics/PostProcess/PostProcessStack.h>
 #include <Fire2D/Graphics/PostProcess/PostEffect.h>
@@ -25,7 +25,7 @@ struct DummyEffect : Graphics::PostEffect {
 };
 
 // world → clip (VP) → world (InvVP) должно вернуть исходную точку.
-void CheckRoundTrip(const Graphics::Camera2D& cam, Vec2 world) {
+void CheckRoundTrip(const Graphics::BaseCamera& cam, Vec2 world) {
     const Mat4 vp  = cam.ViewProjection();
     const Mat4 ivp = cam.InverseViewProjection();
     const Vec4 clip = vp  * Vec4{ world.x, world.y, 0.0f, 1.0f };
@@ -49,17 +49,17 @@ void RunPostProcessTests() {
     CHECK(offsetof(Graphics::EngineConstantsLayout, u_CameraUp)         == 368);
     CHECK(offsetof(Graphics::EngineConstantsLayout, u_NearFarFovAspect) == 384);
 
-    // ---------- Camera2D::InverseViewProjection round-trip ----------
+    // ---------- BaseCamera::InverseViewProjection round-trip ----------
     // Сетка конфигов: position / rotation / zoom / aspect.
     {
-        Graphics::Camera2D cam(10.0f);
+        Graphics::BaseCamera cam(10.0f);
         cam.SetViewport(1280, 720);
         CheckRoundTrip(cam, { 0, 0 });
         CheckRoundTrip(cam, { 3.5f, -2.0f });
         CheckRoundTrip(cam, { -7.0f, 4.25f });
     }
     {
-        Graphics::Camera2D cam(6.0f);
+        Graphics::BaseCamera cam(6.0f);
         cam.SetViewport(800, 600);
         cam.position = { 5.0f, -3.0f };
         cam.rotation = 0.4f;
@@ -69,7 +69,7 @@ void RunPostProcessTests() {
         CheckRoundTrip(cam, { -1.0f, -8.0f });
     }
     {
-        Graphics::Camera2D cam(20.0f);
+        Graphics::BaseCamera cam(20.0f);
         cam.SetViewport(1920, 1080);
         cam.position = { -12.0f, 7.0f };
         cam.rotation = -1.1f;
@@ -81,7 +81,7 @@ void RunPostProcessTests() {
 
     // VP * InvVP == Identity (полная матричная инверсия).
     {
-        Graphics::Camera2D cam(12.0f);
+        Graphics::BaseCamera cam(12.0f);
         cam.SetViewport(1600, 900);
         cam.position = { 2.0f, 8.0f };
         cam.rotation = 0.7f;
@@ -94,7 +94,7 @@ void RunPostProcessTests() {
 
     // Согласованность с ScreenToWorld: InvVP(NDC от экранной точки) == ScreenToWorld.
     {
-        Graphics::Camera2D cam(8.0f);
+        Graphics::BaseCamera cam(8.0f);
         cam.SetViewport(1280, 720);
         cam.position = { 4.0f, -1.0f };
         cam.rotation = 0.3f;

@@ -25,7 +25,7 @@ class InstancingRoot : public GameObject {
 public:
     void OnStart() override {
         // Перспективная камера, смотрит на origin (default forward = -Z).
-        m_Camera.projectionType = Graphics::Camera2D::ProjectionType::Perspective;
+        m_Camera.projectionType = Graphics::BaseCamera::ProjectionType::Perspective;
         m_Camera.position3D = { 0.0f, 0.0f, 30.0f };
         m_Camera.forward    = { 0.0f, 0.0f, -1.0f };
         m_Camera.up         = { 0.0f, 1.0f,  0.0f };
@@ -86,7 +86,7 @@ public:
     }
 
 private:
-    Graphics::Camera2D                  m_Camera;
+    Graphics::BaseCamera                  m_Camera;
     std::shared_ptr<Graphics::Mesh>     m_Mesh;
     std::shared_ptr<Graphics::Material> m_Material;
     std::vector<Vec3>                   m_BasePositions;

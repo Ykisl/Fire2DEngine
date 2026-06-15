@@ -119,7 +119,7 @@ public:
     }
 
 private:
-    Graphics::Camera2D                  m_Camera;
+    Graphics::BaseCamera                  m_Camera;
     std::shared_ptr<Graphics::Material> m_SpriteMaterial;
     std::shared_ptr<Graphics::Material> m_OutlineMaterial;
     std::shared_ptr<Graphics::Material> m_Active;

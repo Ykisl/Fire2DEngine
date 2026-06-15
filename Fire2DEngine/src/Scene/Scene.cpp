@@ -2,7 +2,7 @@
 #include "Fire2D/Scene/SpriteRenderer.h"
 #include "Fire2D/Scene/LineRenderer.h"
 #include "Fire2D/Scene/ShapeRenderer.h"
-#include "Fire2D/Graphics/Camera2D.h"
+#include "Fire2D/Graphics/BaseCamera.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Sprite.h"
@@ -109,14 +109,14 @@ void Scene::Render() {
     // объекты без material/SpriteRenderer тоже трактуются как Transparent. ВСЕ
     // существующие 2D-сцены → transparent bucket → старое поведение байт-в-байт
     // (depth buffer чистится во frame-start, ztest-only без zwrite = no-op).
-    Graphics::Camera2D* cam = Graphics::MainCamera();
+    Graphics::BaseCamera* cam = Graphics::MainCamera();
     const auto mode = cam ? cam->transparencySortMode
-                          : Graphics::Camera2D::TransparencySortMode::Default;
+                          : Graphics::BaseCamera::TransparencySortMode::Default;
     const Vec2 axis = cam ? cam->transparencySortAxis : Vec2{ 0.0f, 1.0f };
 
     auto depthKey = [&](const GameObject& obj) -> float {
         const Vec3 p = obj.transform.position();
-        if (mode == Graphics::Camera2D::TransparencySortMode::CustomAxis) {
+        if (mode == Graphics::BaseCamera::TransparencySortMode::CustomAxis) {
             return p.x * axis.x + p.y * axis.y;
         }
         return p.z;
