@@ -89,6 +89,9 @@ endif()
 if(FIRE2D_BUILD_TESTS AND NOT EMSCRIPTEN)
     add_subdirectory(Tests/PhysicsTests)
     add_subdirectory(Tests/EngineTests)
+    # CMake macros tests — inline configure-time assertions. Не привязан к
+    # EMSCRIPTEN guard поскольку тестит CMake-логику, не runtime.
+    add_subdirectory(Tests/CMakeTests)
 endif()
 
 if(FIRE2D_BUILD_DEMOS)
