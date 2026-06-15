@@ -215,8 +215,21 @@ void Scene::Render() {
     // ломал бы их порядок (Tilemap по дефолту renderQueue=3000 → transparent
     // bucket → рисовался бы ПОСЛЕ opaque sprites, что неверно). Сохраняем
     // legacy-семантику фоновой фазы.
-    for (const auto& obj : m_Objects) {
-        if (!obj->IsAlive()) continue;
+    //
+    // ВАЖНО: вызываем в Unity-порядке (sortingLayer, sortingOrder, depthKey/Z) -
+    // тем же cmp, что и bucket'ы. Это direct-draw'еры (Tilemap/parallax/тайлы),
+    // которые сами рисуют в OnPreRender и НЕ проходят сортировку бакетов; без
+    // упорядочивания они красят друг друга в instantiate-порядке. (Регрессия:
+    // 3-bucket-рефактор убрал прежнюю in-place сортировку m_Objects, из-за чего
+    // непрозрачный фон, инстанцированный ПОЗЖЕ тайлов, перекрывал их.) Сортируем
+    // локальную вьюху - m_Objects не мутируем.
+    std::vector<GameObject*> preObjs;
+    preObjs.reserve(m_Objects.size());
+    for (const auto& o : m_Objects) {
+        if (o->IsAlive()) preObjs.push_back(o.get());
+    }
+    std::stable_sort(preObjs.begin(), preObjs.end(), cmpTransparent);
+    for (auto* obj : preObjs) {
         obj->OnPreRender();
     }
 
