@@ -839,6 +839,22 @@ void GLES3Device::ResolveRenderTarget(IRenderTarget* rt) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+void GLES3Device::BlitColor(IRenderTarget* src, IRenderTarget* dst) {
+    if (!src || !dst) return;
+    auto* s = static_cast<GLES3RenderTarget*>(src);
+    auto* d = static_cast<GLES3RenderTarget*>(dst);
+    const GLint sw = (GLint)s->Width(), sh = (GLint)s->Height();
+    const GLint dw = (GLint)d->Width(), dh = (GLint)d->Height();
+    // Ориентацию НЕ переворачиваем (src bottom-left -> dst bottom-left): grab
+    // остаётся в той же framebuffer-системе координат, что и scene-RT, поэтому
+    // water-шейдер сэмплит его прямым screen-UV (clip.xy/w*0.5+0.5) без flip'а.
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, s->Handle());
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, d->Handle());
+    glBlitFramebuffer(0, 0, sw, sh, 0, 0, dw, dh, GL_COLOR_BUFFER_BIT,
+                      (sw == dw && sh == dh) ? GL_NEAREST : GL_LINEAR);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 void GLES3Device::SetClearColor(const Fire2D::Color& c) {
     glClearColor(c.r, c.g, c.b, c.a);
 }

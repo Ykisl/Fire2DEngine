@@ -4,6 +4,7 @@
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Core/AssetManager.h"
 #include "Fire2D/Graphics/PostProcess/PostFxMask.h"
+#include "Fire2D/Graphics/SceneColorGrab.h"
 #include "Fire2D/Graphics/PostProcess/PostProcessStack.h"
 #include "Fire2D/Platform/Window.h"
 #include "Fire2D/RHI/IRenderDevice.h"
@@ -182,6 +183,9 @@ private:
     // Производитель post-fx occluder mask (R8 из stencil-меток scene-RT).
     // Инвалидируется при пересоздании scene-RT (держит заимствованный RB).
     Graphics::PostFxMask                     m_PostFxMask;
+    // Snapshot opaque-цвета (refraction / _SceneColor). Pooled RT, инвалидируется
+    // при пересоздании scene-RT (resize/формат).
+    Graphics::SceneColorGrab                 m_SceneColorGrab;
 
     // Пересчёт m_TargetInterval после изменения m_TargetFps / refresh detection.
     void UpdateTargetInterval();

@@ -51,6 +51,7 @@ public:
     void SetDepthState(const DepthState& depth) override { ApplyDepthState(depth); }
     void BindRenderTarget(IRenderTarget* rt) override;
     void ResolveRenderTarget(IRenderTarget* rt) override;
+    void BlitColor(IRenderTarget* src, IRenderTarget* dst) override;
     void ReadPixelsRGBA8(uint32_t x, uint32_t y, uint32_t w, uint32_t h, void* out) override;
 
     void BindPipeline(IPipeline* pipeline) override;

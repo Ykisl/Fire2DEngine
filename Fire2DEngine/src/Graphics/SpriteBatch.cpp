@@ -140,6 +140,16 @@ void SpriteBatch::Flush() {
         mat->SetTexture("_MainTex", m_CurTexture, 0);
     }
 
+    // Scene-color grab → `_SceneColor` для refraction/water-материалов. Биндим
+    // ТОЛЬКО на кастом-материалы (built-in Sprite/occluder его не объявляют, и
+    // не пиним grab-текстуру в shared cached-материал) и ТОЛЬКО когда grab есть
+    // в этом кадре. Bind-by-name - no-op для шейдера без `_SceneColor` sampler
+    // (тот же контракт, что у `_MainTex`/`_PostFxMask`).
+    if (mat != m_Material.get() && mat != m_OccluderAlphaMaterial.get()) {
+        if (const auto& sceneColor = SceneColorTexture())
+            mat->SetTexture("_SceneColor", sceneColor, 1);
+    }
+
     // Загрузить CPU-буфер в GPU один раз - он переиспользуется всеми pass'ами.
     const size_t bytes = (size_t)m_Count * 4 * sizeof(Vertex);
     m_VB->Update(m_VertCPU.data(), bytes, 0);

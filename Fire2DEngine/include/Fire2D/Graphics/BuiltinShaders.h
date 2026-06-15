@@ -50,5 +50,12 @@ FIRE2D_EXPORT std::shared_ptr<Shader> SDFText(const RHI::VertexLayout& vertexLay
 // ZTest LEqual, CullBack).
 FIRE2D_EXPORT std::shared_ptr<Shader> Standard3D();
 
+// Per-object refraction/water (transparent bucket). Сэмплит scene-color grab
+// `_SceneColor` (снимок opaque-прохода за объектом) с волновым смещением =
+// рефракция + опциональное planar-отражение. Требует
+// material->SetGrabsSceneColor(true) - движок снимает grab и биндит `_SceneColor`
+// сам. Vertex layout = StandardVertexLayout (как Sprite). Вода/стекло/heat-haze.
+FIRE2D_EXPORT std::shared_ptr<Shader> Refraction();
+
 } // namespace BuiltinShaders
 } // namespace Fire2D::Graphics

@@ -136,6 +136,13 @@ public:
     // в шейдере.
     virtual void ResolveRenderTarget(IRenderTarget* rt) = 0;
 
+    // Копирует COLOR-attachment из src в dst (FBO->FBO blit). depth/stencil НЕ
+    // трогает. Нужно для scene-color grab (refraction/_SceneColor): снимок
+    // opaque-цвета между bucket'ами без шейдера. Ориентация сохраняется (для GL
+    // - bottom-up как у framebuffer'а). Default no-op - backend без blit'а просто
+    // не даёт grab (caller трактует как "scene-color нет" → флэт-тинт).
+    virtual void BlitColor(IRenderTarget* src, IRenderTarget* dst) { (void)src; (void)dst; }
+
     // --- Readback ---------------------------------------------------------
     // Читает прямоугольник пикселей color-attachment'а ТЕКУЩЕГО bound
     // framebuffer (RT через BindRenderTarget, либо backbuffer) в out как RGBA8

@@ -483,10 +483,26 @@ void Application::RenderOnly() {
     const bool needPost = m_PostStack.HasActiveEffects();
     const RHI::PixelFormat sceneFmt = linear ? RHI::PixelFormat::RGBA8_SRGB
                                              : RHI::PixelFormat::RGBA8;
+    // Refraction: материал с grabsSceneColor требует scene-color grab (Unity
+    // _CameraOpaqueTexture) - форсит RT-путь даже без linear/post.
+    const bool needGrab = m_Scene->NeedsSceneColorGrab();
     // hasStencil только когда есть post (occluder mask). Legacy/linear-only путь
     // остаётся без stencil - байт-идентичен прежнему поведению.
-    const bool useRT = (linear || needPost) && EnsureSceneRT(W, H, sceneFmt,
-                                                             /*hasStencil=*/needPost);
+    const bool useRT = (linear || needPost || needGrab)
+                     && EnsureSceneRT(W, H, sceneFmt, /*hasStencil=*/needPost);
+
+    // Scene-color grab callback ставится на сцену ТОЛЬКО на RT-пути (в backbuffer
+    // грабить нечего). Clear-at-frame-start: no-grab кадр не должен сэмплить
+    // stale-grab прошлого кадра. Callback фаерится в Scene::Render между Pass1/Pass2.
+    Graphics::SetSceneColorTexture(nullptr);
+    if (useRT && needGrab) {
+        m_Scene->m_OnAfterOpaque = [this, W, H] {
+            Graphics::SetSceneColorTexture(
+                m_SceneColorGrab.Grab(m_SceneRT->Handle(), W, H, m_SceneRTFmt));
+        };
+    } else {
+        m_Scene->m_OnAfterOpaque = {};
+    }
 
     if (!useRT) {
         // ── LEGACY-путь (linear OFF, нет post): байт-в-байт как раньше ──────
@@ -571,8 +587,10 @@ bool Application::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFm
         return true;
     }
     // Пересоздаём scene-RT - mask держит ЗАИМСТВОВАННЫЙ stencil RB старого RT,
-    // инвалидируем до его уничтожения (иначе dangling RB-handle).
+    // инвалидируем до его уничтожения (иначе dangling RB-handle). Grab - pooled
+    // RT размера scene-RT, тоже сбрасываем на resize/смене формата.
     m_PostFxMask.Invalidate();
+    m_SceneColorGrab.Invalidate();
 
     Graphics::RenderTextureOptions o;
     o.colorFormat = colorFmt;                      // linear → RGBA8_SRGB; non-linear+post → RGBA8

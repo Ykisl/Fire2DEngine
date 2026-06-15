@@ -20,6 +20,7 @@ set(FIRE2D_SOURCES
     src/Graphics/LineBatch.cpp
     src/Graphics/Texture.cpp
     src/Graphics/RenderTexture.cpp
+    src/Graphics/SceneColorGrab.cpp
     src/Graphics/PostProcess/PostBlitter.cpp
     src/Graphics/PostProcess/PostFxMask.cpp
     src/Graphics/PostProcess/PostProcessContext.cpp
@@ -124,6 +125,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/Shape.h
     include/Fire2D/Graphics/Texture.h
     include/Fire2D/Graphics/RenderTexture.h
+    include/Fire2D/Graphics/SceneColorGrab.h
     include/Fire2D/Graphics/PostProcess/PostEffect.h
     include/Fire2D/Graphics/PostProcess/MaterialEffect.h
     include/Fire2D/Graphics/PostProcess/PostProcessContext.h
@@ -391,6 +393,7 @@ if(TARGET Fire2DShaderc)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/LinearPresent.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/MaskResolve.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Standard3D.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Refraction.shader)
 endif()
 
 # -----------------------------------------------------------------------------

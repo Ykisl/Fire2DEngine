@@ -8,6 +8,7 @@
 #include "Fire2D/RHI/RHITypes.h"
 #include "Fire2D/Scene/GameObject.h"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <type_traits>
@@ -85,6 +86,11 @@ public:
     // --- Информация ---------------------------------------------------------
     std::size_t ObjectCount() const { return m_Objects.size(); }
 
+    // true если на сцене есть живой SpriteRenderer с material->GrabsSceneColor()
+    // - Application зовёт ДО Render(), чтобы решить: гнать ли сцену через
+    // offscreen-RT и снимать ли scene-color grab (refraction). Лёгкий O(N) скан.
+    bool NeedsSceneColorGrab() const;
+
     // Unity-style FindObjectsOfType: возвращает все объекты, dynamic_cast'имые
     // к T. Не включает m_Pending (только что Instantiate'd объекты появятся
     // на следующем FlushPending). Включает PendingDestroy объектов до их
@@ -128,6 +134,11 @@ private:
 
     std::vector<std::shared_ptr<GameObject>> m_Objects;
     std::vector<std::shared_ptr<GameObject>> m_Pending;
+
+    // Grab-callback ставится Application'ом каждый кадр (только когда нужен
+    // scene-color grab И сцена идёт через RT); Scene::Render зовёт его на границе
+    // opaque->transparent. Scene не знает про RT/Graphics-внутренности.
+    std::function<void()> m_OnAfterOpaque;
 };
 
 } // namespace Fire2D

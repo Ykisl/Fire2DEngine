@@ -11,6 +11,7 @@ namespace Fire2D::Graphics {
 class BaseCamera; // fwd - low-level камера (см. BaseCamera.h); компонент - Fire2D::Camera
 class Mesh;
 class Material;
+class Texture;
 
 // --- Текущее устройство рендеринга -----------------------------------------
 // Application выставляет его в конструкторе и снимает в деструкторе; фабрики
@@ -29,6 +30,14 @@ FIRE2D_EXPORT RHI::IRenderDevice* CurrentDevice();
 // размером окна каждый кадр.
 FIRE2D_EXPORT void       SetMainCamera(BaseCamera* cam);
 FIRE2D_EXPORT BaseCamera*  MainCamera();
+
+// --- Scene-color grab (refraction / `_SceneColor`) -------------------------
+// Application регистрирует snapshot opaque-цвета (SceneColorGrab) на время Pass2
+// (transparent); SpriteBatch::Flush биндит его custom-материалам по имени
+// `_SceneColor` для рефракции/отражения. nullptr вне grab-кадра (шейдер берёт
+// дефолт "black"). Engine-driven - игра НЕ ставит вручную.
+FIRE2D_EXPORT void SetSceneColorTexture(std::shared_ptr<Texture> tex);
+FIRE2D_EXPORT const std::shared_ptr<Texture>& SceneColorTexture();
 
 // --- Frame timing ---------------------------------------------------------
 // Application::Frame() выставляет dt текущего кадра, чтобы Shader::Bind

@@ -3,6 +3,7 @@
 #include "Fire2D/Graphics/InstanceConstants.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Mesh.h"
+#include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/RHI/IBuffer.h"
 
 #include <cstring>
@@ -19,6 +20,10 @@ RHI::IRenderDevice* CurrentDevice()                         { return s_Device; }
 
 void      SetMainCamera(BaseCamera* c) { s_MainCamera = c; }
 BaseCamera* MainCamera()               { return s_MainCamera; }
+
+static std::shared_ptr<Texture> s_SceneColor;
+void SetSceneColorTexture(std::shared_ptr<Texture> tex) { s_SceneColor = std::move(tex); }
+const std::shared_ptr<Texture>& SceneColorTexture()     { return s_SceneColor; }
 
 void  SetFrameDeltaTime(float dt) {
     if (dt > 0.0f) {

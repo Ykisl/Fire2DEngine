@@ -119,6 +119,40 @@ void RunDepthClearTest(RHI::IRenderDevice* device) {
     SetMainCamera(nullptr);
 }
 
+// Регрессия IRenderDevice::BlitColor - ядро scene-color grab (refraction).
+// Чистим src-RT в известный цвет, блитим в dst-RT, читаем dst - должно совпасть.
+// Защищает копирующий примитив, на котором держится SceneColorGrab.
+void RunSceneColorBlitTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    Test::Suite suite("SceneColorBlit");
+
+    RHI::RenderTargetDesc d;
+    d.width = 32; d.height = 32;
+    d.colorFormat = RHI::PixelFormat::RGBA8;
+    d.hasDepth = false;
+    auto src = device->CreateRenderTarget(d);
+    auto dst = device->CreateRenderTarget(d);
+    CHECK(src != nullptr && dst != nullptr);
+    if (!src || !dst) return;
+
+    // src -> известный цвет (200, 40, 120).
+    device->BindRenderTarget(src.get());
+    device->SetClearColor(Color{ 200.0f/255, 40.0f/255, 120.0f/255, 1.0f });
+    device->Clear(RHI::ClearFlag_Color);
+
+    // grab-копия src -> dst.
+    device->BlitColor(src.get(), dst.get());
+
+    // dst центр должен нести цвет src.
+    device->BindRenderTarget(dst.get());
+    uint8_t px[4] = { 0, 0, 0, 0 };
+    device->ReadPixelsRGBA8(16, 16, 1, 1, px);
+    CHECK_MSG(px[0] > 180 && px[0] < 220 && px[1] < 80 && px[2] > 90 && px[2] < 150,
+              "BlitColor did not copy src color into dst");
+
+    device->BindRenderTarget(nullptr);
+}
+
 } // namespace
 
 int main(int, char**) {
@@ -144,6 +178,7 @@ int main(int, char**) {
     Graphics::SetCurrentDevice(device.get());
 
     RunDepthClearTest(device.get());
+    RunSceneColorBlitTest(device.get());
 
     // Teardown: GPU-ресурсы (rt/mesh/material) уже умерли в RunDepthClearTest
     // пока контекст жив; теперь снимаем device-current, гасим device, потом окно.

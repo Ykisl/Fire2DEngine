@@ -246,6 +246,13 @@ void Scene::Render() {
         obj->OnRender();
     }
 
+    // Scene-color grab: снимок opaque-цвета МЕЖДУ Pass1 и Pass2, чтобы
+    // transparent refraction-шейдеры (water) сэмплили то, что нарисовано ЗА
+    // ними. Callback ставит Application (только когда на сцене есть material с
+    // grabsSceneColor И сцена идёт через offscreen-RT); он блитит scene-RT в
+    // grab-RT, ребиндит scene-RT и регистрирует grab как `_SceneColor`.
+    if (m_OnAfterOpaque) m_OnAfterOpaque();
+
     // --- Pass 2: TRANSPARENT (ztest only, back-to-front) -----------------
     if (device) {
         RHI::DepthState ds;
@@ -278,6 +285,15 @@ void Scene::Render() {
     }
     m_LineBatch.End();
     Debug::SetCurrent(nullptr);
+}
+
+bool Scene::NeedsSceneColorGrab() const {
+    for (const auto& o : m_Objects) {
+        if (!o->IsAlive()) continue;
+        if (auto* sr = o->GetComponent<SpriteRenderer>())
+            if (sr->material && sr->material->GrabsSceneColor()) return true;
+    }
+    return false;
 }
 
 void Scene::Clear() {
