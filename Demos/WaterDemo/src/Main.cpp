@@ -9,12 +9,19 @@
 // относительно волнистой поверхности и применяет absorption + каустику +
 // рефракцию. См. Water.shader / PostFx.hlsli.
 //
-// Управление: 1 - toggle water on/off (до/после).
+// Демонстрирует post-fx occluder mask: передние solid-блоки помечены
+// excludeFromPostFx (спрайт) / Material::SetPostFxOccluder (кастом-меш) - вода
+// НЕ красит их "поверх", остаются чёткими; фон/рыбы/дно под водой получают
+// тинт+рефракцию. Одна фича: вода-поверх-блоков + рефракция-фона + тинт.
+//
+// Управление: 1 - toggle water on/off; M - toggle occluder mask (A/B "вода
+// поверх блоков" vs "блоки чёткие").
 
 #include <Fire2D/Fire2D.h>
 
 #include <cmath>
 #include <string>
+#include <vector>
 
 using namespace Fire2D;
 using namespace Fire2D::Math;
@@ -31,6 +38,41 @@ GameObject* SpawnQuad(Scene* sc, Vec2 pos, Vec2 size, Color col) {
     go->transform.SetPosition(pos);
     return go;
 }
+
+// Передний solid-блок-окклюдер (спрайтовый путь). excludeFromPostFx=true →
+// вода исключает его из эффекта (чёткий "поверх воды"). layer повыше - поверх фона.
+SpriteRenderer* SpawnOccluderBlock(Scene* sc, Vec2 pos, Vec2 size, Color col) {
+    auto* go = SpawnQuad(sc, pos, size, col);
+    go->layer = 10;
+    auto* sr = go->GetComponent<SpriteRenderer>();
+    sr->excludeFromPostFx = true;
+    return sr;
+}
+
+// Кастом-меш окклюдер (НЕ SpriteRenderer): рисуется собственным Mesh+Material в
+// OnRender. Material::SetPostFxOccluder(true) метит draw occluder-стенцилом -
+// fixed-function, поэтому работает для любого шейдера/vertex-layout'а без правок
+// (типичный кейс - игровой кастомный тайл-рендерер). Здесь built-in Line-шейдер
+// для краткости - путь идентичен полностью кастомному шейдеру.
+class MeshOccluder : public GameObject {
+public:
+    MeshOccluder(Rect worldRect, Color col) : m_Rect(worldRect), m_Col(col) {}
+
+    void OnInit() override {
+        m_Mesh = Graphics::Primitives::Quad(m_Rect, m_Col);
+        m_Mat  = std::make_shared<Graphics::Material>(Graphics::BuiltinShaders::Line());
+        m_Mat->SetPostFxOccluder(m_Occlude);
+        m_Mesh->SetMaterial(m_Mat);
+    }
+    void OnRender() override { if (m_Mesh) m_Mesh->Draw(); }
+
+    void SetOcclude(bool v) { m_Occlude = v; if (m_Mat) m_Mat->SetPostFxOccluder(v); }
+
+private:
+    Rect  m_Rect; Color m_Col; bool m_Occlude = true;
+    std::unique_ptr<Graphics::Mesh>     m_Mesh;
+    std::shared_ptr<Graphics::Material> m_Mat;
+};
 
 // Рыба плавает туда-сюда - оживляет сцену и показывает рефракцию под водой.
 class Fish : public GameObject {
@@ -73,6 +115,26 @@ private:
     Graphics::MaterialEffect* m_Fx;
 };
 
+// M - тоглит occluder-маркировку на переднем террейне (A/B "вода поверх блоков"
+// vs "блоки чёткие поверх воды").
+class MaskController : public GameObject {
+public:
+    MaskController(std::vector<SpriteRenderer*> blocks, std::vector<MeshOccluder*> meshes)
+        : m_Blocks(std::move(blocks)), m_Meshes(std::move(meshes)) {}
+    void OnUpdate(float) override {
+        if (!Input::IsKeyPressed(Input::Key::M)) return;
+        m_On = !m_On;
+        for (auto* sr : m_Blocks) if (sr) sr->excludeFromPostFx = m_On;
+        for (auto* mo : m_Meshes) if (mo) mo->SetOcclude(m_On);
+        FIRE2D_INFO(std::string("PostFx occluder mask: ") +
+                    (m_On ? "ON (передний террейн чёткий)" : "OFF (вода поверх всего)"));
+    }
+private:
+    std::vector<SpriteRenderer*> m_Blocks;
+    std::vector<MeshOccluder*>   m_Meshes;
+    bool m_On = true;
+};
+
 class WaterScene : public Scene {
 public:
     void OnLoad() override {
@@ -96,6 +158,22 @@ public:
         Instantiate<Fish>(Vec2{ -1.0f, -1.0f }, 4.0f, 0.8f, Color{ 0.95f, 0.85f, 0.30f, 1 });
         Instantiate<Fish>(Vec2{  2.0f, -2.2f }, 3.0f, 1.2f, Color{ 0.50f, 0.80f, 0.95f, 1 });
 
+        // --- Передний solid-террейн (ОККЛЮДЕРЫ) ---
+        // Стоят В воде (straddle уровня y=1): нижняя часть под водой. БЕЗ маски
+        // вода красила бы их низ (тинт+рефракция) - "вода поверх блоков"; С
+        // маской они остаются чёткими целиком. M переключает A/B.
+        std::vector<SpriteRenderer*> occBlocks;
+        occBlocks.push_back(SpawnOccluderBlock(this, { -2.6f, -1.0f }, { 1.3f, 6.0f },
+                                               Color{ 0.32f, 0.30f, 0.34f, 1 }));   // спрайт-колонна
+        occBlocks.push_back(SpawnOccluderBlock(this, {  1.6f, -0.5f }, { 1.1f, 5.0f },
+                                               Color{ 0.40f, 0.36f, 0.30f, 1 }));   // спрайт-колонна
+
+        // Кастом-меш окклюдер (Mesh+Material, не SpriteRenderer) - доказывает
+        // req: движок метит draw без правки шейдера/layout'а.
+        std::vector<MeshOccluder*> occMeshes;
+        occMeshes.push_back(Instantiate<MeshOccluder>(
+            Rect{ 4.0f, -3.5f, 1.4f, 5.5f }, Color{ 0.30f, 0.34f, 0.40f, 1 }));
+
         // --- Water post-эффект ---
         Graphics::MaterialEffect* fx = nullptr;
         if (auto shader = Assets::LoadShader("fres://Water")) {
@@ -110,6 +188,7 @@ public:
             FIRE2D_ERROR("WaterDemo: failed to load fres://Water");
         }
         Instantiate<WaterController>(fx);
+        Instantiate<MaskController>(occBlocks, occMeshes);
     }
 };
 

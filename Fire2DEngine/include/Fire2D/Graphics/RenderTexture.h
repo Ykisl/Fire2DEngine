@@ -30,6 +30,13 @@ public:
         uint32_t width, uint32_t height,
         const RenderTextureOptions& opts = {});
 
+    // Обернуть УЖЕ созданный RHI render target (напр. от
+    // CreateRenderTargetSharingDepthStencil) в RenderTexture, чтобы пользоваться
+    // AsTexture()/Resolve()/Handle(). RenderTexture становится владельцем target.
+    static std::shared_ptr<RenderTexture> Adopt(
+        std::unique_ptr<RHI::IRenderTarget> target,
+        uint32_t width, uint32_t height);
+
     RHI::IRenderTarget* Handle()      const { return m_Target.get(); }
     uint32_t             Width()      const { return m_Width; }
     uint32_t             Height()     const { return m_Height; }

@@ -31,6 +31,16 @@ struct Sprite {
     bool flipX = false;
     bool flipY = false;
 
+    // Post-fx occluder: помеченный спрайт пишет occluder-stencil-бит в scene-
+    // проходе → исключается из fullscreen post-эффекта (передний solid-террейн
+    // остаётся чётким "поверх воды"). Партиционирует батч (flush-key). См.
+    // PostFxMask / OccluderStencil.
+    // NB: метит ВЕСЬ quad (fixed-function stencil, без alpha-теста) - для
+    // НЕПРОЗРАЧНЫХ/прямоугольных окклюдеров. У спрайта с прозрачными краями
+    // вокруг него будет прямоугольный "no-effect" ореол (per-alpha окклюзия
+    // требовала бы alpha-тест pass, что сломало бы no-shader-change инвариант).
+    bool excludeFromPostFx = false;
+
     // --- Pseudo-3D rotation ----------------------------------------------
     // Вращение спрайта в 3D-пространстве с cheap perspective projection
     // обратно в 2D. CPU-side в SpriteBatch::Draw - никаких изменений

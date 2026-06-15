@@ -41,6 +41,12 @@ public:
     // через SetTexture для последующего sampling. Для MSAA RT это resolve-
     // текстура; данные обновляются вызовом Resolve() в IRenderDevice.
     virtual ITexture* ColorTexture() const = 0;
+
+    // Backend-непрозрачный handle depth/stencil буфера (GL renderbuffer id и
+    // т.п.). Нужен CreateRenderTargetSharingDepthStencil чтобы прикрепить тот
+    // же буфер к другому FBO. 0 = у RT нет depth/stencil. Default 0 - backend'ы
+    // без shared-RT поддержки безопасны.
+    virtual uintptr_t SharedDepthStencilHandle() const { return 0; }
 };
 
 } // namespace Fire2D::RHI

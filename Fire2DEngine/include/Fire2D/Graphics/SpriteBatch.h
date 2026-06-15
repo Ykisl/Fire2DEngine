@@ -63,6 +63,10 @@ private:
     std::unique_ptr<RHI::IBuffer>    m_IB;
     std::vector<Vertex2D>            m_VertCPU;
     std::shared_ptr<Texture>         m_CurTexture;
+    // Occluder-флаг текущего run'а (post-fx mask). Это flush-key наряду с
+    // текстурой: спрайты одной текстуры, но разной occluder-метки идут
+    // отдельными run'ами с разным stencil-state. См. Sprite::excludeFromPostFx.
+    bool                             m_CurOccluder = false;
 };
 
 } // namespace Fire2D::Graphics

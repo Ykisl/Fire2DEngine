@@ -38,6 +38,17 @@ std::shared_ptr<RenderTexture> RenderTexture::Create(
     return rt;
 }
 
+std::shared_ptr<RenderTexture> RenderTexture::Adopt(
+    std::unique_ptr<RHI::IRenderTarget> target, uint32_t width, uint32_t height)
+{
+    if (!target) return nullptr;
+    auto rt = std::shared_ptr<RenderTexture>(new RenderTexture());
+    rt->m_Width  = width;
+    rt->m_Height = height;
+    rt->m_Target = std::move(target);
+    return rt;
+}
+
 std::shared_ptr<Texture> RenderTexture::AsTexture() const {
     if (!m_Target) return nullptr;
     // Anchor = shared_ptr на этот RT (через shared_from_this). Он живёт В

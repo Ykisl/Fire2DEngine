@@ -3,6 +3,7 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Core/AssetManager.h"
+#include "Fire2D/Graphics/PostProcess/PostFxMask.h"
 #include "Fire2D/Graphics/PostProcess/PostProcessStack.h"
 #include "Fire2D/Platform/Window.h"
 #include "Fire2D/RHI/IRenderDevice.h"
@@ -160,18 +161,27 @@ private:
     // Toggle OFF (default) → ветка не активируется, рендер прямо в backbuffer.
     // Кэш по (w, h, colorFmt) - пересоздаётся при изменении любого. Формат
     // параметризован: linear-путь даёт RGBA8_SRGB, non-linear+post - RGBA8.
-    bool EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFmt);
+    // hasStencil: добавить depth24-stencil8 к scene-RT (нужно для post-fx
+    // occluder mask - помеченные draw'ы пишут occluder-бит в scene-проходе).
+    // Входит в cache-ключ: переключение post on/off пересоздаёт RT (и
+    // инвалидирует mask, делящий его stencil RB).
+    bool EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFmt,
+                       bool hasStencil);
     // Present-проход: блит финальной текстуры в backbuffer. OETF берётся из
     // ДАННЫХ, не из допущения: applyOetf = result.isLinear &&
     // !BackbufferIsSrgbEncoded() (linear-сэмпл → кодируем; иначе копия 1:1).
     void PresentFrame(const Graphics::PostProcessResult& result);
     std::shared_ptr<Graphics::RenderTexture> m_SceneRT;
     RHI::PixelFormat                         m_SceneRTFmt = RHI::PixelFormat::RGBA8_SRGB;
+    bool                                     m_SceneRTHasStencil = false;  // часть cache-ключа
     std::shared_ptr<Graphics::Material>      m_PresentMat;
     std::unique_ptr<Graphics::Mesh>          m_PresentMesh;
 
     // Стек game-level post-эффектов (см. PostProcess()/AddPostEffect выше).
     Graphics::PostProcessStack               m_PostStack;
+    // Производитель post-fx occluder mask (R8 из stencil-меток scene-RT).
+    // Инвалидируется при пересоздании scene-RT (держит заимствованный RB).
+    Graphics::PostFxMask                     m_PostFxMask;
 
     // Пересчёт m_TargetInterval после изменения m_TargetFps / refresh detection.
     void UpdateTargetInterval();

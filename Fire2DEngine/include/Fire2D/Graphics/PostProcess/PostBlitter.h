@@ -30,7 +30,11 @@ public:
 
     // Биндит dst как render target, ставит mat._MainTex = src, рисует
     // fullscreen quad через mat, затем dst.Resolve() (no-op для non-MSAA).
-    void Blit(const std::shared_ptr<Texture>& src, RenderTexture& dst, Material& mat);
+    // mask (опц.) биндится как _PostFxMask по имени (как _MainTex) - шейдеры
+    // без этого сэмплера игнорируют его (no-op в Material::Apply); nullptr →
+    // не биндим (свойство остаётся на дефолте "black" = эффект везде).
+    void Blit(const std::shared_ptr<Texture>& src, RenderTexture& dst, Material& mat,
+              const std::shared_ptr<Texture>& mask = nullptr);
 
 private:
     void EnsureQuad();

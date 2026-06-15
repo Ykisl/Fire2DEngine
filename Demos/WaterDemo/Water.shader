@@ -10,6 +10,10 @@ shader "Water" {
 
     properties {
         _MainTex     ("Scene",            2D)    = "white"
+        // Post-fx occluder mask (движок биндит автоматически как built-in).
+        // r > 0.5 = помеченный draw (передний solid-террейн) -> возвращаем сцену
+        // как есть. Дефолт "black" = маски нет -> эффект применяется везде.
+        _PostFxMask  ("PostFx Mask",      2D)    = "black"
         _WaterLevel  ("Water Level (Y)",  Float) = 1.0
         _WaveAmp     ("Wave Amplitude",   Float) = 0.18
         _WaveFreq    ("Wave Frequency",   Float) = 1.4
@@ -34,6 +38,13 @@ shader "Water" {
                 #include "PostFx.hlsli"
 
                 float4 frag(FullscreenVsOut i) : SV_TARGET {
+                    // Post-fx occluder: помеченные draw'ы (передний solid-террейн)
+                    // исключены из эффекта - возвращаем нетронутую сцену, вода НЕ
+                    // красит их "поверх блоков". Маска - R8 (1 = occluder).
+                    if (_PostFxMask.Sample(_PostFxMask_sampler, i.uv).r > 0.5) {
+                        return _MainTex.Sample(_MainTex_sampler, i.uv);
+                    }
+
                     float  t     = u_Time.y;
                     float2 world = PostUvToWorld(i.uv);
 

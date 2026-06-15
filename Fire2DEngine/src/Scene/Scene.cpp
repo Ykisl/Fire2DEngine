@@ -136,6 +136,7 @@ void Scene::Render() {
         s.pitch    = sr->pitch;
         s.yaw      = sr->yaw;
         s.perspectiveStrength = sr->perspectiveStrength;
+        s.excludeFromPostFx   = sr->excludeFromPostFx;  // post-fx occluder (flush-key в батче)
         m_Batch.Draw(s);
     }
     m_Batch.End();

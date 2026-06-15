@@ -34,6 +34,10 @@ FIRE2D_EXPORT std::shared_ptr<Shader> Line();
 // Present-pass linear-пайплайна: blit scene-RT + sRGB OETF (_ApplyOETF).
 FIRE2D_EXPORT std::shared_ptr<Shader> LinearPresent();
 
+// Резолв post-fx occluder stencil -> R8 mask: fullscreen quad возвращает
+// R=1; движок гейтит per-draw stencil-TEST'ом (см. PostFxMask/OccluderStencil).
+FIRE2D_EXPORT std::shared_ptr<Shader> MaskResolve();
+
 // SDF-текст (per-vertex weight для TMP-style bold). Вершинный формат шире
 // стандартного Vertex2D, поэтому layout передаётся явно - UI-слой даёт
 // UI::VertexSDFTextLayout(). НЕ кэшируется (layout - параметр).

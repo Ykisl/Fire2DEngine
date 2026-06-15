@@ -97,8 +97,9 @@ public:
     uint32_t IndexCount()  const { return m_IndexCount;  }
     bool     IsIndexed()   const { return m_IB != nullptr; }
 
-    RHI::IBuffer* VertexBuffer() const { return m_VB.get(); }
-    RHI::IBuffer* IndexBuffer()  const { return m_IB.get(); }
+    RHI::IBuffer*    VertexBuffer() const { return m_VB.get(); }
+    RHI::IBuffer*    IndexBuffer()  const { return m_IB.get(); }
+    RHI::IndexFormat IndexFormat()  const { return m_IndexFormat; }
 
 private:
     Mesh() = default;

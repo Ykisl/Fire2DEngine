@@ -25,6 +25,11 @@ public:
     // ИСХОДНЫЙ цвет сцены, неизменный на всех ступенях - нужен композитным
     // эффектам (bloom/water-overlay) которые стоят 3-ми+ в цепочке.
     const std::shared_ptr<Texture>& sceneColor() const { return m_SceneColor; }
+    // Post-fx occluder mask (R8): 1 = помеченный draw (исключён из эффекта),
+    // 0 = обычный. nullptr если маски нет в этом кадре. Blit()/BlitThrough()
+    // биндят её автоматически как _PostFxMask - эффекту нужно лишь объявить
+    // и сэмплить _PostFxMask в шейдере (см. docs).
+    const std::shared_ptr<Texture>& mask() const { return m_Mask; }
     // Куда этот эффект обязан записать финальный результат.
     RenderTexture& destination() const { return *m_Dest; }
 
@@ -53,6 +58,7 @@ private:
     PostProcessStack*        m_Stack      = nullptr;
     std::shared_ptr<Texture> m_Source;
     std::shared_ptr<Texture> m_SceneColor;
+    std::shared_ptr<Texture> m_Mask;        // post-fx occluder mask (R8), может быть null
     RenderTexture*           m_Dest       = nullptr;
     uint32_t                 m_Width      = 0;
     uint32_t                 m_Height     = 0;

@@ -11,6 +11,7 @@ namespace Fire2D::Shading {
     extern const std::uint8_t kShader_Line[];          extern const std::size_t kShader_Line_Size;
     extern const std::uint8_t kShader_SDF_Text[];      extern const std::size_t kShader_SDF_Text_Size;
     extern const std::uint8_t kShader_LinearPresent[]; extern const std::size_t kShader_LinearPresent_Size;
+    extern const std::uint8_t kShader_MaskResolve[];   extern const std::size_t kShader_MaskResolve_Size;
 }
 
 namespace Fire2D::Graphics::BuiltinShaders {
@@ -40,6 +41,11 @@ std::shared_ptr<Shader> Line() {
 std::shared_ptr<Shader> LinearPresent() {
     static std::weak_ptr<Shader> cache;
     return Cached(cache, Shading::kShader_LinearPresent, Shading::kShader_LinearPresent_Size);
+}
+
+std::shared_ptr<Shader> MaskResolve() {
+    static std::weak_ptr<Shader> cache;
+    return Cached(cache, Shading::kShader_MaskResolve, Shading::kShader_MaskResolve_Size);
 }
 
 std::shared_ptr<Shader> SDFText(const RHI::VertexLayout& vertexLayout) {

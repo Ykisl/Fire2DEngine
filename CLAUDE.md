@@ -51,6 +51,7 @@ Fire2D/
 │   ├── PostFxDemo/         # post-fx через PostProcessStack (WAVE/GRAYSCALE/VIGNETTE)
 │   ├── WaterDemo/          # headline post-fx: world-space вода (screen→world через
 │   │                       # u_InvViewProj, волна/absorption/каустика/рефракция)
+│   │                       # + post-fx occluder mask (excludeFromPostFx, M = A/B)
 │   └── UiDemo/             # Canvas/RectTransform/Image - HP-бар, corner icon, центр-logo
 │                           # (CanvasScaler автоматом подстраивает разрешение)
 ├── Tests/
@@ -1950,6 +1951,45 @@ float4 frag(FullscreenVsOut i) : SV_TARGET {
 `ctx.AcquireTemp(w,h)` (pooled scratch RT), `ctx.Blit(src, dst, mat)`. Финальный
 Blit ОБЯЗАН писать в `ctx.destination()`. `stack.Add(make_shared<MyEffect>())`.
 
+### Occluder mask - исключить помеченные draw'ы из post-эффекта
+
+Headline-проблема: голый fullscreen post-fx (вода: тинт+рефракция) красит ВСЁ
+под зоной, включая передний solid-террейн ("вода поверх блоков"). Решение -
+per-draw occluder-флаг: помеченные draw'ы пишут occluder-бит в stencil во время
+scene->RT прохода (fixed-function, едет на ЛЮБОМ шейдере/vertex-layout'е), движок
+резолвит stencil в R8-маску и автоматически биндит её пост-шейдерам как
+`_PostFxMask`. WebGL2-safe (stencil сам не сэмплится - материализуется в R8).
+
+```cpp
+// 1. Пометить окклюдеры (передний solid-террейн):
+sr->excludeFromPostFx = true;          // SpriteRenderer (flush-key в батче)
+tileMaterial->SetPostFxOccluder(true); // кастом-меш (Mesh+Material, любой шейдер)
+// Low-level (сырой draw мимо Material/Mesh): после своего BindPipeline -
+//   device.SetStencilState(Graphics::OccluderStencilWrite()); draw;
+//   device.SetStencilState(Graphics::StencilDisabled());
+
+// 2. В пост-шейдере объявить свойство + early-out (движок биндит маску сам):
+//   properties { _PostFxMask ("PostFx Mask", 2D) = "black" }
+//   if (_PostFxMask.Sample(_PostFxMask_sampler, i.uv).r > 0.5)
+//       return _MainTex.Sample(_MainTex_sampler, i.uv);   // помеченное - сцена как есть
+//   ... иначе применить эффект ...
+```
+
+- **Дефолт "black" = эффект везде**: маски нет (нет окклюдеров / не-GL backend /
+  сбой RT) → `_PostFxMask` чёрная → эффект применяется ко всему (pre-feature
+  поведение). Шейдеры без `_PostFxMask` не затрагиваются (bind по имени - no-op).
+- **Метит ВЕСЬ quad/меш** (без alpha-теста, fixed-function) - для непрозрачных/
+  прямоугольных окклюдеров; у спрайта с прозрачными краями будет прямоугольный
+  ореол без эффекта. Per-alpha окклюзия потребовала бы alpha-тест pass (сломал бы
+  no-shader-change инвариант) - вне v1.
+- Маска R8, делит depth/stencil RB scene-RT (`CreateRenderTargetSharingDepthStencil`).
+  sceneRT получает stencil только когда post активен; резолв безусловный (один
+  дешёвый R8-квад). Бит 0 stencil зарезервирован (`Graphics::kPostFxOccluderBit`).
+- Файлы: `Graphics/OccluderStencil.{h,cpp}`, `Graphics/PostProcess/PostFxMask.{h,cpp}`,
+  built-in `Shaders/MaskResolve.shader`. Демо: `Demos/WaterDemo` (передние блоки -
+  спрайт + кастом-меш окклюдеры; **клавиша M** - A/B "вода поверх блоков" vs "блоки
+  чёткие"). **ABI не менялся** (`_PostFxMask` - обычное property, bind по имени).
+
 ### Цвет / порядок / детали
 
 - Интермедиаты держат **linear** цвет: RGBA16F под linear-пайплайном (нет per-stage
@@ -2689,7 +2729,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий
 - **Input latch**: `IsKeyPressed/Released` через event-latch (не state-diff) - не теряет fast-tap на низком FPS
 - **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) - `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_View/u_Projection/u_InvViewProj/u_CameraPos/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы. **Binary v9** (`kShaderBinaryVersion`): добавление `u_InvViewProj` (EngineConstants 288→352)
-- **Post-processing (game-level fullscreen)**: `Graphics::PostProcessStack` (ping-pong RT A/B + temp-пул + scheduling) + `Application::AddPostEffect(mat)` → `MaterialEffect*` / `PostProcess()` / `ClearPostEffects()`. `PostEffect` база (multi-pass через `PostProcessContext::AcquireTemp/Blit`, `source()/sceneColor()/destination()`). Активные эффекты форсят scene→RT независимо от linear-toggle; интермедиаты RGBA16F (linear, нет banding) / RGBA8_SRGB fallback (device probe `SupportsColorRenderableFloat`) / RGBA8 (gamma); единый OETF на present (из `isLinear`). Built-in `u_InvViewProj` (screen→world) + `Camera2D::InverseViewProjection()`. Пост-шейдеры: passthrough VS + `PostFx.hlsli` (`PostUvToWorld`). Auto-clear стека при смене сцены. Демо: WaterDemo (headline), PostFxDemo (мигрирован). См. секцию "Post-processing" выше
+- **Post-processing (game-level fullscreen)**: `Graphics::PostProcessStack` (ping-pong RT A/B + temp-пул + scheduling) + `Application::AddPostEffect(mat)` → `MaterialEffect*` / `PostProcess()` / `ClearPostEffects()`. `PostEffect` база (multi-pass через `PostProcessContext::AcquireTemp/Blit`, `source()/sceneColor()/destination()`). Активные эффекты форсят scene→RT независимо от linear-toggle; интермедиаты RGBA16F (linear, нет banding) / RGBA8_SRGB fallback (device probe `SupportsColorRenderableFloat`) / RGBA8 (gamma); единый OETF на present (из `isLinear`). Built-in `u_InvViewProj` (screen→world) + `Camera2D::InverseViewProjection()`. Пост-шейдеры: passthrough VS + `PostFx.hlsli` (`PostUvToWorld`). Auto-clear стека при смене сцены. **Occluder mask**: per-draw флаг (`SpriteRenderer/Sprite::excludeFromPostFx`, `Material::SetPostFxOccluder`, low-level `Graphics::OccluderStencilWrite()`) исключает помеченные draw'ы из эффекта - пишут stencil-бит в scene-проходе (fixed-function, любой шейдер/layout без правок), движок резолвит в R8 (`PostFxMask`, shared depth-stencil RB) и биндит пост-шейдерам как `_PostFxMask` (дефолт "black" = эффект везде; bind по имени - no-op для шейдеров без него; ABI не менялся). Решает "вода поверх блоков" + рефракцию-фона + тинт игрока одной фичей. Демо: WaterDemo (headline; M = A/B mask), PostFxDemo (мигрирован). См. секцию "Post-processing" выше
 - **UI**: `Canvas` (GameObject + CanvasScaler: ConstantPixelSize, ScaleWithScreenSize × {MatchWidthOrHeight log-blend, Expand, Shrink}), `RectTransform` (Unity-style anchors/pivot/sizeDelta/anchoredPosition), `Math::ITransform` интерфейс. `Graphic` базовый Component + `GraphicContext` (Canvas не знает про конкретные UI-элементы). `Image` (texture + color + uvRect). `Text` (UTF-8, multi-line, rich-text парсер). Resize-aware каждый кадр. Демо `Demos/UiDemo/`
 - **SDF Text (TMP-style)**: offline `.font` declarative asset → `Tools/Fire2DFontc` → `.fnt` (header + glyphs + R8 atlas, формат v2). `Graphics::Font` runtime читает blob, заливает atlas. `SDF_Text.shader` (EMBED) - `smoothstep` по distance + per-vertex `weight` для **настоящего** bold через сдвиг SDF порога (без bold-fontа). `<b>/<i>/<color>/<size>/<br>` rich-text теги. `SDFTextBatch` с `VertexSDFText` (pos+uv+color+weight) - отдельный batch для текста. CMake `fire2d_add_font()`. ASCII + Latin-1 supp + Cyrillic + явные chars по умолчанию
 - **UI EventSystem + Button (Unity-style)**: `IPointerHandler` интерфейс (Enter/Exit/Down/Up/Click), `EventSystem` GameObject опрашивает мышь и диспатчит через `Canvas::HitTest` + `Canvas::ScreenToCanvas` (инверсия CanvasScaler). `Selectable` базовый Component с state-machine (Normal/Selected/Hover/Pressed/Disabled) и автоматическим color-tint на targetGraphic. `Button : Selectable` + `std::function<void()> onClick`. EventSystem держит exclusive **Selected** state - последний кликнутый Selectable. `Scene::FindObjectsOfType<T>()` и `GetRootGameObjects()`. `Component::OnUpdate/OnLateUpdate` lifecycle hooks

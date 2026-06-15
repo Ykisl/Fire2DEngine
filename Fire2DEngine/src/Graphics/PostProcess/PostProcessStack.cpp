@@ -162,7 +162,8 @@ std::shared_ptr<RenderTexture> PostProcessStack::AcquireTemp(
 PostProcessResult PostProcessStack::Execute(const std::shared_ptr<Texture>& sceneTex,
                                             uint32_t w, uint32_t h,
                                             RHI::PixelFormat workingFmt,
-                                            bool sceneIsLinear) {
+                                            bool sceneIsLinear,
+                                            const std::shared_ptr<Texture>& maskTex) {
     // Активная цепочка (по порядку, отфильтрованная). N мал - фильтруем
     // каждый кадр, без dirty-cache (SetEnabled на эффекте стек не наблюдает).
     std::vector<PostEffect*> active;
@@ -206,6 +207,7 @@ PostProcessResult PostProcessStack::Execute(const std::shared_ptr<Texture>& scen
         ctx.m_Stack      = this;
         ctx.m_Source     = cur;
         ctx.m_SceneColor = sceneTex;
+        ctx.m_Mask       = maskTex;        // одна и та же маска на всех ступенях
         ctx.m_Dest       = dst;
         ctx.m_Width      = w;
         ctx.m_Height     = h;

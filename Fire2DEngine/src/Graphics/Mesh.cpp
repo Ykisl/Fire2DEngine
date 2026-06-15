@@ -1,5 +1,6 @@
 #include "Fire2D/Graphics/Mesh.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
+#include "Fire2D/Graphics/OccluderStencil.h"
 #include "Fire2D/Core/Log.h"
 
 namespace Fire2D::Graphics {
@@ -103,9 +104,18 @@ void DrawMultiPass(const Mesh& mesh, Material& material,
 
     const uint32_t passes = material.PassCount();
     if (passes == 0) return;
+
+    // Post-fx occluder: помеченный материал пишет occluder-stencil-бит per-draw
+    // (fixed-function, поверх baked pipeline-stencil) - так кастом-меш со своим
+    // шейдером/vertex-layout'ом исключается из post-эффекта без правки шейдера.
+    // Override ставится ПОСЛЕ ApplyPass (BindPipeline бейкает stencil=off), явно
+    // сбрасывается после draw'а (не полагаемся на implicit reset след. BindPipeline).
+    const bool occluder = material.IsPostFxOccluder();
     for (uint32_t p = 0; p < passes; ++p) {
         material.ApplyPass(p);
+        if (occluder) device->SetStencilState(OccluderStencilWrite());
         IssueDraw(mesh, *device, vb, ib, indexCount, vertexCount, indexFormat);
+        if (occluder) device->SetStencilState(StencilDisabled());
     }
 }
 

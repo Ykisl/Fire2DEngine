@@ -3,6 +3,7 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/RHI/BlendState.h"
+#include "Fire2D/RHI/StencilState.h"
 #include "Fire2D/RHI/RHITypes.h"
 #include "Fire2D/RHI/TextureOrigin.h"
 #include "Fire2D/RHI/IShader.h"
@@ -86,6 +87,19 @@ public:
     virtual std::unique_ptr<ITexture>      CreateTexture     (const TextureDesc&      desc) = 0;
     virtual std::unique_ptr<IRenderTarget> CreateRenderTarget(const RenderTargetDesc& desc) = 0;
 
+    // Создать color-only RT, который РАЗДЕЛЯЕТ depth/stencil буфер другого RT
+    // (не владеет им). Нужно для post-fx occluder mask: scene-RT пишет stencil
+    // во время scene-прохода, а маска резолвится в отдельный R8 RT, чей FBO
+    // должен ВИДЕТЬ тот же stencil (stencil-test резолв-квадом). colorDesc даёт
+    // формат/размер color-attachment'а (обычно R8); width/height ДОЛЖНЫ
+    // совпадать с depthStencilSource. Возвращённый RT НЕ удаляет заимствованный
+    // renderbuffer в деструкторе. Default nullptr - backend без поддержки
+    // (caller трактует nullptr как "маски нет" → эффект применяется везде).
+    virtual std::unique_ptr<IRenderTarget> CreateRenderTargetSharingDepthStencil(
+        const RenderTargetDesc& colorDesc, IRenderTarget* depthStencilSource) {
+        (void)colorDesc; (void)depthStencilSource; return nullptr;
+    }
+
     // --- Render state -----------------------------------------------------
     virtual void SetViewport(const Viewport& vp) = 0;
     virtual void SetClearColor(const Fire2D::Color& color) = 0;
@@ -97,6 +111,13 @@ public:
     // текстуры в SpriteBatch (srcColor=One). Default no-op для backend'ов,
     // которые не реализуют (premul просто не сработает - best-effort).
     virtual void SetBlendState(const BlendState& blend) { (void)blend; }
+    // Переопределить stencil-state поверх текущего pipeline'а (вне его baked
+    // RenderState), как SetBlendState. Сбрасывается следующим BindPipeline.
+    // Нужно для per-draw stencil-маркировки без отдельного pipeline'а - напр.
+    // post-fx occluder mask (помеченные draw'ы пишут stencil-бит, fixed-function,
+    // едет на ЛЮБОМ шейдере/vertex-layout'е). Default no-op для backend'ов,
+    // которые не реализуют (маска просто не сформируется - best-effort).
+    virtual void SetStencilState(const StencilState& stencil) { (void)stencil; }
     // Сделать render target активным. nullptr - отрисовка идёт в backbuffer
     // (window default framebuffer). Auto-устанавливает viewport под размер RT;
     // для backbuffer'а пользователь сам вызывает SetViewport.

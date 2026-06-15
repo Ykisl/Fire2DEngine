@@ -40,11 +40,14 @@ public:
     std::unique_ptr<IPipeline>     CreatePipeline    (const PipelineDesc&)     override;
     std::unique_ptr<ITexture>      CreateTexture     (const TextureDesc&)      override;
     std::unique_ptr<IRenderTarget> CreateRenderTarget(const RenderTargetDesc&) override;
+    std::unique_ptr<IRenderTarget> CreateRenderTargetSharingDepthStencil(
+        const RenderTargetDesc& colorDesc, IRenderTarget* depthStencilSource) override;
 
     void SetViewport(const Viewport& vp) override;
     void SetClearColor(const Fire2D::Color& c) override;
     void Clear(uint32_t flags) override;
     void SetBlendState(const BlendState& blend) override { ApplyBlendState(blend); }
+    void SetStencilState(const StencilState& stencil) override { ApplyStencilState(stencil); }
     void BindRenderTarget(IRenderTarget* rt) override;
     void ResolveRenderTarget(IRenderTarget* rt) override;
 

@@ -9,6 +9,7 @@
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Mesh.h"
+#include "Fire2D/Graphics/OccluderStencil.h"
 #include "Fire2D/Graphics/Primitives.h"
 #include "Fire2D/Graphics/RenderTexture.h"
 #include "Fire2D/Graphics/BuiltinShaders.h"
@@ -482,7 +483,10 @@ void Application::RenderOnly() {
     const bool needPost = m_PostStack.HasActiveEffects();
     const RHI::PixelFormat sceneFmt = linear ? RHI::PixelFormat::RGBA8_SRGB
                                              : RHI::PixelFormat::RGBA8;
-    const bool useRT = (linear || needPost) && EnsureSceneRT(W, H, sceneFmt);
+    // hasStencil только когда есть post (occluder mask). Legacy/linear-only путь
+    // остаётся без stencil - байт-идентичен прежнему поведению.
+    const bool useRT = (linear || needPost) && EnsureSceneRT(W, H, sceneFmt,
+                                                             /*hasStencil=*/needPost);
 
     if (!useRT) {
         // ── LEGACY-путь (linear OFF, нет post): байт-в-байт как раньше ──────
@@ -506,7 +510,16 @@ void Application::RenderOnly() {
     m_Device->SetClearColor(linear
         ? Graphics::ColorPipeline::ToRender(m_Scene->clearColor)
         : m_Scene->clearColor);
-    m_Device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
+    uint32_t clearFlags = RHI::ClearFlag_Color | RHI::ClearFlag_Depth;
+    if (needPost) {
+        // sceneRT имеет stencil (occluder mask) - сбрасываем occluder-биты в 0
+        // каждый кадр. StencilDisabled восстанавливает полную write-маску
+        // (ApplyStencilState contract); иначе writeMask=0, оставшийся от резолва
+        // прошлого кадра, замаскировал бы glClear(stencil) в no-op.
+        m_Device->SetStencilState(Graphics::StencilDisabled());
+        clearFlags |= RHI::ClearFlag_Stencil;
+    }
+    m_Device->Clear(clearFlags);
 
     m_Scene->Render();
     OnRender();        // оверлей рисуется ВНУТРИ sceneRT (консистентно)
@@ -530,8 +543,14 @@ void Application::RenderOnly() {
                           ? RHI::PixelFormat::RGBA16F
                           : RHI::PixelFormat::RGBA8_SRGB)
                    : RHI::PixelFormat::RGBA8;
+        // Occluder mask: резолвим stencil-метки scene-прохода в R8 (FBO делит
+        // stencil RB scene-RT). Безусловно когда post активен (один дешёвый R8-
+        // квад) - помеченный кастом-меш учитывается без Scene round-trip'а; ноль
+        // окклюдеров → маска вся 0 → эффект везде (дефолт). nullptr при сбое RT
+        // → Execute трактует как "маски нет".
+        auto maskTex = m_PostFxMask.ProduceMask(m_SceneRT->Handle(), W, H);
         finalFrame = m_PostStack.Execute(m_SceneRT->AsTexture(), W, H, workFmt,
-                                         /*sceneIsLinear=*/linear);
+                                         /*sceneIsLinear=*/linear, maskTex);
     } else {
         finalFrame = { m_SceneRT->AsTexture(), /*isLinear=*/linear };
     }
@@ -544,15 +563,21 @@ void Application::RenderOnly() {
     m_Rendering = false;
 }
 
-bool Application::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFmt) {
+bool Application::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFmt,
+                               bool hasStencil) {
     if (w == 0 || h == 0) return false;
     if (m_SceneRT && m_SceneRT->Width() == w && m_SceneRT->Height() == h
-        && m_SceneRTFmt == colorFmt) {
+        && m_SceneRTFmt == colorFmt && m_SceneRTHasStencil == hasStencil) {
         return true;
     }
+    // Пересоздаём scene-RT - mask держит ЗАИМСТВОВАННЫЙ stencil RB старого RT,
+    // инвалидируем до его уничтожения (иначе dangling RB-handle).
+    m_PostFxMask.Invalidate();
+
     Graphics::RenderTextureOptions o;
     o.colorFormat = colorFmt;                      // linear → RGBA8_SRGB; non-linear+post → RGBA8
     o.hasDepth    = true;                          // паритет с backbuffer (depth clear)
+    o.hasStencil  = hasStencil;                    // occluder mask пишет stencil-бит в scene-проходе
     o.sampleCount = 1;                             // non-MSAA: избегаем флаки sRGB-MSAA (TODO MSAA)
     o.filter      = RHI::TextureFilter::Linear;    // present 1:1 (Linear==Nearest на integer-
                                                    // aligned), но stage-0 post (рефракция/blur)
@@ -560,7 +585,8 @@ bool Application::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFm
     o.debugName   = "EngineSceneRT";
     m_SceneRT = Graphics::RenderTexture::Create(w, h, o);
     if (m_SceneRT) {
-        m_SceneRTFmt = colorFmt;
+        m_SceneRTFmt        = colorFmt;
+        m_SceneRTHasStencil = hasStencil;
     } else {
         FIRE2D_WARN("Application: sceneRT creation failed - fallback на прямой backbuffer");
     }

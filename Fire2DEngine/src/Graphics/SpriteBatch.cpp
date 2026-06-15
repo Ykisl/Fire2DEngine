@@ -2,6 +2,7 @@
 #include "Fire2D/Graphics/BuiltinShaders.h"
 #include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
+#include "Fire2D/Graphics/OccluderStencil.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/RHI/BlendState.h"
@@ -93,9 +94,10 @@ void SpriteBatch::EnsureInitialized() {
 
 void SpriteBatch::Begin() {
     EnsureInitialized();
-    m_InBatch    = true;
-    m_Count      = 0;
-    m_CurTexture = nullptr;
+    m_InBatch     = true;
+    m_Count       = 0;
+    m_CurTexture  = nullptr;
+    m_CurOccluder = false;
 }
 
 void SpriteBatch::End() {
@@ -142,28 +144,45 @@ void SpriteBatch::Flush() {
             b.dstAlpha = RHI::BlendFactor::OneMinusSrcAlpha;
             device->SetBlendState(b);
         }
+        // Post-fx occluder stencil per run (flush-key m_CurOccluder). ТОЛЬКО
+        // occluder-run'ы включают stencil-write (fixed-function, поверх baked
+        // pipeline-stencil). Обычные run'ы stencil НЕ трогают: ApplyPass выше уже
+        // применил baked-state шейдера (stencil disabled), поэтому legacy/no-post
+        // путь байт-идентичен прежнему - никакого лишнего GL-state.
+        if (m_CurOccluder) device->SetStencilState(OccluderStencilWrite());
         device->BindVertexBuffer(m_VB.get());
         device->BindIndexBuffer(m_IB.get(), RHI::IndexFormat::UInt16);
         device->DrawIndexed(m_Count * 6);
     }
+    // Явный сброс override после occluder-run'а (зеркало Mesh::DrawMultiPass) -
+    // не полагаемся на implicit reset следующего BindPipeline.
+    if (m_CurOccluder) device->SetStencilState(StencilDisabled());
 
     m_Count = 0;
     // Сбросить texture state, чтобы следующий Draw мог корректно подхватить
     // новую текстуру через `if (!m_CurTexture)` (раньше после Flush текстура
     // оставалась старой, и весь батч после первой смены рендерился под чужим
     // _MainTex).
-    m_CurTexture = nullptr;
+    m_CurTexture  = nullptr;
+    m_CurOccluder = false;
 }
 
 void SpriteBatch::Draw(const Sprite& s) {
     if (!m_InBatch) return;
     EnsureInitialized();
 
-    // Смена текстуры или переполнение → сброс батча.
-    if ((m_CurTexture && m_CurTexture != s.texture) || m_Count >= m_MaxSprites) {
+    // Смена текстуры, смена occluder-метки (flush-key) или переполнение → сброс
+    // батча. Occluder-метка должна быть постоянной внутри run'а - на неё ставится
+    // единый per-run stencil-state в Flush.
+    if ((m_CurTexture && (m_CurTexture != s.texture
+                          || s.excludeFromPostFx != m_CurOccluder))
+        || m_Count >= m_MaxSprites) {
         Flush();
     }
-    if (!m_CurTexture) m_CurTexture = s.texture;
+    if (!m_CurTexture) {
+        m_CurTexture  = s.texture;
+        m_CurOccluder = s.excludeFromPostFx;
+    }
 
     // Локальные координаты углов относительно pivot (в мировых единицах).
     const Vec2 pivot = s.size * s.origin;

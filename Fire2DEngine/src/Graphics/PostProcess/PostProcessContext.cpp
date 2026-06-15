@@ -7,11 +7,11 @@ namespace Fire2D::Graphics {
 
 void PostProcessContext::Blit(const std::shared_ptr<Texture>& src,
                               RenderTexture& dst, Material& mat) {
-    if (m_Blitter) m_Blitter->Blit(src, dst, mat);
+    if (m_Blitter) m_Blitter->Blit(src, dst, mat, m_Mask);
 }
 
 void PostProcessContext::BlitThrough(Material& mat) {
-    if (m_Blitter && m_Dest) m_Blitter->Blit(m_Source, *m_Dest, mat);
+    if (m_Blitter && m_Dest) m_Blitter->Blit(m_Source, *m_Dest, mat, m_Mask);
 }
 
 std::shared_ptr<RenderTexture> PostProcessContext::AcquireTemp(

@@ -739,6 +739,67 @@ std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTarget(const RenderTarge
         desc.width, desc.height, (uint32_t)S);
 }
 
+std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTargetSharingDepthStencil(
+    const RenderTargetDesc& colorDesc, IRenderTarget* depthStencilSource) {
+    if (!depthStencilSource) return nullptr;
+    if (colorDesc.width == 0 || colorDesc.height == 0) {
+        FIRE2D_ERROR("GLES3Device::CreateRenderTargetSharingDepthStencil: zero dimensions");
+        return nullptr;
+    }
+    const GLuint sharedRb = (GLuint)depthStencilSource->SharedDepthStencilHandle();
+    if (sharedRb == 0) {
+        FIRE2D_ERROR("GLES3Device::CreateRenderTargetSharingDepthStencil: source has no depth/stencil");
+        return nullptr;
+    }
+    // Single-sample only: заимствованный multisample RB + single-sample R8 color
+    // дали бы FBO-incomplete. sceneRT non-MSAA by design (см. EnsureSceneRT).
+    if (depthStencilSource->SampleCount() > 1) {
+        FIRE2D_ERROR("GLES3Device::CreateRenderTargetSharingDepthStencil: MSAA source не поддержан");
+        return nullptr;
+    }
+    // Только single-sample (маска не MSAA - sceneRT тоже non-MSAA by design).
+    // Color attachment - обычно R8 (1-канальная маска).
+    TextureDesc colorTexDesc{};
+    colorTexDesc.width     = colorDesc.width;
+    colorTexDesc.height    = colorDesc.height;
+    colorTexDesc.format    = colorDesc.colorFormat;
+    colorTexDesc.minFilter = colorDesc.filter;
+    colorTexDesc.magFilter = colorDesc.filter;
+    colorTexDesc.wrapU     = colorDesc.wrap;
+    colorTexDesc.wrapV     = colorDesc.wrap;
+    colorTexDesc.debugName = colorDesc.debugName;
+    auto colorTex = CreateTexture(colorTexDesc);
+    if (!colorTex) {
+        FIRE2D_ERROR("GLES3Device::CreateRenderTargetSharingDepthStencil: color texture failed");
+        return nullptr;
+    }
+    const GLuint colorTexHandle = static_cast<GLES3Texture*>(colorTex.get())->Handle();
+
+    GLuint fbo = 0;
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                            GL_TEXTURE_2D, colorTexHandle, 0);
+    // Заимствуем тот же depth24-stencil8 renderbuffer что и source-RT - так
+    // stencil-test видит метки, записанные в scene-проходе.
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
+                               GL_RENDERBUFFER, sharedRb);
+
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        FIRE2D_ERROR("GLES3Device::CreateRenderTargetSharingDepthStencil: FBO incomplete");
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fbo);
+        return nullptr;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+    // depthRb = sharedRb, но ownsDepthRb=false → деструктор его НЕ удалит.
+    return std::make_unique<GLES3RenderTarget>(
+        fbo, /*resolveFbo=*/0, /*colorRb=*/0, /*depthRb=*/sharedRb,
+        std::move(colorTex), colorDesc.width, colorDesc.height, /*samples=*/1,
+        /*ownsDepthRb=*/false);
+}
+
 // ---------------------------------------------------------------------------
 // Состояние
 // ---------------------------------------------------------------------------
@@ -820,6 +881,11 @@ void GLES3Device::ApplyDepthState(const DepthState& ds) {
 void GLES3Device::ApplyStencilState(const StencilState& ss) {
     if (!ss.enabled) {
         glDisable(GL_STENCIL_TEST);
+        // Восстановить дефолтную write-маску (GL default 0xFF). Иначе если
+        // предыдущий state оставил writeMask=0 (напр. stencil-TEST резолв-квад),
+        // последующий glClear(GL_STENCIL_BUFFER_BIT) был бы замаскирован в
+        // no-op - stencil сцены не очистился бы между кадрами.
+        glStencilMask(0xFFu);
         return;
     }
     glEnable(GL_STENCIL_TEST);

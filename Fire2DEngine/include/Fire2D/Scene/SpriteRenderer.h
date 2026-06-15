@@ -38,6 +38,14 @@ public:
     bool flipX = false;
     bool flipY = false;
 
+    // Post-fx occluder (Unity-style flag): спрайт исключается из fullscreen
+    // post-эффекта - пишет occluder-stencil-бит в scene-проходе, post-шейдер
+    // через _PostFxMask возвращает по нему нетронутую сцену. Идиома: передний
+    // solid-террейн `sr->excludeFromPostFx = true;` остаётся чётким поверх воды.
+    // NB: метит ВЕСЬ quad (без alpha-теста) - для непрозрачных/прямоугольных
+    // окклюдеров; у спрайта с прозрачными краями появится прямоугольный ореол.
+    bool excludeFromPostFx = false;
+
     // Pseudo-3D rotation (CPU-side в SpriteBatch). См. Graphics::Sprite.
     //   yaw   - Y-axis spin (card flip, coin)
     //   pitch - X-axis tilt

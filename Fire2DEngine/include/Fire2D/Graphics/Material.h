@@ -61,6 +61,16 @@ public:
     void DisableKeyword(std::string_view name);
     bool IsKeywordEnabled(std::string_view name) const;
 
+    // Post-fx occluder-флаг (render-state метаданные, НЕ uniform/reflection/
+    // texture - нулевой UBO-эффект). Если true, Mesh::Draw оборачивает draw
+    // этого материала per-draw stencil-write override'ом (occluder-бит) - так
+    // кастом-меш с собственным шейдером/vertex-layout'ом исключается из post-
+    // эффекта без правки его шейдера. Идиома (раз на setup): tileMat->SetPostFxOccluder(true).
+    // NB: метит ВСЮ растеризованную площадь меша (fixed-function, без alpha-
+    // теста) - для непрозрачной геометрии.
+    void SetPostFxOccluder(bool v) { m_PostFxOccluder = v; }
+    bool IsPostFxOccluder() const  { return m_PostFxOccluder; }
+
     // Сколько pass'ов у шейдера. Для single-pass = 1.
     uint32_t PassCount() const;
 
@@ -98,6 +108,10 @@ private:
     // Какие multi_compile keyword'ы активны в этом Material'е. Сообщается
     // Shader::Bind() для выбора корректного variant pipeline'а.
     uint64_t                        m_KeywordMask = 0;
+
+    // Post-fx occluder render-state метка (см. SetPostFxOccluder). Чистый bool,
+    // не участвует в UBO/reflection - читается только Mesh::Draw.
+    bool                            m_PostFxOccluder = false;
 };
 
 } // namespace Fire2D::Graphics

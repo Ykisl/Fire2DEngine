@@ -79,10 +79,14 @@ public:
     // Возвращает финальную текстуру + её linear-флаг для present.
     // КОНТРАКТ: возвращённая текстура алиасит внутренний буфер - валидна
     // только до следующего Execute(); потреблять немедленно, не кэшировать.
+    // maskTex (опц.) - post-fx occluder mask (R8), доступна каждому эффекту
+    // через ctx.mask() и авто-биндится Blit/BlitThrough как _PostFxMask. nullptr
+    // → маски нет (эффекты применяются везде, дефолтное поведение).
     PostProcessResult Execute(const std::shared_ptr<Texture>& sceneTex,
                               uint32_t w, uint32_t h,
                               RHI::PixelFormat workingFmt,
-                              bool sceneIsLinear);
+                              bool sceneIsLinear,
+                              const std::shared_ptr<Texture>& maskTex = nullptr);
 
     // Pooled scratch RT - вызывается из PostProcessContext::AcquireTemp.
     std::shared_ptr<RenderTexture> AcquireTemp(uint32_t w, uint32_t h,

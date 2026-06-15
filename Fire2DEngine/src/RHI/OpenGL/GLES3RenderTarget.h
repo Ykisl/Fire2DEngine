@@ -16,14 +16,19 @@ class ITexture;
 //                    куда blit'им результат через ResolveRenderTarget.
 class GLES3RenderTarget final : public IRenderTarget {
 public:
+    // ownsDepthRb=false: m_DepthRb заимствован у другого RT (shared depth/
+    // stencil, см. CreateRenderTargetSharingDepthStencil) - деструктор его НЕ
+    // удаляет, иначе dangling/double-free у владельца.
     GLES3RenderTarget(GLuint fbo, GLuint resolveFbo,
                       GLuint colorRb, GLuint depthRb,
                       std::unique_ptr<ITexture> color,
-                      uint32_t width, uint32_t height, uint32_t samples)
+                      uint32_t width, uint32_t height, uint32_t samples,
+                      bool ownsDepthRb = true)
         : m_FBO(fbo), m_ResolveFBO(resolveFbo),
           m_ColorRb(colorRb), m_DepthRb(depthRb),
           m_Color(std::move(color)),
-          m_Width(width), m_Height(height), m_Samples(samples) {}
+          m_Width(width), m_Height(height), m_Samples(samples),
+          m_OwnsDepthRb(ownsDepthRb) {}
 
     ~GLES3RenderTarget() override;
 
@@ -31,6 +36,7 @@ public:
     uint32_t  Height()      const override { return m_Height; }
     uint32_t  SampleCount() const override { return m_Samples; }
     ITexture* ColorTexture() const override { return m_Color.get(); }
+    uintptr_t SharedDepthStencilHandle() const override { return m_DepthRb; }
 
     GLuint Handle()         const { return m_FBO; }
     GLuint ResolveHandle()  const { return m_ResolveFBO; } // 0 = no MSAA
@@ -44,6 +50,7 @@ private:
     uint32_t m_Width   = 0;
     uint32_t m_Height  = 0;
     uint32_t m_Samples = 1;
+    bool     m_OwnsDepthRb = true;   // false = заимствован (shared), не удалять
 };
 
 } // namespace Fire2D::RHI

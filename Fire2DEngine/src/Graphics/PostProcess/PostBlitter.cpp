@@ -24,7 +24,8 @@ void PostBlitter::EnsureQuad() {
 }
 
 void PostBlitter::Blit(const std::shared_ptr<Texture>& src,
-                       RenderTexture& dst, Material& mat) {
+                       RenderTexture& dst, Material& mat,
+                       const std::shared_ptr<Texture>& mask) {
     auto* d = CurrentDevice();
     if (!d) return;
     EnsureQuad();
@@ -32,6 +33,12 @@ void PostBlitter::Blit(const std::shared_ptr<Texture>& src,
 
     d->BindRenderTarget(dst.Handle());          // auto-viewport = RT size
     mat.SetTexture("_MainTex", src, 0);         // unit vestigial - slot из reflection
+    // _PostFxMask по имени, как _MainTex: шейдер без сэмплера _PostFxMask
+    // игнорирует биндинг (FindSampler→nullptr → no-op). Биндим ВСЕГДА: при
+    // отсутствии маски - явный black (0 = эффект везде). Безусловный bind важен -
+    // иначе при транзиентном пропадании маски (был кадр с маской → стал без)
+    // материал держал бы текстуру прошлого кадра (stale mask).
+    mat.SetTexture("_PostFxMask", mask ? mask : Texture::Black(), 1);
     m_Quad->Draw(mat);                          // passthrough VS → fullscreen
     dst.Resolve();                              // MSAA resolve; no-op для samples=1
 }
