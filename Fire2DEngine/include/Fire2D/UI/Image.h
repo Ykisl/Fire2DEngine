@@ -30,9 +30,13 @@ public:
     // UI-эффектов:
     //   rt->SetRotation(Quat::Euler(0, 90, 0))   // card flip Y
     //   rt->SetRotation2D(angleRad)              // 2D logo spin
-    // perspectiveStrength - см. SpriteRenderer. 0 (дефолт) = настоящая 3D-
-    // геометрия; >0 = legacy ortho fake-divide.
-    float      perspectiveStrength = 0.0f;
+    // perspectiveStrength - UI рисуется под ORTHO-камерой в screen-pixel space.
+    // Дефолт 1.0 = screen-space pseudo-perspective card-flip (работает из коробки:
+    // rt->SetRotation(Quat::Euler(0,90,0)) и т.п.). Настоящая 3D-геометрия (ps=0)
+    // под ortho клипалась бы по depth (corner.z в пикселях >> ortho range), поэтому
+    // для UI дефолт - legacy fake-divide. 0 = real geometry (нужна перспективная
+    // камера). См. SpriteRenderer.
+    float      perspectiveStrength = 1.0f;
 
     // Удобный shortcut для sprite из atlas'а - копирует texture + uvRect
     // одним вызовом. Чаще всего пара с Assets::GetSprite("name").

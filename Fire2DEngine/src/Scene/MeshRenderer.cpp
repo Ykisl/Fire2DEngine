@@ -18,7 +18,11 @@ void MeshRenderer::Render(Graphics::RenderContext& ctx) {
     // Per-draw MODEL matrix (Unity MeshRenderer): TRS объекта. Шейдер меша
     // (built-in Mesh / кастомный) умножает позицию на u_Model. Сбрасываем в
     // identity после, чтобы не утекло в последующие батчи/меши.
-    // model = T * R * S (column-major: применяется как T*(R*(S*vert))).
+    // model = T * R * S (column-major: применяется как T*(R*(S*vert))). T/R/S
+    // берутся world-эвалюированными (как в SpriteBatch); для иерархии с parent-
+    // rotation + non-uniform child-scale TRS-декомпозиция не воспроизводит точную
+    // накопленную матрицу - но это существующая конвенция движка, и для root/
+    // props (доминирующий MeshRenderer-кейс) точно.
     const Math::Mat4 model =
         Math::Mat4::Translation(gameObject->RenderPosition(ctx.renderAlpha))
         * gameObject->RenderRotation(ctx.renderAlpha).ToMat4()

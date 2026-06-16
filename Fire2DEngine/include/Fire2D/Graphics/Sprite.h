@@ -78,8 +78,9 @@ struct Sprite {
 
     // perspectiveStrength: 0 (ДЕФОЛТ) = настоящая world-space 3D-геометрия -
     // углы строятся в мире (position + rotation*offset, реальный per-vertex Z),
-    // перспективу/foreshorten даёт сама камера (u_ViewProj) под любым ракурсом
-    // (Unity SpriteRenderer). >0 = LEGACY camera-agnostic CPU fake-divide
+    // перспективу/foreshorten даёт сама камера (u_ViewProj) - нужна ПЕРСПЕКТИВНАЯ
+    // камера (Unity SpriteRenderer). Под ORTHO большие rotated-квады клипаются по
+    // depth (|world.z|>1). >0 = LEGACY camera-agnostic CPU fake-divide
     // `1/(1 + rotatedZ * ps)` для дешёвого card-flip под ORTHO (плоский Z, НЕ
     // учитывает поворот камеры). Только если rotation имеет X/Y компоненты;
     // для pure-Z/identity fast-path не нужен.

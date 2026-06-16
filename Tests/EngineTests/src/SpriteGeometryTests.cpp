@@ -21,11 +21,12 @@ using namespace Fire2D::Math;
 void RunSpriteGeometryTests() {
     Test::Suite s("SpriteGeometry");
 
-    // Дефолт perspectiveStrength == 0 → настоящая world-space 3D-геометрия
-    // (Unity SpriteRenderer). >0 = LEGACY ortho fake-divide (opt-in).
+    // Дефолты perspectiveStrength: world-спрайт = 0 (настоящая 3D-геометрия,
+    // Unity SpriteRenderer); UI Image = 1.0 (ortho screen-space card-flip - real
+    // geometry под ortho клипалась бы). >0 = LEGACY ortho fake-divide.
     CHECK(Graphics::Sprite{}.perspectiveStrength == 0.0f);
     CHECK(SpriteRenderer{}.perspectiveStrength == 0.0f);
-    CHECK(Image{}.perspectiveStrength == 0.0f);
+    CHECK(Image{}.perspectiveStrength == 1.0f);
 
     // Pure-Z поворот (2D player aim / spin): offset остаётся в XY-плоскости
     // (z == 0) → fast-path плоский quad, как в чистом 2D.
