@@ -308,7 +308,7 @@ public:
 ```cpp
 std::string name;
 Transform   transform;     // local + world API (см. ниже)
-int         sortingLayer = 0;  // Unity-style. Sort key #1 в Scene::Render.
+// sortingLayer/sortingOrder теперь на Renderer (Unity-parity), НЕ на GameObject.
 
 // Компоненты (один T на объект)
 T*  AddComponent<T>(args...)
@@ -325,16 +325,20 @@ bool   IsAlive() const
 Scene* GetScene() const
 ```
 
-**Порядок рендера (Unity-parity tuple)** — Scene::Render делает `stable_sort`
-по тройке `(sortingLayer, SpriteRenderer.sortingOrder, depthKey)`:
-- `sortingLayer` (GameObject, int) - coarse bucket. Меньше = дальше.
-- `sortingOrder` (SpriteRenderer, int, default 0) - fine-grain внутри bucket'а.
+**Порядок рендера (Unity-parity tuple)** — Scene::Render собирает все `Renderer`
+и `stable_sort`'ит по `(Renderer.sortingLayer, Renderer.sortingOrder, depthKey,
+instantiate-index)`:
+- `sortingLayer` (**Renderer**, int) - coarse bucket. Меньше = дальше. Живёт на
+  Renderer (Unity-parity), НЕ на GameObject. Объект с несколькими рендерерами
+  сортирует каждый независимо.
+- `sortingOrder` (**Renderer**, int, default 0) - fine-grain внутри bucket'а.
 - `depthKey` - per-camera:
   - `BaseCamera::TransparencySortMode::Default` (default) - `transform.position().z`
   - `BaseCamera::TransparencySortMode::CustomAxis` - `dot(pos.xy, transparencySortAxis)`.
     Top-down RPG: axis = `{0, 1}` → объекты с большим Y рисуются СПЕРЕДИ
     (sort ascending - lower Y first = далеко).
-- Stable_sort гарантирует Instantiate-order при полных tie.
+- instantiate-index (позиция владельца в сцене) - tiebreak: равные ключи
+  сохраняют Instantiate-order.
 
 **Destroy каскадный:** `Destroy()` на родителе помечает всех детей.
 
@@ -428,8 +432,9 @@ sr->color   = { 1, 1, 1, 1 };
 sr->uvRect  = { 0, 0, 1, 1 };
 sr->flipX   = false;     // runtime mirror - Unity-style, свапает UV.x на draw
 sr->flipY   = false;     // ... UV.y. Не трогает texture, без side-effects.
+sr->sortingLayer = 0;    // Renderer-поле (Unity-parity). Coarse bucket в сорте.
 sr->sortingOrder = 0;    // Unity-parity fine-grain sort внутри sortingLayer'а.
-                         // Полный sort-key: (gameObject.sortingLayer, sortingOrder,
+                         // Полный sort-key: (Renderer.sortingLayer, sortingOrder,
                          // transform.position.z OR camera.customAxis dot).
 
 // Pseudo-3D rotation (CPU-side в SpriteBatch, никаких custom-шейдеров):
@@ -2061,20 +2066,45 @@ void main() { o_Color = texture(u_MainTex, v_UV) * v_Color * u_Tint; }
 
 ---
 
-## Render passes - Unity-like 3-bucket (Phase 1)
+## Render passes - единый Renderer-проход (Unity-like 3-bucket)
 
-`Scene::Render` делит объекты по `Material::renderQueue` (Unity-equivalent
-int, default 3000) на три прохода:
+`Scene::Render` собирает ВСЕ `Renderer`-компоненты сцены (полиморфно, через
+ForEachComponent + dynamic_cast - БЕЗ спецкейса SpriteRenderer), партиционирует
+по `Renderer::RenderQueue()` и рисует через `Renderer::Render(RenderContext&)`
+в отсортированном порядке `(sortingLayer, sortingOrder, depthKey, instantiate)`:
 
 | Pass | Queue | DepthState | Sort | Что |
 |---|---|---|---|---|
-| 1. **Opaque** | <2500 | test+write | front-to-back | Voxel chunks, 3D-меши, cutout |
-| 2. **Transparent** | >=2500 | test only | back-to-front | Спрайты (default), particles, blended |
-| 3. **UI** | — | off | hierarchy order | Canvas + Debug LineBatch |
+| 1. **Opaque** | <2500 | test+write | front-to-back | Tilemap (Background q1000), voxel chunks, 3D-меши, cutout |
+| 2. **Transparent** | >=2500 | test only | back-to-front | Спрайты (default), мировые Line/Shape, particles |
+| 3. **UI / overlay** | — | off | last | Canvas (OnRender camera-swap) + Debug:: overlay (поверх всего) |
 
-Pre-Phase 1 поведение сохранено: все existing материалы default'ятся в
-`renderQueue=3000` -> transparent bucket -> painter-sort + depth-test-on/
-write-off с очищенным depth buffer = идентичный визуал, byte-for-byte.
+Существующие 2D-сцены: материалы default'ятся в `renderQueue=3000` -> transparent
+bucket -> painter-sort + depth-test-on/write-off = прежний визуал.
+
+### Renderer / RenderContext (Unity-style базовый рендерер)
+- **`Renderer : Component`** (`Scene/Renderer.h`) - база с `sortingLayer`/
+  `sortingOrder`/`enabled`/`material`(sharedMaterial), `RenderQueue()`,
+  `WorldBounds()` (cull-хук отложен в v1), `Render(RenderContext&)`. Наследники:
+  `SpriteRenderer`, `LineRenderer`, `ShapeRenderer`, `TilemapRenderer` (+ будущий
+  `MeshRenderer`). **sortingLayer/sortingOrder на Renderer (Unity-parity), НЕ на
+  GameObject** (старое `GameObject::sortingLayer` УДАЛЕНО - HARD BREAK).
+- **`RenderContext`** (`Graphics/RenderContext.h`) - сервисы прохода: `Sprites()`/
+  `Lines()` медиируют sprite-батч + мировой line-батч (переключение sprite<->line
+  авто-флашит другой → painter-order); `FlushBatches()` (tilemap/mesh - дренит
+  оба); `device`/`camera`/`renderAlpha`.
+- **Батчинг сохранён**: подряд идущие спрайты коалесцируются; не-батчируемый
+  рендерер (TilemapRenderer/mesh) зовёт `ctx.FlushBatches()` затем свой draw.
+- **Line/Shape - WORLD-рендереры**: сортируются вперемешку со спрайтами (могут
+  быть ЗА спрайтом, не overlay). `Debug::` - отдельный always-on-top overlay
+  (`m_LineBatch`, флаш последним). Tilemap - `TilemapRenderer`-компонент
+  (Background q1000 + низкий слой = позади всего), снят с OnPreRender.
+- **OnPreRender/OnRender** остались legacy direct-draw хуками (Canvas, parallax),
+  ВНЕ sort-системы.
+
+Для opaque-материалов: `mat->renderQueue = 2000;` + шейдер с `ZWrite On, ZTest
+LEqual`. Shader-baked depth state перебивает runtime `device.SetDepthState(...)`
+(Unity-pattern) - текущий Sprite-шейдер bake'ит zwrite off → transparent-семантика.
 
 Для Phase 3 voxel chunks: `mat->renderQueue = 2000;` (opaque), плюс шейдер
 с `ZWrite On, ZTest LEqual` (Unity-style depth state bake'ится в pass).
