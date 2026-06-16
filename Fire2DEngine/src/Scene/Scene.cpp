@@ -153,7 +153,16 @@ void Scene::Render() {
             if (!r) return;
             const int q = r->RenderQueue();
             objMinQueue = firstRenderer ? q : std::min(objMinQueue, q);
-            if (firstRenderer) { keyLayer = r->sortingLayer; keyOrder = r->sortingOrder; }
+            // keyLayer/keyOrder для сорта legacy OnRender/OnPreRender-объектов:
+            // ДЕТЕРМИНИРОВАННО берём минимальную пару (sortingLayer, sortingOrder)
+            // среди ВСЕХ рендереров объекта - не зависит от порядка обхода
+            // unordered_map (объект с несколькими рендерерами иначе сортировался
+            // бы непредсказуемо между запусками).
+            if (firstRenderer || r->sortingLayer < keyLayer ||
+                (r->sortingLayer == keyLayer && r->sortingOrder < keyOrder)) {
+                keyLayer = r->sortingLayer;
+                keyOrder = r->sortingOrder;
+            }
             firstRenderer = false;
             if (r->enabled) (q < kOpaqueCutoff ? opaqueR : transparentR).push_back({ r, oi });
         });
