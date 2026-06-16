@@ -92,8 +92,8 @@ SpriteRenderer* SpawnAlphaOccluder(Scene* sc, Vec2 pos, float size,
     return sr;
 }
 
-// Кастом-меш окклюдер (НЕ SpriteRenderer): рисуется собственным Mesh+Material в
-// OnRender. Material::SetPostFxOccluder(true) метит draw occluder-стенцилом -
+// Кастом-меш окклюдер (НЕ SpriteRenderer): рисуется собственным MeshRenderer-
+// компонентом. Material::SetPostFxOccluder(true) метит draw occluder-стенцилом -
 // fixed-function, поэтому работает для любого шейдера/vertex-layout'а без правок
 // (типичный кейс - игровой кастомный тайл-рендерер). Здесь built-in Line-шейдер
 // для краткости - путь идентичен полностью кастомному шейдеру.
@@ -105,18 +105,19 @@ public:
         // Единый Primitives::Quad (Vertex, vec3 a_Pos) - совместим с built-in
         // Line-шейдером (float3 a_Pos). До унификации Vertex тут требовался
         // отдельный Quad3D; теперь общий Quad подходит напрямую.
-        m_Mesh = Graphics::Primitives::Quad(m_Rect, m_Col);
-        m_Mat  = std::make_shared<Graphics::Material>(Graphics::BuiltinShaders::Line());
+        m_Mat = std::make_shared<Graphics::Material>(Graphics::BuiltinShaders::Line());
         m_Mat->SetPostFxOccluder(m_Occlude);
-        m_Mesh->SetMaterial(m_Mat);
+
+        m_Mr = AddComponent<MeshRenderer>();
+        m_Mr->mesh     = Graphics::Primitives::Quad(m_Rect, m_Col);
+        m_Mr->material = m_Mat;
     }
-    void OnRender() override { if (m_Mesh) m_Mesh->Draw(); }
 
     void SetOcclude(bool v) { m_Occlude = v; if (m_Mat) m_Mat->SetPostFxOccluder(v); }
 
 private:
     Rect  m_Rect; Color m_Col; bool m_Occlude = true;
-    std::unique_ptr<Graphics::Mesh>     m_Mesh;
+    MeshRenderer*                       m_Mr = nullptr;
     std::shared_ptr<Graphics::Material> m_Mat;
 };
 

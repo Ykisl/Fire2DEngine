@@ -10,6 +10,7 @@
 
 #include <Fire2D/Fire2D.h>
 #include <Fire2D/Graphics/InstanceConstants.h>
+#include <Fire2D/Graphics/RenderContext.h>
 #include <Fire2D/Math/Mat4.h>
 #include <Fire2D/Math/Vec3.h>
 
@@ -20,6 +21,17 @@ using namespace Fire2D;
 using namespace Fire2D::Math;
 
 namespace {
+
+class InstancingRoot;
+
+// Кастом-Renderer: эмитит instanced draw'ы для root'а. Меш opaque (Standard
+// shader, renderQueue<2500), так что попадает в OPAQUE pass (zwrite on).
+class InstancingRenderer : public Renderer {
+public:
+    InstancingRoot* owner = nullptr;
+    Math::Rect WorldBounds() const override { return Math::Rect{}; }
+    void Render(Graphics::RenderContext& ctx) override;
+};
 
 class InstancingRoot : public GameObject {
 public:
@@ -63,6 +75,12 @@ public:
                     + " → " + std::to_string((m_Instances.size() + Graphics::kMaxInstancesPerBatch - 1)
                                               / Graphics::kMaxInstancesPerBatch)
                     + " draw calls");
+
+        auto* r = AddComponent<InstancingRenderer>();
+        r->owner = this;
+        // Кэшируем material'у на rendererе чтобы Scene::Render клал её в OPAQUE
+        // bucket по RenderQueue (Standard - opaque, q<2500).
+        r->material = m_Material;
     }
 
     void OnUpdate(float dt) override {
@@ -80,12 +98,8 @@ public:
         }
     }
 
-    void OnRender() override {
-        if (!m_Mesh || !m_Material) return;
-        Graphics::DrawMeshInstanced(*m_Mesh, *m_Material, m_Instances);
-    }
-
 private:
+    friend class InstancingRenderer;
     Graphics::BaseCamera                  m_Camera;
     std::shared_ptr<Graphics::Mesh>     m_Mesh;
     std::shared_ptr<Graphics::Material> m_Material;
@@ -93,6 +107,13 @@ private:
     std::vector<Mat4>                   m_Instances;
     float                               m_Time = 0.0f;
 };
+
+void InstancingRenderer::Render(Graphics::RenderContext& ctx) {
+    if (!owner || !owner->m_Mesh || !owner->m_Material) return;
+    // raw draw - дренить накопленные батчи перед нашим draw'ом.
+    ctx.FlushBatches();
+    Graphics::DrawMeshInstanced(*owner->m_Mesh, *owner->m_Material, owner->m_Instances);
+}
 
 class InstancingScene : public Scene {
 public:

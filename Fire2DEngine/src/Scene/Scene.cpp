@@ -118,16 +118,19 @@ void Scene::FixedUpdate(float dt) {
 
 void Scene::Render() {
     // Unity-like единый sorted Renderer-проход (см. Renderer.h / RenderContext.h):
-    //   1. OnPreRender   - legacy фоновый direct-draw (parallax/skybox). Тайлмап
-    //                      сюда БОЛЬШЕ не ходит - он TilemapRenderer-компонент.
-    //   2. Opaque        (RenderQueue < 2500) - ztest+zwrite, front-to-back.
-    //   3. Transparent   (RenderQueue >= 2500) - ztest-only, back-to-front.
-    //   4. UI / overlay  - depth off; Debug:: line-overlay флашится ПОСЛЕДНИМ.
+    //   1. Opaque       (RenderQueue < 2500) - ztest+zwrite, front-to-back.
+    //   2. Transparent  (RenderQueue >= 2500) - ztest-only, back-to-front.
+    //   3. UI / overlay (depth off) - Debug:: line-overlay флашится ПОСЛЕДНИМ.
     //
     // RendererManager хранит ВСЕ enabled-рендереры. Перед сортом - Compact()
     // чтобы убрать lazy-null слоты от SetEnabled(false)/Destroy в текущем тике.
     // Disabled-рендереры физически отсутствуют в Active() - не нужно их
     // ни читать, ни проверять enabled-флаг.
+    //
+    // Legacy GameObject::OnRender/OnPreRender были удалены - всё рисующее теперь
+    // Renderer-subclass (SpriteRenderer/LineRenderer/MeshRenderer/CanvasRenderer/
+    // TilemapRenderer/ParticleSystemRenderer/...). Никакого bucket-обхода по
+    // m_Objects: Scene::Render итерирует ровно m_RendererMgr.Active().
     m_RendererMgr.Compact();
 
     Graphics::BaseCamera* cam   = Graphics::MainCamera();
@@ -146,19 +149,12 @@ void Scene::Render() {
 
     // Индекс владельца в m_Objects - tiebreak (instantiate-порядок). Делаем
     // O(N) map указатель→индекс один раз; для сцен в десятки тысяч объектов
-    // лучше чем O(N²) std::find в каждом lessR. unordered_map -> небольшой
-    // overhead, но N мал и hot path - sort, не build.
+    // лучше чем O(N²) std::find в каждом lessR.
     struct RItem { Renderer* r; int obj; };
-    struct OItem { GameObject* go; int layer; int order; int obj; };
     std::vector<RItem> opaqueR, transparentR;
-    std::vector<OItem> preObjs, opaqueObjs, transparentObjs;
     const std::size_t n = m_Objects.size();
     opaqueR.reserve(n); transparentR.reserve(n);
-    preObjs.reserve(n); opaqueObjs.reserve(n); transparentObjs.reserve(n);
 
-    // Map GameObject* → индекс в m_Objects (для obj-tiebreak).
-    // (Альтернатива: pre-scan m_Objects и забить obj-индексы в GameObject*
-    //  напрямую - но менять GameObject API ради этого избыточно).
     auto indexOf = [&](const GameObject* g) -> int {
         for (std::size_t i = 0; i < m_Objects.size(); ++i) {
             if (m_Objects[i].get() == g) return static_cast<int>(i);
@@ -181,41 +177,6 @@ void Scene::Render() {
         (q < kOpaqueCutoff ? opaqueR : transparentR).push_back({ r, oi });
     }
 
-    // --- Сбор GameObject-bucket'ов для OnPreRender/OnRender (legacy-objects) -
-    // Для каждого объекта: минимальный RenderQueue по его рендерерам (нет
-    // рендереров → 3000 Transparent), keyLayer/keyOrder = детерминированно
-    // минимальная пара (sortingLayer, sortingOrder) ВСЕХ рендереров объекта.
-    int oi = -1;
-    for (const auto& o : m_Objects) {
-        ++oi;
-        if (!o->IsAlive()) continue;
-        if (!o->IsActiveInHierarchy()) continue;
-        GameObject* go = o.get();
-
-        int  objMinQueue = 3000;
-        int  keyLayer = 0, keyOrder = 0;
-        bool firstRenderer = true;
-        go->ForEachComponent([&](Component& c) {
-            auto* r = dynamic_cast<Renderer*>(&c);
-            if (!r) return;
-            // Disabled-рендереры исключаются и из keyLayer/keyOrder
-            // композиции (они не участвуют в проходе).
-            if (!r->IsEnabled()) return;
-            const int q = r->RenderQueue();
-            objMinQueue = firstRenderer ? q : std::min(objMinQueue, q);
-            if (firstRenderer || r->sortingLayer < keyLayer ||
-                (r->sortingLayer == keyLayer && r->sortingOrder < keyOrder)) {
-                keyLayer = r->sortingLayer;
-                keyOrder = r->sortingOrder;
-            }
-            firstRenderer = false;
-        });
-
-        const OItem item{ go, keyLayer, keyOrder, oi };
-        preObjs.push_back(item);
-        (objMinQueue < kOpaqueCutoff ? opaqueObjs : transparentObjs).push_back(item);
-    }
-
     auto lessR = [&](const RItem& a, const RItem& b) {
         if (a.r->sortingLayer != b.r->sortingLayer) return a.r->sortingLayer < b.r->sortingLayer;
         if (a.r->sortingOrder != b.r->sortingOrder) return a.r->sortingOrder < b.r->sortingOrder;
@@ -223,25 +184,12 @@ void Scene::Render() {
         if (da != db) return da < db;
         return a.obj < b.obj;   // tiebreak: instantiate-порядок
     };
-    auto lessO = [&](const OItem& a, const OItem& b) {
-        if (a.layer != b.layer) return a.layer < b.layer;
-        if (a.order != b.order) return a.order < b.order;
-        const float da = depthKey(a.go), db = depthKey(b.go);
-        if (da != db) return da < db;
-        return a.obj < b.obj;
-    };
-    std::stable_sort(opaqueR.begin(),         opaqueR.end(),         lessR);
-    std::stable_sort(transparentR.begin(),    transparentR.end(),    lessR);
-    std::stable_sort(preObjs.begin(),         preObjs.end(),         lessO);
-    std::stable_sort(opaqueObjs.begin(),      opaqueObjs.end(),      lessO);
-    std::stable_sort(transparentObjs.begin(), transparentObjs.end(), lessO);
+    std::stable_sort(opaqueR.begin(),      opaqueR.end(),      lessR);
+    std::stable_sort(transparentR.begin(), transparentR.end(), lessR);
 
     // RenderContext медиирует sprite-батч (m_Batch) и мировой line-батч
     // (m_SceneLineBatch). Debug-overlay (m_LineBatch) - отдельно, флаш последним.
     Graphics::RenderContext ctx(m_Batch, m_SceneLineBatch, device, cam, renderAlpha);
-
-    // --- OnPreRender (legacy фоновый direct-draw; БЕЗ тайлмапа) ---------------
-    for (const auto& it : preObjs) it.go->OnPreRender();
 
     // --- Pass 1: OPAQUE (ztest + zwrite, front-to-back) ----------------------
     if (device) {
@@ -254,7 +202,6 @@ void Scene::Render() {
     ctx.BeginPass();
     for (const auto& it : opaqueR) it.r->Render(ctx);
     ctx.EndPass();
-    for (const auto& it : opaqueObjs) it.go->OnRender();
 
     // Scene-color grab: снимок opaque-цвета МЕЖДУ Pass1 и Pass2 (refraction-вода
     // сэмплит то, что нарисовано ЗА ней). Callback ставит Application.
@@ -271,11 +218,11 @@ void Scene::Render() {
     ctx.BeginPass();
     for (const auto& it : transparentR) it.r->Render(ctx);
     ctx.EndPass();
-    for (const auto& it : transparentObjs) it.go->OnRender();  // Canvas UI рисуется здесь, поверх сцены
 
     // --- Pass 3: UI / overlay (depth off) ------------------------------------
-    // Debug::-overlay (m_LineBatch, открыт в Update) флашится ПОСЛЕДНИМ - поверх
-    // всего. Мировые линии/шейпы (m_SceneLineBatch) уже слиты в своих бакетах.
+    // Canvas/UI рисуется в Pass 2 как Renderer (CanvasRenderer queue=4000 -
+    // выше transparent 3000). Здесь только финальный depth-off + Debug-overlay
+    // flush. Мировые линии/шейпы (m_SceneLineBatch) уже слиты в своих бакетах.
     if (device) {
         RHI::DepthState ds;
         ds.testEnabled  = false;

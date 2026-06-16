@@ -11,7 +11,8 @@ namespace Fire2D::Graphics { class LineBatch; }
 // Debug - immediate-mode рисование из любого места кода.
 // Все вызовы аккумулируются в LineBatch текущей сцены и рисуются поверх
 // всего остального в конце кадра (последняя фаза Scene::Render).
-// Не требуют Begin/End - просто вызывай из OnUpdate, OnRender, где угодно.
+// Не требуют Begin/End - просто вызывай из OnUpdate, OnLateUpdate, Renderer::
+// Render, где угодно внутри кадра.
 //
 // Каждая линия живёт ОДИН кадр. На следующий кадр буфер очищается.
 //

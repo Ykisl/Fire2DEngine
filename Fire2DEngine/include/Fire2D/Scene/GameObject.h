@@ -268,11 +268,12 @@ public:
     // Используй для camera-follow, UI-привязок и вещей, которые должны читать
     // финальные позиции других объектов в этом кадре.
     virtual void OnLateUpdate(float dt)  { (void)dt; }
-    // OnPreRender - рисуется ДО SpriteBatch всех SpriteRenderer'ов. Для фонов:
-    // tilemap, parallax, skybox. Иначе тайлмап рисовался бы поверх персонажей.
-    virtual void OnPreRender()           {}
-    // OnRender - рисуется ПОСЛЕ SpriteBatch. Для передних эффектов / debug-draw.
-    virtual void OnRender()              {}
+    // ПРИМЕЧАНИЕ: OnRender/OnPreRender удалены - всё, что рисует, теперь
+    // Renderer-subclass (SpriteRenderer/LineRenderer/MeshRenderer/CanvasRenderer/
+    // TilemapRenderer/ParticleSystemRenderer и т.п.). Создай свой Renderer и
+    // AddComponent<MyRenderer>() - получишь sort-позицию в общем sorted-проходе
+    // Scene::Render. Debug:: overlay/Debug::Draw* можно вызывать из OnUpdate/
+    // OnLateUpdate - batch открыт на весь кадр и флашится последним.
     virtual void OnDestroy()             {}
 
     // --- Collision / Trigger events (из PhysicsWorld) ---------------------

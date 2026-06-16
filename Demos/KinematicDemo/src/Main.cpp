@@ -191,7 +191,7 @@ public:
         }
     }
 
-    void OnRender() override {
+    void OnLateUpdate(float) override {
         if (!g_DebugOverlay) return;
 
         // Render-time position через GameObject::RenderPosition - это
@@ -323,7 +323,7 @@ public:
         }
     }
 
-    void OnRender() override {
+    void OnLateUpdate(float) override {
         if (!g_DebugOverlay) return;
 
         // Frame-time oscilloscope в правом-верхнем углу видимой области.

@@ -38,8 +38,11 @@ enum class ScreenMatchMode {
 // (RectTransform) задают свои якоря/sizeDelta в reference pixels - движок
 // сам выравнивает под текущее окно.
 //
-// Рендерится в фазе OnRender - после SpriteBatch сцены, до Debug-overlay.
-// Несколько Canvas'ов в сцене сортируются по sortOrder (выше = поверх).
+// Рендерится через внутренний CanvasRenderer-компонент в общем sorted-проходе
+// Scene::Render: фиксированный overlay-queue 4000 (выше всех transparent
+// q=3000) - UI всегда поверх сцены, без необходимости пользователю ставить
+// material.renderQueue. Несколько Canvas'ов в сцене - порядок render
+// определяется их Instantiate-порядком (Scene::Render обход).
 class FIRE2D_EXPORT Canvas : public GameObject {
 public:
     // --- CanvasScaler настройки -------------------------------------------
@@ -72,7 +75,7 @@ public:
     //   match=1 → высота зафиксирована = refH, ширина = refH*aspect
     //   match=0.5 → log-blend
     // Top-right визуально соответствует (rect.right, rect.top) = (canvasW, canvasH).
-    // До первого OnRender (когда m_CanvasSize пуст) возвращает referenceResolution.
+    // До первого рендер-прохода (когда m_CanvasSize пуст) возвращает referenceResolution.
     Math::Rect ReferenceRect() const;
 
     // Конвертирует пиксели окна (Input::MousePosition, Y-down) в canvas-pixel
@@ -89,8 +92,11 @@ public:
     uint32_t ScreenWidth()  const { return m_LastScreenW; }
     uint32_t ScreenHeight() const { return m_LastScreenH; }
 
-    void OnInit()  override;
-    void OnRender() override;
+    void OnInit() override;
+
+    // Внутренний рендер-проход - вызывается CanvasRenderer-компонентом из
+    // sorted-прохода Scene::Render. Не вызывать вручную.
+    void RenderCanvas();
 
 private:
     std::unique_ptr<Graphics::BaseCamera>    m_UiCamera;

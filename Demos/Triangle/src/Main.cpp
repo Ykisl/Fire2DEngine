@@ -27,11 +27,14 @@ public:
         m_Material = std::make_shared<Graphics::Material>(shader);
         m_Material->SetColor("_Tint", Color::White());
 
-        m_Mesh = Graphics::Primitives::Triangle(
+        // MeshRenderer-компонент - заменяет legacy OnRender путь.
+        auto* mr = AddComponent<MeshRenderer>();
+        // unique_ptr<Mesh> → shared_ptr<Mesh> implicit conversion.
+        mr->mesh     = Graphics::Primitives::Triangle(
             { -0.6f, -0.5f }, { 1.0f, 0.2f, 0.2f, 1.0f },
             {  0.6f, -0.5f }, { 0.2f, 1.0f, 0.2f, 1.0f },
             {  0.0f,  0.6f }, { 0.2f, 0.4f, 1.0f, 1.0f });
-        m_Mesh->SetMaterial(m_Material);
+        mr->material = m_Material;
     }
 
     void OnUpdate(float dt) override {
@@ -40,14 +43,9 @@ public:
         m_Material->SetColor("_Tint", { pulse, pulse, pulse, 1.0f });
     }
 
-    void OnRender() override {
-        m_Mesh->Draw();
-    }
-
 private:
     Graphics::BaseCamera                   m_Camera;
     std::shared_ptr<Graphics::Material>  m_Material;
-    std::unique_ptr<Graphics::Mesh>      m_Mesh;
     float                                m_Time = 0.0f;
 };
 

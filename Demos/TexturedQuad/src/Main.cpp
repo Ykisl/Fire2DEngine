@@ -41,11 +41,10 @@ std::shared_ptr<Graphics::Texture> MakeCheckerboard() {
 
 } // namespace
 
-class TexturedQuadDemo : public Application {
+// QuadRoot - host GameObject держит камеру + MeshRenderer-компонент.
+class QuadRoot : public GameObject {
 public:
-    TexturedQuadDemo() : Application(WindowDesc{ "Fire2D - Textured Quad", 1280, 720 }) {}
-
-    void OnInit() override {
+    void OnStart() override {
         m_Camera.SetViewSize(2.0f);
         m_Camera.MakeMain();
 
@@ -55,24 +54,26 @@ public:
             Shading::kShader_TexturedQuad, Shading::kShader_TexturedQuad_Size);
         auto shader = asset ? Graphics::Shader::FromBinary(*asset) : nullptr;
 
-        m_Material = std::make_shared<Graphics::Material>(shader);
-        m_Material->SetTexture("_MainTex", MakeCheckerboard(), /*unit=*/0);
-        m_Material->SetColor  ("_Tint",    Color::White());
+        auto material = std::make_shared<Graphics::Material>(shader);
+        material->SetTexture("_MainTex", MakeCheckerboard(), /*unit=*/0);
+        material->SetColor  ("_Tint",    Color::White());
 
-        m_Mesh = Graphics::Primitives::Quad(
+        auto* mr = AddComponent<MeshRenderer>();
+        mr->mesh = Graphics::Primitives::Quad(
             Rect{ -0.7f, -0.7f, 1.4f, 1.4f },
             { 1.0f, 1.0f, 1.0f, 1.0f } /* vertex color, умножается на текстуру */);
-        m_Mesh->SetMaterial(m_Material);
-    }
-
-    void OnRender() override {
-        m_Mesh->Draw();
+        mr->material = material;
     }
 
 private:
-    Graphics::BaseCamera                  m_Camera;
-    std::shared_ptr<Graphics::Material> m_Material;
-    std::unique_ptr<Graphics::Mesh>     m_Mesh;
+    Graphics::BaseCamera m_Camera;
+};
+
+class TexturedQuadDemo : public Application {
+public:
+    TexturedQuadDemo() : Application(WindowDesc{ "Fire2D - Textured Quad", 1280, 720 }) {}
+
+    void OnInit() override { Instantiate<QuadRoot>(); }
 };
 
 int main(int, char**) {

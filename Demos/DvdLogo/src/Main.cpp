@@ -95,62 +95,60 @@ public:
 
         m_Texture = MakeDvdLogoTexture();
 
-        m_Sprite.texture  = m_Texture;
-        m_Sprite.position = { 0.0f, 0.0f, 0.0f };
-        m_Sprite.size     = { 6.0f, 6.0f * 35.0f / 83.0f };
-        m_Sprite.color    = kPalette[0];
+        m_Size = { 6.0f, 6.0f * 35.0f / 83.0f };
+
+        // SpriteRenderer - заменяет own SpriteBatch + Sprite struct в OnRender.
+        m_Sr = AddComponent<SpriteRenderer>();
+        m_Sr->texture = m_Texture;
+        m_Sr->size    = m_Size;
+        m_Sr->color   = kPalette[0];
+        transform.SetPosition(Vec2{ 0.0f, 0.0f });
 
         m_Velocity = { 5.0f, 4.0f };
     }
 
     void OnUpdate(float dt) override {
-        // m_Velocity - Vec2 (intrinsic 2D); sprite.position теперь Vec3 (Phase 1).
-        // Apply XY delta компонентно (z остаётся 0).
-        m_Sprite.position.x += m_Velocity.x * dt;
-        m_Sprite.position.y += m_Velocity.y * dt;
+        Vec3 pos = transform.position();
+        pos.x += m_Velocity.x * dt;
+        pos.y += m_Velocity.y * dt;
 
         const Rect bounds = m_Camera.VisibleWorldBounds();
-        const Vec2 half   = m_Sprite.size * 0.5f;
+        const Vec2 half   = m_Size * 0.5f;
         bool bounced = false;
 
-        if (m_Sprite.position.x + half.x > bounds.Right()) {
-            m_Sprite.position.x = bounds.Right() - half.x;
+        if (pos.x + half.x > bounds.Right()) {
+            pos.x = bounds.Right() - half.x;
             m_Velocity.x = -std::fabs(m_Velocity.x);
             bounced = true;
-        } else if (m_Sprite.position.x - half.x < bounds.Left()) {
-            m_Sprite.position.x = bounds.Left() + half.x;
+        } else if (pos.x - half.x < bounds.Left()) {
+            pos.x = bounds.Left() + half.x;
             m_Velocity.x = std::fabs(m_Velocity.x);
             bounced = true;
         }
-        if (m_Sprite.position.y + half.y > bounds.Top()) {
-            m_Sprite.position.y = bounds.Top() - half.y;
+        if (pos.y + half.y > bounds.Top()) {
+            pos.y = bounds.Top() - half.y;
             m_Velocity.y = -std::fabs(m_Velocity.y);
             bounced = true;
-        } else if (m_Sprite.position.y - half.y < bounds.Bottom()) {
-            m_Sprite.position.y = bounds.Bottom() + half.y;
+        } else if (pos.y - half.y < bounds.Bottom()) {
+            pos.y = bounds.Bottom() + half.y;
             m_Velocity.y = std::fabs(m_Velocity.y);
             bounced = true;
         }
+        transform.SetPosition(pos);
 
         if (bounced) {
             std::uniform_int_distribution<int> d(0, kPaletteSize - 1);
             Color next;
-            do { next = kPalette[d(m_Rng)]; } while (next == m_Sprite.color);
-            m_Sprite.color = next;
+            do { next = kPalette[d(m_Rng)]; } while (next == m_Sr->color);
+            m_Sr->color = next;
         }
-    }
-
-    void OnRender() override {
-        m_Batch.Begin();
-        m_Batch.Draw(m_Sprite);
-        m_Batch.End();
     }
 
 private:
     Graphics::BaseCamera                   m_Camera;
-    Graphics::SpriteBatch                m_Batch{ 16 };
     std::shared_ptr<Graphics::Texture>   m_Texture;
-    Graphics::Sprite                     m_Sprite;
+    SpriteRenderer*                      m_Sr = nullptr;
+    Vec2                                 m_Size{ 0.0f, 0.0f };
     Vec2                                 m_Velocity{ 5.0f, 4.0f };
     std::mt19937                         m_Rng{ 42 };
 };

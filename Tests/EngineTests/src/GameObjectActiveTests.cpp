@@ -12,12 +12,15 @@
 //   - IsActiveAndEnabled = m_Enabled && activeInHierarchy
 //   - Physics: Collider на inactive объекте Raycast не находит, после SetActive(true)
 //     - находит снова
-//   - Scene::Update / FixedUpdate / Render не вызывают OnUpdate/OnFixed/OnPreRender/
-//     OnRender для inactive объектов
+//   - Scene::Update / FixedUpdate / Render не вызывают OnUpdate/OnFixed для
+//     inactive объектов; Renderer-компонент тоже не Render'ится (он
+//     unregister'ится cascade'ом из RendererMgr на SetActive(false)).
 //   - Destroy inactive GameObject - не падает, OnDisable не дважды
 
 #include "TestHarness.h"
 
+#include <Fire2D/Graphics/RenderContext.h>
+#include <Fire2D/Math/Rect.h>
 #include <Fire2D/Physics/CircleCollider.h>
 #include <Fire2D/Physics/PhysicsWorld.h>
 #include <Fire2D/Scene/Behaviour.h>
@@ -49,19 +52,24 @@ struct CountingBehaviour : public Behaviour {
 
 // GameObject, считающий per-frame lifecycle на самом объекте.
 struct CountingGameObject : public GameObject {
-    int updateCount    = 0;
-    int lateCount      = 0;
-    int fixedCount     = 0;
-    int preRenderCount = 0;
-    int renderCount    = 0;
-    int destroyCount   = 0;
+    int updateCount  = 0;
+    int lateCount    = 0;
+    int fixedCount   = 0;
+    int destroyCount = 0;
 
     void OnUpdate(float)      override { ++updateCount; }
     void OnLateUpdate(float)  override { ++lateCount; }
     void OnFixedUpdate(float) override { ++fixedCount; }
-    void OnPreRender()        override { ++preRenderCount; }
-    void OnRender()           override { ++renderCount; }
     void OnDestroy()          override { ++destroyCount; }
+};
+
+// Renderer-subclass для тестирования render-gating. Stub (Render no-op),
+// важно только что он попадает в RendererManager.Active() когда enabled+
+// activeInHierarchy.
+struct CountingRenderer : public Renderer {
+    int renderCount = 0;
+    Math::Rect WorldBounds() const override { return Math::Rect{}; }
+    void Render(Graphics::RenderContext&) override { ++renderCount; }
 };
 
 } // namespace
@@ -415,24 +423,23 @@ void RunGameObjectActiveTests() {
         CHECK(b->fixedCount  == 2);
     }
 
-    // Scene::Render: OnPreRender / OnRender пропускаются для inactive.
+    // Scene::Render: Renderer на inactive объекте не Render'ится (cascade
+    // unregister из RendererMgr.Active()).
     {
         Scene scene;
         auto* go = scene.Instantiate<CountingGameObject>();
+        auto* r  = go->AddComponent<CountingRenderer>();
         scene.Update(0.016f);   // start
         scene.Render();
-        CHECK(go->preRenderCount == 1);
-        CHECK(go->renderCount    == 1);
+        CHECK(r->renderCount == 1);
 
         go->SetActive(false);
         scene.Render();
-        CHECK(go->preRenderCount == 1);  // не выросло
-        CHECK(go->renderCount    == 1);
+        CHECK(r->renderCount == 1);  // не выросло
 
         go->SetActive(true);
         scene.Render();
-        CHECK(go->preRenderCount == 2);
-        CHECK(go->renderCount    == 2);
+        CHECK(r->renderCount == 2);
     }
 
     // 19. Destroy inactive GameObject - не падает, OnDisable не двойной fire.

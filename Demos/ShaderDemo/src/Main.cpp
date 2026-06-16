@@ -45,11 +45,11 @@ std::shared_ptr<Graphics::Texture> MakeCheckerboard() {
 
 } // namespace
 
-class ShaderDemo : public Application {
+// ShaderHost - GameObject держит mesh+materials, тикает input/animation. Меш
+// рисуется MeshRenderer-компонентом (заменяет legacy OnRender Application'а).
+class ShaderHost : public GameObject {
 public:
-    ShaderDemo() : Application(WindowDesc{ "Fire2D - multi-pass shader demo", 1280, 720 }) {}
-
-    void OnInit() override {
+    void OnStart() override {
         m_Camera.SetViewSize(2.0f);
         m_Camera.MakeMain();
 
@@ -77,16 +77,17 @@ public:
             }
         }
 
-        m_Mesh = Graphics::Primitives::Quad(
+        m_Active = m_OutlineMaterial ? m_OutlineMaterial : m_SpriteMaterial;
+
+        m_Mr = AddComponent<MeshRenderer>();
+        m_Mr->mesh = Graphics::Primitives::Quad(
             Rect{ -0.7f, -0.7f, 1.4f, 1.4f },
             { 1.0f, 1.0f, 1.0f, 1.0f });
-
-        m_Active = m_OutlineMaterial ? m_OutlineMaterial : m_SpriteMaterial;
-        if (m_Mesh && m_Active) m_Mesh->SetMaterial(m_Active);
+        m_Mr->material = m_Active;
     }
 
-    void OnRender() override {
-        if (!m_Mesh || !m_Active) return;
+    void OnUpdate(float) override {
+        if (!m_Mr || !m_Mr->mesh || !m_Active) return;
 
         // TAB - переключение между sprite и outline material'ами.
         if (Input::IsKeyPressed(Input::Key::Tab)) {
@@ -97,7 +98,7 @@ public:
                 m_Active = m_OutlineMaterial;
                 FIRE2D_INFO("Material: Outline (multi-pass)");
             }
-            m_Mesh->SetMaterial(m_Active);
+            m_Mr->material = m_Active;
         }
 
         // SPACE - toggle ALPHA_TEST keyword в Sprite shader.
@@ -114,17 +115,21 @@ public:
         const float g = 0.5f + 0.5f * std::sin(m_Time * 1.3f);
         const float b = 0.5f + 0.5f * std::sin(m_Time * 1.7f);
         m_Active->SetVec4("_Tint", { r, g, b, 1.0f });
-
-        m_Mesh->Draw();
     }
 
 private:
-    Graphics::BaseCamera                  m_Camera;
+    Graphics::BaseCamera                m_Camera;
     std::shared_ptr<Graphics::Material> m_SpriteMaterial;
     std::shared_ptr<Graphics::Material> m_OutlineMaterial;
     std::shared_ptr<Graphics::Material> m_Active;
-    std::unique_ptr<Graphics::Mesh>     m_Mesh;
+    MeshRenderer*                       m_Mr   = nullptr;
     float                               m_Time = 0.0f;
+};
+
+class ShaderDemo : public Application {
+public:
+    ShaderDemo() : Application(WindowDesc{ "Fire2D - multi-pass shader demo", 1280, 720 }) {}
+    void OnInit() override { Instantiate<ShaderHost>(); }
 };
 
 int main(int, char**) {

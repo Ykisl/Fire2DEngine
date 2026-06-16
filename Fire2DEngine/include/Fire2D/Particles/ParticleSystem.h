@@ -24,7 +24,8 @@ namespace Fire2D::Particles {
 
 // ParticleSystem - GameObject, как Canvas/Tilemap. Owns pool частиц
 // (плотный vector, swap-and-pop при смерти), tick'ает на OnUpdate
-// (variable dt), рендерится в OnRender через свой SpriteBatch.
+// (variable dt), рендерится через внутренний ParticleSystemRenderer-компонент
+// (transparent queue 3000) в общем sorted-проходе Scene::Render.
 //
 // Создание: `Instantiate<ParticleSystem>()` - потом конфигурируй модули
 // напрямую (`ps->emission.ratePerSecond = 10;`). Для "trail на движущемся
@@ -69,10 +70,14 @@ public:
     float      drag    = 0.0f;     // linear damping (per-second)
 
     // --- Lifecycle (GameObject) ---------------------------------------------
+    void OnInit()   override;
     void OnStart()  override;
     void OnUpdate(float dt) override;
-    void OnRender() override;
     void OnDestroy() override;
+
+    // Внутренний рендер - вызывается ParticleSystemRenderer-компонентом из
+    // sorted-прохода Scene::Render. Не вызывать вручную.
+    void RenderParticles();
 
     // --- Runtime control ----------------------------------------------------
     void Play();

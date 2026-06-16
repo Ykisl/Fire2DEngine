@@ -1,8 +1,10 @@
 #include "Fire2D/Particles/ParticleSystem.h"
 
+#include "Fire2D/Graphics/RenderContext.h"
 #include "Fire2D/Graphics/Sprite.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Math.h"
+#include "Fire2D/Scene/Renderer.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,6 +12,26 @@
 namespace Fire2D::Particles {
 
 using namespace Math;
+
+namespace {
+
+// Внутренний Renderer-компонент. Не-батчируемый: ParticleSystem рисует
+// собственным SpriteBatch (per-system - разные текстуры/blend между системами),
+// дренит scene-батчи перед своим draw'ом.
+class ParticleSystemRenderer : public Renderer {
+public:
+    ParticleSystem* system = nullptr;
+
+    Math::Rect WorldBounds() const override { return Math::Rect{}; }
+
+    void Render(Graphics::RenderContext& ctx) override {
+        if (!IsEnabled() || !system) return;
+        ctx.FlushBatches();
+        system->RenderParticles();
+    }
+};
+
+} // namespace
 
 // --- Helpers ----------------------------------------------------------------
 
@@ -35,6 +57,14 @@ Color LerpColor(const Color& a, const Color& b, float t) {
 } // namespace
 
 // --- Lifecycle --------------------------------------------------------------
+
+void ParticleSystem::OnInit() {
+    // Регистрируемся в общий sorted-проход через Renderer-компонент. Заменяет
+    // legacy OnRender override на GameObject. Material null - default queue
+    // 3000 (Transparent), что и нужно для частиц.
+    auto* r = AddComponent<ParticleSystemRenderer>();
+    r->system = this;
+}
 
 void ParticleSystem::OnStart() {
     if (playOnAwake) Play();
@@ -305,7 +335,7 @@ void ParticleSystem::FireSubEmittersForEvent(SubEmitterEvent ev, const Particle&
 
 // --- Render -----------------------------------------------------------------
 
-void ParticleSystem::OnRender() {
+void ParticleSystem::RenderParticles() {
     if (m_Particles.empty()) return;
     if (render.textures.empty())  return;
 

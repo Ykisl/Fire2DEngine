@@ -11,10 +11,10 @@ class Tilemap;
 // Render(ctx) сперва FlushBatches() (дренит спрайты/линии, накопленные ДО его
 // sort-позиции), затем рисует чанки собственным atlas-батчем тайлмапа.
 //
-// Дефолты подобраны так, чтобы повторить прежнюю семантику OnPreRender (тайлмап
-// рисуется ПЕРВЫМ, под всем): RenderQueue 1000 (Unity Background → opaque-bucket,
-// до opaque-спрайтов, которые пишут depth) + низкий sortingLayer. Игра может
-// поднять layer/queue, чтобы положить тайлмап выше.
+// Дефолты подобраны так, чтобы тайлмап рисовался ПЕРВЫМ под всем: RenderQueue
+// 1000 (Unity Background → opaque-bucket, до opaque-спрайтов, которые пишут
+// depth) + низкий sortingLayer. Игра может поднять layer/queue, чтобы положить
+// тайлмап выше.
 class FIRE2D_EXPORT TilemapRenderer : public Renderer {
 public:
     // Фоновый слой по умолчанию: тайлмап позади обычных рендереров (layer 0).

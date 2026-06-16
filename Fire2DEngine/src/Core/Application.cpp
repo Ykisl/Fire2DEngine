@@ -513,7 +513,7 @@ void Application::RenderOnly() {
         m_Device->SetViewport(vp);
         m_Device->SetClearColor(m_Scene->clearColor);
         m_Device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
-        // Сцена: SpriteBatch для SpriteRenderer'ов + OnRender для каждого объекта.
+        // Сцена: единый sorted-проход по m_RendererMgr.Active() (см. Scene::Render).
         m_Scene->Render();
         // Инфраструктурный оверлей (ImGui, debug) - Application-уровень.
         OnRender();

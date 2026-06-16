@@ -18,6 +18,7 @@
 //     мид-тонах), под OFF - в sRGB (мутнее). Разница = норма (ON правильнее).
 
 #include <Fire2D/Fire2D.h>
+#include <Fire2D/Graphics/RenderContext.h>
 
 #include <memory>
 #include <string>
@@ -29,12 +30,27 @@ namespace {
 constexpr const char* kTexUri = "fres://gradient";
 }
 
+class SrgbScene;
+
+namespace {
+class SrgbRenderer : public Renderer {
+public:
+    SrgbScene* owner = nullptr;
+    Math::Rect WorldBounds() const override { return Math::Rect{}; }
+    void Render(Graphics::RenderContext& ctx) override;
+};
+} // namespace
+
 class SrgbScene : public GameObject {
 public:
+    std::shared_ptr<Graphics::Texture> m_Tex;
+
     void OnStart() override {
         m_Cam.SetViewSize(6.0f);
         m_Cam.MakeMain();
         LoadTex();
+        auto* r = AddComponent<SrgbRenderer>();
+        r->owner = this;
         UpdateTitle();
     }
 
@@ -45,27 +61,6 @@ public:
             LoadTex();        // формат текстуры решается при загрузке → reload
             UpdateTitle();
         }
-    }
-
-    void OnRender() override {
-        if (!m_Tex) return;
-        m_Batch.Begin();
-        auto draw = [&](Vec2 pos, Vec2 size, Color col) {
-            Graphics::Sprite s;
-            s.texture  = m_Tex;
-            s.position = Vec3{ pos };
-            s.size     = size;
-            s.color    = col;
-            m_Batch.Draw(s);
-        };
-        // ВЕРХ: opaque reference - идентичен ON/OFF (round-trip identity).
-        draw({ 0.0f, 1.8f }, { 4.0f, 2.0f }, Color::White());
-        // НИЗ-лево: 50% alpha над mid-gray фоном - blend differs ON/OFF.
-        draw({ -2.4f, -1.6f }, { 3.0f, 3.0f }, Color::White().WithAlpha(0.5f));
-        // НИЗ-право: две перекрывающиеся полупрозрачные копии - overlap blend.
-        draw({ 1.6f, -1.6f }, { 3.0f, 3.0f }, Color{ 1.0f, 1.0f, 1.0f, 0.5f });
-        draw({ 2.8f, -1.6f }, { 3.0f, 3.0f }, Color{ 1.0f, 1.0f, 1.0f, 0.5f });
-        m_Batch.End();
     }
 
 private:
@@ -88,10 +83,30 @@ private:
                     (m_Tex ? (on ? "RGBA8_SRGB" : "RGBA8") : "FAILED") + ")");
     }
 
-    Graphics::BaseCamera                 m_Cam;
-    Graphics::SpriteBatch              m_Batch{ 64 };
-    std::shared_ptr<Graphics::Texture> m_Tex;
+    Graphics::BaseCamera m_Cam;
 };
+
+namespace {
+void SrgbRenderer::Render(Graphics::RenderContext& ctx) {
+    if (!owner || !owner->m_Tex) return;
+    auto& batch = ctx.Sprites();
+    auto draw = [&](Vec2 pos, Vec2 size, Color col) {
+        Graphics::Sprite s;
+        s.texture  = owner->m_Tex;
+        s.position = Vec3{ pos };
+        s.size     = size;
+        s.color    = col;
+        batch.Draw(s);
+    };
+    // ВЕРХ: opaque reference - идентичен ON/OFF (round-trip identity).
+    draw({ 0.0f, 1.8f }, { 4.0f, 2.0f }, Color::White());
+    // НИЗ-лево: 50% alpha над mid-gray фоном - blend differs ON/OFF.
+    draw({ -2.4f, -1.6f }, { 3.0f, 3.0f }, Color::White().WithAlpha(0.5f));
+    // НИЗ-право: две перекрывающиеся полупрозрачные копии - overlap blend.
+    draw({ 1.6f, -1.6f }, { 3.0f, 3.0f }, Color{ 1.0f, 1.0f, 1.0f, 0.5f });
+    draw({ 2.8f, -1.6f }, { 3.0f, 3.0f }, Color{ 1.0f, 1.0f, 1.0f, 0.5f });
+}
+} // namespace
 
 class SrgbDemo : public Application {
 public:

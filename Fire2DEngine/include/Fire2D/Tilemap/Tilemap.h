@@ -21,7 +21,8 @@ using namespace Math;
 
 // Tilemap - grid тайлов с chunked sparse-хранением, chunked batched-рендером.
 //
-// Сам Tilemap - GameObject (не Component), т.к. ему нужен OnRender.
+// Сам Tilemap - GameObject (не Component), т.к. он держит per-tilemap state
+// (chunks, behavior). Рендерится через дочерний TilemapRenderer-компонент.
 // Создавай через Instantiate<Tilemap>(tileset).
 //
 // Коллизии:
@@ -181,7 +182,7 @@ public:
     void OnUpdate(float dt) override;   // тикает OnTileUpdate у behavior тех TileDef, у кого WantsTick()
     // Рисует видимые чанки через переданную камеру (frustum-cull) своим atlas-
     // батчем. Вызывается TilemapRenderer::Render в общем sorted-проходе Scene::
-    // Render (тайлмап - первоклассный Renderer-компонент, не OnPreRender). null cam → no-op.
+    // Render (тайлмап - первоклассный Renderer-компонент). null cam → no-op.
     void DrawChunks(Graphics::BaseCamera* cam);
 
     // --- Loading ----------------------------------------------------------

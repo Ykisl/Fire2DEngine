@@ -17,8 +17,8 @@ class Shader;
 // переиспользуют тот же pipeline, он освобождается когда последний держатель
 // (Material/SpriteBatch) умер.
 //
-// Требуют активный RHI device - вызывать из render-кода (OnInit/OnRender/
-// batch-init), не из конструкторов GameObject. Пример:
+// Требуют активный RHI device - вызывать из render-кода (OnInit/OnStart/
+// Renderer::Render/batch-init), не из конструкторов GameObject. Пример:
 //   auto mat = std::make_shared<Material>(BuiltinShaders::Sprite());
 //   mat->SetColor("_Tint", Color::Red());
 namespace BuiltinShaders {

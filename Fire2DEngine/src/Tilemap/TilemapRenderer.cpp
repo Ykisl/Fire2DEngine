@@ -14,7 +14,7 @@ void TilemapRenderer::OnStart() {
 
 int TilemapRenderer::RenderQueue() const {
     // Дефолт 1000 (Unity Background, opaque-bucket): тайлмап рисуется ПЕРЕД
-    // opaque-спрайтами (которые пишут depth), повторяя прежний OnPreRender.
+    // opaque-спрайтами (которые пишут depth).
     return material ? material->RenderQueue() : 1000;
 }
 

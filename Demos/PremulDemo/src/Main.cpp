@@ -30,27 +30,25 @@ public:
                     (m_Straight && m_Straight->IsPremultiplied() ? "1" : "0") +
                     "  premul.IsPremultiplied=" +
                     (m_Premul && m_Premul->IsPremultiplied() ? "1" : "0"));
-    }
 
-    void OnRender() override {
-        m_Batch.Begin();
-        auto draw = [&](const std::shared_ptr<Graphics::Texture>& t, Vec2 pos) {
-            if (!t) return;
-            Graphics::Sprite s;
-            s.texture  = t;
-            s.position = Vec3{ pos };
-            s.size     = { 4.0f, 4.0f };   // крупно + linear-фильтр → край виден
-            s.color    = Color::White();
-            m_Batch.Draw(s);
-        };
-        draw(m_Straight, { -2.4f, 0.0f });   // ЛЕВО: straight → тёмная окантовка
-        draw(m_Premul,   {  2.4f, 0.0f });   // ПРАВО: premul → чистый край
-        m_Batch.End();
+        // Спавним по SpriteRenderer на каждую текстуру - заменяет рукописный
+        // SpriteBatch + OnRender. Premul-флаг внутри Texture уважается батчем.
+        SpawnQuad(m_Straight, { -2.4f, 0.0f });   // ЛЕВО: straight → тёмная окантовка
+        SpawnQuad(m_Premul,   {  2.4f, 0.0f });   // ПРАВО: premul → чистый край
     }
 
 private:
+    void SpawnQuad(std::shared_ptr<Graphics::Texture> tex, Vec2 pos) {
+        if (!tex) return;
+        auto* go = GetScene()->Instantiate<GameObject>();
+        auto* sr = go->AddComponent<SpriteRenderer>();
+        sr->texture = std::move(tex);
+        sr->size    = { 4.0f, 4.0f };
+        sr->color   = Color::White();
+        go->transform.SetPosition(pos);
+    }
+
     Graphics::BaseCamera                 m_Cam;
-    Graphics::SpriteBatch              m_Batch{ 16 };
     std::shared_ptr<Graphics::Texture> m_Straight;
     std::shared_ptr<Graphics::Texture> m_Premul;
 };

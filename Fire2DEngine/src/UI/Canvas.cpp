@@ -3,7 +3,9 @@
 #include "Fire2D/Graphics/BuiltinShaders.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Material.h"
+#include "Fire2D/Graphics/RenderContext.h"
 #include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Scene/Renderer.h"
 #include "Fire2D/UI/Graphic.h"
 #include "Fire2D/UI/PointerHandler.h"
 #include "Fire2D/UI/RectTransform.h"
@@ -16,6 +18,37 @@ namespace Fire2D {
 
 using Math::Rect;
 using Math::Vec2;
+
+namespace {
+
+// Внутренний Renderer-компонент Canvas'а. Не-батчируемый: дренит scene-батчи
+// перед UI-проходом, потом просит Canvas нарисоваться в свои внутренние батчи
+// (UI-камера/SpriteBatch/SDFTextBatch).
+//
+// RenderQueue() переопределён в фиксированный UI overlay queue 4000 - выше
+// transparent (3000), так что UI всегда поверх сцены без требования к
+// пользователю ставить material.renderQueue.
+class CanvasRenderer : public Renderer {
+public:
+    // UI overlay queue. Unity uses ~5000 для UGUI; Fire2D пока использует
+    // только {opaque <2500, transparent ≥2500}, 4000 - чёткий "после всего".
+    static constexpr int kUiQueue = 4000;
+
+    Canvas* canvas = nullptr;
+
+    int        RenderQueue() const override { return kUiQueue; }
+    Math::Rect WorldBounds() const override { return Math::Rect{}; }
+
+    void Render(Graphics::RenderContext& ctx) override {
+        if (!IsEnabled() || !canvas) return;
+        // UI меняет MainCamera + рисует своими батчами - дренить мировые
+        // батчи (sprites/lines) перед swap'ом камеры.
+        ctx.FlushBatches();
+        canvas->RenderCanvas();
+    }
+};
+
+} // namespace
 
 Canvas::Canvas() = default;
 
@@ -30,6 +63,11 @@ void Canvas::OnInit() {
         auto textMat = std::make_shared<Graphics::Material>(textShader);
         m_TextBatch  = std::make_unique<SDFTextBatch>(textMat, 4096);
     }
+
+    // Регистрируемся в общий sorted-проход Scene::Render через Renderer-
+    // компонент (заменяет прежний OnRender override на GameObject).
+    auto* r = AddComponent<CanvasRenderer>();
+    r->canvas = this;
 }
 
 Rect Canvas::ReferenceRect() const {
@@ -39,7 +77,7 @@ Rect Canvas::ReferenceRect() const {
     return { 0.0f, 0.0f, referenceResolution.x, referenceResolution.y };
 }
 
-void Canvas::OnRender() {
+void Canvas::RenderCanvas() {
     if (!m_UiCamera || !m_Batch) return;
 
     auto* prevMain = Graphics::MainCamera();

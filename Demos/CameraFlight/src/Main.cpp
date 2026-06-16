@@ -7,6 +7,7 @@
 //   R           - сброс позиции/вращения/zoom
 
 #include <Fire2D/Fire2D.h>
+#include <Fire2D/Graphics/RenderContext.h>
 #include <cmath>
 #include <cstdint>
 #include <random>
@@ -103,9 +104,23 @@ private:
     Graphics::BaseCamera m_Cam;
 };
 
-// Система частиц: обновляет и рисует 10 000 спрайтов вручную.
-class ParticleSystem : public GameObject {
+class FlightParticleSystem;
+
+// Кастом-Renderer: рисует все частицы своей системы в shared SpriteBatch (ctx).
+class ParticlesRenderer : public Renderer {
 public:
+    FlightParticleSystem* owner = nullptr;
+    Fire2D::Math::Rect WorldBounds() const override { return Fire2D::Math::Rect{}; }
+    void Render(Fire2D::Graphics::RenderContext& ctx) override;
+};
+
+// Система частиц: обновляет и рисует 10 000 спрайтов через ParticlesRenderer
+// (Renderer-компонент) - shared SpriteBatch сцены.
+class FlightParticleSystem : public GameObject {
+public:
+    std::shared_ptr<Graphics::Texture> m_Texture;
+    std::vector<Particle>              m_Particles;
+
     void OnStart() override {
         m_Texture = MakeParticleTexture();
 
@@ -124,6 +139,9 @@ public:
             p.size       = 0.15f + r01() * 0.4f;
             m_Particles.push_back(p);
         }
+
+        auto* r = AddComponent<ParticlesRenderer>();
+        r->owner = this;
     }
 
     void OnUpdate(float dt) override {
@@ -137,26 +155,21 @@ public:
             if (p.pos.y < -kWorldHalfH) { p.pos.y = -kWorldHalfH; p.velocity.y =  std::abs(p.velocity.y); }
         }
     }
-
-    void OnRender() override {
-        m_Batch.Begin();
-        for (const auto& p : m_Particles) {
-            Graphics::Sprite s;
-            s.texture  = m_Texture;
-            s.position = Vec3{ p.pos };
-            s.size     = { p.size, p.size };
-            s.rotation = p.rotation;
-            s.color    = p.color;
-            m_Batch.Draw(s);
-        }
-        m_Batch.End();
-    }
-
-private:
-    std::shared_ptr<Graphics::Texture> m_Texture;
-    Graphics::SpriteBatch              m_Batch{ 8192 };
-    std::vector<Particle>              m_Particles;
 };
+
+void ParticlesRenderer::Render(Graphics::RenderContext& ctx) {
+    if (!owner || owner->m_Particles.empty()) return;
+    auto& batch = ctx.Sprites();
+    for (const auto& p : owner->m_Particles) {
+        Graphics::Sprite s;
+        s.texture  = owner->m_Texture;
+        s.position = Math::Vec3{ p.pos };
+        s.size     = { p.size, p.size };
+        s.rotation = p.rotation;
+        s.color    = p.color;
+        batch.Draw(s);
+    }
+}
 
 // --- Приложение -------------------------------------------------------------
 
@@ -168,7 +181,7 @@ public:
     void OnInit() override {
         GetScene().clearColor = { 0.05f, 0.08f, 0.1f, 1.0f };
         Instantiate<CameraController>();
-        Instantiate<ParticleSystem>();
+        Instantiate<FlightParticleSystem>();
     }
 };
 

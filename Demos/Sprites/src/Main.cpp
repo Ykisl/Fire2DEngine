@@ -1,6 +1,7 @@
 // Демо «Sprite Batch» - тысячи спрайтов одним draw call.
 
 #include <Fire2D/Fire2D.h>
+#include <Fire2D/Graphics/RenderContext.h>
 #include <cstdint>
 #include <random>
 #include <vector>
@@ -42,8 +43,21 @@ struct Particle {
 
 } // namespace
 
+class SpritesScene;
+
+// Кастом-Renderer: рисует все частицы своей системы в shared SpriteBatch (ctx).
+class SpritesRenderer : public Renderer {
+public:
+    SpritesScene* owner = nullptr;
+    Math::Rect    WorldBounds() const override { return Math::Rect{}; }
+    void Render(Graphics::RenderContext& ctx) override;
+};
+
 class SpritesScene : public GameObject {
 public:
+    std::shared_ptr<Graphics::Texture>   m_Texture;
+    std::vector<Particle>                m_Particles;
+
     void OnStart() override {
         m_Camera.SetViewSize(20.0f);
         m_Camera.MakeMain();
@@ -65,6 +79,11 @@ public:
             p.size       = 0.1f + r01() * 0.3f;
             m_Particles.push_back(p);
         }
+
+        // Renderer-компонент - выбирает свой sort-bucket автоматом (default
+        // transparent queue 3000), Render() рисует в shared SpriteBatch ctx.
+        auto* r = AddComponent<SpritesRenderer>();
+        r->owner = this;
 
         UpdateStatusTitle();   // стартовый статус в заголовке окна
     }
@@ -102,27 +121,26 @@ public:
         }
     }
 
-    void OnRender() override {
-        m_Batch.Begin();
-        for (const auto& p : m_Particles) {
-            Graphics::Sprite s;
-            s.texture  = m_Texture;
-            s.position = Vec3{ p.pos };
-            s.size     = { p.size, p.size };
-            s.rotation = p.rotation;
-            s.color    = p.color;
-            m_Batch.Draw(s);
-        }
-        m_Batch.End();
-    }
-
 private:
     Graphics::BaseCamera                   m_Camera;
-    Graphics::SpriteBatch                m_Batch{ 8192 };
-    std::shared_ptr<Graphics::Texture>   m_Texture;
-    std::vector<Particle>                m_Particles;
     float                                m_Time = 0.0f;
 };
+
+// SpritesRenderer::Render - rendering moved here (out-of-line so SpritesScene
+// is complete). Использует ctx.Sprites() - shared SpriteBatch сцены.
+void SpritesRenderer::Render(Graphics::RenderContext& ctx) {
+    if (!owner || owner->m_Particles.empty()) return;
+    auto& batch = ctx.Sprites();
+    for (const auto& p : owner->m_Particles) {
+        Graphics::Sprite s;
+        s.texture  = owner->m_Texture;
+        s.position = Vec3{ p.pos };
+        s.size     = { p.size, p.size };
+        s.rotation = p.rotation;
+        s.color    = p.color;
+        batch.Draw(s);
+    }
+}
 
 class SpritesDemo : public Application {
 public:

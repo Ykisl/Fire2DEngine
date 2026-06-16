@@ -149,7 +149,9 @@ public:
         rb->gravity     = { 0.0f, -25.0f };
     }
 
-    void OnRender() override {
+    // OnLateUpdate (after all updates + physics) - дёргает Debug:: overlay,
+    // который флашится последним в Scene::Render.
+    void OnLateUpdate(float) override {
         auto* col = GetComponent<PolygonCollider>();
         if (!col) return;
         const auto wv = col->WorldVertices();

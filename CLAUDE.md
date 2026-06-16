@@ -198,12 +198,13 @@ Run()
      │    ├─ OnUpdate                     ← основная логика, движение
      │    ├─ OnLateUpdate                 ← camera follow, UI-привязки
      │    └─ PurgeDestroyed               ← OnDestroy, чистка parent/child
-     ├─ Scene::Render():
-     │    ├─ OnPreRender у объектов       ← фоны (Tilemap, parallax)
-     │    ├─ SpriteBatch всех SpriteRenderer (world-transform)
-     │    ├─ OnRender + LineRenderer      ← эффекты поверх
-     │    └─ LineBatch flush              ← Debug:: overlay (поверх всего)
-     ├─ Application::OnRender()           ← ImGui-оверлей
+     ├─ Scene::Render():                  ← единый sorted-проход по Renderer'ам
+     │    ├─ Pass 1: OPAQUE      (queue <2500, ztest+zwrite, front-to-back)
+     │    ├─ scene-color grab    (если post-эффект просит refraction)
+     │    ├─ Pass 2: TRANSPARENT (queue ≥2500, ztest-only, back-to-front)
+     │    │                       включая CanvasRenderer (queue 4000, поверх)
+     │    └─ Pass 3: depth-off + Debug:: overlay (LineBatch flush)
+     ├─ Application::OnRender()           ← инфра-оверлей (ImGui); обычно не нужен
      └─ ApplyPendingSceneSwap()           ← смена сцены в конце кадра
 ```
 
@@ -292,8 +293,9 @@ public:
     void OnFixedUpdate(float dt) override { /* физика, 50 Гц */ }
     void OnUpdate(float dt) override      { /* каждый кадр - логика, ввод, движение */ }
     void OnLateUpdate(float dt) override  { /* после ВСЕХ OnUpdate - camera, UI */ }
-    void OnPreRender() override           { /* фоновый рендер ДО SpriteBatch (Tilemap) */ }
-    void OnRender() override              { /* рендер ПОСЛЕ SpriteBatch - эффекты поверх */ }
+    // ПРИМЕЧАНИЕ: OnRender/OnPreRender удалены. Чтобы рисовать - создай
+    // Renderer-subclass и AddComponent<MyRenderer>() (см. SpriteRenderer/
+    // MeshRenderer/Canvas/ParticleSystem/Tilemap - все рисуют через Renderer).
     void OnDestroy() override             { /* финализация */ }
 
     // Физ-события (из PhysicsWorld::Step).
@@ -2076,8 +2078,8 @@ ForEachComponent + dynamic_cast - БЕЗ спецкейса SpriteRenderer), п�
 | Pass | Queue | DepthState | Sort | Что |
 |---|---|---|---|---|
 | 1. **Opaque** | <2500 | test+write | front-to-back | Tilemap (Background q1000), voxel chunks, 3D-меши, cutout |
-| 2. **Transparent** | >=2500 | test only | back-to-front | Спрайты (default), мировые Line/Shape, particles |
-| 3. **UI / overlay** | — | off | last | Canvas (OnRender camera-swap) + Debug:: overlay (поверх всего) |
+| 2. **Transparent** | >=2500 | test only | back-to-front | Спрайты (default), мировые Line/Shape, particles, Canvas UI (q4000) |
+| 3. **UI / overlay** | — | off | last | Debug:: overlay (поверх всего) |
 
 Существующие 2D-сцены: материалы default'ятся в `renderQueue=3000` -> transparent
 bucket -> painter-sort + depth-test-on/write-off = прежний визуал.
@@ -2086,9 +2088,11 @@ bucket -> painter-sort + depth-test-on/write-off = прежний визуал.
 - **`Renderer : Component`** (`Scene/Renderer.h`) - база с `sortingLayer`/
   `sortingOrder`/`enabled`/`material`(sharedMaterial), `RenderQueue()`,
   `WorldBounds()` (cull-хук отложен в v1), `Render(RenderContext&)`. Наследники:
-  `SpriteRenderer`, `LineRenderer`, `ShapeRenderer`, `TilemapRenderer` (+ будущий
-  `MeshRenderer`). **sortingLayer/sortingOrder на Renderer (Unity-parity), НЕ на
-  GameObject** (старое `GameObject::sortingLayer` УДАЛЕНО - HARD BREAK).
+  `SpriteRenderer`, `LineRenderer`, `MeshRenderer`, `ShapeRenderer`,
+  `TilemapRenderer`, + внутренние `CanvasRenderer` (UI overlay q4000) и
+  `ParticleSystemRenderer` (auto-добавляется ParticleSystem'ом). **sortingLayer/
+  sortingOrder на Renderer (Unity-parity), НЕ на GameObject** (старое
+  `GameObject::sortingLayer` УДАЛЕНО - HARD BREAK).
 - **`RenderContext`** (`Graphics/RenderContext.h`) - сервисы прохода: `Sprites()`/
   `Lines()` медиируют sprite-батч + мировой line-батч (переключение sprite<->line
   авто-флашит другой → painter-order); `FlushBatches()` (tilemap/mesh - дренит
@@ -2098,9 +2102,11 @@ bucket -> painter-sort + depth-test-on/write-off = прежний визуал.
 - **Line/Shape - WORLD-рендереры**: сортируются вперемешку со спрайтами (могут
   быть ЗА спрайтом, не overlay). `Debug::` - отдельный always-on-top overlay
   (`m_LineBatch`, флаш последним). Tilemap - `TilemapRenderer`-компонент
-  (Background q1000 + низкий слой = позади всего), снят с OnPreRender.
-- **OnPreRender/OnRender** остались legacy direct-draw хуками (Canvas, parallax),
-  ВНЕ sort-системы.
+  (Background q1000 + низкий слой = позади всего).
+- **`GameObject::OnRender`/`OnPreRender` УДАЛЕНЫ** - всё, что рисует, теперь
+  Renderer-subclass + AddComponent. Никакого legacy direct-draw пути.
+  `Application::OnRender` - отдельный инфра-оверлей (ImGui/debug HUD на уровне
+  приложения), остаётся.
 
 Для opaque-материалов: `mat->renderQueue = 2000;` + шейдер с `ZWrite On, ZTest
 LEqual`. Shader-baked depth state перебивает runtime `device.SetDepthState(...)`
@@ -2396,7 +2402,7 @@ Audio::Current()->AddSource(std::make_shared<MySrc>());
 ### Immediate-mode debug overlay
 
 ```cpp
-// Вызывай из OnUpdate, OnLateUpdate, OnRender - откуда угодно внутри кадра.
+// Вызывай из OnUpdate, OnLateUpdate, Renderer::Render - откуда угодно внутри кадра.
 // Каждый вызов живёт ОДИН кадр, буфер очищается автоматически.
 Debug::DrawLine(a, b, color, thickness);           // отрезок
 Debug::DrawBox(rect, color, thickness);            // AABB
@@ -2458,7 +2464,8 @@ ts->DefineFromGrid(TILE_SLOPE_R, 4, 0, 16, true, nullptr, 0,
 ts->DefineFromGrid(TILE_SLOPE_L, 5, 0, 16, true, nullptr, 0,
                     TileShape::SlopeUpLeft);    // ◣
 
-// Tilemap - GameObject, не Component (нужен OnPreRender)
+// Tilemap - GameObject (держит chunks + TileBehavior); рендерится через
+// дочерний TilemapRenderer-компонент (Background queue 1000).
 auto* map = Instantiate<Tilemap>(ts);
 map->LoadFromGrid({ {1,1,1}, {1,0,2} });  // row 0 = верх
 // или map->LoadCSV("level1.csv");
@@ -2744,7 +2751,10 @@ CanvasScaler разворачивается **каждый кадр** - UI пе�
 
 ### Render flow
 
-Canvas - `GameObject`, рендерится в фазе `OnRender` после Scene SpriteBatch:
+Canvas - `GameObject`, держит CanvasScaler-state + дочернюю UI-иерархию.
+Рисует себя через внутренний **CanvasRenderer**-компонент (фиксированный
+queue 4000 = UI overlay, выше transparent 3000) в общем sorted-проходе
+Scene::Render:
 1. Save MainCamera
 2. Конфигурирует UI-камеру (CanvasScaler) → MakeMain
 3. Рекурсивно обходит дочерние GameObject - каждый с `Image + RectTransform`
@@ -2942,9 +2952,10 @@ OnUpdate. Классический Unity-паттерн. `OnFixedUpdate` ост�
 
 ### Tilemap перекрывает спрайты
 
-Если использовать `OnRender` для Tilemap, он рисуется ПОСЛЕ SpriteBatch и
-накрывает персонажей. Нужен `OnPreRender` - фаза ДО SpriteBatch специально
-для фонов. `Fire2D::Tilemap` уже использует её автоматически.
+`Fire2D::Tilemap` ставит свой `TilemapRenderer` в Unity Background queue 1000
+(opaque-bucket до спрайтов default-3000) - тайлмап рисуется ПЕРВЫМ, под
+персонажами автоматически. Чтобы наоборот положить тайлмап ПОВЕРХ, подними
+queue/sortingLayer на `TilemapRenderer`.
 
 ### IsKeyPressed - fast tap на низком FPS
 
@@ -3018,7 +3029,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Audio**: AudioEngine на miniaudio, AudioClip (WAV/OGG/MP3/FLAC/procedural), OneShotSource, SoundFont на TinySoundFont (live NoteOn/NoteOff), MidiTrack на TinyMidiLoader
 - **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` - kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** - представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`). **Floor normal + maxFloorAngle**: `GetFloorNormal()/GetFloorAngle()` (настоящая нормаль опоры), `maxFloorAngle` (Godot floor_max_angle - круче лимита тело сползает). **Grid-DDA Raycast**: `Tilemap::RaycastGrid` (Amanatides-Woo, box + slope-клинья) - тайлы видны Physics::Raycast/RaycastAll через ICompositeCollider::RaycastNearest. **Ceiling/steep тайлы**: своды пещер (solid выше кромки, скольжение головой, верх свода - пол) + 63.4° slide-зоны (solid-интервалы граней через TileShape_EdgeSolidInterval - все фильтры швов category-aware). **Rigidbody2D vs tilemap**: Step narrowphase собирает пары динамических тел с composite (Circle через capsule-путь, Box/Polygon через `CollectConvexContacts` - per-tile SAT manifold с фильтром швов) - мячи катятся по склонам, ящики лежат/скользят, OnCollision* фаерятся. **One-way (jump-through) платформы**: `TileDef::oneWay` - solid только сверху (приземление/стояние авто по `oneWayRefBottom`, проход снизу/с боков, прозрачны для рейкастов); drop-through через `KinematicBody2D::DropThroughOneWay()` (таймер) + ручной `ignoreOneWay`
 - **CapsuleCollider + SweepCapsule**: vertical pill для platformer-персонажей - corner-climb, стабильное стояние на краю уступа (floor-вертикализация), sub-stepping против tunneling'а, jam-detection, ground probe (Unity isGrounded parity). KinematicBody2D авто-dispatch'ит shape → SweepCapsule/SweepAABB, единый PhysicsWorld путь (tilemap поле удалено)
-- **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnPreRender (фоны) / OnRender (эффекты) / OnDestroy / OnTrigger*
+- **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnDestroy / OnTrigger*. Рендер - **только** через Renderer-subclass и AddComponent (legacy `OnRender`/`OnPreRender` УДАЛЕНЫ из GameObject).
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий
 - **Input latch**: `IsKeyPressed/Released` через event-latch (не state-diff) - не теряет fast-tap на низком FPS
 - **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) - `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_View/u_Projection/u_InvViewProj/u_CameraPos/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы. **Binary v9** (`kShaderBinaryVersion`): добавление `u_InvViewProj` (EngineConstants 288→352)

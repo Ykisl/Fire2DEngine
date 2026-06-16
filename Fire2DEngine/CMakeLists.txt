@@ -50,6 +50,7 @@ set(FIRE2D_SOURCES
     src/Scene/Renderer.cpp
     src/Scene/SpriteRenderer.cpp
     src/Scene/LineRenderer.cpp
+    src/Scene/MeshRenderer.cpp
     src/Scene/Animator.cpp
     src/Scene/KinematicBody2D.cpp
     src/Scene/ShapeRenderer.cpp
@@ -195,6 +196,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Scene/RendererManager.h
     include/Fire2D/Scene/SpriteRenderer.h
     include/Fire2D/Scene/LineRenderer.h
+    include/Fire2D/Scene/MeshRenderer.h
     include/Fire2D/Scene/ShapeRenderer.h
     include/Fire2D/Scene/Camera.h
     include/Fire2D/Scene/GameObject.h
