@@ -2,7 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Shape.h"
-#include "Fire2D/Scene/Component.h"
+#include "Fire2D/Scene/Renderer.h"
 
 #include <utility>
 #include <vector>
@@ -31,10 +31,12 @@ using namespace Math;
 //   sr->Add(Graphics::Shape::Circle({0,0}, 0.5f, 64,
 //       Graphics::Stroke{ .color = Color::Yellow(), .thickness = 0.04f,
 //                          .join  = Graphics::LineJoin::Miter }));
-class FIRE2D_EXPORT ShapeRenderer : public Component {
+class FIRE2D_EXPORT ShapeRenderer : public Renderer {
 public:
     std::vector<Graphics::Shape> shapes;
-    bool enabled = true;
+    // enabled / sortingLayer / sortingOrder / material - НАСЛЕДУЮТСЯ от Renderer.
+    // ShapeRenderer - world vector-graphics, сортируется/рисуется вперемешку со
+    // спрайтами (уважает sortingLayer/order). Debug:: - отдельный overlay сверху.
 
     // Add raw Shape - берёт ownership через move.
     Graphics::Shape& Add(Graphics::Shape s) {
@@ -78,8 +80,12 @@ public:
     }
 
     // Tessellate all shapes, apply parent transform, push to LineBatch.
-    // Вызывается Scene::Render в Phase 2 для каждого ShapeRenderer.
+    // Используется и из Render(ctx) (мировой batch), и при прямой отрисовке.
     void RenderTo(Graphics::LineBatch& batch) const;
+
+    // --- Renderer overrides ---
+    void       Render(Graphics::RenderContext& ctx) override;  // → RenderTo(ctx.Lines())
+    Math::Rect WorldBounds() const override;                   // loose world AABB (v1; cull deferred)
 };
 
 } // namespace Fire2D
