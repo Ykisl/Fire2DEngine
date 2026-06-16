@@ -15,6 +15,7 @@ set(FIRE2D_SOURCES
     src/Graphics/Mesh.cpp
     src/Graphics/OccluderStencil.cpp
     src/Graphics/Primitives.cpp
+    src/Graphics/RenderContext.cpp
     src/Graphics/Shader.cpp
     src/Graphics/SpriteBatch.cpp
     src/Graphics/LineBatch.cpp
@@ -40,6 +41,7 @@ set(FIRE2D_SOURCES
     src/Tilemap/Tilemap.cpp
     src/Tilemap/TilemapCollider.cpp
     src/Scene/Scene.cpp
+    src/Scene/Renderer.cpp
     src/Scene/Animator.cpp
     src/Scene/KinematicBody2D.cpp
     src/Scene/ShapeRenderer.cpp
