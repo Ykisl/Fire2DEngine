@@ -33,16 +33,14 @@ public:
     // же с OnLateUpdate / OnFixedUpdate. Это позволяет Component'ам типа
     // ContentSizeFitter делать pre-layout работу до того, как соседний
     // LayoutGroup-GameObject запустит свой Layout в OnLateUpdate.
+    //
+    // Runtime-enabled-флаг (`enabled`) тут НЕТ - это отдельный mix-in
+    // IEnabled (см. Fire2D/Scene/IEnabled.h). Behaviour и Renderer его
+    // реализуют. Scene гейтит lifecycle через dynamic_cast<IEnabled*>;
+    // чистый Component (без IEnabled) тикает всегда.
     virtual void OnFixedUpdate(float dt) { (void)dt; }  // fixed step (физика)
     virtual void OnUpdate(float dt)      { (void)dt; }
     virtual void OnLateUpdate(float dt)  { (void)dt; }
-
-    // Runtime-enabled-флаг (Unity-parity). Чистый Component всегда enabled;
-    // Behaviour overrides и возвращает свой `enabled` поле. Scene::Update /
-    // FixedUpdate / LateUpdate skip'ает компонент когда IsEnabled() == false;
-    // RenderPositionOverride / RenderRotationOverride тоже skip'аются.
-    // См. Fire2D/Scene/Behaviour.h.
-    virtual bool IsEnabled() const { return true; }
 
     // Render-time position/rotation override. Default: nothing (return false).
     // Body-like components (Rigidbody2D, KinematicBody2D) переопределяют

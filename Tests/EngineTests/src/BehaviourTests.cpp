@@ -1,11 +1,14 @@
 // BehaviourTests - Unity-parity Component-level `enabled` flag через Behaviour
-// базу. Покрывает контракт IsEnabled() + skip lifecycle для disabled Behaviour.
+// базу + IEnabled mixin-interface. Покрывает контракт IsEnabled() + skip
+// lifecycle для disabled Behaviour, а также то что чистый Component (без
+// IEnabled) не имеет IsEnabled и трактуется как всегда активный.
 
 #include "TestHarness.h"
 
 #include <Fire2D/Scene/Behaviour.h>
 #include <Fire2D/Scene/Component.h>
 #include <Fire2D/Scene/GameObject.h>
+#include <Fire2D/Scene/IEnabled.h>
 #include <Fire2D/Scene/Scene.h>
 
 using namespace Fire2D;
@@ -45,16 +48,20 @@ struct OverrideBody : public Behaviour {
 void RunBehaviourTests() {
     Test::Suite s("Behaviour");
 
-    // IsEnabled() контракт: Component default == true, Behaviour смотрит на enabled.
+    // IEnabled-interface контракт: чистый Component НЕ имеет IEnabled (cast == nullptr,
+    // трактуется как всегда активный). Behaviour реализует IEnabled, возвращает
+    // значение enabled-поля.
     {
         PlainTicker p;
         ToggleTicker t;
-        CHECK(p.IsEnabled() == true);    // чистый Component всегда enabled
-        CHECK(t.IsEnabled() == true);    // Behaviour default enabled
+        CHECK(dynamic_cast<IEnabled*>(static_cast<Component*>(&p)) == nullptr);
+        auto* te = dynamic_cast<IEnabled*>(static_cast<Component*>(&t));
+        CHECK(te != nullptr);
+        CHECK(te->IsEnabled() == true);  // Behaviour default enabled
         t.enabled = false;
-        CHECK(t.IsEnabled() == false);
+        CHECK(te->IsEnabled() == false);
         t.enabled = true;
-        CHECK(t.IsEnabled() == true);
+        CHECK(te->IsEnabled() == true);
     }
 
     // Disabled Behaviour не получает OnStart / OnUpdate / OnLateUpdate.

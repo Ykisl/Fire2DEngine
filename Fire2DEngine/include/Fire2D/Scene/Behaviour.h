@@ -2,12 +2,13 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Scene/Component.h"
+#include "Fire2D/Scene/IEnabled.h"
 
 namespace Fire2D {
 
-// Behaviour : Component - Unity-parity база для компонентов с runtime-флагом
-// `enabled`. Когда enabled == false, Scene пропускает per-frame lifecycle
-// этого компонента (OnUpdate / OnLateUpdate / OnFixedUpdate) и его
+// Behaviour : Component, IEnabled - Unity-parity база для компонентов с
+// runtime-флагом `enabled`. Когда enabled == false, Scene пропускает per-frame
+// lifecycle этого компонента (OnUpdate / OnLateUpdate / OnFixedUpdate) и его
 // RenderPositionOverride / RenderRotationOverride.
 //
 //   `OnAttach` и `OnStart` от enabled НЕ зависят:
@@ -27,7 +28,7 @@ namespace Fire2D {
 //
 // v1 ограничение: нет callbacks OnEnable/OnDisable на переход enabled.
 // Если game-code'у нужна реакция - подпишись/check через polling в OnUpdate.
-class FIRE2D_EXPORT Behaviour : public Component {
+class FIRE2D_EXPORT Behaviour : public Component, public IEnabled {
 public:
     // Прямое поле (Unity-parity): пиши `myBehaviour->enabled = false;`.
     // Никаких callbacks - Scene узнает на следующем тике.

@@ -4,6 +4,7 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Math/ITransform.h"
 #include "Fire2D/Math/Transform2D.h"
+#include "Fire2D/Scene/IEnabled.h"
 
 #include <algorithm>
 #include <cmath>
@@ -175,7 +176,8 @@ public:
         Math::Vec2 result;
         bool overridden = false;
         ForEachComponent([&](const Component& c) {
-            if (!c.IsEnabled()) return;   // disabled body не интерполирует
+            // Disabled body не интерполирует. Component без IEnabled - всегда активен.
+            if (auto* e = dynamic_cast<const IEnabled*>(&c); e && !e->IsEnabled()) return;
             Math::Vec2 v;
             if (!overridden && c.RenderPositionOverride(alpha, v)) {
                 result     = v;
@@ -190,7 +192,7 @@ public:
         float result = 0.0f;
         bool overridden = false;
         ForEachComponent([&](const Component& c) {
-            if (!c.IsEnabled()) return;
+            if (auto* e = dynamic_cast<const IEnabled*>(&c); e && !e->IsEnabled()) return;
             float r;
             if (!overridden && c.RenderRotationOverride(alpha, r)) {
                 result     = r;
