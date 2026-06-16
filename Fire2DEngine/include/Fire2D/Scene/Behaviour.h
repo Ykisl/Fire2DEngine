@@ -35,23 +35,40 @@ class FIRE2D_EXPORT Behaviour : public Component, public IEnabled {
 public:
     bool IsEnabled() const override { return m_Enabled; }
 
+    // Unity-parity isActiveAndEnabled. true только если m_Enabled И
+    // gameObject->IsActiveInHierarchy() (фактически "тикаюсь ли я").
+    // Это и есть условие при котором Behaviour в менеджере (m_Registered=true).
+    bool IsActiveAndEnabled() const;
+
     // Unity-parity SetEnabled (вместо публичного поля - исключает footgun
     // "забыл вызвать reload-управление"). При смене значения фаерится
     // OnEnable()/OnDisable() и компонент un/register'ится в менеджеры
-    // сцены.
+    // сцены - НО только если gameObject->IsActiveInHierarchy(). Если
+    // GameObject отключён, флаг просто запоминается; register произойдёт
+    // когда SetActive(true) приведёт к OnHierarchyActivityChanged cascade.
     void SetEnabled(bool v);
 
     // Unity-parity hooks. По дефолту no-op; gameplay-Behaviour'ы могут
     // переопределять для setup/teardown состояния. Фаерятся:
-    //   - OnEnable: на OnAttach (если enabled), на SetEnabled(true)
-    //               при переходе false→true.
-    //   - OnDisable: на SetEnabled(false) при переходе true→false, и
+    //   - OnEnable: на OnAttach (если enabled И GameObject active),
+    //               на SetEnabled(true) (если GameObject active),
+    //               на SetActive(true) cascade (если m_Enabled).
+    //   - OnDisable: на SetEnabled(false) (если был зарегистрирован), и
+    //                на SetActive(false) cascade (если был зарегистрирован), и
     //                при Scene::PurgeDestroyed (перед OnDestroy объекта).
     virtual void OnEnable()  {}
     virtual void OnDisable() {}
 
-    // OnAttach - регистрирует в менеджерах если enabled и фаерит OnEnable.
+    // OnAttach - регистрирует в менеджерах если enabled И GameObject active в
+    // иерархии, фаерит OnEnable. На inactive объекте: OnAttach всё равно
+    // вызывается (компонент создан), но НЕ register'ится и НЕ фаерит OnEnable
+    // - подождёт SetActive(true).
     void OnAttach() override;
+
+    // Cascade-реакция: hierarchy-active state изменился. Если m_Enabled=true,
+    // register/OnEnable либо OnDisable/unregister в зависимости от nowActive.
+    // Если m_Enabled=false - no-op (наш runtime-флаг главный).
+    void OnHierarchyActivityChanged(bool nowActive) override;
 
 protected:
     Behaviour() = default;

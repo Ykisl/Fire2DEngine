@@ -41,9 +41,20 @@ public:
                  pos.y + s*offset.x + c*offset.y };
     }
 
-    // Регистрация в PhysicsWorld активной сцены.
+    // Регистрация в PhysicsWorld активной сцены - но ТОЛЬКО если GameObject
+    // активен в иерархии. На inactive объекте register дождётся cascade.
     void OnAttach() override;
     ~Collider() override;
+
+    // Cascade-реакция на SetActive: register'ит / unregister'ит коллайдер в
+    // PhysicsWorld в зависимости от nowActive. Когда GameObject (или предок)
+    // отключается - коллайдер физически уходит из PhysicsWorld'а: query'и
+    // (Raycast/Overlap), narrow/broadphase, события - перестают его видеть.
+    // Idempotent (флаг m_PhysicsRegistered).
+    void OnHierarchyActivityChanged(bool nowActive) override;
+
+protected:
+    bool m_PhysicsRegistered = false;
 };
 
 } // namespace Fire2D

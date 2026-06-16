@@ -28,6 +28,7 @@ int main(int, char**) {
     RunColorTests();
     RunSceneGraphTests();
     RunBehaviourTests();
+    RunGameObjectActiveTests();
     RunManagerTests();
     RunRendererTests();
     RunTilemapTests();

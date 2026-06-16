@@ -32,14 +32,38 @@ using namespace Math;
 // ===========================================================================
 
 void Collider::OnAttach() {
-    if (gameObject && gameObject->GetScene()) {
+    // Регистрируемся в PhysicsWorld только если GameObject активен в иерархии.
+    // На inactive GameObject коллайдер физически отсутствует в физ-мире
+    // (query'и его не видят) - регистрация дождётся SetActive(true) cascade.
+    if (gameObject && gameObject->GetScene() && gameObject->IsActiveInHierarchy()) {
         gameObject->GetScene()->GetPhysics().Register(this);
+        m_PhysicsRegistered = true;
     }
 }
 
 Collider::~Collider() {
+    // Идемпотентно: Unregister no-op'ит если не было в списке. Не упадёт ни
+    // на inactive GameObject (никогда не регистрировались), ни если уже
+    // unregister'нулись через OnHierarchyActivityChanged(false).
     if (gameObject && gameObject->GetScene()) {
         gameObject->GetScene()->GetPhysics().Unregister(this);
+    }
+    m_PhysicsRegistered = false;
+}
+
+void Collider::OnHierarchyActivityChanged(bool nowActive) {
+    if (!gameObject || !gameObject->GetScene()) return;
+    auto& phys = gameObject->GetScene()->GetPhysics();
+    if (nowActive) {
+        if (!m_PhysicsRegistered) {
+            phys.Register(this);
+            m_PhysicsRegistered = true;
+        }
+    } else {
+        if (m_PhysicsRegistered) {
+            phys.Unregister(this);
+            m_PhysicsRegistered = false;
+        }
     }
 }
 

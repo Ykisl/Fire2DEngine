@@ -39,6 +39,11 @@ void Scene::Update(float dt) {
 
     for (auto& obj : m_Objects) {
         if (!obj->IsAlive()) continue;
+        // Inactive GameObject (SetActive(false), Unity-parity) - ни OnStart, ни
+        // OnUpdate. Менеджеры Behaviour'ов уже не содержат регистраций таких
+        // объектов (cascade unregister'нул на SetActive(false)) - hot loop их не
+        // видит. Здесь мы gate'им GameObject::OnUpdate и fallback-Component'ы.
+        if (!obj->IsActiveInHierarchy()) continue;
 
         // OnStart вызывается ровно один раз перед первым OnUpdate.
         if (!obj->m_Started) {
@@ -72,6 +77,7 @@ void Scene::Update(float dt) {
 
     for (auto& obj : m_Objects) {
         if (!obj->IsAlive() || !obj->m_Started) continue;
+        if (!obj->IsActiveInHierarchy()) continue;
         obj->ForEachComponent([dt](Component& c) {
             if (dynamic_cast<Behaviour*>(&c)) return;  // отработан менеджером
             if (auto* e = dynamic_cast<IEnabled*>(&c); e && !e->IsEnabled()) return;
@@ -91,6 +97,7 @@ void Scene::FixedUpdate(float dt) {
     // ещё не задал в этом step'е - получили бы 1-frame lag по input'у.
     for (auto& obj : m_Objects) {
         if (!obj->IsAlive() || !obj->m_Started) continue;
+        if (!obj->IsActiveInHierarchy()) continue;
         obj->OnFixedUpdate(dt);  // script first (sets velocity / pending state)
 
         // Чистый Component (НЕ Behaviour) - тоже тикает в Fixed-фазе fallback'ом
@@ -162,9 +169,13 @@ void Scene::Render() {
     // --- Сбор рендереров: одна проходка по m_RendererMgr.Active() -----------
     // partition'им по RenderQueue (Opaque/Transparent). enabled-checks нет:
     // disabled-рендереры физически НЕ в Active() (manager-based dispatch).
+    // Inactive GameObject'ы (SetActive(false)) тоже физически отсутствуют -
+    // cascade unregister'нул их Renderer'ы. Но safety-net на случай если
+    // что-то осталось (free-floating, manual register, и т.п.).
     for (Renderer* r : m_RendererMgr.Active()) {
         if (!r) continue;        // lazy-null после Compact не должно быть, но safety
         if (!r->gameObject || !r->gameObject->IsAlive()) continue;
+        if (!r->gameObject->IsActiveInHierarchy()) continue;
         const int q  = r->RenderQueue();
         const int oi = indexOf(r->gameObject);
         (q < kOpaqueCutoff ? opaqueR : transparentR).push_back({ r, oi });
@@ -178,6 +189,7 @@ void Scene::Render() {
     for (const auto& o : m_Objects) {
         ++oi;
         if (!o->IsAlive()) continue;
+        if (!o->IsActiveInHierarchy()) continue;
         GameObject* go = o.get();
 
         int  objMinQueue = 3000;
@@ -276,8 +288,9 @@ void Scene::Render() {
 
 bool Scene::NeedsSceneColorGrab() const {
     // Любой рендерер с material->GrabsSceneColor() (refraction) - не только спрайт.
+    // Inactive объекты пропускаются (их Renderer'ы не в Active() и не рисуются).
     for (const auto& o : m_Objects) {
-        if (!o->IsAlive()) continue;
+        if (!o->IsAlive() || !o->IsActiveInHierarchy()) continue;
         bool found = false;
         o->ForEachComponent([&](const Component& c) {
             if (found) return;
@@ -317,7 +330,11 @@ void Scene::UnregisterComponentsFromManagers(GameObject* go) {
     if (!go) return;
     go->ForEachComponent([this](Component& c) {
         if (auto* b = dynamic_cast<Behaviour*>(&c)) {
-            if (b->IsEnabled()) b->OnDisable();
+            // IsActiveAndEnabled = m_Enabled && GameObject->IsActiveInHierarchy().
+            // На inactive GameObject cascade уже фаернул OnDisable + Unregister
+            // (m_Registered=false), - НЕ фаерим повторно (Unity-parity: один
+            // OnDisable за переход). На активных enabled - фаерим как раньше.
+            if (b->IsActiveAndEnabled()) b->OnDisable();
             // SetEnabled(false) бы дёрнул OnDisable - но мы вручную,
             // т.к. объект сейчас destroying и mgr-нонe-null lookup
             // должен идти напрямую.
@@ -325,7 +342,7 @@ void Scene::UnregisterComponentsFromManagers(GameObject* go) {
             m_LateBehaviourMgr.Unregister(b);
             m_FixedBehaviourMgr.Unregister(b);
         } else if (auto* r = dynamic_cast<Renderer*>(&c)) {
-            if (r->IsEnabled()) r->OnDisable();
+            if (r->IsActiveAndEnabled()) r->OnDisable();
             m_RendererMgr.Unregister(r);
         }
     });

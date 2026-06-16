@@ -12,9 +12,15 @@ int Renderer::RenderQueue() const {
     return material ? material->RenderQueue() : 3000;
 }
 
+bool Renderer::IsActiveAndEnabled() const {
+    return m_Enabled && gameObject && gameObject->IsActiveInHierarchy();
+}
+
 void Renderer::OnAttach() {
     Component::OnAttach();
-    if (m_Enabled) {
+    // Регистрируемся только если enabled И GameObject активен в иерархии.
+    // На inactive объекте register'ация дождётся SetActive(true) cascade.
+    if (m_Enabled && gameObject && gameObject->IsActiveInHierarchy()) {
         RegisterIntoManager();
         OnEnable();
     }
@@ -23,12 +29,29 @@ void Renderer::OnAttach() {
 void Renderer::SetEnabled(bool v) {
     if (v == m_Enabled) return;
     m_Enabled = v;
+    const bool inHierarchy = gameObject && gameObject->IsActiveInHierarchy();
+    if (!inHierarchy) return;  // флаг запомнен, register/unregister подождёт SetActive(true)
     if (v) {
         RegisterIntoManager();
         OnEnable();
     } else {
         OnDisable();
         UnregisterFromManager();
+    }
+}
+
+void Renderer::OnHierarchyActivityChanged(bool nowActive) {
+    if (!m_Enabled) return;     // runtime-флаг главный
+    if (nowActive) {
+        if (!m_Registered) {
+            RegisterIntoManager();
+            OnEnable();
+        }
+    } else {
+        if (m_Registered) {
+            OnDisable();
+            UnregisterFromManager();
+        }
     }
 }
 

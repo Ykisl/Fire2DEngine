@@ -55,6 +55,21 @@ public:
     virtual bool RenderPositionOverride(float /*alpha*/, Math::Vec2& /*out*/) const { return false; }
     virtual bool RenderRotationOverride(float /*alpha*/, float&     /*out*/) const { return false; }
 
+    // Cascade callback: фаерится когда GameObject (или любой его предок) меняет
+    // hierarchy-active state - GameObject::SetActive или SetParent изменили
+    // IsActiveInHierarchy этого объекта. Top-down порядок: сначала компоненты
+    // родителя, потом каждого ребёнка.
+    //
+    // Default no-op. Behaviour/Renderer override: register/unregister в менеджеры
+    // + OnEnable/OnDisable. Collider/Rigidbody2D override: register/unregister в
+    // PhysicsWorld. Не путать с runtime SetEnabled - это hierarchy-side cascade
+    // (Unity GameObject.SetActive semantics, отдельно от Component.enabled).
+    //
+    // nowActive == gameObject->IsActiveInHierarchy(). Если хочешь читать своё
+    // enabled-флаг - cast<IEnabled*>(this) и спроси IsEnabled() (Behaviour/
+    // Renderer уже это делают в своих override'ах).
+    virtual void OnHierarchyActivityChanged(bool /*nowActive*/) {}
+
 protected:
     Component() = default;
 

@@ -8,9 +8,16 @@
 
 namespace Fire2D {
 
+bool Behaviour::IsActiveAndEnabled() const {
+    return m_Enabled && gameObject && gameObject->IsActiveInHierarchy();
+}
+
 void Behaviour::OnAttach() {
     Component::OnAttach();
-    if (m_Enabled) {
+    // Register'имся в менеджеры только если оба флага true: enabled-флаг
+    // компонента + GameObject активен в иерархии. Если GameObject inactive,
+    // OnEnable дождётся SetActive(true) cascade.
+    if (m_Enabled && gameObject && gameObject->IsActiveInHierarchy()) {
         RegisterIntoManagers();
         OnEnable();
     }
@@ -19,12 +26,37 @@ void Behaviour::OnAttach() {
 void Behaviour::SetEnabled(bool v) {
     if (v == m_Enabled) return;  // idempotent
     m_Enabled = v;
+    // Если GameObject inactive - просто запоминаем флаг. Никаких register'ов
+    // / OnEnable'ов: эффективный state остался false. SetActive(true) cascade
+    // подберёт текущее значение m_Enabled.
+    const bool inHierarchy = gameObject && gameObject->IsActiveInHierarchy();
+    if (!inHierarchy) return;
     if (v) {
         RegisterIntoManagers();
         OnEnable();
     } else {
         OnDisable();
         UnregisterFromManagers();
+    }
+}
+
+void Behaviour::OnHierarchyActivityChanged(bool nowActive) {
+    // Cascade-реакция на SetActive parent'a или своего объекта. Если runtime-
+    // флаг disabled - cascade нас не касается (мы и так пропускаемся).
+    if (!m_Enabled) return;
+    if (nowActive) {
+        // Иерархия включилась. Если не зарегистрированы (т.е. до этого
+        // были inactive или disabled) - регистрируем и фаерим OnEnable.
+        if (!m_Registered) {
+            RegisterIntoManagers();
+            OnEnable();
+        }
+    } else {
+        // Иерархия выключилась. Если зарегистрированы - OnDisable + unregister.
+        if (m_Registered) {
+            OnDisable();
+            UnregisterFromManagers();
+        }
     }
 }
 

@@ -9,6 +9,16 @@ void Body2D::OnAttach() {
     m_PrevRot = gameObject->transform.rotation();
 }
 
+void Body2D::OnHierarchyActivityChanged(bool nowActive) {
+    // На re-activation: пересоздаём prev-snapshot. Объект мог быть перемещён
+    // game-кодом пока был inactive (валидно: transform-запись разрешена) -
+    // без re-snapshot первый кадр render'а лерпал бы из старой позиции.
+    if (nowActive && gameObject) {
+        m_PrevPos = gameObject->transform.position();
+        m_PrevRot = gameObject->transform.rotation();
+    }
+}
+
 void Body2D::SnapshotPreStep() {
     if (!gameObject) return;
     m_PrevPos = gameObject->transform.position();

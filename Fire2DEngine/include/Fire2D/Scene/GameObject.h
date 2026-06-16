@@ -203,18 +203,61 @@ public:
     }
 
     // --- Иерархия ----------------------------------------------------------
+    // SetParent (Unity-style): меняет parent. Если IsActiveInHierarchy меняется
+    // в результате (новый родитель имеет другой active-state), Cascade-уведомляет
+    // свой subtree - компоненты re-register'ятся / unregister'ятся через
+    // OnHierarchyActivityChanged.
     void SetParent(GameObject* parent) {
         if (m_Parent == parent || parent == this) return;
+        const bool wasActive = IsActiveInHierarchy();
         if (m_Parent) {
             auto& c = m_Parent->m_Children;
             c.erase(std::remove(c.begin(), c.end(), this), c.end());
         }
         m_Parent = parent;
         if (parent) parent->m_Children.push_back(this);
+        const bool isActive = IsActiveInHierarchy();
+        // Каскадим только если МЫ локально активны (m_ActiveSelf=true). Если
+        // m_ActiveSelf=false, наш subtree уже видел OnDisable cascade когда
+        // активность погасла; reparent ничего в нём не разблокирует.
+        if (wasActive != isActive && m_ActiveSelf) {
+            NotifyHierarchyActivityChanged(isActive);
+        }
     }
 
     GameObject*                     GetParent()   const { return m_Parent; }
     const std::vector<GameObject*>& GetChildren() const { return m_Children; }
+
+    // --- Active state (Unity-parity GameObject.SetActive / activeSelf /
+    //     activeInHierarchy) ---------------------------------------------------
+    //
+    // SetActive(false) физически деактивирует объект И весь его subtree (чьи
+    // m_ActiveSelf=true): Behaviour/Renderer/Collider/Rigidbody2D unregister'ятся
+    // из менеджеров / PhysicsWorld; OnDisable фаерится. Compponent.enabled НЕ
+    // меняется (Unity-quirk: enabled state preserved across SetActive transitions).
+    //
+    // SetActive(true) делает обратное: re-cascade'ит subtree, компоненты
+    // re-register'ятся и фаерят OnEnable.
+    //
+    // Idempotent: SetActive(x) с тем же x - no-op (никаких callback'ов).
+    //
+    // activeSelf == локальное состояние (this объект сам по себе).
+    // activeInHierarchy == AND по всей цепочке родителей. Component'ы видят
+    // именно activeInHierarchy (нет смысла enable'ить если parent отключён).
+    bool IsActiveSelf()        const { return m_ActiveSelf; }
+    bool IsActiveInHierarchy() const {
+        if (!m_ActiveSelf) return false;
+        return !m_Parent || m_Parent->IsActiveInHierarchy();
+    }
+    void SetActive(bool v) {
+        if (v == m_ActiveSelf) return;  // idempotent
+        const bool wasActive = IsActiveInHierarchy();
+        m_ActiveSelf = v;
+        const bool isActive = IsActiveInHierarchy();
+        // Если parent уже отключён - наш effective state не менялся (был false,
+        // остался false), каскад не нужен.
+        if (wasActive != isActive) NotifyHierarchyActivityChanged(isActive);
+    }
 
     // --- Lifecycle ---------------------------------------------------------
     virtual void OnInit()                {}
@@ -268,9 +311,27 @@ private:
     friend class Scene;
     friend class Transform;
 
+    // Cascade обхода активности: вызывает OnHierarchyActivityChanged для всех
+    // компонентов ЭТОГО объекта, затем рекурсивно для детей у которых
+    // m_ActiveSelf=true (у m_ActiveSelf=false детей их subtree уже отключён
+    // другим путём и НЕ должен реагировать на parent-cascade). Top-down.
+    void NotifyHierarchyActivityChanged(bool nowActive) {
+        // 1. Сначала наши компоненты (top-down: parent components react first).
+        ForEachComponent([nowActive](Component& c) {
+            c.OnHierarchyActivityChanged(nowActive);
+        });
+        // 2. Рекурсивно по детям, чья m_ActiveSelf=true. Дети с m_ActiveSelf=false
+        //    не должны получать cascade - их IsActiveInHierarchy уже был false
+        //    и остаётся false (не изменился).
+        for (auto* child : m_Children) {
+            if (child->m_ActiveSelf) child->NotifyHierarchyActivityChanged(nowActive);
+        }
+    }
+
     Scene* m_Scene          = nullptr;
     bool   m_Started        = false;
     bool   m_PendingDestroy = false;
+    bool   m_ActiveSelf     = true;   // Unity GameObject.activeSelf (по умолчанию активен)
 
     GameObject*              m_Parent = nullptr;
     std::vector<GameObject*> m_Children;

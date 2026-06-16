@@ -35,17 +35,27 @@ public:
 
     bool IsEnabled() const override { return m_Enabled; }
 
+    // Unity-parity isActiveAndEnabled. true только если m_Enabled И
+    // gameObject->IsActiveInHierarchy() (фактически "видим ли я в Active()").
+    bool IsActiveAndEnabled() const;
+
     // Unity-parity SetEnabled. При смене значения фаерится
     // OnEnable()/OnDisable() и Renderer un/register'ится в RendererManager
-    // сцены.
+    // сцены - НО только если gameObject->IsActiveInHierarchy(). На inactive
+    // объекте флаг просто запоминается; register произойдёт при SetActive(true).
     void SetEnabled(bool v);
 
     virtual void OnEnable()  {}
     virtual void OnDisable() {}
 
-    // Регистрирует Renderer в RendererManager сцены если enabled и
-    // фаерит OnEnable.
+    // Регистрирует Renderer в RendererManager сцены если enabled И GameObject
+    // active в иерархии, фаерит OnEnable.
     void OnAttach() override;
+
+    // Cascade-реакция: hierarchy-active state изменился. Если m_Enabled=true,
+    // register/OnEnable либо OnDisable/unregister в зависимости от nowActive.
+    // Если m_Enabled=false - no-op.
+    void OnHierarchyActivityChanged(bool nowActive) override;
 
     // sharedMaterial - источник renderQueue (Unity Renderer.sharedMaterial).
     // null → дефолт типа (3000, Transparent). У SpriteRenderer это ещё и кастом-

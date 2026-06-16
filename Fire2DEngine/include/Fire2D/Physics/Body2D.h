@@ -41,6 +41,14 @@ public:
     // spawn-позиции.
     void OnAttach() override;
 
+    // Cascade: при SetActive(true) пересоздаём prev-snapshot чтобы render-
+    // interpolation не лерпил из устаревшей позиции (объект мог быть
+    // teleport'нут пока был inactive). Coliders регистрируются/удаляются из
+    // PhysicsWorld через свой собственный OnHierarchyActivityChanged; physics-
+    // dispatch уже использует Collider'ов для поиска RB, поэтому тут отдельной
+    // register/unregister логики нет.
+    void OnHierarchyActivityChanged(bool nowActive) override;
+
     // Сохранить current world position/rotation как новую prev-точку. Зовут
     // body-specific update'ы перед движением:
     //   • Rigidbody2D - PhysicsWorld::Step вызывает в начале каждого fixed step'а.

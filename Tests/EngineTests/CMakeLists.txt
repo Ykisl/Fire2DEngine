@@ -6,6 +6,7 @@ add_executable(TestEngine
     src/ColorTests.cpp
     src/SceneGraphTests.cpp
     src/BehaviourTests.cpp
+    src/GameObjectActiveTests.cpp
     src/ManagerTests.cpp
     src/RendererTests.cpp
     src/TilemapTests.cpp
