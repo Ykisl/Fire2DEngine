@@ -9,7 +9,7 @@ namespace Fire2D {
 using namespace Math;
 
 void LineRenderer::Render(Graphics::RenderContext& ctx) {
-    if (!enabled || points.empty()) return;
+    if (!IsEnabled() || points.empty()) return;
     // Мировой line-batch (ctx.Lines() авто-флашит спрайты для painter-order).
     ctx.Lines().AddPolyline(points.data(), points.size(), color, thickness,
                             closed, join, miterLimit, roundSegments);

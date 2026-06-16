@@ -11,7 +11,7 @@ namespace Fire2D {
 using namespace Math;
 
 void SpriteRenderer::Render(Graphics::RenderContext& ctx) {
-    if (!enabled || !texture) return;
+    if (!IsEnabled() || !texture) return;
 
     // Vec3 - z carries для Unity-like 3D pipeline (opaque depth-sort, perspective
     // camera). Под legacy 2D z=0 - визуально идентично прежнему поведению.

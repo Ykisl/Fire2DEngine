@@ -42,6 +42,11 @@ set(FIRE2D_SOURCES
     src/Tilemap/TilemapRenderer.cpp
     src/Tilemap/TilemapCollider.cpp
     src/Scene/Scene.cpp
+    src/Scene/Behaviour.cpp
+    src/Scene/BehaviourManager.cpp
+    src/Scene/FixedBehaviourManager.cpp
+    src/Scene/LateBehaviourManager.cpp
+    src/Scene/RendererManager.cpp
     src/Scene/Renderer.cpp
     src/Scene/SpriteRenderer.cpp
     src/Scene/LineRenderer.cpp
@@ -179,7 +184,15 @@ set(FIRE2D_HEADERS
     include/Fire2D/UI/Layout/GridLayoutGroup.h
     include/Fire2D/UI/Layout/ContentSizeFitter.h
     include/Fire2D/UI/Layout/ILayoutElement.h
+    include/Fire2D/Scene/Behaviour.h
+    include/Fire2D/Scene/BehaviourManager.h
     include/Fire2D/Scene/Component.h
+    include/Fire2D/Scene/ComponentList.h
+    include/Fire2D/Scene/FixedBehaviourManager.h
+    include/Fire2D/Scene/IEnabled.h
+    include/Fire2D/Scene/LateBehaviourManager.h
+    include/Fire2D/Scene/Renderer.h
+    include/Fire2D/Scene/RendererManager.h
     include/Fire2D/Scene/SpriteRenderer.h
     include/Fire2D/Scene/LineRenderer.h
     include/Fire2D/Scene/ShapeRenderer.h

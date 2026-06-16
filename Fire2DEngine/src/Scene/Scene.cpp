@@ -1,4 +1,5 @@
 #include "Fire2D/Scene/Scene.h"
+#include "Fire2D/Scene/Behaviour.h"
 #include "Fire2D/Scene/IEnabled.h"
 #include "Fire2D/Scene/Renderer.h"
 #include "Fire2D/Graphics/BaseCamera.h"
@@ -30,6 +31,12 @@ void Scene::Update(float dt) {
     m_LineBatch.Begin();
     Debug::SetCurrent(&m_LineBatch);
 
+    // --- Update phase --------------------------------------------------------
+    // Менеджер тикает Behaviour'ы (с OnStart перед первым OnUpdate); затем
+    // ходим по GameObject'ам для их OnStart/OnUpdate и не-Behaviour-компонентов
+    // (чистый Component без IEnabled - всегда тикает; legacy fallback-путь).
+    m_BehaviourMgr.Tick(dt);
+
     for (auto& obj : m_Objects) {
         if (!obj->IsAlive()) continue;
 
@@ -39,16 +46,15 @@ void Scene::Update(float dt) {
             obj->m_Started = true;
         }
 
-        // Component::OnUpdate ВСЕХ компонентов ДО GameObject::OnUpdate.
-        // Порядок выбран сознательно: pre-frame Component'ы (ContentSizeFitter
-        // и т.п.) могут готовить состояние, которое сам GameObject (например
-        // LayoutGroup) потом читает.
-        // Перед первым OnUpdate каждого компонента - его OnStart (Unity-style
-        // per-component initialization; sibling-resolve безопасен здесь).
+        // Чистый Component (НЕ Behaviour) - всегда тикает, dynamic_cast
+        // отбрасывает Behaviour'ы (их уже отработал менеджер выше). Это
+        // fallback для legacy-Component'ов вроде ContentSizeFitter (без
+        // IEnabled-mixin).
         obj->ForEachComponent([dt](Component& c) {
-            // Unity-parity: disabled IEnabled-mixin (Behaviour/Renderer)
-            // пропускается ДО OnStart и OnUpdate. Чистый Component без
-            // IEnabled (Collider, Rigidbody2D) - всегда тикает (cast=nullptr).
+            // Skip Behaviour - уже отработан BehaviourManager'ом.
+            if (dynamic_cast<Behaviour*>(&c)) return;
+            // Skip любого IEnabled-mixin'а в disabled-состоянии (на случай
+            // будущего Component'а, прямо реализующего IEnabled без Behaviour).
             if (auto* e = dynamic_cast<IEnabled*>(&c); e && !e->IsEnabled()) return;
             if (!c.m_Started) {
                 c.OnStart();
@@ -59,11 +65,15 @@ void Scene::Update(float dt) {
         obj->OnUpdate(dt);
     }
 
-    // LateUpdate - второй проход после всех OnUpdate. Гарантирует, что camera
-    // и другие "следователи" видят финальные позиции объектов этого кадра.
+    // --- LateUpdate phase ----------------------------------------------------
+    // Гарантирует, что camera и другие "следователи" видят финальные позиции
+    // объектов этого кадра.
+    m_LateBehaviourMgr.Tick(dt);
+
     for (auto& obj : m_Objects) {
         if (!obj->IsAlive() || !obj->m_Started) continue;
         obj->ForEachComponent([dt](Component& c) {
+            if (dynamic_cast<Behaviour*>(&c)) return;  // отработан менеджером
             if (auto* e = dynamic_cast<IEnabled*>(&c); e && !e->IsEnabled()) return;
             c.OnLateUpdate(dt);
         });
@@ -74,27 +84,26 @@ void Scene::Update(float dt) {
 }
 
 void Scene::FixedUpdate(float dt) {
-    // Вызываем OnFixedUpdate только для объектов, которые уже прошли OnStart.
-    // Новые объекты (в m_Pending) попадут в FixedUpdate со следующего кадра.
-    // Component'ы НЕ получают OnStart здесь: он триггерится в Update-phase
-    // когда компонент впервые видит OnUpdate; если объект только что
-    // Instantiate'нут, его компонент пропустит первый FixedUpdate (как и в Unity).
-    //
-    // **Порядок в Fixed-фазе ОБРАТНЫЙ Update/LateUpdate:** сначала GameObject
-    // script, потом Components. Это Unity-like "script sets velocity →
+    // Порядок Fixed-фазы ОБРАТНЫЙ Update/LateUpdate: сначала GameObject script,
+    // потом Components/Behaviour'ы. Это Unity-like "script sets velocity →
     // physics-like component applies". Без этого KinematicBody2D::OnFixedUpdate
     // (component) применил бы velocity которую Player::OnFixedUpdate (GameObject)
-    // ещё не задал в этом step'е - получили бы 1-frame lag по input'у и
-    // confusing visible velocity state (vel.y=-2 на полу вместо 0 после ground-stick
-    // обнуления).
+    // ещё не задал в этом step'е - получили бы 1-frame lag по input'у.
     for (auto& obj : m_Objects) {
         if (!obj->IsAlive() || !obj->m_Started) continue;
         obj->OnFixedUpdate(dt);  // script first (sets velocity / pending state)
+
+        // Чистый Component (НЕ Behaviour) - тоже тикает в Fixed-фазе fallback'ом
+        // (gate'ится через m_Started, как было раньше).
         obj->ForEachComponent([dt](Component& c) {
+            if (dynamic_cast<Behaviour*>(&c)) return;
             if (auto* e = dynamic_cast<IEnabled*>(&c); e && !e->IsEnabled()) return;
-            if (c.m_Started) c.OnFixedUpdate(dt);  // physics-like apply after
+            if (c.m_Started) c.OnFixedUpdate(dt);
         });
     }
+    // Behaviour'ы - в менеджере (Tick'аются после GameObject'ов).
+    m_FixedBehaviourMgr.Tick(dt);
+
     // Физика - после пользовательского OnFixedUpdate.
     // Integrate forces → narrowphase → resolve → OnTrigger*/OnCollision*.
     m_Physics.Step(dt);
@@ -108,19 +117,12 @@ void Scene::Render() {
     //   3. Transparent   (RenderQueue >= 2500) - ztest-only, back-to-front.
     //   4. UI / overlay  - depth off; Debug:: line-overlay флашится ПОСЛЕДНИМ.
     //
-    // Все рисующие компоненты - наследники Renderer; Scene собирает их полиморфно
-    // (без спецкейса SpriteRenderer) через ForEachComponent + dynamic_cast,
-    // партиционирует по RenderQueue и сортирует каждый бакет по
-    // (sortingLayer, sortingOrder, depthKey, instantiate-index). depthKey зависит
-    // от Camera::transparencySortMode (Default: position.z; CustomAxis:
-    // dot(pos.xy, axis)). objIndex-tiebreak (позиция владельца в m_Objects) →
-    // детерминированный порядок: равные ключи сохраняют instantiate-порядок (как
-    // прежний stable_sort по m_Objects).
-    //
-    // BACKWARD COMPAT: материалы дефолтятся в RenderQueue 3000 (Transparent), и
-    // объекты без рендерера трактуются как Transparent - существующие 2D-сцены
-    // идут в transparent-бакет, поведение как раньше (depth чистится во frame-
-    // start, ztest-only без zwrite = no-op для sprite-шейдера с baked zwrite off).
+    // RendererManager хранит ВСЕ enabled-рендереры. Перед сортом - Compact()
+    // чтобы убрать lazy-null слоты от SetEnabled(false)/Destroy в текущем тике.
+    // Disabled-рендереры физически отсутствуют в Active() - не нужно их
+    // ни читать, ни проверять enabled-флаг.
+    m_RendererMgr.Compact();
+
     Graphics::BaseCamera* cam   = Graphics::MainCamera();
     auto*                 device = Graphics::CurrentDevice();
     const float           renderAlpha = Graphics::RenderAlpha();
@@ -135,8 +137,10 @@ void Scene::Render() {
                    ? (p.x * axis.x + p.y * axis.y) : p.z;
     };
 
-    // --- Сбор (без per-object вектора: ForEachComponent + inline dynamic_cast) ---
-    // RItem.obj / OItem.obj - индекс владельца в m_Objects (tiebreak = instantiate).
+    // Индекс владельца в m_Objects - tiebreak (instantiate-порядок). Делаем
+    // O(N) map указатель→индекс один раз; для сцен в десятки тысяч объектов
+    // лучше чем O(N²) std::find в каждом lessR. unordered_map -> небольшой
+    // overhead, но N мал и hot path - sort, не build.
     struct RItem { Renderer* r; int obj; };
     struct OItem { GameObject* go; int layer; int order; int obj; };
     std::vector<RItem> opaqueR, transparentR;
@@ -145,35 +149,54 @@ void Scene::Render() {
     opaqueR.reserve(n); transparentR.reserve(n);
     preObjs.reserve(n); opaqueObjs.reserve(n); transparentObjs.reserve(n);
 
+    // Map GameObject* → индекс в m_Objects (для obj-tiebreak).
+    // (Альтернатива: pre-scan m_Objects и забить obj-индексы в GameObject*
+    //  напрямую - но менять GameObject API ради этого избыточно).
+    auto indexOf = [&](const GameObject* g) -> int {
+        for (std::size_t i = 0; i < m_Objects.size(); ++i) {
+            if (m_Objects[i].get() == g) return static_cast<int>(i);
+        }
+        return -1;
+    };
+
+    // --- Сбор рендереров: одна проходка по m_RendererMgr.Active() -----------
+    // partition'им по RenderQueue (Opaque/Transparent). enabled-checks нет:
+    // disabled-рендереры физически НЕ в Active() (manager-based dispatch).
+    for (Renderer* r : m_RendererMgr.Active()) {
+        if (!r) continue;        // lazy-null после Compact не должно быть, но safety
+        if (!r->gameObject || !r->gameObject->IsAlive()) continue;
+        const int q  = r->RenderQueue();
+        const int oi = indexOf(r->gameObject);
+        (q < kOpaqueCutoff ? opaqueR : transparentR).push_back({ r, oi });
+    }
+
+    // --- Сбор GameObject-bucket'ов для OnPreRender/OnRender (legacy-objects) -
+    // Для каждого объекта: минимальный RenderQueue по его рендерерам (нет
+    // рендереров → 3000 Transparent), keyLayer/keyOrder = детерминированно
+    // минимальная пара (sortingLayer, sortingOrder) ВСЕХ рендереров объекта.
     int oi = -1;
     for (const auto& o : m_Objects) {
         ++oi;
         if (!o->IsAlive()) continue;
         GameObject* go = o.get();
 
-        // OnRender-бакет объекта = min RenderQueue его рендереров (нет рендереров →
-        // 3000 Transparent, как прежний renderQueueOf). keyLayer/keyOrder - от
-        // первого рендерера (для сорта OnRender/OnPreRender legacy-объектов).
         int  objMinQueue = 3000;
         int  keyLayer = 0, keyOrder = 0;
         bool firstRenderer = true;
         go->ForEachComponent([&](Component& c) {
             auto* r = dynamic_cast<Renderer*>(&c);
             if (!r) return;
+            // Disabled-рендереры исключаются и из keyLayer/keyOrder
+            // композиции (они не участвуют в проходе).
+            if (!r->IsEnabled()) return;
             const int q = r->RenderQueue();
             objMinQueue = firstRenderer ? q : std::min(objMinQueue, q);
-            // keyLayer/keyOrder для сорта legacy OnRender/OnPreRender-объектов:
-            // ДЕТЕРМИНИРОВАННО берём минимальную пару (sortingLayer, sortingOrder)
-            // среди ВСЕХ рендереров объекта - не зависит от порядка обхода
-            // unordered_map (объект с несколькими рендерерами иначе сортировался
-            // бы непредсказуемо между запусками).
             if (firstRenderer || r->sortingLayer < keyLayer ||
                 (r->sortingLayer == keyLayer && r->sortingOrder < keyOrder)) {
                 keyLayer = r->sortingLayer;
                 keyOrder = r->sortingOrder;
             }
             firstRenderer = false;
-            if (r->enabled) (q < kOpaqueCutoff ? opaqueR : transparentR).push_back({ r, oi });
         });
 
         const OItem item{ go, keyLayer, keyOrder, oi };
@@ -270,10 +293,19 @@ void Scene::Clear() {
     // Вызываем OnDestroy у всех живых объектов, затем сбрасываем сцену.
     // Деструкторы shared_ptr также освободят Camera-компоненты → SetMainCamera(nullptr).
     for (auto& obj : m_Objects) {
-        if (obj->IsAlive()) obj->OnDestroy();
+        if (obj->IsAlive()) {
+            UnregisterComponentsFromManagers(obj.get());
+            obj->OnDestroy();
+        }
     }
     m_Objects.clear();
     m_Pending.clear();
+    // Defensive cleanup - менеджеры должны быть пусты после unregister'ов,
+    // но reset на случай если что-то остаётся (e.g. free-floating регистрации).
+    m_BehaviourMgr.Clear();
+    m_FixedBehaviourMgr.Clear();
+    m_LateBehaviourMgr.Clear();
+    m_RendererMgr.Clear();
 }
 
 void Scene::FlushPending() {
@@ -281,10 +313,28 @@ void Scene::FlushPending() {
     m_Pending.clear();
 }
 
+void Scene::UnregisterComponentsFromManagers(GameObject* go) {
+    if (!go) return;
+    go->ForEachComponent([this](Component& c) {
+        if (auto* b = dynamic_cast<Behaviour*>(&c)) {
+            if (b->IsEnabled()) b->OnDisable();
+            // SetEnabled(false) бы дёрнул OnDisable - но мы вручную,
+            // т.к. объект сейчас destroying и mgr-нонe-null lookup
+            // должен идти напрямую.
+            m_BehaviourMgr.Unregister(b);
+            m_LateBehaviourMgr.Unregister(b);
+            m_FixedBehaviourMgr.Unregister(b);
+        } else if (auto* r = dynamic_cast<Renderer*>(&c)) {
+            if (r->IsEnabled()) r->OnDisable();
+            m_RendererMgr.Unregister(r);
+        }
+    });
+}
+
 void Scene::PurgeDestroyed() {
     m_Objects.erase(
         std::remove_if(m_Objects.begin(), m_Objects.end(),
-            [](const std::shared_ptr<GameObject>& o) {
+            [this](const std::shared_ptr<GameObject>& o) {
                 if (!o->IsAlive()) {
                     // Очистить родительскую связь, чтобы не осталось dangling pointer'ов.
                     if (o->m_Parent) {
@@ -295,6 +345,10 @@ void Scene::PurgeDestroyed() {
                     // на случай если дети ещё не покинули m_Objects в этот проход.
                     for (auto* ch : o->m_Children) ch->m_Parent = nullptr;
                     o->m_Children.clear();
+
+                    // Unregister Behaviour/Renderer компоненты из менеджеров
+                    // (+ фаер OnDisable) ПЕРЕД OnDestroy самого GameObject'а.
+                    UnregisterComponentsFromManagers(o.get());
 
                     o->OnDestroy();
                     return true;

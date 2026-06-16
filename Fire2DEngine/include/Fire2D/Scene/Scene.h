@@ -6,7 +6,11 @@
 #include "Fire2D/Graphics/SpriteBatch.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
 #include "Fire2D/RHI/RHITypes.h"
+#include "Fire2D/Scene/BehaviourManager.h"
+#include "Fire2D/Scene/FixedBehaviourManager.h"
 #include "Fire2D/Scene/GameObject.h"
+#include "Fire2D/Scene/LateBehaviourManager.h"
+#include "Fire2D/Scene/RendererManager.h"
 
 #include <functional>
 #include <memory>
@@ -83,6 +87,15 @@ public:
     PhysicsWorld&       GetPhysics()       { return m_Physics; }
     const PhysicsWorld& GetPhysics() const { return m_Physics; }
 
+    // --- Менеджеры Unity-like dispatch'а ------------------------------------
+    // Behaviour/Renderer Register'ятся в эти менеджеры на OnAttach (если
+    // enabled) либо при SetEnabled(true). Hot loop ходит ТОЛЬКО по active-
+    // листам - disabled-компоненты физически не видны.
+    BehaviourManager&      BehaviourMgr()      { return m_BehaviourMgr; }
+    FixedBehaviourManager& FixedBehaviourMgr() { return m_FixedBehaviourMgr; }
+    LateBehaviourManager&  LateBehaviourMgr()  { return m_LateBehaviourMgr; }
+    RendererManager&       RendererMgr()       { return m_RendererMgr; }
+
     // --- Информация ---------------------------------------------------------
     std::size_t ObjectCount() const { return m_Objects.size(); }
 
@@ -122,6 +135,15 @@ private:
 
     void FlushPending();
     void PurgeDestroyed();
+    // Unregister всех Behaviour/Renderer-компонентов destroy'нутого объекта
+    // из менеджеров (+ фаер OnDisable). Вызывается из PurgeDestroyed ПЕРЕД
+    // OnDestroy самого GameObject'а.
+    void UnregisterComponentsFromManagers(GameObject* go);
+
+    BehaviourManager      m_BehaviourMgr;
+    FixedBehaviourManager m_FixedBehaviourMgr;
+    LateBehaviourManager  m_LateBehaviourMgr;
+    RendererManager       m_RendererMgr;
 
     // ВАЖНО: m_Physics объявлен ПЕРЕД m_Objects. Деструкторы C++ идут в обратном
     // порядке объявления, значит сначала уничтожатся объекты (и их колайдеры,

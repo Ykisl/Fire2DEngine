@@ -58,9 +58,9 @@ void RunBehaviourTests() {
         auto* te = dynamic_cast<IEnabled*>(static_cast<Component*>(&t));
         CHECK(te != nullptr);
         CHECK(te->IsEnabled() == true);  // Behaviour default enabled
-        t.enabled = false;
+        t.SetEnabled(false);
         CHECK(te->IsEnabled() == false);
-        t.enabled = true;
+        t.SetEnabled(true);
         CHECK(te->IsEnabled() == true);
     }
 
@@ -69,7 +69,7 @@ void RunBehaviourTests() {
         Scene scene;
         auto* go  = scene.Instantiate<GameObject>();
         auto* off = go->AddComponent<ToggleTicker>();
-        off->enabled = false;
+        off->SetEnabled(false);
         // Один frame.
         scene.Update(0.016f);
         CHECK(off->starts      == 0);
@@ -105,11 +105,11 @@ void RunBehaviourTests() {
         Scene scene;
         auto* go = scene.Instantiate<GameObject>();
         auto* t  = go->AddComponent<ToggleTicker>();
-        t->enabled = false;
+        t->SetEnabled(false);
         scene.Update(0.016f);                        // skip
         scene.Update(0.016f);                        // skip
         CHECK(t->starts == 0 && t->updates == 0);
-        t->enabled = true;
+        t->SetEnabled(true);
         scene.Update(0.016f);
         CHECK(t->starts == 1);                       // OnStart впервые сработал
         CHECK(t->updates == 1);
@@ -129,10 +129,10 @@ void RunBehaviourTests() {
         CHECK(off->fixedUpdates == 0);
         scene.FixedUpdate(0.02f);
         CHECK(off->fixedUpdates == 1);               // enabled - fixed-update тикнул
-        off->enabled = false;
+        off->SetEnabled(false);
         scene.FixedUpdate(0.02f);
         CHECK(off->fixedUpdates == 1);               // disabled - skipped
-        off->enabled = true;
+        off->SetEnabled(true);
         scene.FixedUpdate(0.02f);
         CHECK(off->fixedUpdates == 2);               // снова enabled
     }
@@ -144,12 +144,12 @@ void RunBehaviourTests() {
         auto* go = scene.Instantiate<GameObject>();
         go->transform.localPosition = { 1.0f, 2.0f, 3.0f };
         auto* body = go->AddComponent<OverrideBody>();
-        body->enabled = true;
+        body->SetEnabled(true);
         auto wp = go->RenderPosition(0.5f);
         CHECK_NEAR(wp.x, 99.0, 1e-5);                // override активен
         CHECK_NEAR(wp.y, 99.0, 1e-5);
         CHECK_NEAR(wp.z, 3.0,  1e-5);                // z из transform всегда
-        body->enabled = false;
+        body->SetEnabled(false);
         wp = go->RenderPosition(0.5f);
         CHECK_NEAR(wp.x, 1.0, 1e-5);                 // override skip'нут
         CHECK_NEAR(wp.y, 2.0, 1e-5);

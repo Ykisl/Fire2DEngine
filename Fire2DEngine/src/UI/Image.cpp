@@ -7,7 +7,7 @@
 namespace Fire2D {
 
 void Image::Render(RectTransform& rt, GraphicContext& ctx) {
-    if (!enabled || !ctx.spriteBatch) return;
+    if (!IsEnabled() || !ctx.spriteBatch) return;
 
     Graphics::Sprite s;
     s.texture  = texture ? texture : Graphics::Texture::White();

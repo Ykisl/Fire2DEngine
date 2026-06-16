@@ -46,7 +46,7 @@ public:
 
 private:
     void ApplyCheckmark() {
-        if (checkmark) checkmark->enabled = isOn;
+        if (checkmark) checkmark->SetEnabled(isOn);
     }
 };
 

@@ -28,7 +28,7 @@ float LineWidth(const Graphics::Font& font, const UI::StyledLine& line, float ba
 } // namespace
 
 void Text::Render(RectTransform& rt, GraphicContext& ctx) {
-    if (!enabled || !font || text.empty()) return;
+    if (!IsEnabled() || !font || text.empty()) return;
     if (font->BaseSize() <= 0.0f) return;
 
     const bool useSdf = font->IsSdf() && ctx.sdfTextBatch;

@@ -18,10 +18,10 @@ namespace Fire2D {
 // sharedMaterial; знает, как нарисовать себя в текущем проходе через Render(ctx).
 //
 // Конкретные наследники: SpriteRenderer, LineRenderer, ShapeRenderer,
-// TilemapRenderer (и будущий MeshRenderer). Scene::Render собирает ВСЕ Renderer-
-// компоненты сцены (полиморфно, без спецкейса SpriteRenderer), партиционирует по
-// RenderQueue() (Opaque < 2500 / Transparent >= 2500), сортирует каждый бакет по
-// (sortingLayer, sortingOrder, depthKey) и вызывает Render(ctx) в порядке сорта.
+// TilemapRenderer (и будущий MeshRenderer). Scene использует RendererManager
+// для активных рендереров: enabled-рендерер физически в списке менеджера,
+// disabled - физически НЕ в нём. Scene::Render читает Active() напрямую
+// (без dynamic_cast гейтинга в hot loop).
 //
 // **sortingLayer/sortingOrder живут ЗДЕСЬ** (Unity-parity: на рендерере, не на
 // GameObject). Объект может нести несколько рендереров (напр. SpriteRenderer +
@@ -29,15 +29,23 @@ namespace Fire2D {
 class FIRE2D_EXPORT Renderer : public Component, public IEnabled {
 public:
     // Coarse bucket внутри сорта; меньше = дальше (Unity sortingLayerID).
-    int  sortingLayer = 0;
+    int sortingLayer = 0;
     // Fine-grain порядок внутри одного sortingLayer (Unity sortingOrder).
-    int  sortingOrder = 0;
-    // Свой enabled-флаг (Unity-parity: Renderer наследует Component напрямую,
-    // НЕ Behaviour - у Renderer/Collider/Rigidbody/ParticleSystem в Unity
-    // отдельные `enabled` поля, не через Behaviour). IEnabled-mixin даёт
-    // единообразный гейт в Scene::Update/Render через dynamic_cast<IEnabled*>.
-    bool enabled = true;
-    bool IsEnabled() const override { return enabled; }
+    int sortingOrder = 0;
+
+    bool IsEnabled() const override { return m_Enabled; }
+
+    // Unity-parity SetEnabled. При смене значения фаерится
+    // OnEnable()/OnDisable() и Renderer un/register'ится в RendererManager
+    // сцены.
+    void SetEnabled(bool v);
+
+    virtual void OnEnable()  {}
+    virtual void OnDisable() {}
+
+    // Регистрирует Renderer в RendererManager сцены если enabled и
+    // фаерит OnEnable.
+    void OnAttach() override;
 
     // sharedMaterial - источник renderQueue (Unity Renderer.sharedMaterial).
     // null → дефолт типа (3000, Transparent). У SpriteRenderer это ещё и кастом-
@@ -61,6 +69,15 @@ public:
 
 protected:
     Renderer() = default;
+
+private:
+    friend class Scene; // Scene::PurgeDestroyed unregister'ит руками
+
+    void RegisterIntoManager();
+    void UnregisterFromManager();
+
+    bool m_Enabled    = true;
+    bool m_Registered = false;
 };
 
 } // namespace Fire2D

@@ -183,7 +183,7 @@ void TessellateLocal(const Graphics::Shape& s,
 } // namespace
 
 void ShapeRenderer::RenderTo(Graphics::LineBatch& batch) const {
-    if (!enabled || shapes.empty() || !gameObject) return;
+    if (!IsEnabled() || shapes.empty() || !gameObject) return;
 
     const Vec2  pos   = gameObject->transform.position();
     const Vec2  scale = gameObject->transform.scale();
@@ -215,7 +215,7 @@ void ShapeRenderer::RenderTo(Graphics::LineBatch& batch) const {
 }
 
 void ShapeRenderer::Render(Graphics::RenderContext& ctx) {
-    if (!enabled || shapes.empty()) return;
+    if (!IsEnabled() || shapes.empty()) return;
     RenderTo(ctx.Lines());   // мировой line-batch (вперемешку со спрайтами)
 }
 

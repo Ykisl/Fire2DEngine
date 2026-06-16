@@ -23,7 +23,7 @@ Math::Rect TilemapRenderer::WorldBounds() const {
 }
 
 void TilemapRenderer::Render(Graphics::RenderContext& ctx) {
-    if (!enabled) return;
+    if (!IsEnabled()) return;
     if (!m_Map) m_Map = static_cast<Tilemap*>(gameObject);  // на случай отсутствия OnStart
     if (!m_Map) return;
     ctx.FlushBatches();              // слить всё, отсортированное ДО тайлмапа

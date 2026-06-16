@@ -61,7 +61,12 @@ protected:
 private:
     friend class GameObject;
     friend class Scene;
-    bool m_Started = false;   // выставляется Scene'ом перед первым OnUpdate
+    // Менеджеры Unity-like dispatch'а пишут m_Started перед первым OnUpdate
+    // компонента и читают его как gate для OnFixedUpdate (см. FixedBehaviourManager).
+    friend class BehaviourManager;
+    friend class FixedBehaviourManager;
+    friend class LateBehaviourManager;
+    bool m_Started = false;   // выставляется Scene'ом / BehaviourManager'ом перед первым OnUpdate
 };
 
 } // namespace Fire2D

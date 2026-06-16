@@ -25,18 +25,21 @@ void RunRendererTests() {
     SpriteRenderer sr;
     Renderer& base = sr;
 
-    // Name-hiding pin: sortingOrder/material/enabled ОБЯЗАНЫ резолвиться в base-
+    // Name-hiding pin: sortingOrder/material ОБЯЗАНЫ резолвиться в base-
     // subobject (нет дублирующего поля на SpriteRenderer). Если кто-то вернёт
     // теневое поле - address identity сломается, и компаратор прочитает не тот
     // sortingOrder БЕЗ ошибки компиляции.
     CHECK(&sr.sortingOrder == &base.sortingOrder);
     CHECK(&sr.material      == &base.material);
-    CHECK(&sr.enabled       == &base.enabled);
+    // m_Enabled теперь private; для проверки name-hiding используем
+    // virtual-dispatch IsEnabled() через base-ссылку - если SpriteRenderer
+    // прячет m_Enabled теневым полем, IsEnabled() base'а вернёт неправильное.
+    CHECK(sr.IsEnabled() == base.IsEnabled());
 
     // Дефолты (Unity-parity: sort-поля на рендерере).
     CHECK(sr.sortingLayer == 0);
     CHECK(sr.sortingOrder == 0);
-    CHECK(sr.enabled == true);
+    CHECK(sr.IsEnabled() == true);
 
     // RenderQueue: null material → Unity Transparent default (3000).
     CHECK(sr.material == nullptr);
