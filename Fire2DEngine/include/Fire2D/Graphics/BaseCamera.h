@@ -66,12 +66,17 @@ public:
     enum class ProjectionType { Orthographic, Perspective };
     ProjectionType projectionType = ProjectionType::Orthographic;
 
-    // --- Perspective-only поля --------------------------------------------
-    float fov   = 60.0f * 3.14159265f / 180.0f; // fovY в радианах (~60°)
+    // --- Clip-плоскости + позиция камеры (оба режима, Unity-parity) -------
+    float fov   = 60.0f * 3.14159265f / 180.0f; // fovY в радианах (~60°), перспектива
+    // near/far - ДИСТАНЦИИ плоскостей клипа от камеры (Unity nearClipPlane/
+    // farClipPlane). Perspective: стандартный фрустум. Orthographic: камера
+    // отодвинута на position3D.z вдоль -Z, видимы мир-Z ∈ [position3D.z - farZ,
+    // position3D.z - nearZ]. Дефолты (0.1/1000, z=10) → видимы мир-Z ∈
+    // [-990, 9.9] (контент у z=0 ок). Z в 2D = ось сортировки слоёв.
     float nearZ = 0.1f;
     float farZ  = 1000.0f;
-    // Полная 3D-позиция камеры. Для удобства при чисто 2D-сценах z берётся
-    // из `position3D.z` (default 10 - стандартное "отступление от плоскости").
+    // Полная 3D-позиция камеры. Ortho: xy берётся из `position` (Vec2), z - из
+    // position3D.z (default 10 = отступ камеры от плоскости z=0, как в Unity).
     Vec3  position3D = { 0.0f, 0.0f, 10.0f };
     // Направление взгляда (single from eye to target). По умолчанию -Z.
     Vec3  forward    = { 0.0f, 0.0f, -1.0f };
@@ -100,7 +105,12 @@ public:
         }
         const float hh = m_ViewSize * 0.5f / zoom;
         const float hw = hh * Aspect();
-        return Mat4::Ortho(-hw, hw, -hh, hh, -1.0f, 1.0f);
+        // Unity-parity: камера отодвинута на position3D.z вдоль -Z, near/far -
+        // ДИСТАНЦИИ. View-Z контента = worldZ - position3D.z (негативно, в front).
+        // Mat4::Ortho (стандартный glOrtho-знак) с положительными zNear/zFar
+        // маппит view-Z ∈ [-zFar, -zNear] → NDC. Передаём near/far напрямую
+        // (НЕ негируем - иначе диапазон уезжает за NDC и всё клиппится).
+        return Mat4::Ortho(-hw, hw, -hh, hh, nearZ, farZ);
     }
 
     // Инвертированный трансформ камеры: мир → пространство камеры.
@@ -112,9 +122,11 @@ public:
         Mat4 r;
         r(0, 0) =  c;            r(0, 1) = s;
         r(1, 0) = -s;            r(1, 1) = c;
-        // translation = -R * position  (инверсия T∘R)
+        // translation = -R * position  (инверсия T∘R). Z: камера отодвинута на
+        // position3D.z (rotation вокруг Z не трогает z) → view-Z = worldZ - z.
         r(3, 0) = -(c * position.x - s * position.y);
         r(3, 1) = -(s * position.x + c * position.y);
+        r(3, 2) = -position3D.z;
         return r;
     }
 
@@ -124,26 +136,13 @@ public:
     // шейдерам (вода и т.п.), чтобы по экранному UV найти мировую позицию
     // пикселя: world.xy = (InvVP * float4(uv*2-1, 0, 1)).xy.
     //
-    // Ortho: аналитическая (Mat4::Inverse был бы overkill; одинаковый результат,
-    //   быстрее, нумерически устойчиво):
-    //     InvVP = InvView * InvProj
-    //     InvProj  = diag(hw, hh, -1, 1)            (Projection = diag(1/hw,1/hh,-1,1))
-    //     InvView  = Translation(position) * RotationZ(rotation)
-    // Perspective: численная инверсия через Mat4::Inverse(ViewProj()).
+    // Численная инверсия (оба режима). Ortho-проекция теперь offset-модель
+    // (камера на position3D.z + near/far дистанции), и аналитическая форма с
+    // z-offset легко даёт знаковые ошибки - Mat4::Inverse надёжнее, а зовётся
+    // раз в кадр (не per-pixel) → overhead неважен. В ортографии xy не зависит
+    // от z, поэтому post-fx (world.xy на NDC z=0) корректен при любом z-offset.
     Mat4 InverseViewProjection() const {
-        if (projectionType == ProjectionType::Perspective) {
-            return Mat4::Inverse(ViewProjection());
-        }
-        const float hh = m_ViewSize * 0.5f / zoom;
-        const float hw = hh * Aspect();
-        Mat4 invProj{};
-        invProj(0, 0) =  hw;
-        invProj(1, 1) =  hh;
-        invProj(2, 2) = -1.0f;   // Projection z-scale был -1 → self-inverse
-        invProj(3, 3) =  1.0f;
-        const Mat4 invView = Mat4::Translation({ position.x, position.y, 0.0f })
-                           * Mat4::RotationZ(rotation);
-        return invView * invProj;
+        return Mat4::Inverse(ViewProjection());
     }
 
     // --- Мировые границы видимой области ---------------------------------
