@@ -42,6 +42,7 @@ set(FIRE2D_SOURCES
     src/Tilemap/TilemapCollider.cpp
     src/Scene/Scene.cpp
     src/Scene/Renderer.cpp
+    src/Scene/SpriteRenderer.cpp
     src/Scene/Animator.cpp
     src/Scene/KinematicBody2D.cpp
     src/Scene/ShapeRenderer.cpp

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Component.h"
+#include "Renderer.h"
 #include "Fire2D/Graphics/AtlasSprite.h"
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/Texture.h"
@@ -25,13 +25,13 @@ using namespace Math;
 //   }
 //
 // Если enabled == false или texture == nullptr - объект не рисуется.
-class FIRE2D_EXPORT SpriteRenderer : public Component {
+class FIRE2D_EXPORT SpriteRenderer : public Renderer {
 public:
     std::shared_ptr<Graphics::Texture> texture;
 
-    // Кастомный материал (Unity SpriteRenderer.material). null → встроенный
-    // Sprite-шейдер (поведение не меняется). Игра ставит свои uniform'ы через
-    // material->SetX(). color/flipX/flipY/origin/uvRect продолжают работать.
+    // material (Unity SpriteRenderer.material) - НАСЛЕДУЕТСЯ от Renderer. null →
+    // встроенный Sprite-шейдер (поведение не меняется). Игра ставит свои uniform'ы
+    // через material->SetX(). color/flipX/flipY/origin/uvRect продолжают работать.
     // Batch-break на смене материала (отдельный draw call - для единичных
     // спецспрайтов это ок; НЕ делай уникальный материал на каждый спрайт).
     // Контракт шейдера:
@@ -47,7 +47,6 @@ public:
     //    fast-path (pitch==yaw==0); с pseudo-3D (pitch/yaw) a_Pos спроецирован.
     //  - Material::SetPostFxOccluder(true) на sprite-материале тоже метит спрайт
     //    occluder'ом (как excludeFromPostFx) - см. post-fx occluder mask.
-    std::shared_ptr<Graphics::Material> material;
 
     Vec2  size    = { 1.0f, 1.0f };  // базовый размер в мировых единицах
     Vec2  origin  = { 0.5f, 0.5f };  // pivot: (0,0)=bottom-left, (0.5,0.5)=center
@@ -89,13 +88,16 @@ public:
     float yaw                 = 0.0f;
     float perspectiveStrength = 1.0f;
 
-    bool enabled = true; // выключить не удаляя компонент
+    // enabled / sortingLayer / sortingOrder / material - НАСЛЕДУЮТСЯ от Renderer.
+    // Сорт Scene::Render: (sortingLayer, sortingOrder, transform.position.z OR
+    // camera.customAxis dot pos). Stable_sort - равные ключи сохраняют instantiate.
 
-    // Unity-style fine-grained порядок отрисовки ВНУТРИ одного sortingLayer.
-    // Сортировка Scene::Render: (gameObject.sortingLayer, sortingOrder,
-    // transform.position.z OR camera.customAxis dot pos). Stable_sort -
-    // равные ключи сохраняют instantiate-порядок.
-    int sortingOrder = 0;
+    // --- Renderer overrides ---
+    // Строит Graphics::Sprite из полей (RenderPosition/RenderRotation для body-
+    // интерполяции) и кладёт в ctx.Sprites(). enabled==false / texture==null → skip.
+    void       Render(Graphics::RenderContext& ctx) override;
+    // Консервативный мировой AABB (origin/rotation-safe). null texture → пустой Rect.
+    Math::Rect WorldBounds() const override;
 
     // Удобный shortcut для sprite из atlas'а - копирует texture + uvRect
     // и подгоняет origin под pivot спрайта. size остаётся за пользователем

@@ -13,6 +13,7 @@ void RunShaderBinaryTests();// ParseShaderBinary (.fgs) + VertexLayout reflectio
 void RunTextureDecodeTests();// .ftex DecodeFromMemory + PngDecode/FlipPixelsY
 void RunAssetCacheTests();  // AssetManager keep-alive + sprite registry + ReadAssetBytes
 void RunSceneGraphTests();  // Transform chain, component, Destroy cascade, lifecycle
+void RunRendererTests();    // Renderer base: name-hiding pin, sort defaults, RenderQueue, polymorphic collect
 void RunTilemapTests();     // GridToWorld/WorldToGrid, LoadFromGrid Y-flip, chunk storage
 void RunSpriteAnimTests();  // SpriteAnimation + SpriteAnimator advance
 void RunAnimatorTests();    // Animator FSM

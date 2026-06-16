@@ -5,6 +5,7 @@ add_executable(TestEngine
     src/MathTests.cpp
     src/ColorTests.cpp
     src/SceneGraphTests.cpp
+    src/RendererTests.cpp
     src/TilemapTests.cpp
     src/IoTests.cpp
     src/ShaderBinaryTests.cpp
