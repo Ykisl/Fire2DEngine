@@ -334,11 +334,14 @@ instantiate-index)`:
   Renderer (Unity-parity), НЕ на GameObject. Объект с несколькими рендерерами
   сортирует каждый независимо.
 - `sortingOrder` (**Renderer**, int, default 0) - fine-grain внутри bucket'а.
-- `depthKey` - per-camera:
-  - `BaseCamera::TransparencySortMode::Default` (default) - `transform.position().z`
-  - `BaseCamera::TransparencySortMode::CustomAxis` - `dot(pos.xy, transparencySortAxis)`.
-    Top-down RPG: axis = `{0, 1}` → объекты с большим Y рисуются СПЕРЕДИ
-    (sort ascending - lower Y first = далеко).
+- `depthKey` - per-camera, **camera-relative** (Unity-parity, по центру рендерера;
+  НЕ сырой position.z). Режимы `BaseCamera::TransparencySortMode`:
+  - `Default` - резолвится по проекции: Perspective-камера → Perspective, Ortho → Orthographic.
+  - `Perspective` - дистанция от позиции камеры `|center - camPos|` (ближе = поверх).
+  - `Orthographic` - проекция на взгляд `dot(center, forward)`. Для дефолтной
+    ortho-камеры (forward=-Z) = ровно `center.z` (прежнее 2D-поведение).
+  - `CustomAxis` - `dot(pos.xy, transparencySortAxis)`. Top-down RPG: axis = `{0, 1}`
+    → объекты с большим Y рисуются СПЕРЕДИ (выше Y = ближе = поверх).
 - instantiate-index (позиция владельца в сцене) - tiebreak: равные ключи
   сохраняют Instantiate-order.
 
@@ -458,7 +461,7 @@ sr->flipY   = false;     // ... UV.y. Не трогает texture, без side-e
 sr->sortingLayer = 0;    // Renderer-поле (Unity-parity). Coarse bucket в сорте.
 sr->sortingOrder = 0;    // Unity-parity fine-grain sort внутри sortingLayer'а.
                          // Полный sort-key: (Renderer.sortingLayer, sortingOrder,
-                         // transform.position.z OR camera.customAxis dot).
+                         // depthKey - camera-relative по transparencySortMode).
 
 // 3D rotation - через transform.rotation() (Quat, Unity-parity); SpriteBatch
 // применяет полный Quat к каждому corner через Quat * Vec3 (CPU-side).
@@ -553,11 +556,12 @@ cam->position = { 5, 3 };   // это BaseCamera::position, не transform
 cam->zoom     = 2.0f;
 cam->rotation = 0.3f;
 
-// Render-sort tuple #3 (depthKey) per-camera:
+// Render-sort tuple #3 (depthKey) per-camera - camera-relative (Unity-parity):
 cam->transparencySortMode = BaseCamera::TransparencySortMode::Default;
-                                          // Default: sort by position.z (Unity-parity)
-                                          // CustomAxis: sort by dot(pos.xy, axis)
-cam->transparencySortAxis = { 0, 1 };     // top-down RPG: высокий Y = передний план
+                                          // Default: Perspective-cam→дистанция от камеры,
+                                          //          Ortho→проекция на взгляд (forward)
+                                          // Perspective / Orthographic / CustomAxis - явно
+cam->transparencySortAxis = { 0, 1 };     // top-down RPG (CustomAxis): высокий Y = передний план
 
 Vec2 world = cam->ScreenToWorld(Input::MousePosition());
 Rect bounds = cam->VisibleWorldBounds();

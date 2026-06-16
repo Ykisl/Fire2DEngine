@@ -44,13 +44,17 @@ using namespace Math;
 //   cam.forward    = Normalize(Vec3{ 0, -0.3f, -1 });
 class BaseCamera {
 public:
-    // Unity-style controls для Scene::Render sort:
-    //   Default    - по transform.position.z (sort along view-Z, sort-axis)
-    //   CustomAxis - по dot(pos.XY(), transparencySortAxis); типично (0, 1)
-    //                для top-down (объект "ниже" по Y - ближе → рисуется поверх).
-    enum class TransparencySortMode { Default, CustomAxis };
+    // Unity-style transparency sort (Scene::Render считает depth по ЦЕНТРУ
+    // рендерера в world). Метрика camera-relative (как в Unity), НЕ сырой Z:
+    //   Default      - Perspective-камера → Perspective; Ortho → Orthographic.
+    //   Perspective  - дистанция от позиции камеры |center - camPos| (ближе=поверх).
+    //   Orthographic - проекция на направление взгляда dot(center, forward).
+    //   CustomAxis   - проекция на ось dot(center.xy, transparencySortAxis);
+    //                  типично (0,1) для top-down (больше Y = ближе → поверх).
+    // Sorting Layer + Order in Layer (на Renderer) перебивают depth.
+    enum class TransparencySortMode { Default, Perspective, Orthographic, CustomAxis };
     TransparencySortMode transparencySortMode = TransparencySortMode::Default;
-    Vec2                 transparencySortAxis = { 0.0f, 1.0f };
+    Vec2                 transparencySortAxis = { 0.0f, 1.0f }; // XY-плоскость (CustomAxis)
 
     // --- Common controls (оба режима) -------------------------------------
     Vec2  position = { 0.0f, 0.0f };

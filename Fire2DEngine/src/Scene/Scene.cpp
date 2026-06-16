@@ -11,6 +11,7 @@
 #include "Fire2D/RHI/DepthState.h"
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace Fire2D {
@@ -136,15 +137,38 @@ void Scene::Render() {
     Graphics::BaseCamera* cam   = Graphics::MainCamera();
     auto*                 device = Graphics::CurrentDevice();
     const float           renderAlpha = Graphics::RenderAlpha();
-    const auto mode = cam ? cam->transparencySortMode
-                          : Graphics::BaseCamera::TransparencySortMode::Default;
+    using TSM = Graphics::BaseCamera::TransparencySortMode;
     const Vec2 axis = cam ? cam->transparencySortAxis : Vec2{ 0.0f, 1.0f };
     const int  kOpaqueCutoff = 2500;  // Unity-style: >=2500 = Transparent
 
+    // Transparency sort mode (Unity-parity). Default резолвится по проекции
+    // камеры: Perspective-камера → Perspective, Ortho → Orthographic.
+    TSM mode = cam ? cam->transparencySortMode : TSM::Default;
+    if (mode == TSM::Default) {
+        mode = (cam && cam->projectionType
+                       == Graphics::BaseCamera::ProjectionType::Perspective)
+               ? TSM::Perspective : TSM::Orthographic;
+    }
+    const Vec3 camPos = cam ? cam->position3D : Vec3{ 0.0f, 0.0f, 0.0f };
+    const Vec3 fwd    = cam ? cam->forward    : Vec3{ 0.0f, 0.0f, -1.0f };
+
+    // depthKey по ЦЕНТРУ рендерера в world (camera-relative, как в Unity - НЕ
+    // сырой position.z). Знак: БЛИЖЕ к камере = БОЛЬШЕ key = рисуется ПОЗЖЕ
+    // (поверх), painter back-to-front. Для дефолтной ortho-камеры (forward=-Z)
+    // Orthographic-ветка = ровно center.z (бит-в-бит прежнее 2D-поведение).
     auto depthKey = [&](const GameObject* g) -> float {
         const Vec3 p = g->transform.position();
-        return (mode == Graphics::BaseCamera::TransparencySortMode::CustomAxis)
-                   ? (p.x * axis.x + p.y * axis.y) : p.z;
+        switch (mode) {
+            case TSM::Perspective: {
+                const Vec3 d{ p.x - camPos.x, p.y - camPos.y, p.z - camPos.z };
+                return -std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+            }
+            case TSM::CustomAxis:
+                return p.x * axis.x + p.y * axis.y;        // dot(center.xy, axis)
+            case TSM::Orthographic:
+            default:
+                return -(p.x * fwd.x + p.y * fwd.y + p.z * fwd.z);  // -dot(center, viewDir)
+        }
     };
 
     // Индекс владельца в m_Objects - tiebreak (instantiate-порядок). Делаем
