@@ -462,9 +462,13 @@ sr->sortingOrder = 0;    // Unity-parity fine-grain sort внутри sortingLay
 
 // 3D rotation - через transform.rotation() (Quat, Unity-parity); SpriteBatch
 // применяет полный Quat к каждому corner через Quat * Vec3 (CPU-side).
-sr->perspectiveStrength = 1.0f;  // 0 = ortho, 0.5..1.5 = nice perspective for
-                                 // card-flip / coin-spin (применяется когда
-                                 // Quat имеет X/Y компоненты).
+sr->perspectiveStrength = 0.0f;  // 0 (ДЕФОЛТ) = НАСТОЯЩАЯ world-space геометрия:
+                                 // углы строятся в мире (pos + Quat*offset, реальный
+                                 // per-vertex Z), foreshorten даёт сама камера -
+                                 // нужна ПЕРСПЕКТИВНАЯ камера (под ortho большие
+                                 // rotated-квады клипаются |z|>1). >0 = legacy ortho
+                                 // fake-divide (screen-space card-flip). UI Image
+                                 // дефолтит 1.0 (UI всегда ortho/screen-space).
 
 // Кастомный материал (Unity SpriteRenderer.material). null = встроенный Sprite-
 // шейдер (поведение не меняется). См. ниже.
@@ -509,8 +513,11 @@ sr->material = mat;
 - **Pure-Z Quat** (любая 2D-rotation: `SetRotation2D`, `SetLocalRotation2D`) -
   те же формулы дают честные cos/sin без std::cos/sin вообще. **Чище и быстрее**
   старого pseudo-3D пути для 2D-сцен.
-- **General 3D Quat** (X/Y components ≠ 0) - полный `Quat * Vec3` + cheap
-  perspective divide (`1/(1 + rotated.z * perspectiveStrength)`).
+- **General 3D Quat** (X/Y components ≠ 0) - дефолт (`perspectiveStrength=0`):
+  НАСТОЯЩАЯ world-space геометрия (`corner = pos + Quat*offset`, реальный
+  per-vertex Z), foreshorten даёт сама камера (нужна ПЕРСПЕКТИВНАЯ; под ortho
+  большие rotated-квады клипаются |z|>1). `ps>0` - legacy CPU fake-divide
+  `1/(1 + rotated.z * ps)` (screen-space card-flip под ortho; дефолт UI Image).
 
 ```cpp
 // 2D player aim (Z-axis) - идиоматично через 2D-helper
@@ -2101,6 +2108,8 @@ void main() { o_Color = texture(u_MainTex, v_UV) * v_Color * u_Tint; }
 - `vec2 u_CameraPos`
 - `vec3 u_CameraForward`, `vec3 u_CameraUp` (perspective billboarding / skybox)
 - `vec2 u_NearFar` + fov/aspect в `u_NearFarFovAspect` (depth recovery в шейдерах)
+- `mat4 u_Model` - per-draw MODEL (Unity UNITY_MATRIX_M). MeshRenderer ставит TRS
+  объекта; identity для batched sprite/line. Mesh-шейдер: `mul(u_ViewProj, mul(u_Model, pos))`
 
 ---
 
@@ -2202,8 +2211,12 @@ Graphics::DrawMeshInstanced(*cubeMesh, *standard3DMat, instances);
 (Vertex layout), per-face baked color tint (top=1.0/sides=0.85/bottom=0.7
 для unlit pseudo-shading). Хорошо смотрится без lighting'а.
 
+**`MeshRenderer` Component** (Unity single-mesh) - РЕАЛИЗОВАН: рисует свой Mesh в
+общем sorted-проходе, уважает transform объекта через per-draw `u_Model`
+(built-in `BuiltinShaders::Mesh()` или кастом-шейдер с `mul(u_Model, pos)`).
+Standard (GPU instancing) - отдельный путь через `u_InstanceModels`.
+
 **Что отложено** (см. [[project_phase_25_and_x_deferred]] в auto-memory):
-- `MeshRenderer` Component (Unity-equivalent single-mesh GameObject) - Phase 2.5
 - Auto-batching `MeshRenderer`'ов с shared mesh+material - Phase X
 - `Material::enableInstancing` flag - вместе с Phase X
 
@@ -2320,6 +2333,12 @@ tileMaterial->SetPostFxOccluder(true); // кастом-меш (Mesh+Material, л
 - Файлы: `Graphics/PostProcess/{PostEffect,MaterialEffect,PostProcessContext,
   PostProcessStack,PostBlitter}`. Демо: `Demos/WaterDemo` (headline), `Demos/PostFxDemo`
   (WAVE/GRAYSCALE/VIGNETTE через стек).
+- **NB shader ABI v12**: `u_Model` (per-draw MODEL, Unity UNITY_MATRIX_M) добавлен
+  в EngineConstants (offset 400, 400->464 б) - MeshRenderer уважает transform
+  объекта; batched sprite/line пишут identity. Built-in `Mesh`-шейдер
+  (`mul(u_ViewProj, mul(u_Model, pos))`); Standard (instancing) не тронут. Все
+  `.fgs` регенерятся in-tree; downstream `.fres` - перекукить (engine-driven,
+  game-код не меняется). `kShaderBinaryVersion` 11->12.
 - **NB shader ABI v11** (унификация Vertex2D/Vertex3D -> единый Vertex):
   EngineConstants НЕ менялся (400 б). MaskResolve/LinearPresent мигрированы
   `float2`->`float3 a_Pos` (vertex-layout reflection этих `.fgs`: stride 32->36);
