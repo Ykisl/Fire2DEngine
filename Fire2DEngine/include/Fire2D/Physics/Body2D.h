@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Math/Quat.h"
 #include "Fire2D/Math/Vec2.h"
 #include "Fire2D/Physics/BodyInterpolation.h"
 #include "Fire2D/Scene/Component.h"
@@ -56,13 +57,15 @@ public:
     void SnapshotPreStep();
 
     // Render-time interpolation overrides (Component virtuals). Возвращают
-    // lerp(prev_world, current_world, alpha) если interpolation == Interpolate.
+    // lerp/slerp(prev_world, current_world, alpha) если interpolation ==
+    // Interpolate. Position - linear lerp; rotation - Quat Slerp (даёт корректный
+    // shortest-arc даже когда prev/cur ушли далеко по углу).
     bool RenderPositionOverride(float alpha, Math::Vec2& out) const override;
-    bool RenderRotationOverride(float alpha, float&      out) const override;
+    bool RenderRotationOverride(float alpha, Math::Quat& out) const override;
 
 protected:
     Math::Vec2 m_PrevPos { 0.0f, 0.0f };
-    float      m_PrevRot = 0.0f;
+    Math::Quat m_PrevRot = Math::Quat::Identity();
 };
 
 } // namespace Fire2D

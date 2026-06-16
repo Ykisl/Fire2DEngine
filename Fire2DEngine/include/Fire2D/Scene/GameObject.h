@@ -3,7 +3,9 @@
 #include "Component.h"
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Math/ITransform.h"
-#include "Fire2D/Math/Transform2D.h"
+#include "Fire2D/Math/Mathf.h"
+#include "Fire2D/Math/Quat.h"
+#include "Fire2D/Math/Vec3.h"
 #include "Fire2D/Scene/IEnabled.h"
 
 #include <algorithm>
@@ -20,49 +22,79 @@ using namespace Math;
 class GameObject; // forward
 class Scene;      // forward
 
-// Transform - как в Unity.
+// Transform - полностью 3D (Vec3 position + Quat rotation + Vec3 scale),
+// Unity-API parity. Поведение в 2D-сценах идентично прежнему: Z-axis Quat
+// rotation == 2D float angle, sprite/physics/animation работают через
+// Rotation2D() helpers без потери точности.
 //
 //   Локальная система (прямой доступ к полям, как Unity transform.localPosition):
-//       localPosition (Vec3), localRotation, localScale (Vec3)
+//       localPosition (Vec3), localRotation (Quat), localScale (Vec3)
 //
 //   Мировая система (вычисляется по цепочке родителей, как Unity transform.position):
-//       position(),   rotation(),   scale()          - геттеры (Vec3 для pos/scale)
-//       SetPosition(v), SetRotation(r)               - сеттеры (конвертируют в local)
+//       position() (Vec3), rotation() (Quat), scale() (Vec3) - геттеры
+//       SetPosition(v), SetRotation(q)                       - сеттеры
 //
 // Если у объекта нет родителя: local == world.
 //
-// **Vec3 (включая Z)**: Z-ось - sort-axis (Unity-parity для transparencySortMode
-// и для будущей 3D-перспективы). Hierarchy для Z аддитивна (НЕТ rotation вокруг
-// X/Y - rotation остаётся 2D вокруг Z), scale.z мультипликативна.
+// Hierarchy-композиция:
+//   world.rotation = parent.world.rotation * local.rotation   (right-multiply)
+//   world.position = parent.world.position + parent.world.rotation *
+//                    (parent.world.scale ⊙ local.position)
 //
-// SetPosition(Vec2) - удобный overload: сохраняет текущий z (backward compat
-// для кода, который мыслит в 2D и пишет {x, y}).
+// 2D helpers (Z-axis only, радианы) - для sprite/physics/animation:
+//   float Rotation2D() / SetRotation2D(rad)  - мировой Z-axis угол
+//   float LocalRotation2D() / SetLocalRotation2D(rad)  - локальный
 //
-// Реализует ITransform - тот же контракт, что у RectTransform для UI.
+// Unity eulerAngles (DEGREES, parity):
+//   Vec3 eulerAngles() / SetEulerAngles(deg) - мировые
+//   Vec3 localEulerAngles() / SetLocalEulerAngles(deg)
+//
+// Unity direction helpers (world-space unit vectors, RH-система движка
+// где -Z = forward, идентично BaseCamera::forward default):
+//   Vec3 forward() / right() / up()
+//
+// SetPosition(Vec2) - удобный overload: сохраняет текущий z (backward
+// compat для кода, мыслящего в 2D и пишущего {x, y}).
+//
+// Реализует ITransform - тот же 2D-rotation контракт (Rotation2D/SetRotation2D
+// float), что у RectTransform для UI; для полного 3D используй concrete-методы.
 class FIRE2D_EXPORT Transform : public ITransform {
 public:
-    Vec3  localPosition = { 0.0f, 0.0f, 0.0f };
-    float localRotation = 0.0f;
-    Vec3  localScale    = { 1.0f, 1.0f, 1.0f };
+    Vec3 localPosition = { 0.0f, 0.0f, 0.0f };
+    Quat localRotation = Quat::Identity();
+    Vec3 localScale    = { 1.0f, 1.0f, 1.0f };
 
-    // Мировые координаты (Unity: transform.position/rotation/lossyScale).
-    Vec3  position() const override;
-    float rotation() const override;
-    Vec3  scale()    const override;
+    // Мировые координаты (Unity-parity, ITransform контракт).
+    Vec3 position() const override;
+    Quat rotation() const override;
+    Vec3 scale()    const override;
 
-    // Установка в мировой системе (Unity: transform.position = v).
-    // Автоматически конвертирует в local через обратный transform родителя.
+    // Установка в мировой системе.
     //
-    // Два overload'а:
+    // SetPosition: два overload'а.
     //   SetPosition(Vec3)  - полная перезапись XYZ.
     //   SetPosition(Vec2)  - сохраняет текущий world.z (backward compat для
     //                         кода, мыслящего в 2D и пишущего {x, y}).
-    //
     // Vec3(float,float,float) НЕ имеет default'а z, поэтому brace-init
     // {x, y} однозначно матчится на Vec2 overload - двусмысленности нет.
     void SetPosition(Vec3 world) override;
     void SetPosition(Vec2 world);
-    void SetRotation(float world) override;
+
+    // SetRotation(Quat) - полный 3D (Unity-parity).
+    void SetRotation(Quat world) override;
+
+    // --- Local-frame 2D-shortcuts (parent НЕ участвует) ---------------------
+    // SpriteBatch / физика / Tween / Image хотят float Z-angle - идут через
+    // ITransform::Rotation2D() / SetRotation2D() (base helper, читает из
+    // rotation()). Local-frame версии работают напрямую с localRotation -
+    // бит-точно для pure-Z-rotation, экономят пересчёт через parent-chain.
+    float LocalRotation2D() const;
+    void  SetLocalRotation2D(float local);
+
+    // Local-frame eulerAngles (DEGREES, XYZ - матчит Quat::FromEuler).
+    // World-frame eulerAngles/SetEulerAngles - см. ITransform base helpers.
+    Vec3 localEulerAngles() const;
+    void SetLocalEulerAngles(Vec3 deg);
 
     // Z-shortcuts (Unity-style transform.position.z get/set без полного Vec3).
     void  SetZ(float z);
@@ -86,7 +118,7 @@ private:
 //   auto* c = Instantiate<Child>();
 //   c->SetParent(p);
 //   c->transform.localPosition = { 2, 0 };
-//   p->transform.localRotation = Pi/2;
+//   p->transform.SetLocalRotation2D(Pi/2);
 //   // c->transform.position() == { 0, 2 } (повёрнуто на 90° вокруг pivot)
 class FIRE2D_EXPORT GameObject {
 public:
@@ -188,17 +220,18 @@ public:
         if (overridden) return Math::Vec3{ result.x, result.y, base.z };
         return base;
     }
-    float RenderRotation(float alpha) const {
-        float result = 0.0f;
+    Math::Quat RenderRotation(float alpha) const {
+        Math::Quat result = Math::Quat::Identity();
         bool overridden = false;
         ForEachComponent([&](const Component& c) {
             if (auto* e = dynamic_cast<const IEnabled*>(&c); e && !e->IsEnabled()) return;
-            float r;
+            Math::Quat r;
             if (!overridden && c.RenderRotationOverride(alpha, r)) {
                 result     = r;
                 overridden = true;
             }
         });
+        // Full 3D Quat - Unity-parity. SpriteBatch применяет напрямую.
         return overridden ? result : transform.rotation();
     }
 
@@ -346,20 +379,21 @@ private:
 inline Vec3 Transform::position() const {
     if (!m_Owner || !m_Owner->m_Parent) return localPosition;
     const Transform& p = m_Owner->m_Parent->transform;
-    const Vec3  pp = p.position();
-    const float pr = p.rotation();
-    const Vec3  ps = p.scale();
-    // 2D-вращение применяется только к XY; Z остаётся sort-axis без поворота.
-    const Vec2  scaledXY{ localPosition.x * ps.x, localPosition.y * ps.y };
-    const float c = std::cos(pr), s = std::sin(pr);
-    return Vec3{ pp.x + c*scaledXY.x - s*scaledXY.y,
-                 pp.y + s*scaledXY.x + c*scaledXY.y,
-                 pp.z + localPosition.z * ps.z };
+    const Vec3 pp = p.position();
+    const Quat pr = p.rotation();
+    const Vec3 ps = p.scale();
+    // local-position в parent-space: сначала scale, потом rotate, потом translate.
+    const Vec3 scaled{ localPosition.x * ps.x,
+                       localPosition.y * ps.y,
+                       localPosition.z * ps.z };
+    const Vec3 rotated = pr * scaled;   // Quat::operator*(Vec3)
+    return Vec3{ pp.x + rotated.x, pp.y + rotated.y, pp.z + rotated.z };
 }
 
-inline float Transform::rotation() const {
+inline Quat Transform::rotation() const {
     if (!m_Owner || !m_Owner->m_Parent) return localRotation;
-    return m_Owner->m_Parent->transform.rotation() + localRotation;
+    // Right-multiply: world.rot = parent.world.rot * local.rot
+    return m_Owner->m_Parent->transform.rotation() * localRotation;
 }
 
 inline Vec3 Transform::scale() const {
@@ -373,16 +407,16 @@ inline Vec3 Transform::scale() const {
 inline void Transform::SetPosition(Vec3 world) {
     if (!m_Owner || !m_Owner->m_Parent) { localPosition = world; return; }
     const Transform& p = m_Owner->m_Parent->transform;
-    const Vec3  pp = p.position();
-    const float pr = p.rotation();
-    const Vec3  ps = p.scale();
-    const Vec2  d{ world.x - pp.x, world.y - pp.y };
-    // Обратное вращение на -pr и обратный scale.
-    const float c = std::cos(-pr), s = std::sin(-pr);
-    const Vec2  unrot{ c*d.x - s*d.y, s*d.x + c*d.y };
+    const Vec3 pp = p.position();
+    const Quat pr = p.rotation();
+    const Vec3 ps = p.scale();
+    // Обратное преобразование: вычесть parent-pos, разкрутить parent-rot,
+    // поделить на parent-scale.
+    const Vec3 d{ world.x - pp.x, world.y - pp.y, world.z - pp.z };
+    const Vec3 unrot = pr.Conjugate() * d;
     localPosition = Vec3{ unrot.x / ps.x,
                           unrot.y / ps.y,
-                          (world.z - pp.z) / ps.z };
+                          unrot.z / ps.z };
 }
 
 inline void Transform::SetPosition(Vec2 world) {
@@ -391,17 +425,71 @@ inline void Transform::SetPosition(Vec2 world) {
     SetPosition(Vec3{ world.x, world.y, curZ });
 }
 
-inline void Transform::SetRotation(float world) {
+inline void Transform::SetRotation(Quat world) {
     if (!m_Owner || !m_Owner->m_Parent) { localRotation = world; return; }
-    localRotation = world - m_Owner->m_Parent->transform.rotation();
+    // Inverse-compose: local.rot = parent.world.rot^-1 * world.rot
+    const Quat pr = m_Owner->m_Parent->transform.rotation();
+    localRotation = pr.Conjugate() * world;
+}
+
+// --- Local-frame 2D / Euler helpers (parent НЕ участвует) -------------------
+// World-frame Rotation2D/eulerAngles/forward/right/up - см. ITransform base.
+
+namespace detail {
+
+// Стандартное Tait-Bryan извлечение Z-компонента (yaw) из quat.
+// Для pure-Z rotation бит-точно.
+inline float QuatExtractZ(const Quat& q) {
+    return std::atan2(2.0f * (q.w * q.z + q.x * q.y),
+                      1.0f - 2.0f * (q.y * q.y + q.z * q.z));
+}
+
+// Полное XYZ-extrinsic (qx * qy * qz) - матчит Quat::FromEuler convention.
+inline Vec3 QuatToEulerXYZ(const Quat& q) {
+    const float sx = 2.0f * (q.w * q.x + q.y * q.z);
+    const float cx = 1.0f - 2.0f * (q.x * q.x + q.y * q.y);
+    const float pitch = std::atan2(sx, cx);
+    float t = 2.0f * (q.w * q.y - q.z * q.x);
+    if (t >  1.0f) t =  1.0f;
+    if (t < -1.0f) t = -1.0f;
+    const float yaw = std::asin(t);
+    const float sz = 2.0f * (q.w * q.z + q.x * q.y);
+    const float cz = 1.0f - 2.0f * (q.y * q.y + q.z * q.z);
+    const float roll = std::atan2(sz, cz);
+    return Vec3{ pitch, yaw, roll };
+}
+
+} // namespace detail
+
+inline float Transform::LocalRotation2D() const {
+    return detail::QuatExtractZ(localRotation);
+}
+
+inline void Transform::SetLocalRotation2D(float local) {
+    localRotation = Quat::FromAxisAngle(Vec3{ 0.0f, 0.0f, 1.0f }, local);
+}
+
+inline Vec3 Transform::localEulerAngles() const {
+    const Vec3 rad = detail::QuatToEulerXYZ(localRotation);
+    return Vec3{ rad.x * Mathf::Rad2Deg,
+                 rad.y * Mathf::Rad2Deg,
+                 rad.z * Mathf::Rad2Deg };
+}
+
+inline void Transform::SetLocalEulerAngles(Vec3 deg) {
+    localRotation = Quat::FromEuler(deg.x * Mathf::Deg2Rad,
+                                    deg.y * Mathf::Deg2Rad,
+                                    deg.z * Mathf::Deg2Rad);
 }
 
 inline void Transform::SetZ(float z) {
-    // Прямой shortcut в local-z (Unity transform.position.z = ...).
+    // 2D-shortcut: меняет только Z-компонент position(). Для parent-chain с
+    // pure-Z-axis rotation (типичный 2D случай) фаст-путь через local.z работает
+    // (rotation не затрагивает Z); в общем 3D случае идём через полный
+    // SetPosition (Unity Vec3.z = ... аналог).
     if (!m_Owner || !m_Owner->m_Parent) { localPosition.z = z; return; }
-    const float pz = m_Owner->m_Parent->transform.position().z;
-    const float ps = m_Owner->m_Parent->transform.scale().z;
-    localPosition.z = (z - pz) / ps;
+    const Vec3 cur = position();
+    SetPosition(Vec3{ cur.x, cur.y, z });
 }
 
 } // namespace Fire2D

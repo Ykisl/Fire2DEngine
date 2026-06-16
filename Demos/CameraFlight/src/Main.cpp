@@ -165,7 +165,7 @@ void ParticlesRenderer::Render(Graphics::RenderContext& ctx) {
         s.texture  = owner->m_Texture;
         s.position = Math::Vec3{ p.pos };
         s.size     = { p.size, p.size };
-        s.rotation = p.rotation;
+        s.rotation = Math::Quat::FromAxisAngle(Math::Vec3{ 0, 0, 1 }, p.rotation);
         s.color    = p.color;
         batch.Draw(s);
     }

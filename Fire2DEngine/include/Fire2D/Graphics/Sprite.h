@@ -2,6 +2,7 @@
 
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/Texture.h"
+#include "Fire2D/Math/Quat.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
 #include "Fire2D/Math/Vec3.h"
@@ -34,14 +35,28 @@ struct Sprite {
     // SpriteRenderer::occluderAlphaTest.
     bool  occluderAlphaTest = false;
     // Sprite mid-world position. Z carries through to vertex.position.z в
-    // SpriteBatch для Unity-like 3D pipeline (Phase 1) - opaque depth-sort,
-    // perspective-камера, voxel/Minecraft модуль в будущем. Default z=0 -
-    // backward compat (Vec3{x,y,0}). Vec2 -> Vec3 implicit-conv доступен через
-    // explicit Vec3{vec2} ctor; Scene::Render передаёт Vec3 напрямую.
+    // SpriteBatch для Unity-like 3D pipeline - opaque depth-sort, perspective-
+    // камера, voxel/Minecraft модуль в будущем. Default z=0 - backward compat.
     Vec3  position = { 0.0f, 0.0f, 0.0f };
     Vec2  size     = { 1.0f, 1.0f };
     Vec2  origin   = { 0.5f, 0.5f };
-    float rotation = 0.0f; // радианы - Z-axis (in-plane / "roll")
+
+    // --- Full 3D rotation (Quat, Unity-parity) ------------------------------
+    // Поворот спрайта в 3D-пространстве. SpriteBatch применяет Quat к каждому
+    // углу через `Quat * Vec3` (CPU-side, без custom-шейдеров). perspectiveStrength
+    // даёт cheap perspective divide для card-flip / coin-spin / tilt эффектов.
+    //
+    // Источник rotation - typically transform.rotation() (SpriteRenderer/Image
+    // копирует Quat напрямую). Для 2D-игры по дефолту identity → fast path
+    // (zero ALU overhead). Для pure-Z rotation (2D player aim, sprite spin) -
+    // detected fast path с дешёвыми cos/sin прямо из Quat-компонент.
+    //
+    // Идиомы game-кода:
+    //   transform.SetRotation2D(angleRad)              // 2D player aim (Z-axis)
+    //   transform.SetRotation(Quat::AngleAxis(yawDeg, Vec3{0,1,0}))  // card flip
+    //   transform.SetRotation(Quat::Euler(0, 0, 45))   // 45° по Z (degrees)
+    Quat  rotation = Quat::Identity();
+
     Fire2D::Color color = Fire2D::Color::White();
     Rect          uvRect = { 0.0f, 0.0f, 1.0f, 1.0f }; // sub-region в текстуре
 
@@ -61,29 +76,11 @@ struct Sprite {
     // требовала бы alpha-тест pass, что сломало бы no-shader-change инвариант).
     bool excludeFromPostFx = false;
 
-    // --- Pseudo-3D rotation ----------------------------------------------
-    // Вращение спрайта в 3D-пространстве с cheap perspective projection
-    // обратно в 2D. CPU-side в SpriteBatch::Draw - никаких изменений
-    // шейдеров. Используется для эффектов "card flip", "coin spin",
-    // "наклон карты", "leaning boss" и т.п.
-    //
-    //   yaw   - вращение вокруг Y-оси (вертикальная) - "карта переворачивается".
-    //           На π/2 (90°) спрайт виден ребром (≈ невидим); на π - задняя
-    //           сторона (текстура mirror'ена; для разных лиц карты - меняй
-    //           texture на переходе).
-    //   pitch - вращение вокруг X-оси (горизонтальная) - "наклон вперёд".
-    //   rotation (Z) - in-plane spin (как было).
-    //
-    // perspectiveStrength: 0 = orthographic (паралл. проекция, "плоский" поворот),
-    //   >0 = perspective. Типично 0.5..1.5 - приятный card-flip эффект.
-    //   factor = 1 / (1 + z * perspectiveStrength). z = depth после 3D-rotate.
-    //
-    // Order: yaw → pitch → roll (Z) → translate → perspective.
-    //
-    // Fast path: если pitch == 0 && yaw == 0 - SpriteBatch использует 2D
-    // путь без extra ALU; не плати за фичу когда не используешь.
-    float pitch = 0.0f;
-    float yaw   = 0.0f;
+    // perspectiveStrength: 0 = orthographic (параллельная проекция, "плоский"
+    // поворот, identical to ortho-card-flip), >0 = perspective с cheap divide
+    // `factor = 1 / (1 + rotatedZ * perspectiveStrength)`. Типично 0.5..1.5 -
+    // приятный card-flip / coin-spin эффект. Применяется только если rotation
+    // имеет X/Y компоненты (full 3D); для pure-Z fast-path не нужен.
     float perspectiveStrength = 1.0f;
 };
 

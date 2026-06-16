@@ -91,10 +91,10 @@ TweenHandle Rotate(GameObject& go, float target, float duration) {
     GameObject* p = &go;
     impl->apply = [p, lazy, target](float t) {
         if (!lazy->captured) {
-            lazy->value    = p->transform.rotation();
+            lazy->value    = p->transform.Rotation2D();
             lazy->captured = true;
         }
-        p->transform.SetRotation(lazy->value + (target - lazy->value) * t);
+        p->transform.SetRotation2D(lazy->value + (target - lazy->value) * t);
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }

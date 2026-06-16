@@ -35,7 +35,7 @@ public:
     // Мировая позиция центра коллайдера (offset с учётом поворота объекта).
     Vec2 WorldCenter() const {
         const Vec2  pos = gameObject->transform.position();
-        const float r   = gameObject->transform.rotation();
+        const float r   = gameObject->transform.Rotation2D();
         const float c   = std::cos(r), s = std::sin(r);
         return { pos.x + c*offset.x - s*offset.y,
                  pos.y + s*offset.x + c*offset.y };

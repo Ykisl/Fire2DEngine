@@ -172,7 +172,7 @@ public:
         transform.localPosition = { Mathf::Cos(m_Phase) * m_Radius,
                                      Mathf::Sin(m_Phase) * m_Radius,
                                      0.0f };
-        transform.localRotation = m_Phase * 2.0f;
+        transform.SetLocalRotation2D(m_Phase * 2.0f);
     }
 private:
     float m_Radius, m_Speed, m_Phase, m_Size;
@@ -252,7 +252,7 @@ void Player::OnUpdate(float dt) {
         const Vec2 pos2 = transform.position();   // slice Vec3->Vec2
         transform.SetPosition(pos2 + dir.Normalized() * (8.0f * dt));
     }
-    transform.localRotation += dt * 1.5f;
+    transform.SetLocalRotation2D(transform.LocalRotation2D() + dt * 1.5f);
 
     // Лазер: ЛКМ - Raycast<Enemy> от игрока в направлении курсора.
     // Type-filter отсекает Player'а (и всё, что не Enemy) - offset не нужен.
@@ -287,7 +287,7 @@ void SpawnManager::OnUpdate(float dt) {
 
 void VictoryRoot::OnUpdate(float dt) {
     m_Time += dt;
-    transform.localRotation += dt * 0.4f; // дети-orbiter'ы получают это вращение
+    transform.SetLocalRotation2D(transform.LocalRotation2D() + dt * 0.4f); // дети-orbiter'ы получают это вращение
 
     // Mathf::PingPong демонстрирует Unity-style - плавный пинг-понг 0..1..0.
     const float pulse = Mathf::Lerp(0.9f, 1.0f, Mathf::PingPong(m_Time * 1.5f, 1.0f));

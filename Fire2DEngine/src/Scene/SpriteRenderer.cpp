@@ -23,14 +23,12 @@ void SpriteRenderer::Render(Graphics::RenderContext& ctx) {
     s.texture  = texture;
     s.position = wpos;
     s.size     = { size.x * wsc.x, size.y * wsc.y };
-    s.rotation = gameObject->RenderRotation(ctx.renderAlpha);
+    s.rotation = gameObject->RenderRotation(ctx.renderAlpha);  // Quat (full 3D)
     s.origin   = origin;
     s.color    = color;
     s.uvRect   = uvRect;
     s.flipX    = flipX;
     s.flipY    = flipY;
-    s.pitch    = pitch;
-    s.yaw      = yaw;
     s.perspectiveStrength = perspectiveStrength;
     s.excludeFromPostFx   = excludeFromPostFx;
     s.occluderAlphaTest   = occluderAlphaTest;

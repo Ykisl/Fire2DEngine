@@ -156,7 +156,6 @@ set(FIRE2D_HEADERS
     include/Fire2D/Math/Mat3.h
     include/Fire2D/Math/Mat4.h
     include/Fire2D/Math/Quat.h
-    include/Fire2D/Math/Transform2D.h
     include/Fire2D/Math/Rect.h
     include/Fire2D/Math/ITransform.h
     include/Fire2D/Platform/Window.h

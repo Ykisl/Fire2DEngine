@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Math/Quat.h"
 #include "Fire2D/Math/Vec2.h"
 
 namespace Fire2D {
@@ -53,7 +54,7 @@ public:
     // Это позволяет Scene::Render вообще не знать про interpolation -
     // вся механика инкапсулирована в body component.
     virtual bool RenderPositionOverride(float /*alpha*/, Math::Vec2& /*out*/) const { return false; }
-    virtual bool RenderRotationOverride(float /*alpha*/, float&     /*out*/) const { return false; }
+    virtual bool RenderRotationOverride(float /*alpha*/, Math::Quat& /*out*/) const { return false; }
 
     // Cascade callback: фаерится когда GameObject (или любой его предок) меняет
     // hierarchy-active state - GameObject::SetActive или SetParent изменили

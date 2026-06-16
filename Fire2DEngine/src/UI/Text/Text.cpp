@@ -108,7 +108,7 @@ void Text::Render(RectTransform& rt, GraphicContext& ctx) {
                     s.position = { (left + right) * 0.5f, (bot + top) * 0.5f, 0.0f };
                     s.size     = { right - left, top - bot };
                     s.origin   = { 0.5f, 0.5f };
-                    s.rotation = 0.0f;
+                    s.rotation = Math::Quat::Identity();
                     s.color    = sc.color;
                     s.uvRect   = { g->u0, g->v0, g->u1 - g->u0, g->v1 - g->v0 };
                     ctx.spriteBatch->Draw(s);

@@ -210,7 +210,7 @@ public:
 
     void OnInit() override {
         transform.SetPosition(m_Pos);
-        transform.SetRotation(m_Angle);
+        transform.SetRotation2D(m_Angle);
 
         auto* sr = AddComponent<SpriteRenderer>();
         sr->texture = MakeBoxTex();

@@ -33,10 +33,12 @@ bool Body2D::RenderPositionOverride(float alpha, Math::Vec2& out) const {
     return true;
 }
 
-bool Body2D::RenderRotationOverride(float alpha, float& out) const {
+bool Body2D::RenderRotationOverride(float alpha, Math::Quat& out) const {
     if (interpolation == BodyInterpolation::None || !gameObject) return false;
-    const float cur = gameObject->transform.rotation();
-    out = m_PrevRot + (cur - m_PrevRot) * alpha;
+    // Slerp - корректная shortest-arc интерполяция; для pure-Z (2D physics
+    // случай) идентична float-lerp по углу с точностью до численной погрешности,
+    // но генерализуется на 3D без специальной логики.
+    out = Math::Slerp(m_PrevRot, gameObject->transform.rotation(), alpha);
     return true;
 }
 

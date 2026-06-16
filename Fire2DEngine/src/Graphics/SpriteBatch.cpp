@@ -258,13 +258,20 @@ void SpriteBatch::Draw(const Sprite& s) {
     const Vec2 tr = {  s.size.x - pivot.x,   s.size.y - pivot.y  };
     const Vec2 tl = { -pivot.x,              s.size.y - pivot.y  };
 
-    const float c  = std::cos(s.rotation);
-    const float sn = std::sin(s.rotation);
-
     Vec2 pBL, pBR, pTR, pTL;
 
-    // Fast path: 2D-only (pitch == yaw == 0). Plain Z-rotate + translate.
-    if (s.pitch == 0.0f && s.yaw == 0.0f) {
+    // Quat fast-path detection. q.x == q.y == 0 → чистый Z-rotation (либо
+    // identity если ещё и z==0). Доминирующий случай для 2D-сцен.
+    const Math::Quat& q = s.rotation;
+    const bool pureZ = (q.x == 0.0f && q.y == 0.0f);
+
+    if (pureZ) {
+        // Pure-Z (включая identity): cos/sin из quat-компонент напрямую через
+        // double-angle: q = (0, 0, sin(θ/2), cos(θ/2)) → cos(θ) = w²-z²,
+        // sin(θ) = 2wz. Никакого std::cos/sin вообще. Identity (z=0, w=1) →
+        // c=1, sn=0 → чистый translate.
+        const float c  = q.w * q.w - q.z * q.z;
+        const float sn = 2.0f * q.w * q.z;
         auto xform = [&](Vec2 p) -> Vec2 {
             return { c * p.x - sn * p.y + s.position.x,
                      sn * p.x + c * p.y + s.position.y };
@@ -274,41 +281,19 @@ void SpriteBatch::Draw(const Sprite& s) {
         pTR = xform(tr);
         pTL = xform(tl);
     } else {
-        // Pseudo-3D path: yaw → pitch → Z roll → perspective → translate.
-        const float cy = std::cos(s.yaw);
-        const float sy = std::sin(s.yaw);
-        const float cp = std::cos(s.pitch);
-        const float sp = std::sin(s.pitch);
-
+        // Full 3D path: Quat применяется к каждому углу как Vec3{x, y, sprite.z}.
+        // Результат - rotated.xy + perspective divide по rotated.z. translate
+        // финально по sprite.position.xy.
+        const float ps = s.perspectiveStrength;
+        const float spZ = s.position.z;
         auto project3D = [&](Vec2 p) -> Vec2 {
-            // Local (x, y, z=s.position.z). Unity-like 3D pipeline: z из sprite
-            // position позволяет card-flip/yaw на спрайтах с настоящим depth.
-            // На спрайтах с z=0 (legacy 2D, default) - идентично прежнему поведению.
-            float lx = p.x, ly = p.y, lz = s.position.z;
-
-            // Yaw around Y axis.
-            float x1 = lx * cy + lz * sy;
-            float y1 = ly;
-            float z1 = -lx * sy + lz * cy;
-
-            // Pitch around X axis.
-            float x2 = x1;
-            float y2 = y1 * cp - z1 * sp;
-            float z2 = y1 * sp + z1 * cp;
-
-            // Z roll (in-plane).
-            float x3 = x2 * c - y2 * sn;
-            float y3 = x2 * sn + y2 * c;
-
-            // Cheap perspective. Clamp denominator чтобы не уходить в NaN
-            // при экстремальных z.
-            float denom = 1.0f + z2 * s.perspectiveStrength;
+            const Vec3 local{ p.x, p.y, spZ };
+            const Vec3 rot   = q * local;   // Quat::operator*(Vec3) - rotate
+            float denom = 1.0f + rot.z * ps;
             if (denom < 0.05f) denom = 0.05f;
             const float f = 1.0f / denom;
-
-            return { x3 * f + s.position.x, y3 * f + s.position.y };
+            return { rot.x * f + s.position.x, rot.y * f + s.position.y };
         };
-
         pBL = project3D(bl);
         pBR = project3D(br);
         pTR = project3D(tr);
@@ -362,7 +347,8 @@ void SpriteBatch::Draw(const std::shared_ptr<Texture>& texture,
     s.position = Vec3{ position };   // explicit Vec2→Vec3 (z=0 default)
     s.size     = size;
     s.color    = color;
-    s.rotation = rotation;
+    // Low-level convenience: float rotation - 2D Z-axis angle в радианах.
+    s.rotation = Quat::FromAxisAngle(Vec3{ 0.0f, 0.0f, 1.0f }, rotation);
     Draw(s);
 }
 

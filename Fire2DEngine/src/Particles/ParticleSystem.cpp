@@ -369,7 +369,8 @@ void ParticleSystem::RenderParticles() {
         s.position = Math::Vec3{ p.position };   // explicit Vec2→Vec3 (z=0)
         s.size     = { finalSize, finalSize };
         s.origin   = { 0.5f, 0.5f };
-        s.rotation = p.rotation;
+        // Particle.rotation - 2D Z-axis float, в Quat-Sprite через pure-Z fast path.
+        s.rotation = Math::Quat::FromAxisAngle(Math::Vec3{ 0.0f, 0.0f, 1.0f }, p.rotation);
         s.color    = finalColor;
         m_Batch.Draw(s);
     }

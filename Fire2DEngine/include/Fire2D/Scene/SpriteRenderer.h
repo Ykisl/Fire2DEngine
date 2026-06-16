@@ -43,8 +43,9 @@ public:
     //    strong-ref). НЕ задавай _MainTex вручную; общий sprite-материал пинит
     //    последнюю отрисованную им текстуру.
     //  - a_Pos = WORLD-позиция (батч строит world-space quad'ы) - VS прокидывает
-    //    её варьингом, FS сравнивает world.y с поверхностью и т.п. ТОЛЬКО на 2D
-    //    fast-path (pitch==yaw==0); с pseudo-3D (pitch/yaw) a_Pos спроецирован.
+    //    её варьингом, FS сравнивает world.y с поверхностью и т.п. ТОЛЬКО на
+    //    pure-Z rotation fast-path; с general 3D Quat (X/Y components) a_Pos
+    //    спроецирован perspective-divide'ом.
     //  - Material::SetPostFxOccluder(true) на sprite-материале тоже метит спрайт
     //    occluder'ом (как excludeFromPostFx) - см. post-fx occluder mask.
 
@@ -79,13 +80,17 @@ public:
     // whole-quad (дёшево, shader-agnostic).
     bool occluderAlphaTest = false;
 
-    // Pseudo-3D rotation (CPU-side в SpriteBatch). См. Graphics::Sprite.
-    //   yaw   - Y-axis spin (card flip, coin)
-    //   pitch - X-axis tilt
-    //   perspectiveStrength - 0 = ortho, 1.0 (default) = приятный perspective
-    // Fast path работает когда pitch == yaw == 0 (никакого overhead).
-    float pitch               = 0.0f;
-    float yaw                 = 0.0f;
+    // Sprite rotation - полный 3D берётся из transform.rotation() (Quat).
+    // Идиомы:
+    //   transform.SetRotation2D(angleRad)                     // 2D player aim (Z)
+    //   transform.SetRotation(Quat::Euler(0, 0, 45))          // 45° по Z (deg)
+    //   transform.SetRotation(Quat::AngleAxis(yawDeg, {0,1,0})) // card flip
+    // SpriteBatch fast-path: identity / pure-Z (zero overhead). General 3D
+    // Quat - cheap perspective divide через perspectiveStrength.
+    //
+    // perspectiveStrength - 0 = orthographic ("плоский" 3D-turn), 1.0 (default) =
+    // приятный perspective для card-flip / coin-spin. Применяется только когда
+    // rotation имеет X/Y компоненты (не нужен для pure-Z).
     float perspectiveStrength = 1.0f;
 
     // enabled / sortingLayer / sortingOrder / material - НАСЛЕДУЮТСЯ от Renderer.

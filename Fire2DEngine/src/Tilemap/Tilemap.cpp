@@ -1666,7 +1666,7 @@ void Tilemap::DrawChunks(Graphics::BaseCamera* cam) {
     s.size     = { ts, ts };
     s.origin   = { 0.5f, 0.5f };
     s.color    = { 1, 1, 1, 1 };
-    s.rotation = 0.0f;
+    s.rotation = Math::Quat::Identity();
 
     for (int cy = cy0; cy <= cy1; ++cy) {
         for (int cx = cx0; cx <= cx1; ++cx) {

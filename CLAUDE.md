@@ -348,33 +348,54 @@ instantiate-index)`:
 
 ---
 
-## Transform - Unity-style (local + world, Vec3)
+## Transform - Unity-style (Vec3 + Quat + Vec3, full 3D)
 
-`GameObject::transform` - класс `Fire2D::Transform`. Vec3 (с Z) - Unity-parity
-для render-sort + закладка под 3D. Физика, тайлы, UI - всё ещё 2D (получают
-Vec2 через implicit slice). Z - чистый sort-axis, не имеет 3D-rotation.
+`GameObject::transform` - класс `Fire2D::Transform`. **Полный 3D, Unity-parity**:
+Vec3 position + Quat rotation + Vec3 scale. Hierarchy-композиция через quat-
+multiply (`world.rot = parent.world.rot * local.rot`). 2D-сцены работают
+идентично прежнему (Z-axis Quat == 2D angle), sprite/physics/animation
+получают float Z через `Rotation2D()` helper - бит-точно для pure-Z rotation.
 
 ```cpp
-class Transform {
+class Transform : public ITransform {
 public:
-    // Локальные поля (прямой доступ, как Unity transform.localPosition)
-    Vec3  localPosition;            // { 0, 0, 0 } default
-    float localRotation;            // 2D вокруг Z
-    Vec3  localScale = { 1, 1, 1 }; // z-scale пока render-noop, для будущей 3D
+    // Локальные поля (Unity transform.localPosition/localRotation/localScale)
+    Vec3  localPosition = { 0, 0, 0 };
+    Quat  localRotation = Quat::Identity();   // 3D, через Quat
+    Vec3  localScale    = { 1, 1, 1 };
 
-    // Мировые getters (через цепочку родителей, Vec3)
+    // Мировые getters (ITransform контракт)
     Vec3  position() const;          // implicit Vec3->Vec2 slice ОК
-    float rotation() const;
-    Vec3  scale() const;
+    Quat  rotation() const;          // Quat composed по цепочке parent->this
+    Vec3  scale()    const;
 
     // Мировые setters
     void SetPosition(Vec3 world);    // ПОЛНАЯ перезапись XYZ
     void SetPosition(Vec2 world);    // overload: XY перезаписывает, Z preserves
-    void SetZ(float z);              // shortcut: только z
-    float Z() const;                 // shortcut: position().z
-    void SetRotation(float world);
+    void SetRotation(Quat world);    // 3D Quat
+    void SetZ(float z); float Z() const;
+
+    // --- Local-frame helpers (parent НЕ участвует) ---
+    float LocalRotation2D() const;   // local Z-axis angle, бит-точно
+    void  SetLocalRotation2D(float local);
+    Vec3 localEulerAngles() const;            // DEGREES, XYZ
+    void SetLocalEulerAngles(Vec3 deg);
 };
+
+// ITransform базовые helpers (работают и на Transform, и на RectTransform):
+//   float Rotation2D()         // world Z-axis Euler (radians)
+//   void  SetRotation2D(float) // world Z-axis Euler (radians)
+//   Vec3  eulerAngles()        // DEGREES, XYZ-intrinsic
+//   void  SetEulerAngles(Vec3) // DEGREES
+//   Vec3  forward()/right()/up()   // RH-convention (-Z forward, +X right, +Y up)
 ```
+
+**SpriteBatch / физика / Tween / Image** всегда работают через `Rotation2D()` -
+получают float Z-angle, никаких изменений в существующем 2D-коде.
+
+**RectTransform** (UI) тоже Quat-based (Unity-parity): `Quat localRotation`,
+`Math::Quat rotation()`, `SetRotation(Quat)`. Удобный `Rotation2D()` через base
+helper - для типичного 2D UI (логотип крутится, кнопка hover-tilt и т.п.).
 
 **Правило выбора:**
 - Работаешь в parent-относительной системе → `localPosition`
@@ -439,10 +460,11 @@ sr->sortingOrder = 0;    // Unity-parity fine-grain sort внутри sortingLay
                          // Полный sort-key: (Renderer.sortingLayer, sortingOrder,
                          // transform.position.z OR camera.customAxis dot).
 
-// Pseudo-3D rotation (CPU-side в SpriteBatch, никаких custom-шейдеров):
-sr->yaw     = 0.0f;      // Y-axis spin (card flip, coin)
-sr->pitch   = 0.0f;      // X-axis tilt
-sr->perspectiveStrength = 1.0f;  // 0 = ortho, 0.5..1.5 = nice perspective
+// 3D rotation - через transform.rotation() (Quat, Unity-parity); SpriteBatch
+// применяет полный Quat к каждому corner через Quat * Vec3 (CPU-side).
+sr->perspectiveStrength = 1.0f;  // 0 = ortho, 0.5..1.5 = nice perspective for
+                                 // card-flip / coin-spin (применяется когда
+                                 // Quat имеет X/Y компоненты).
 
 // Кастомный материал (Unity SpriteRenderer.material). null = встроенный Sprite-
 // шейдер (поведение не меняется). См. ниже.
@@ -467,7 +489,8 @@ sr->material = mat;
   u_Time, ...) и текстуру спрайта в `_MainTex` (объяви Texture2D `_MainTex`).
 - **`a_Pos` (POSITION) = WORLD-позиция** (батч строит world-space quad'ы) - VS может
   прокинуть её варьингом, чтобы FS сравнил `world.y` с волнистой поверхностью и т.п.
-  (per-sprite вода без post-fx). a_Pos world-space на 2D fast-path (pitch==yaw==0).
+  (per-sprite вода без post-fx). a_Pos world-space на pure-Z rotation fast-path;
+  с general 3D Quat (X/Y components) - спроецирован perspective-divide'ом.
 - `color`/`flipX`/`flipY`/`origin`/`uvRect` продолжают работать (формируют
   геометрию/uv/vertex-color независимо от материала).
 - **`_MainTex` engine-driven** каждый кадр (текстура спрайта, strong-ref) - не
@@ -478,25 +501,38 @@ sr->material = mat;
 - Демо: `Demos/SpriteMaterialDemo` (SpriteWave.shader - подводный тинт по world.y +
   u_Time; клавиша 1 - A/B custom vs built-in).
 
-**Pseudo-3D `pitch/yaw` рендеринг.** SpriteBatch::Draw делает CPU-side 3D
-rotation (yaw → pitch → Z roll → perspective project → translate) - ничего
-не надо менять в шейдерах. Fast path при `pitch == yaw == 0` - никакого
-overhead'а если не используешь.
+**Full 3D Quat rendering.** SpriteBatch::Draw применяет `transform.rotation()`
+(Quat) к каждому corner через `Quat * Vec3` - один CPU-side путь для любой
+ориентации, ничего не надо менять в шейдерах. Два fast path'а:
+- **Identity Quat** (default) - cos/sin из quat-компонент (`c = w²-z²`, `sn = 2wz`)
+  дают `c=1, sn=0` → чистый translate.
+- **Pure-Z Quat** (любая 2D-rotation: `SetRotation2D`, `SetLocalRotation2D`) -
+  те же формулы дают честные cos/sin без std::cos/sin вообще. **Чище и быстрее**
+  старого pseudo-3D пути для 2D-сцен.
+- **General 3D Quat** (X/Y components ≠ 0) - полный `Quat * Vec3` + cheap
+  perspective divide (`1/(1 + rotated.z * perspectiveStrength)`).
 
 ```cpp
-// Coin spin animation:
-sr->yaw = Time::Now() * 4.0f;   // постоянное вращение вокруг Y
-// На yaw=π спрайт показывает заднюю сторону (texture mirrored). Для разных
-// лиц карты - game-code меняет texture на yaw mod 2π между [π/2, 3π/2].
+// 2D player aim (Z-axis) - идиоматично через 2D-helper
+transform.SetRotation2D(angleRad);
 
-// Boss leans toward camera:
-sr->pitch = Mathf::Sin(Time::Now() * 2.0f) * 0.3f;
+// Coin spin - Y-axis (Unity-parity AngleAxis в degrees)
+transform.SetRotation(Quat::AngleAxis(Time::Now() * 240, Vec3{0, 1, 0}));
+// На yaw=180° спрайт показывает заднюю сторону. Для разных лиц карты -
+// game-code меняет texture на yaw mod 360 между [90, 270].
 
-// Card flip с Tween:
-Tween::ValueTo(sr->yaw, 3.14159f, 0.4f).SetEase(Easing::OutBack);
+// Boss leans toward camera (X-axis tilt + Z-axis roll композиция)
+const float tilt = Mathf::Sin(Time::Now() * 2.0f) * 0.3f;
+transform.SetRotation(Quat::AngleAxis(tilt * Mathf::Rad2Deg, Vec3{1,0,0}));
+
+// Card flip с Tween - через Slerp между двумя Quat
+transform.SetRotation(Quat::Identity());
+Tween::Rotation(*go, Quat::Euler(0, 180, 0), 0.4f).SetEase(Easing::OutBack);
 ```
 
-Image (UI) имеет те же поля - менюшные animation'ы через `Tween::ValueTo`.
+**Image (UI)** через `RectTransform::rotation()` - идентичный full-Quat API
+(Unity-parity, RectTransform держит Quat). Меню-animation'ы:
+`rt->SetRotation(Quat::Euler(0, 90, 0))` для card-flip-tab effects.
 
 Размер на экране = `sr->size * transform.scale()` (world).
 
@@ -900,7 +936,7 @@ auto& m = body->lastMove;  // полный MoveResult
 // Пол под ногами (валидно при IsOnFloor):
 Vec2  n     = body->GetFloorNormal();   // нормаль опоры (склон - настоящая)
 float angle = body->GetFloorAngle();    // от горизонтали, рад (0.785 = 45°)
-// Наклон спрайта по склону: sr->transform.SetRotation(-Mathf::Atan2(n.x, n.y));
+// Наклон спрайта по склону: sr->transform.SetRotation2D(-Mathf::Atan2(n.x, n.y));
 
 // Лимит угла пола (Godot floor_max_angle / Unity slopeLimit):
 body->maxFloorAngle = 30.0f * Deg2Rad;  // круче 30° - не пол, тело сползает

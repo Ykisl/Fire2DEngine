@@ -49,7 +49,7 @@ public:
     explicit Spinner(float speed) : m_Speed(speed) {}
     void OnUpdate(float dt) override {
         m_T += dt * m_Speed;
-        transform.SetRotation(m_T);
+        transform.SetRotation2D(m_T);
     }
 private:
     float m_T = 0.0f;

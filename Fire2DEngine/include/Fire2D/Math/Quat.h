@@ -1,4 +1,5 @@
 #pragma once
+#include "Fire2D/Math/Constants.h"
 #include "Fire2D/Math/Vec3.h"
 #include "Fire2D/Math/Mat4.h"
 #include <cmath>
@@ -34,6 +35,21 @@ struct Quat {
             cx * cy * sz - sx * sy * cz,
             cx * cy * cz + sx * sy * sz,
         };
+    }
+
+    // Unity-parity: Quaternion.Euler(x, y, z) - DEGREES (XYZ-intrinsic).
+    // Идиома Unity: `transform.rotation = Quat::Euler(0, 0, 45)`.
+    static Quat Euler(float xDeg, float yDeg, float zDeg) {
+        return FromEuler(xDeg * Deg2Rad, yDeg * Deg2Rad, zDeg * Deg2Rad);
+    }
+    static Quat Euler(Vec3 deg) {
+        return Euler(deg.x, deg.y, deg.z);
+    }
+
+    // Unity-parity: Quaternion.AngleAxis(angleDeg, axis) - DEGREES.
+    // Деграды-вариант FromAxisAngle. Идиома: `Quat::AngleAxis(90, Vec3{0,0,1})`.
+    static Quat AngleAxis(float angleDeg, Vec3 axis) {
+        return FromAxisAngle(axis, angleDeg * Deg2Rad);
     }
 
     Quat operator*(const Quat& b) const {

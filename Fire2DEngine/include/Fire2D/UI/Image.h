@@ -25,10 +25,12 @@ public:
     bool       flipX  = false;
     bool       flipY  = false;
 
-    // Pseudo-3D rotation (см. Graphics::Sprite). Удобно для card-flip /
-    // achievement-popup / settings-tab-rotate UI-эффектов.
-    float      pitch  = 0.0f;
-    float      yaw    = 0.0f;
+    // Full 3D rotation берётся из rt.rotation() (RectTransform Quat) - см.
+    // Graphics::Sprite. Идиомы для card-flip / achievement-popup / tab-rotate
+    // UI-эффектов:
+    //   rt->SetRotation(Quat::Euler(0, 90, 0))   // card flip Y
+    //   rt->SetRotation2D(angleRad)              // 2D logo spin
+    // perspectiveStrength - см. SpriteRenderer.
     float      perspectiveStrength = 1.0f;
 
     // Удобный shortcut для sprite из atlas'а - копирует texture + uvRect

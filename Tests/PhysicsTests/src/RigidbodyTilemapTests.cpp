@@ -136,7 +136,7 @@ void RunRigidbodyTilemapTests() {
         box.Make<BoxCollider>(tw.world, { 3.0f, 2.5f }, Vec2{ 0.8f, 0.8f });
         box.rb->restitution = 0.0f;
         for (int i = 0; i < 250; ++i) tw.world.Step(kDt);
-        const float rot = box.go.transform.rotation();
+        const float rot = box.go.transform.Rotation2D();
         CHECK(std::fabs(box.rb->velocity.y) < 0.5f, "box settled on tiles");
         CHECK(std::fabs(box.go.transform.position().y - 1.4f) < 0.1f,
               "box rests at floor + halfsize");

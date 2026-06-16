@@ -6,7 +6,7 @@
 
 void RunEasingTests();      // Animation::Easing - 16 кривых
 void RunTileShapeTests();   // Tilemap TileShape surface-height/edge-interval math
-void RunMathTests();        // Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, Mathf
+void RunMathTests();        // Vec2/3/4, Mat3/4, Quat, Rect, Mathf
 void RunColorTests();       // Color hex/lerp + sRGB<->linear + ColorPipeline
 void RunIoTests();          // Crc32 / Fpck / Fres / FileSystem / Manifest
 void RunShaderBinaryTests();// ParseShaderBinary (.fgs) + VertexLayout reflection

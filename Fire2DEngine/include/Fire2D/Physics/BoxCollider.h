@@ -26,9 +26,9 @@ public:
                  size.y * 0.5f * (s.y < 0 ? -s.y : s.y) };
     }
 
-    // Поворот в радианах.
+    // Поворот в радианах (Z-axis Euler).
     float WorldRotation() const {
-        return gameObject->transform.rotation();
+        return gameObject->transform.Rotation2D();
     }
 
     // Охватывающий AABB - для broadphase. Для повёрнутого box'а это

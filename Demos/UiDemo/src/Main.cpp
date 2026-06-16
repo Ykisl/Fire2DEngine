@@ -86,8 +86,11 @@ private:
 class CenterLogo : public GameObject {
 public:
     void OnUpdate(float dt) override {
-        if (auto* rt = GetComponent<RectTransform>())
-            rt->localRotation += dt * 0.5f;
+        if (auto* rt = GetComponent<RectTransform>()) {
+            // RectTransform поддерживает полный Quat-rotation (Unity-parity);
+            // SetRotation2D даёт удобный float Z-axis path для 2D UI.
+            rt->SetRotation2D(rt->Rotation2D() + dt * 0.5f);
+        }
     }
 };
 

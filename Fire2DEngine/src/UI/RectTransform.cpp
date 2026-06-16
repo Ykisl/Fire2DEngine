@@ -76,11 +76,12 @@ Math::Vec3 RectTransform::position() const {
     return Math::Vec3{ r.x + r.width * pivot.x, r.y + r.height * pivot.y, 0.0f };
 }
 
-float RectTransform::rotation() const {
+Math::Quat RectTransform::rotation() const {
     if (!gameObject) return localRotation;
     if (auto* parent = gameObject->GetParent()) {
         if (auto* prt = parent->GetComponent<RectTransform>()) {
-            return prt->rotation() + localRotation;
+            // Right-multiply: world.rot = parent.world.rot * local.rot
+            return prt->rotation() * localRotation;
         }
     }
     return localRotation;
@@ -107,8 +108,8 @@ void RectTransform::SetPosition(Math::Vec3 world) {
     anchoredPosition.y += delta.y;
 }
 
-void RectTransform::SetRotation(float world) {
-    float parentRot = 0.0f;
+void RectTransform::SetRotation(Math::Quat world) {
+    Math::Quat parentRot = Math::Quat::Identity();
     if (gameObject) {
         if (auto* parent = gameObject->GetParent()) {
             if (auto* prt = parent->GetComponent<RectTransform>()) {
@@ -116,7 +117,8 @@ void RectTransform::SetRotation(float world) {
             }
         }
     }
-    localRotation = world - parentRot;
+    // Inverse-compose: local.rot = parent.rot^-1 * world.rot
+    localRotation = parentRot.Conjugate() * world;
 }
 
 Vec2 RectTransform::size() const {

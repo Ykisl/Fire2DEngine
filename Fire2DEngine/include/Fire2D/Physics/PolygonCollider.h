@@ -35,7 +35,7 @@ public:
         out.reserve(vertices.size());
         if (!gameObject) return out;
         const Vec2  pos = WorldCenter();   // включает offset + parent transform
-        const float rot = gameObject->transform.rotation();
+        const float rot = gameObject->transform.Rotation2D();
         const Vec2  s   = gameObject->transform.scale();
         const float c   = std::cos(rot), si = std::sin(rot);
         for (const Vec2& v : vertices) {

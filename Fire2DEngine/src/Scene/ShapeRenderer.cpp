@@ -187,7 +187,7 @@ void ShapeRenderer::RenderTo(Graphics::LineBatch& batch) const {
 
     const Vec2  pos   = gameObject->transform.position();
     const Vec2  scale = gameObject->transform.scale();
-    const float rot   = gameObject->transform.rotation();
+    const float rot   = gameObject->transform.Rotation2D();
     const float cR    = std::cos(rot), sR = std::sin(rot);
 
     auto toWorld = [&](Vec2 local) -> Vec2 {

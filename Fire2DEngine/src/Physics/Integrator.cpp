@@ -84,8 +84,8 @@ void PhysicsWorld::IntegrateBodies(float dt) {
                 const float factor = std::max(0.0f, 1.0f - rb->angularDrag * dt);
                 rb->angularVelocity *= factor;
             }
-            const float rot = rb->gameObject->transform.rotation();
-            rb->gameObject->transform.SetRotation(rot + rb->angularVelocity * dt);
+            const float rot = rb->gameObject->transform.Rotation2D();
+            rb->gameObject->transform.SetRotation2D(rot + rb->angularVelocity * dt);
         }
 
         rb->ClearAccumulators();

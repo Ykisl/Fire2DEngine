@@ -25,17 +25,17 @@ struct ProbeGO : GameObject {
 void RunSceneGraphTests() {
     Test::Suite s("SceneGraph");
 
-    // ---------- Transform local/world composition ----------
+    // ---------- Transform local/world composition (Quat-rotation) ----------
     { // root: world == local
         GameObject go;
         go.transform.localPosition = { 5, 2, 0 };
-        go.transform.localRotation = 0.3f;
+        go.transform.SetLocalRotation2D(0.3f);
         NearVec(go.transform.position(), Vec2(5, 2), 1e-6);
-        CHECK_NEAR(go.transform.rotation(), 0.3, 1e-6);
+        CHECK_NEAR(go.transform.Rotation2D(), 0.3, 1e-6);
     }
     { // child of rotated parent
         GameObject parent, child;
-        parent.transform.localRotation = (float)(kPi / 2);
+        parent.transform.SetLocalRotation2D((float)(kPi / 2));
         child.transform.localPosition = { 2, 0, 0 };
         child.SetParent(&parent);
         NearVec(child.transform.position(), Vec2(0, 2), 1e-4);
@@ -53,20 +53,96 @@ void RunSceneGraphTests() {
         p.transform.localScale = { 3, 3, 1 };
         p.SetParent(&gp);
         NearVec(p.transform.scale(), Vec2(6, 6), 1e-5);
-        gp.transform.localRotation = (float)(kPi / 4);
-        p.transform.localRotation = (float)(kPi / 4);
+        gp.transform.SetLocalRotation2D((float)(kPi / 4));
+        p.transform.SetLocalRotation2D((float)(kPi / 4));
         c.SetParent(&p);
-        CHECK_NEAR(c.transform.rotation(), kPi / 2, 1e-5);
+        CHECK_NEAR(c.transform.Rotation2D(), kPi / 2, 1e-5);
     }
     { // SetPosition round-trip through rotated+scaled parent
         GameObject parent, child;
-        parent.transform.localRotation = 0.7f;
+        parent.transform.SetLocalRotation2D(0.7f);
         parent.transform.localScale = { 2, 3, 1 };
         parent.transform.localPosition = { 4, -1, 0 };
         child.SetParent(&parent);
         // {9, 5} brace-init -> SetPosition(Vec2) overload -> preserves z=0
         child.transform.SetPosition({ 9, 5 });
         NearVec(child.transform.position(), Vec2(9, 5), 1e-4);
+    }
+    { // Quat-rotation: identity default
+        GameObject go;
+        const Quat q = go.transform.rotation();
+        CHECK_NEAR(q.x, 0.0, 1e-6);
+        CHECK_NEAR(q.y, 0.0, 1e-6);
+        CHECK_NEAR(q.z, 0.0, 1e-6);
+        CHECK_NEAR(q.w, 1.0, 1e-6);
+        CHECK_NEAR(go.transform.Rotation2D(), 0.0, 1e-6);
+    }
+    { // Quat-rotation: SetRotation(Quat) round-trip через Rotation2D
+        GameObject go;
+        const float ang = 1.234f;
+        go.transform.SetRotation(Quat::FromAxisAngle(Vec3{0,0,1}, ang));
+        CHECK_NEAR(go.transform.Rotation2D(), ang, 1e-5);
+    }
+    { // Hierarchy quat compose: child world.rot = parent.rot * local.rot
+        GameObject parent, child;
+        parent.transform.SetLocalRotation2D((float)(kPi / 3));
+        child.transform.SetLocalRotation2D((float)(kPi / 6));
+        child.SetParent(&parent);
+        CHECK_NEAR(child.transform.Rotation2D(), kPi / 2, 1e-5);
+    }
+    { // eulerAngles roundtrip (DEGREES, Unity-parity, XYZ Euler)
+        GameObject go;
+        // Чистый Z-set: только roll = 30°
+        go.transform.SetLocalEulerAngles(Vec3{ 0.0f, 0.0f, 30.0f });
+        const Vec3 e = go.transform.localEulerAngles();
+        CHECK_NEAR(e.x, 0.0, 1e-3);
+        CHECK_NEAR(e.y, 0.0, 1e-3);
+        CHECK_NEAR(e.z, 30.0, 1e-3);
+        CHECK_NEAR(go.transform.LocalRotation2D(), 30.0f * 3.14159265358979323846 / 180.0, 1e-5);
+    }
+    { // Direction helpers (RH-convention): identity → forward=-Z, right=+X, up=+Y
+        GameObject go;
+        const Vec3 f = go.transform.forward();
+        const Vec3 r = go.transform.right();
+        const Vec3 u = go.transform.up();
+        CHECK_NEAR(f.x, 0.0, 1e-5); CHECK_NEAR(f.y, 0.0, 1e-5); CHECK_NEAR(f.z, -1.0, 1e-5);
+        CHECK_NEAR(r.x, 1.0, 1e-5); CHECK_NEAR(r.y, 0.0, 1e-5); CHECK_NEAR(r.z,  0.0, 1e-5);
+        CHECK_NEAR(u.x, 0.0, 1e-5); CHECK_NEAR(u.y, 1.0, 1e-5); CHECK_NEAR(u.z,  0.0, 1e-5);
+    }
+    { // Z-axis 90° rotation: right→+Y, up→-X, forward стабилен (-Z)
+        GameObject go;
+        go.transform.SetLocalRotation2D((float)(kPi / 2));
+        const Vec3 f = go.transform.forward();
+        const Vec3 r = go.transform.right();
+        const Vec3 u = go.transform.up();
+        CHECK_NEAR(f.z, -1.0, 1e-5);  // forward stable under Z-rotation
+        CHECK_NEAR(r.x,  0.0, 1e-5); CHECK_NEAR(r.y,  1.0, 1e-5);
+        CHECK_NEAR(u.x, -1.0, 1e-5); CHECK_NEAR(u.y,  0.0, 1e-5);
+    }
+    { // Unity-parity Quat::Euler (DEGREES) - идентично FromEuler в радианах
+        const Quat qA = Quat::Euler(0.0f, 0.0f, 90.0f);
+        const Quat qB = Quat::FromEuler(0.0f, 0.0f, (float)(kPi / 2));
+        CHECK_NEAR(qA.x, qB.x, 1e-5);
+        CHECK_NEAR(qA.y, qB.y, 1e-5);
+        CHECK_NEAR(qA.z, qB.z, 1e-5);
+        CHECK_NEAR(qA.w, qB.w, 1e-5);
+        // Vec3 overload идентичен скаляр-форме
+        const Quat qC = Quat::Euler(Vec3{ 30.0f, 60.0f, 90.0f });
+        const Quat qD = Quat::Euler(30.0f, 60.0f, 90.0f);
+        CHECK_NEAR(qC.x, qD.x, 1e-6);
+        CHECK_NEAR(qC.w, qD.w, 1e-6);
+    }
+    { // Unity-parity Quat::AngleAxis (DEGREES) ≡ FromAxisAngle в радианах
+        const Quat qA = Quat::AngleAxis(45.0f, Vec3{ 0, 0, 1 });
+        const Quat qB = Quat::FromAxisAngle(Vec3{ 0, 0, 1 }, (float)(kPi / 4));
+        CHECK_NEAR(qA.x, qB.x, 1e-5);
+        CHECK_NEAR(qA.y, qB.y, 1e-5);
+        CHECK_NEAR(qA.z, qB.z, 1e-5);
+        CHECK_NEAR(qA.w, qB.w, 1e-5);
+        // Применение к Transform - Unity идиома
+        GameObject go;
+        go.transform.SetRotation(Quat::Euler(0, 0, 30));
+        CHECK_NEAR(go.transform.Rotation2D(), 30.0f * 3.14159265358979323846 / 180.0, 1e-5);
     }
     { // Vec3-API preserve-z contract: SetPosition(Vec2) сохраняет z,
       // SetPosition(Vec3) перезаписывает z, SetZ() меняет только z.
