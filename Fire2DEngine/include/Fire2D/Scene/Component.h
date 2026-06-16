@@ -37,6 +37,13 @@ public:
     virtual void OnUpdate(float dt)      { (void)dt; }
     virtual void OnLateUpdate(float dt)  { (void)dt; }
 
+    // Runtime-enabled-флаг (Unity-parity). Чистый Component всегда enabled;
+    // Behaviour overrides и возвращает свой `enabled` поле. Scene::Update /
+    // FixedUpdate / LateUpdate skip'ает компонент когда IsEnabled() == false;
+    // RenderPositionOverride / RenderRotationOverride тоже skip'аются.
+    // См. Fire2D/Scene/Behaviour.h.
+    virtual bool IsEnabled() const { return true; }
+
     // Render-time position/rotation override. Default: nothing (return false).
     // Body-like components (Rigidbody2D, KinematicBody2D) переопределяют
     // чтобы вернуть **интерполированную world позицию** на render'е (lerp

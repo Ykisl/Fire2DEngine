@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
-#include "Fire2D/Scene/Component.h"
+#include "Fire2D/Scene/Behaviour.h"
 
 namespace Fire2D {
 
@@ -23,9 +23,10 @@ struct GraphicContext {
 // RectTransform + Graphic - два независимых компонента на GameObject'е:
 // первый задаёт прямоугольник, второй - что и как туда нарисовать.
 // Canvas обходит дерево, для каждого узла ищет Graphic и вызывает Render.
-class FIRE2D_EXPORT Graphic : public Component {
+class FIRE2D_EXPORT Graphic : public Behaviour {
 public:
-    bool enabled = true;
+    // `enabled` поле и IsEnabled() override - из Behaviour. Canvas::RenderNode
+    // пропускает Graphic с enabled == false (раньше поле было dead code).
 
     // Положить меш в подходящий батч контекста. rt уже найден Canvas'ом и
     // даёт final-rect/rotation/pivot/scale в canvas-pixel space.

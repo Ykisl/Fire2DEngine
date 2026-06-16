@@ -112,7 +112,7 @@ void Canvas::RenderNode(GameObject* node, GraphicContext& ctx) {
 
     if (auto* rt = node->GetComponent<RectTransform>()) {
         if (auto* g = node->GetComponent<Graphic>()) {
-            g->Render(*rt, ctx);
+            if (g->enabled) g->Render(*rt, ctx);  // Behaviour.enabled (Unity-parity)
         }
     }
     for (auto* child : node->GetChildren()) RenderNode(child, ctx);

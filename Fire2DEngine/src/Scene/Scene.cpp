@@ -45,6 +45,10 @@ void Scene::Update(float dt) {
         // Перед первым OnUpdate каждого компонента - его OnStart (Unity-style
         // per-component initialization; sibling-resolve безопасен здесь).
         obj->ForEachComponent([dt](Component& c) {
+            // Unity-parity: disabled Behaviour пропускается ДО OnStart и
+            // OnUpdate. Чистый Component (IsEnabled()==true всегда) тикает
+            // независимо - см. Component::IsEnabled / Behaviour.
+            if (!c.IsEnabled()) return;
             if (!c.m_Started) {
                 c.OnStart();
                 c.m_Started = true;
@@ -58,7 +62,10 @@ void Scene::Update(float dt) {
     // и другие "следователи" видят финальные позиции объектов этого кадра.
     for (auto& obj : m_Objects) {
         if (!obj->IsAlive() || !obj->m_Started) continue;
-        obj->ForEachComponent([dt](Component& c) { c.OnLateUpdate(dt); });
+        obj->ForEachComponent([dt](Component& c) {
+            if (!c.IsEnabled()) return;
+            c.OnLateUpdate(dt);
+        });
         obj->OnLateUpdate(dt);
     }
 
@@ -83,6 +90,7 @@ void Scene::FixedUpdate(float dt) {
         if (!obj->IsAlive() || !obj->m_Started) continue;
         obj->OnFixedUpdate(dt);  // script first (sets velocity / pending state)
         obj->ForEachComponent([dt](Component& c) {
+            if (!c.IsEnabled()) return;
             if (c.m_Started) c.OnFixedUpdate(dt);  // physics-like apply after
         });
     }

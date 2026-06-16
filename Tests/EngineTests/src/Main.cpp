@@ -27,6 +27,7 @@ int main(int, char**) {
     RunMathTests();
     RunColorTests();
     RunSceneGraphTests();
+    RunBehaviourTests();
     RunRendererTests();
     RunTilemapTests();
     RunIoTests();
