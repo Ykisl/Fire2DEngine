@@ -65,7 +65,7 @@ public:
         sr->texture = MakeCircle({ 1.0f, 0.4f, 0.1f, 1.0f });
         sr->size    = { 0.5f, 0.25f };
         transform.localPosition = { 0.7f, 0.0f, 0.0f }; // впереди игрока по X в его локальной системе
-        sortingLayer = 2;
+        sr->sortingLayer = 2;
     }
 };
 
@@ -77,7 +77,7 @@ public:
         auto* sr    = AddComponent<SpriteRenderer>();
         sr->texture = MakeCircle({ 1.0f, 0.9f, 0.2f, 1.0f });
         sr->size    = { 1.2f, 1.2f };
-        sortingLayer = 1;
+        sr->sortingLayer = 1;
 
         // Collider - триггер, будет ловить врагов при физ-шаге.
         AddComponent<CircleCollider>(0.6f);

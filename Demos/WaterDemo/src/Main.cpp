@@ -45,8 +45,8 @@ GameObject* SpawnQuad(Scene* sc, Vec2 pos, Vec2 size, Color col) {
 // вода исключает его из эффекта (чёткий "поверх воды"). layer повыше - поверх фона.
 SpriteRenderer* SpawnOccluderBlock(Scene* sc, Vec2 pos, Vec2 size, Color col) {
     auto* go = SpawnQuad(sc, pos, size, col);
-    go->sortingLayer = 10;
     auto* sr = go->GetComponent<SpriteRenderer>();
+    sr->sortingLayer = 10;
     sr->excludeFromPostFx = true;
     return sr;
 }
@@ -87,7 +87,7 @@ SpriteRenderer* SpawnAlphaOccluder(Scene* sc, Vec2 pos, float size,
     sr->color             = Color{ 0.85f, 0.45f, 0.30f, 1 };
     sr->excludeFromPostFx = true;
     sr->occluderAlphaTest = true;   // per-pixel (по кругу), не по quad'у
-    go->sortingLayer = 10;
+    sr->sortingLayer = 10;
     go->transform.SetPosition(pos);
     return sr;
 }

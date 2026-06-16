@@ -129,7 +129,8 @@ private:
     // m_Physics. Иначе - use-after-free.
     PhysicsWorld          m_Physics;
     Graphics::SpriteBatch m_Batch;
-    Graphics::LineBatch   m_LineBatch; // debug + LineRenderer'ы (overlay)
+    Graphics::LineBatch   m_SceneLineBatch; // мировые LineRenderer/ShapeRenderer (sorted-проход, ctx.Lines())
+    Graphics::LineBatch   m_LineBatch;      // Debug:: immediate overlay (флашится ПОСЛЕДНИМ, поверх всего)
     Application*          m_App = nullptr;
 
     std::vector<std::shared_ptr<GameObject>> m_Objects;

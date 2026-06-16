@@ -1,4 +1,5 @@
 #include "Fire2D/Tilemap/Tilemap.h"
+#include "Fire2D/Tilemap/TilemapRenderer.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Graphics/BaseCamera.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
@@ -16,7 +17,11 @@
 namespace Fire2D {
 using namespace Math;
 
-Tilemap::Tilemap(std::shared_ptr<Tileset> ts) : tileset(std::move(ts)) {}
+Tilemap::Tilemap(std::shared_ptr<Tileset> ts) : tileset(std::move(ts)) {
+    // Тайлмап рисуется через TilemapRenderer-компонент в общем sorted-проходе
+    // (дефолт: Background-queue 1000 + низкий sortingLayer → позади всего).
+    AddComponent<TilemapRenderer>();
+}
 
 // --- Chunk access ----------------------------------------------------------
 
@@ -1631,12 +1636,6 @@ void Tilemap::OnUpdate(float dt) {
 }
 
 // --- Render ----------------------------------------------------------------
-
-void Tilemap::OnPreRender() {
-    // LEGACY-shim (stage 4): прежний путь рисунка. Stage 5 заменит на
-    // TilemapRenderer-компонент в общем sorted-проходе Scene::Render.
-    DrawChunks(Graphics::MainCamera());
-}
 
 void Tilemap::DrawChunks(Graphics::BaseCamera* cam) {
     if (!tileset || !tileset->atlas) return;

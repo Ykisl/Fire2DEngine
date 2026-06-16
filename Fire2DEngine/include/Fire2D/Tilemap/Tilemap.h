@@ -180,11 +180,9 @@ public:
     // --- Lifecycle --------------------------------------------------------
     void OnUpdate(float dt) override;   // тикает OnTileUpdate у behavior тех TileDef, у кого WantsTick()
     // Рисует видимые чанки через переданную камеру (frustum-cull) своим atlas-
-    // батчем. Вызывается TilemapRenderer::Render в общем sorted-проходе. null cam → no-op.
+    // батчем. Вызывается TilemapRenderer::Render в общем sorted-проходе Scene::
+    // Render (тайлмап - первоклассный Renderer-компонент, не OnPreRender). null cam → no-op.
     void DrawChunks(Graphics::BaseCamera* cam);
-    // LEGACY-shim (stage 4): OnPreRender = DrawChunks(MainCamera()). Stage 5
-    // снимает его - тайлмап едет через TilemapRenderer-компонент.
-    void OnPreRender() override;
 
     // --- Loading ----------------------------------------------------------
     // Простой CSV: ряды \n, клетки ',' разделены. Пустая клетка = пусто или 0.

@@ -91,10 +91,9 @@ class FIRE2D_EXPORT GameObject {
 public:
     std::string name;
     Transform   transform;   // local поля + world getters/setters
-    // Unity-style sorting layer. Объекты сортируются по тройке
-    // (sortingLayer, SpriteRenderer.sortingOrder, Z или custom axis).
-    // Раньше называлось `layer`; HARD-renamed - alias'а нет.
-    int         sortingLayer = 0;
+    // ПРИМЕЧАНИЕ: sortingLayer/sortingOrder теперь живут на Renderer (Unity-
+    // parity), НЕ на GameObject. Сорт: (Renderer.sortingLayer, sortingOrder,
+    // Z или custom axis). Старый GameObject::sortingLayer удалён.
 
     // --- Компоненты --------------------------------------------------------
     template<typename T, typename... Args>
