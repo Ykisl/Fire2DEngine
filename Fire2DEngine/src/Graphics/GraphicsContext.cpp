@@ -41,6 +41,10 @@ void  SetRenderAlpha(float a) {
 }
 float RenderAlpha() { return s_RenderAlpha; }
 
+static Math::Mat4 s_ModelMatrix = Math::Mat4::Identity();
+void              SetModelMatrix(const Math::Mat4& m) { s_ModelMatrix = m; }
+const Math::Mat4& ModelMatrix()                       { return s_ModelMatrix; }
+
 // --- GPU Instancing -------------------------------------------------------
 
 void DrawMeshInstanced(Mesh& mesh, Material& material,

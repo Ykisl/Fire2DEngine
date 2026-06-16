@@ -275,6 +275,7 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
         data.u_CameraForward    = { cam->forward.x, cam->forward.y, cam->forward.z, 0.0f };
         data.u_CameraUp         = { cam->up.x,      cam->up.y,      cam->up.z,      0.0f };
         data.u_NearFarFovAspect = { cam->nearZ, cam->farZ, cam->fov, cam->Aspect() };
+        data.u_Model            = ModelMatrix();  // per-draw MODEL (MeshRenderer); identity иначе
         if (auto* ubo = EngineConstantsUbo()) {
             ubo->Update(&data, sizeof(data), 0);
             d->BindUniformBuffer(kEngineConstantsBinding, ubo);

@@ -56,6 +56,14 @@ FIRE2D_EXPORT float SmoothDeltaTime();
 FIRE2D_EXPORT void  SetRenderAlpha(float alpha);
 FIRE2D_EXPORT float RenderAlpha();
 
+// --- Per-draw MODEL matrix (Unity UNITY_MATRIX_M) -------------------------
+// Default identity. MeshRenderer ставит TRS объекта перед mesh->Draw, движок
+// пишет это в EngineConstants.u_Model в Shader::Bind, MeshRenderer сбрасывает в
+// identity после. Batched sprite/line (world-baked верты) u_Model игнорируют -
+// их шейдеры на него не ссылаются, и значение всё равно identity между мешами.
+FIRE2D_EXPORT void              SetModelMatrix(const Math::Mat4& m);
+FIRE2D_EXPORT const Math::Mat4& ModelMatrix();
+
 // --- GPU Instancing -------------------------------------------------------
 // Phase 2 (см. CLAUDE.md). Unity-parity static API.
 //

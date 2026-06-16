@@ -412,6 +412,7 @@ if(TARGET Fire2DShaderc)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/LinearPresent.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/MaskResolve.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Standard.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Mesh.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Refraction.shader)
 endif()
 

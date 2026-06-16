@@ -23,6 +23,7 @@
 #include <Fire2D/Graphics/SpriteBatch.h>
 #include <Fire2D/Graphics/Sprite.h>
 #include <Fire2D/Graphics/Texture.h>
+#include <Fire2D/Math/Mat4.h>
 #include <Fire2D/Math/Quat.h>
 #include <Fire2D/Math/Rect.h>
 
@@ -226,6 +227,58 @@ void RunSpriteWorldGeometryTest(RHI::IRenderDevice* device) {
     SetMainCamera(nullptr);
 }
 
+// MeshRenderer respects its GameObject transform via u_Model (EngineConstants,
+// per-draw MODEL matrix). Built-in Mesh shader умножает позицию на u_Model.
+// Проверка: квад с identity-model накрывает центр; с translation +2 по X (за
+// пределы ortho view-size 2) уезжает -> центр = фон. Регрессия: если u_Model не
+// доходит до шейдера, квад остался бы в центре в обоих случаях.
+void RunMeshModelMatrixTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    Test::Suite suite("MeshModelMatrix");
+
+    RHI::RenderTargetDesc rtd;
+    rtd.width = 64; rtd.height = 64;
+    rtd.colorFormat = RHI::PixelFormat::RGBA8;
+    rtd.hasDepth    = true;
+    auto rt = device->CreateRenderTarget(rtd);
+    CHECK(rt != nullptr);
+    if (!rt) return;
+    device->BindRenderTarget(rt.get());
+
+    BaseCamera cam(2.0f);   // ortho, view height 2 -> мир y in [-1,1]
+    cam.SetViewport(rtd.width, rtd.height);
+    cam.MakeMain();
+
+    auto mesh = Primitives::Quad(Math::Rect{ -0.5f, -0.5f, 1.0f, 1.0f }, Color::White());
+    auto mat  = std::make_shared<Material>(BuiltinShaders::Mesh());
+    mat->SetColor("_Tint", Color::White());
+
+    auto drawAt = [&](const Math::Mat4& model) {
+        device->SetClearColor(Color{ 0.0f, 0.0f, 0.0f, 1.0f });
+        device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
+        SetModelMatrix(model);            // движок пишет в EngineConstants.u_Model на Bind
+        mesh->Draw(*mat);
+        SetModelMatrix(Math::Mat4::Identity());
+    };
+    auto redAt = [&](int x, int y) -> uint8_t {
+        uint8_t p[4] = { 0, 0, 0, 0 };
+        device->ReadPixelsRGBA8(x, y, 1, 1, p);
+        return p[0];
+    };
+    const int cx = rtd.width / 2, cy = rtd.height / 2;
+
+    // identity model → квад в origin → центр накрыт.
+    drawAt(Math::Mat4::Identity());
+    CHECK_MSG(redAt(cx, cy) > 128, "mesh at identity u_Model should cover center");
+
+    // translate +2 по X → квад уезжает за вид → центр = фон (u_Model применился).
+    drawAt(Math::Mat4::Translation(Math::Vec3{ 2.0f, 0.0f, 0.0f }));
+    CHECK_MSG(redAt(cx, cy) < 128, "u_Model translation must move the mesh off-center");
+
+    device->BindRenderTarget(nullptr);
+    SetMainCamera(nullptr);
+}
+
 } // namespace
 
 int main(int, char**) {
@@ -253,6 +306,7 @@ int main(int, char**) {
     RunDepthClearTest(device.get());
     RunSceneColorBlitTest(device.get());
     RunSpriteWorldGeometryTest(device.get());
+    RunMeshModelMatrixTest(device.get());
 
     // Teardown: GPU-ресурсы (rt/mesh/material) уже умерли в RunDepthClearTest
     // пока контекст жив; теперь снимаем device-current, гасим device, потом окно.

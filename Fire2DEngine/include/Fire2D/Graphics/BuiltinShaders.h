@@ -50,6 +50,12 @@ FIRE2D_EXPORT std::shared_ptr<Shader> SDFText(const RHI::VertexLayout& vertexLay
 // ZTest LEqual, CullBack).
 FIRE2D_EXPORT std::shared_ptr<Shader> Standard();
 
+// Одиночный (НЕ-instanced) 3D-меш для MeshRenderer'а: VS умножает на u_Model
+// (per-draw MODEL, который MeshRenderer ставит из transform объекта) затем
+// u_ViewProj - настоящая world-space геометрия. Vertex layout = standard Vertex.
+// Opaque (ZWrite On, ZTest LEqual, Cull Back). Контраст со Standard (instancing).
+FIRE2D_EXPORT std::shared_ptr<Shader> Mesh();
+
 // Per-object refraction/water (transparent bucket). Сэмплит scene-color grab
 // `_SceneColor` (снимок opaque-прохода за объектом) с волновым смещением =
 // рефракция + опциональное planar-отражение. Требует

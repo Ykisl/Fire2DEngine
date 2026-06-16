@@ -33,6 +33,7 @@ using Math::Vec4;
 //       float4   u_CameraForward;   // xyz=forward, w=pad (Unity-like 3D pipeline)
 //       float4   u_CameraUp;        // xyz=up, w=pad
 //       float4   u_NearFarFovAspect;// x=near, y=far, z=fovY (rad), w=aspect
+//       float4x4 u_Model;           // per-draw MODEL (MeshRenderer); identity иначе
 //   };
 //
 // Любое изменение layout'а ломает совместимость с уже скомпилированными
@@ -52,11 +53,12 @@ struct EngineConstantsLayout {
     Vec4 u_CameraForward      {};   // offset 352 (16 bytes) - 3D-camera forward.xyz
     Vec4 u_CameraUp           {};   // offset 368 (16 bytes) - 3D-camera up.xyz
     Vec4 u_NearFarFovAspect   {};   // offset 384 (16 bytes) - (near, far, fovY, aspect)
-    // total 400 bytes
+    Mat4 u_Model              {};   // offset 400 (64 bytes) - per-draw MODEL (Unity UNITY_MATRIX_M)
+    // total 464 bytes
 };
 
-static_assert(sizeof(EngineConstantsLayout) == 400,
-              "EngineConstants layout must be exactly 400 bytes for std140");
+static_assert(sizeof(EngineConstantsLayout) == 464,
+              "EngineConstants layout must be exactly 464 bytes for std140");
 static_assert(offsetof(EngineConstantsLayout, u_InvViewProj) == 288,
               "u_InvViewProj must be at offset 288 (zero std140 padding)");
 static_assert(offsetof(EngineConstantsLayout, u_CameraForward) == 352,
@@ -65,6 +67,8 @@ static_assert(offsetof(EngineConstantsLayout, u_CameraUp) == 368,
               "u_CameraUp must be at offset 368");
 static_assert(offsetof(EngineConstantsLayout, u_NearFarFovAspect) == 384,
               "u_NearFarFovAspect must be at offset 384");
+static_assert(offsetof(EngineConstantsLayout, u_Model) == 400,
+              "u_Model must append at offset 400");
 
 // Binding point - то же значение, что Fire2DShaderc записал в шейдер.
 inline constexpr uint32_t kEngineConstantsBinding   = 0;

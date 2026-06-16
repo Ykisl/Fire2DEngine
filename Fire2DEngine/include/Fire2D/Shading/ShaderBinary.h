@@ -93,7 +93,11 @@ inline constexpr char     kShaderBinaryMagic[8] = { 'F','2','D','S','H','A','D',
 //     этих .fgs изменился (stride 32->36). EngineConstants НЕ менялся (400 б).
 //     SDF_Text по-прежнему float2 (отдельный VertexSDFText с weight). Все v10
 //     .fgs/.fres - перекукить (Fire2DShaderc; in-tree rebuild регенерит сам).
-inline constexpr uint32_t kShaderBinaryVersion  = 11;
+// v12: u_Model (per-draw MODEL matrix, Unity UNITY_MATRIX_M) appended to
+//     EngineConstants (offset 400, 400->464 байт) - MeshRenderer теперь уважает
+//     transform объекта. Batched sprite/line (world-baked verts) пишут identity.
+//     Все .fgs/.fres - перекукить (in-tree rebuild регенерит сам).
+inline constexpr uint32_t kShaderBinaryVersion  = 12;
 
 // Под какую платформу скомпилирован blob. Один pass может нести blob'ы под
 // несколько targets - runtime выбирает соответствующий своему IRenderDevice.

@@ -96,6 +96,7 @@ std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSourc
     o << "    float4   u_CameraForward;\n";    // xyz = forward, w = pad (3D-camera direction)
     o << "    float4   u_CameraUp;\n";         // xyz = up,      w = pad (3D-camera up)
     o << "    float4   u_NearFarFovAspect;\n"; // (near, far, fovY rad, aspect) - perspective metadata
+    o << "    column_major float4x4 u_Model;\n"; // per-draw MODEL (MeshRenderer); identity для batched sprite/line
     o << "};\n\n";
 
     // -------------------------------------------------------------------

@@ -43,11 +43,13 @@ void RunPostProcessTests() {
     // static_assert в заголовке уже гейтит компиляцию; дублируем рантайм-CHECK
     // как явную регрессию на размер/offset.
     // v10 (Phase 1 3D-pipeline): + u_CameraForward/Up/NearFarFovAspect = 400 байт.
-    CHECK(sizeof(Graphics::EngineConstantsLayout) == 400);
+    // v12: + u_Model (per-draw MODEL, MeshRenderer) @ offset 400 = 464 байт.
+    CHECK(sizeof(Graphics::EngineConstantsLayout) == 464);
     CHECK(offsetof(Graphics::EngineConstantsLayout, u_InvViewProj)      == 288);
     CHECK(offsetof(Graphics::EngineConstantsLayout, u_CameraForward)    == 352);
     CHECK(offsetof(Graphics::EngineConstantsLayout, u_CameraUp)         == 368);
     CHECK(offsetof(Graphics::EngineConstantsLayout, u_NearFarFovAspect) == 384);
+    CHECK(offsetof(Graphics::EngineConstantsLayout, u_Model)            == 400);
 
     // ---------- BaseCamera::InverseViewProjection round-trip ----------
     // Сетка конфигов: position / rotation / zoom / aspect.
