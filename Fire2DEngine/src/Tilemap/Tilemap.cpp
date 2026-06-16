@@ -1633,11 +1633,16 @@ void Tilemap::OnUpdate(float dt) {
 // --- Render ----------------------------------------------------------------
 
 void Tilemap::OnPreRender() {
+    // LEGACY-shim (stage 4): прежний путь рисунка. Stage 5 заменит на
+    // TilemapRenderer-компонент в общем sorted-проходе Scene::Render.
+    DrawChunks(Graphics::MainCamera());
+}
+
+void Tilemap::DrawChunks(Graphics::BaseCamera* cam) {
     if (!tileset || !tileset->atlas) return;
+    if (!cam) return;
 
     // Видимая область камеры - frustum culling по чанкам.
-    auto* cam = Graphics::MainCamera();
-    if (!cam) return;
     Rect visible = cam->VisibleWorldBounds();
 
     const float ts = tileset->tileSize;

@@ -39,6 +39,7 @@ set(FIRE2D_SOURCES
     src/Audio/MidiTrack.cpp
     src/Tilemap/Tileset.cpp
     src/Tilemap/Tilemap.cpp
+    src/Tilemap/TilemapRenderer.cpp
     src/Tilemap/TilemapCollider.cpp
     src/Scene/Scene.cpp
     src/Scene/Renderer.cpp

@@ -14,6 +14,8 @@
 #include <utility>
 #include <vector>
 
+namespace Fire2D::Graphics { class BaseCamera; }
+
 namespace Fire2D {
 using namespace Math;
 
@@ -177,7 +179,11 @@ public:
 
     // --- Lifecycle --------------------------------------------------------
     void OnUpdate(float dt) override;   // тикает OnTileUpdate у behavior тех TileDef, у кого WantsTick()
-    // Tilemap рисуется в OnPreRender - ПОД спрайтами персонажей.
+    // Рисует видимые чанки через переданную камеру (frustum-cull) своим atlas-
+    // батчем. Вызывается TilemapRenderer::Render в общем sorted-проходе. null cam → no-op.
+    void DrawChunks(Graphics::BaseCamera* cam);
+    // LEGACY-shim (stage 4): OnPreRender = DrawChunks(MainCamera()). Stage 5
+    // снимает его - тайлмап едет через TilemapRenderer-компонент.
     void OnPreRender() override;
 
     // --- Loading ----------------------------------------------------------
