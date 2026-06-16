@@ -2,7 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Math/Rect.h"
-#include "Fire2D/Scene/Behaviour.h"
+#include "Fire2D/Scene/Component.h"
 
 #include <memory>
 
@@ -25,14 +25,18 @@ namespace Fire2D {
 // **sortingLayer/sortingOrder живут ЗДЕСЬ** (Unity-parity: на рендерере, не на
 // GameObject). Объект может нести несколько рендереров (напр. SpriteRenderer +
 // LineRenderer), и каждый сортируется независимо по своим полям.
-class FIRE2D_EXPORT Renderer : public Behaviour {
+class FIRE2D_EXPORT Renderer : public Component {
 public:
     // Coarse bucket внутри сорта; меньше = дальше (Unity sortingLayerID).
     int  sortingLayer = 0;
     // Fine-grain порядок внутри одного sortingLayer (Unity sortingOrder).
     int  sortingOrder = 0;
-    // `enabled` поле и IsEnabled() override - из Behaviour (Unity-parity).
-    // Scene::Render пропускает рендерер с enabled == false автоматически.
+    // Свой enabled-флаг (Unity-parity: Renderer наследует Component напрямую,
+    // НЕ Behaviour - у Renderer/Collider/Rigidbody/ParticleSystem в Unity
+    // отдельные `enabled` поля, не через Behaviour). Override IsEnabled()
+    // ниже гарантирует что Scene::Update/Render skip'аются единообразно.
+    bool enabled = true;
+    bool IsEnabled() const override { return enabled; }
 
     // sharedMaterial - источник renderQueue (Unity Renderer.sharedMaterial).
     // null → дефолт типа (3000, Transparent). У SpriteRenderer это ещё и кастом-
