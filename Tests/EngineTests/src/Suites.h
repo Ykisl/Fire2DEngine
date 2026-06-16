@@ -17,6 +17,7 @@ void RunBehaviourTests();   // Behaviour : Component (Unity-parity) - IsEnabled(
 void RunGameObjectActiveTests(); // GameObject.SetActive / activeSelf / activeInHierarchy cascade
 void RunManagerTests();     // Unity-like manager-based dispatch: ComponentList + 4 managers + Register/Unregister/OnEnable/OnDisable
 void RunRendererTests();    // Renderer base: name-hiding pin, sort defaults, RenderQueue, polymorphic collect
+void RunSpriteGeometryTests(); // Sprite real world-space geometry: Quat offset->real Z + perspectiveStrength defaults
 void RunTilemapTests();     // GridToWorld/WorldToGrid, LoadFromGrid Y-flip, chunk storage
 void RunSpriteAnimTests();  // SpriteAnimation + SpriteAnimator advance
 void RunAnimatorTests();    // Animator FSM

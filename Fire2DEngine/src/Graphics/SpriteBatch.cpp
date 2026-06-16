@@ -258,46 +258,65 @@ void SpriteBatch::Draw(const Sprite& s) {
     const Vec2 tr = {  s.size.x - pivot.x,   s.size.y - pivot.y  };
     const Vec2 tl = { -pivot.x,              s.size.y - pivot.y  };
 
-    Vec2 pBL, pBR, pTR, pTL;
+    // Углы quad'а - Vec3 (per-corner Z). Спрайт - настоящий world-space quad-меш
+    // (Unity-parity): углы строятся в мире, проекцию делает реальная камера
+    // (u_ViewProj в Sprite-шейдере, ortho или perspective).
+    Vec3 cBL, cBR, cTR, cTL;
 
+    const Math::Quat& q   = s.rotation;
+    const float       spZ = s.position.z;
     // Quat fast-path detection. q.x == q.y == 0 → чистый Z-rotation (либо
     // identity если ещё и z==0). Доминирующий случай для 2D-сцен.
-    const Math::Quat& q = s.rotation;
     const bool pureZ = (q.x == 0.0f && q.y == 0.0f);
 
     if (pureZ) {
         // Pure-Z (включая identity): cos/sin из quat-компонент напрямую через
         // double-angle: q = (0, 0, sin(θ/2), cos(θ/2)) → cos(θ) = w²-z²,
         // sin(θ) = 2wz. Никакого std::cos/sin вообще. Identity (z=0, w=1) →
-        // c=1, sn=0 → чистый translate.
+        // c=1, sn=0 → чистый translate. Z плоский (= spZ) - 2D в XY-плоскости.
         const float c  = q.w * q.w - q.z * q.z;
         const float sn = 2.0f * q.w * q.z;
-        auto xform = [&](Vec2 p) -> Vec2 {
+        auto xform = [&](Vec2 p) -> Vec3 {
             return { c * p.x - sn * p.y + s.position.x,
-                     sn * p.x + c * p.y + s.position.y };
+                     sn * p.x + c * p.y + s.position.y,
+                     spZ };
         };
-        pBL = xform(bl);
-        pBR = xform(br);
-        pTR = xform(tr);
-        pTL = xform(tl);
-    } else {
-        // Full 3D path: Quat применяется к каждому углу как Vec3{x, y, sprite.z}.
-        // Результат - rotated.xy + perspective divide по rotated.z. translate
-        // финально по sprite.position.xy.
+        cBL = xform(bl);
+        cBR = xform(br);
+        cTR = xform(tr);
+        cTL = xform(tl);
+    } else if (s.perspectiveStrength > 0.0f) {
+        // LEGACY opt-in (perspectiveStrength > 0): camera-agnostic CPU fake-
+        // perspective divide для дешёвого card-flip/coin-spin под ORTHO-камерой.
+        // Плоский Z (= spZ). Байт-идентично прежнему поведению. Дефолт ps=0 →
+        // этот путь НЕ берётся (см. ветку ниже - настоящая 3D-геометрия).
         const float ps = s.perspectiveStrength;
-        const float spZ = s.position.z;
-        auto project3D = [&](Vec2 p) -> Vec2 {
+        auto project3D = [&](Vec2 p) -> Vec3 {
             const Vec3 local{ p.x, p.y, spZ };
             const Vec3 rot   = q * local;   // Quat::operator*(Vec3) - rotate
             float denom = 1.0f + rot.z * ps;
             if (denom < 0.05f) denom = 0.05f;
             const float f = 1.0f / denom;
-            return { rot.x * f + s.position.x, rot.y * f + s.position.y };
+            return { rot.x * f + s.position.x, rot.y * f + s.position.y, spZ };
         };
-        pBL = project3D(bl);
-        pBR = project3D(br);
-        pTR = project3D(tr);
-        pTL = project3D(tl);
+        cBL = project3D(bl);
+        cBR = project3D(br);
+        cTR = project3D(tr);
+        cTL = project3D(tl);
+    } else {
+        // НАСТОЯЩАЯ world-space 3D-геометрия (дефолт, Unity SpriteRenderer):
+        // угол = position + q * localOffset, с реальным per-vertex Z. Камера
+        // (u_ViewProj) сама даёт перспективу/foreshorten под любым ракурсом -
+        // поворот спрайта И поворот камеры складываются корректно. Никакого
+        // CPU-фейка. local offset берётся в плоскости спрайта (z=0).
+        auto world3D = [&](Vec2 p) -> Vec3 {
+            const Vec3 rot = q * Vec3{ p.x, p.y, 0.0f };
+            return { rot.x + s.position.x, rot.y + s.position.y, rot.z + spZ };
+        };
+        cBL = world3D(bl);
+        cBR = world3D(br);
+        cTR = world3D(tr);
+        cTL = world3D(tl);
     }
 
     // uvRect интерпретируется в **top-down V** convention (engine-wide):
@@ -326,15 +345,16 @@ void SpriteBatch::Draw(const Sprite& s) {
     // (SpriteRenderer/particles/tilemap/scene все идут сюда). Toggle OFF → no-op.
     const Fire2D::Color col = ColorPipeline::ToRender(s.color);
 
-    // Vertex z = s.position.z. Под Unity-like 3D pipeline: opaque depth-sort и
-    // perspective-камера видят настоящую глубину; на legacy 2D (z=0 default)
-    // - идентично прежнему 2D-поведению.
-    const float vz = s.position.z;
+    // Углы несут собственный Z (per-vertex). Pure-Z/legacy путь → плоский Z=spZ
+    // (как раньше); настоящая 3D-геометрия → реальный Z от поворота. Depth-sort
+    // (Scene::Render) сортирует по transform.position().z (центр спрайта) -
+    // Unity-parity painter-sort; opaque-материал (zwrite on) разрешает overlap
+    // per-pixel на GPU.
     Vertex* v = &m_VertCPU[m_Count * 4];
-    v[0] = { Vec3{ pBL.x, pBL.y, vz }, { u0, vBot }, col };
-    v[1] = { Vec3{ pBR.x, pBR.y, vz }, { u1, vBot }, col };
-    v[2] = { Vec3{ pTR.x, pTR.y, vz }, { u1, vTop }, col };
-    v[3] = { Vec3{ pTL.x, pTL.y, vz }, { u0, vTop }, col };
+    v[0] = { cBL, { u0, vBot }, col };
+    v[1] = { cBR, { u1, vBot }, col };
+    v[2] = { cTR, { u1, vTop }, col };
+    v[3] = { cTL, { u0, vTop }, col };
     ++m_Count;
 }
 

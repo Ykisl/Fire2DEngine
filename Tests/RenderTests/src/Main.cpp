@@ -20,6 +20,10 @@
 #include <Fire2D/Graphics/Mesh.h>
 #include <Fire2D/Graphics/Primitives.h>
 #include <Fire2D/Graphics/BaseCamera.h>
+#include <Fire2D/Graphics/SpriteBatch.h>
+#include <Fire2D/Graphics/Sprite.h>
+#include <Fire2D/Graphics/Texture.h>
+#include <Fire2D/Math/Quat.h>
 #include <Fire2D/Math/Rect.h>
 
 #include <cstdint>
@@ -153,6 +157,75 @@ void RunSceneColorBlitTest(RHI::IRenderDevice* device) {
     device->BindRenderTarget(nullptr);
 }
 
+// Спрайт - НАСТОЯЩАЯ world-space геометрия (Unity SpriteRenderer), а не screen-
+// locked карточка. SpriteBatch строит угол = position + rotation*offset с реальным
+// per-vertex Z; проекцию делает камера (u_ViewProj). Проверка под ПЕРСПЕКТИВНОЙ
+// камерой: identity-спрайт накрывает off-center пиксель; yaw=90° делает quad
+// edge-on (реальный 3D-поворот) → ширина коллапсирует → тот же пиксель = фон.
+// Регрессия: если бы углы игнорировали поворот (плоский always), спрайт не
+// сколлапсировал бы.
+void RunSpriteWorldGeometryTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    Test::Suite suite("SpriteWorldGeometry");
+
+    RHI::RenderTargetDesc rtd;
+    rtd.width = 64; rtd.height = 64;
+    rtd.colorFormat = RHI::PixelFormat::RGBA8;
+    rtd.hasDepth    = true;
+    auto rt = device->CreateRenderTarget(rtd);
+    CHECK(rt != nullptr);
+    if (!rt) return;
+    device->BindRenderTarget(rt.get());
+
+    // Перспективная камера: смотрит на origin вдоль -Z с расстояния 5.
+    BaseCamera cam(2.0f);
+    cam.projectionType = BaseCamera::ProjectionType::Perspective;
+    cam.fov        = 60.0f * 3.14159265f / 180.0f;
+    cam.nearZ      = 0.1f;
+    cam.farZ       = 100.0f;
+    cam.position3D = { 0.0f, 0.0f, 5.0f };
+    cam.forward    = { 0.0f, 0.0f, -1.0f };
+    cam.up         = { 0.0f, 1.0f, 0.0f };
+    cam.SetViewport(rtd.width, rtd.height);
+    cam.MakeMain();
+
+    auto white = Texture::White();
+    auto drawSprite = [&](const Math::Quat& rot) {
+        device->SetClearColor(Color{ 0.0f, 0.0f, 0.0f, 1.0f });
+        device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
+        SpriteBatch batch(16);
+        batch.Begin();
+        Sprite s;
+        s.texture  = white;
+        s.position = { 0.0f, 0.0f, 0.0f };
+        s.size     = { 3.0f, 3.0f };       // на расстоянии 5 покрывает ~центр ±52%
+        s.color    = Color::White();
+        s.rotation = rot;
+        batch.Draw(s);
+        batch.End();
+    };
+    auto redAt = [&](int x, int y) -> uint8_t {
+        uint8_t p[4] = { 0, 0, 0, 0 };
+        device->ReadPixelsRGBA8(x, y, 1, 1, p);
+        return p[0];
+    };
+
+    const int cx = rtd.width / 2, cy = rtd.height / 2;
+
+    // 1. Identity: широкий quad накрывает off-center пиксель (cx+12).
+    drawSprite(Math::Quat::Identity());
+    CHECK_MSG(redAt(cx + 12, cy) > 128,
+              "identity sprite should cover an off-center pixel under perspective camera");
+
+    // 2. Yaw 90deg: настоящая 3D-геометрия → edge-on → ширина ~0 → off-center фон.
+    drawSprite(Math::Quat::FromAxisAngle(Math::Vec3{ 0.0f, 1.0f, 0.0f }, 1.5707963f));
+    CHECK_MSG(redAt(cx + 12, cy) < 128,
+              "yaw=90 sprite must collapse edge-on (real world-space geometry, not screen-locked)");
+
+    device->BindRenderTarget(nullptr);
+    SetMainCamera(nullptr);
+}
+
 } // namespace
 
 int main(int, char**) {
@@ -179,6 +252,7 @@ int main(int, char**) {
 
     RunDepthClearTest(device.get());
     RunSceneColorBlitTest(device.get());
+    RunSpriteWorldGeometryTest(device.get());
 
     // Teardown: GPU-ресурсы (rt/mesh/material) уже умерли в RunDepthClearTest
     // пока контекст жив; теперь снимаем device-current, гасим device, потом окно.

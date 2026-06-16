@@ -31,6 +31,7 @@ int main(int, char**) {
     RunGameObjectActiveTests();
     RunManagerTests();
     RunRendererTests();
+    RunSpriteGeometryTests();
     RunTilemapTests();
     RunIoTests();
     RunShaderBinaryTests();

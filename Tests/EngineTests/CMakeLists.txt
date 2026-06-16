@@ -9,6 +9,7 @@ add_executable(TestEngine
     src/GameObjectActiveTests.cpp
     src/ManagerTests.cpp
     src/RendererTests.cpp
+    src/SpriteGeometryTests.cpp
     src/TilemapTests.cpp
     src/IoTests.cpp
     src/ShaderBinaryTests.cpp

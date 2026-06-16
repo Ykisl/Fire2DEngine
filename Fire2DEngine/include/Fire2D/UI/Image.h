@@ -30,8 +30,9 @@ public:
     // UI-эффектов:
     //   rt->SetRotation(Quat::Euler(0, 90, 0))   // card flip Y
     //   rt->SetRotation2D(angleRad)              // 2D logo spin
-    // perspectiveStrength - см. SpriteRenderer.
-    float      perspectiveStrength = 1.0f;
+    // perspectiveStrength - см. SpriteRenderer. 0 (дефолт) = настоящая 3D-
+    // геометрия; >0 = legacy ortho fake-divide.
+    float      perspectiveStrength = 0.0f;
 
     // Удобный shortcut для sprite из atlas'а - копирует texture + uvRect
     // одним вызовом. Чаще всего пара с Assets::GetSprite("name").

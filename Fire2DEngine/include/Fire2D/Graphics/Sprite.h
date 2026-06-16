@@ -76,12 +76,14 @@ struct Sprite {
     // требовала бы alpha-тест pass, что сломало бы no-shader-change инвариант).
     bool excludeFromPostFx = false;
 
-    // perspectiveStrength: 0 = orthographic (параллельная проекция, "плоский"
-    // поворот, identical to ortho-card-flip), >0 = perspective с cheap divide
-    // `factor = 1 / (1 + rotatedZ * perspectiveStrength)`. Типично 0.5..1.5 -
-    // приятный card-flip / coin-spin эффект. Применяется только если rotation
-    // имеет X/Y компоненты (full 3D); для pure-Z fast-path не нужен.
-    float perspectiveStrength = 1.0f;
+    // perspectiveStrength: 0 (ДЕФОЛТ) = настоящая world-space 3D-геометрия -
+    // углы строятся в мире (position + rotation*offset, реальный per-vertex Z),
+    // перспективу/foreshorten даёт сама камера (u_ViewProj) под любым ракурсом
+    // (Unity SpriteRenderer). >0 = LEGACY camera-agnostic CPU fake-divide
+    // `1/(1 + rotatedZ * ps)` для дешёвого card-flip под ORTHO (плоский Z, НЕ
+    // учитывает поворот камеры). Только если rotation имеет X/Y компоненты;
+    // для pure-Z/identity fast-path не нужен.
+    float perspectiveStrength = 0.0f;
 };
 
 } // namespace Fire2D::Graphics

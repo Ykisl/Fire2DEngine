@@ -88,10 +88,11 @@ public:
     // SpriteBatch fast-path: identity / pure-Z (zero overhead). General 3D
     // Quat - cheap perspective divide через perspectiveStrength.
     //
-    // perspectiveStrength - 0 = orthographic ("плоский" 3D-turn), 1.0 (default) =
-    // приятный perspective для card-flip / coin-spin. Применяется только когда
-    // rotation имеет X/Y компоненты (не нужен для pure-Z).
-    float perspectiveStrength = 1.0f;
+    // perspectiveStrength - 0 (ДЕФОЛТ) = настоящая world-space 3D-геометрия
+    // (камера через u_ViewProj сама даёт перспективу под любым ракурсом, Unity
+    // SpriteRenderer); >0 = LEGACY camera-agnostic ortho fake-divide для дешёвого
+    // card-flip. Применяется только когда rotation имеет X/Y (не нужен для pure-Z).
+    float perspectiveStrength = 0.0f;
 
     // enabled / sortingLayer / sortingOrder / material - НАСЛЕДУЮТСЯ от Renderer.
     // Сорт Scene::Render: (sortingLayer, sortingOrder, transform.position.z OR
