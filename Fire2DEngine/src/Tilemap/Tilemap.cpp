@@ -17,9 +17,16 @@
 namespace Fire2D {
 using namespace Math;
 
-Tilemap::Tilemap(std::shared_ptr<Tileset> ts) : tileset(std::move(ts)) {
+Tilemap::Tilemap(std::shared_ptr<Tileset> ts) : tileset(std::move(ts)) {}
+
+void Tilemap::OnInit() {
     // Тайлмап рисуется через TilemapRenderer-компонент в общем sorted-проходе
     // (дефолт: Background-queue 1000 + низкий sortingLayer → позади всего).
+    //
+    // AddComponent ЗДЕСЬ (OnInit), НЕ в конструкторе: в ctor m_Scene ещё
+    // nullptr, поэтому Renderer::OnAttach не смог бы зарегистрировать рендерер
+    // в RendererManager сцены - тайлы молча не рисовались бы (а физика на том
+    // же tilemap работала бы). Тот же паттерн, что у ParticleSystem/Canvas.
     AddComponent<TilemapRenderer>();
 }
 

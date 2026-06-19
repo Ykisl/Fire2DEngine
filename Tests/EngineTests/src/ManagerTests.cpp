@@ -25,6 +25,11 @@
 #include <Fire2D/Scene/RendererManager.h>
 #include <Fire2D/Scene/Scene.h>
 #include <Fire2D/Scene/SpriteRenderer.h>
+#include <Fire2D/Tilemap/Tilemap.h>
+#include <Fire2D/Tilemap/TilemapRenderer.h>
+#include <Fire2D/Tilemap/Tileset.h>
+
+#include <memory>
 
 #include <algorithm>
 #include <vector>
@@ -313,5 +318,21 @@ void RunManagerTests() {
         CHECK(scene.FixedBehaviourMgr().Size() == 0);
         CHECK(scene.LateBehaviourMgr().Size() == 0);
         CHECK(scene.RendererMgr().Size() == 0);
+    }
+
+    // 12. Renderer, добавленный самим GameObject'ом при Instantiate (как Tilemap
+    //     добавляет TilemapRenderer), РЕГИСТРИРУЕТСЯ в RendererManager.
+    //     Регрессия: Tilemap добавлял рендерер в КОНСТРУКТОРЕ, где
+    //     GetScene()==nullptr → RegisterIntoManager молча пропускалась → тайлы
+    //     не рисовались, хотя физика (TilemapCollider, добавляется ПОСЛЕ
+    //     Instantiate) работала. Фикс: AddComponent перенесён в Tilemap::OnInit
+    //     (как у ParticleSystem/Canvas). Renderer обязан быть в Active().
+    {
+        Scene scene;
+        auto* map = scene.Instantiate<Tilemap>(std::make_shared<Tileset>());
+        auto* tr  = map->GetComponent<TilemapRenderer>();
+        CHECK(tr != nullptr);                                   // рендерер добавлен
+        CHECK(ContainsPointer(scene.RendererMgr().Active(),
+                              static_cast<Renderer*>(tr)));     // и ЗАРЕГИСТРИРОВАН
     }
 }

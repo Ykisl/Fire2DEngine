@@ -179,6 +179,10 @@ public:
     void NotifyStay (int x, int y, GameObject* other);
 
     // --- Lifecycle --------------------------------------------------------
+    // OnInit (Awake): добавляет дочерний TilemapRenderer. ЗДЕСЬ, не в ctor -
+    // в конструкторе m_Scene ещё nullptr и рендерер не зарегистрировался бы
+    // в RendererManager (тайлы молча не рисовались бы). См. Tilemap.cpp.
+    void OnInit() override;
     void OnUpdate(float dt) override;   // тикает OnTileUpdate у behavior тех TileDef, у кого WantsTick()
     // Рисует видимые чанки через переданную камеру (frustum-cull) своим atlas-
     // батчем. Вызывается TilemapRenderer::Render в общем sorted-проходе Scene::
