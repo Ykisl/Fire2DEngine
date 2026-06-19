@@ -14,9 +14,16 @@ namespace Fire2D::RHI {
 struct RenderTargetDesc {
     uint32_t       width  = 0;
     uint32_t       height = 0;
+    // PixelFormat::Unknown -> color attachment'а НЕТ (colorless target, напр.
+    // depth-only grab). drawbuffer/readbuffer выставляются в NONE.
     PixelFormat    colorFormat = PixelFormat::RGBA8;
     bool           hasDepth    = false;     // 24-bit depth renderbuffer
     bool           hasStencil  = false;     // 8-bit (если hasDepth - depth24-stencil8)
+    // depthAsTexture: depth/stencil-аттачмент - SAMPLEABLE текстура
+    // (Depth24Stencil8) вместо renderbuffer'а, доступна через DepthTexture()
+    // для сэмпла в шейдере (Unity _CameraDepthTexture). Требует hasDepth.
+    // Несовместимо с MSAA (sampleCount>1). Backend без поддержки -> depth RB.
+    bool           depthAsTexture = false;
     // 1 = без MSAA (color → текстура напрямую).
     // 2/4/8 = MSAA renderbuffer; перед sampling требуется Resolve() через
     // BlitRenderTarget - color blittится в обычную texture.
@@ -40,7 +47,13 @@ public:
     // Color attachment как обычная текстура - её можно отдать в Material
     // через SetTexture для последующего sampling. Для MSAA RT это resolve-
     // текстура; данные обновляются вызовом Resolve() в IRenderDevice.
+    // nullptr для colorless target'а (RenderTargetDesc::colorFormat == Unknown).
     virtual ITexture* ColorTexture() const = 0;
+
+    // Sampleable depth/stencil attachment как текстура (только если RT создан с
+    // depthAsTexture). nullptr иначе (depth - renderbuffer / нет depth). Сэмпл
+    // в шейдере даёт depth в .r. Используется DepthGrab -> _CameraDepthTexture.
+    virtual ITexture* DepthTexture() const { return nullptr; }
 
     // Backend-непрозрачный handle depth/stencil буфера (GL renderbuffer id и
     // т.п.). Нужен CreateRenderTargetSharingDepthStencil чтобы прикрепить тот

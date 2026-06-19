@@ -154,6 +154,13 @@ public:
     // не даёт grab (caller трактует как "scene-color нет" → флэт-тинт).
     virtual void BlitColor(IRenderTarget* src, IRenderTarget* dst) { (void)src; (void)dst; }
 
+    // Копирует DEPTH из src в dst (glBlitFramebuffer GL_DEPTH_BUFFER_BIT,
+    // NEAREST). Для DepthGrab -> _CameraDepthTexture: снимок opaque-depth в
+    // sampleable depth-текстуру между Pass1/Pass2. ТРЕБОВАНИЯ GL: совпадающие
+    // depth-форматы (оба Depth24Stencil8) и РАЗМЕРЫ (scaling depth-blit запрещён).
+    // Default no-op - backend без depth-blit'а не даёт depth (шейдер берёт "far").
+    virtual void BlitDepth(IRenderTarget* src, IRenderTarget* dst) { (void)src; (void)dst; }
+
     // --- Readback ---------------------------------------------------------
     // Читает прямоугольник пикселей color-attachment'а ТЕКУЩЕГО bound
     // framebuffer (RT через BindRenderTarget, либо backbuffer) в out как RGBA8

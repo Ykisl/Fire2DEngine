@@ -152,6 +152,8 @@ static GLTextureFormat ToGLTextureFormat(PixelFormat f) {
         case PixelFormat::RGBA8_SRGB: return { GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE };
         case PixelFormat::RGBA16F: return { GL_RGBA16F,  GL_RGBA, GL_HALF_FLOAT };
         case PixelFormat::RGBA32F: return { GL_RGBA32F,  GL_RGBA, GL_FLOAT };
+        case PixelFormat::Depth24Stencil8:
+            return { GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8 };
         default:                   return { GL_RGBA8,    GL_RGBA, GL_UNSIGNED_BYTE };
     }
 }
@@ -481,6 +483,7 @@ static uint32_t BppForPixelFormatGL(RHI::PixelFormat f) {
         case RHI::PixelFormat::RGBA8_SRGB: return 4;
         case RHI::PixelFormat::RGBA16F: return 8;
         case RHI::PixelFormat::RGBA32F: return 16;
+        case RHI::PixelFormat::Depth24Stencil8: return 4; // RT-only (initialData=null)
         default:                         return 0;
     }
 }
@@ -657,22 +660,32 @@ std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTarget(const RenderTarge
     const GLsizei S = (GLsizei)(desc.sampleCount > 1 ? desc.sampleCount : 1);
     const bool   msaa = S > 1;
 
+    // colorless: depth-only target (PixelFormat::Unknown) - напр. DepthGrab.
+    const bool colorless = (desc.colorFormat == PixelFormat::Unknown);
+    // depthAsTexture: sampleable depth/stencil текстура (single-sample only;
+    // MSAA depth-текстуры не поддержаны - падаем на RB).
+    const bool depthAsTex = desc.depthAsTexture && !msaa && (desc.hasDepth || desc.hasStencil);
+
     // Resolve-texture (для MSAA - конечный output, для non-MSAA - color прямой).
-    TextureDesc colorDesc{};
-    colorDesc.width     = desc.width;
-    colorDesc.height    = desc.height;
-    colorDesc.format    = desc.colorFormat;
-    colorDesc.minFilter = desc.filter;
-    colorDesc.magFilter = desc.filter;
-    colorDesc.wrapU     = desc.wrap;
-    colorDesc.wrapV     = desc.wrap;
-    colorDesc.debugName = desc.debugName;
-    auto colorTex = CreateTexture(colorDesc);
-    if (!colorTex) {
-        FIRE2D_ERROR("GLES3Device::CreateRenderTarget: color texture creation failed");
-        return nullptr;
+    std::unique_ptr<ITexture> colorTex;
+    GLuint colorTexHandle = 0;
+    if (!colorless) {
+        TextureDesc colorDesc{};
+        colorDesc.width     = desc.width;
+        colorDesc.height    = desc.height;
+        colorDesc.format    = desc.colorFormat;
+        colorDesc.minFilter = desc.filter;
+        colorDesc.magFilter = desc.filter;
+        colorDesc.wrapU     = desc.wrap;
+        colorDesc.wrapV     = desc.wrap;
+        colorDesc.debugName = desc.debugName;
+        colorTex = CreateTexture(colorDesc);
+        if (!colorTex) {
+            FIRE2D_ERROR("GLES3Device::CreateRenderTarget: color texture creation failed");
+            return nullptr;
+        }
+        colorTexHandle = static_cast<GLES3Texture*>(colorTex.get())->Handle();
     }
-    const GLuint colorTexHandle = static_cast<GLES3Texture*>(colorTex.get())->Handle();
 
     // Главный FBO. Если MSAA - color = multisample renderbuffer; иначе сразу
     // прикрепляем texture.
@@ -681,7 +694,13 @@ std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTarget(const RenderTarge
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 
     GLuint colorRb = 0;
-    if (msaa) {
+    if (colorless) {
+        // FBO без color attachment - явно отключаем draw/read color buffer
+        // (иначе depth-only FBO неполноценен на части драйверов).
+        const GLenum none = GL_NONE;
+        glDrawBuffers(1, &none);
+        glReadBuffer(GL_NONE);
+    } else if (msaa) {
         glGenRenderbuffers(1, &colorRb);
         glBindRenderbuffer(GL_RENDERBUFFER, colorRb);
         // Формат MSAA-renderbuffer'а ДОЛЖЕН совпадать с resolve-текстурой
@@ -697,9 +716,28 @@ std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTarget(const RenderTarge
                                 GL_TEXTURE_2D, colorTexHandle, 0);
     }
 
-    // Опциональный depth(+stencil) - multisample если MSAA.
+    // Depth/stencil: sampleable текстура (depthAsTexture) ИЛИ renderbuffer.
     GLuint depthRb = 0;
-    if (desc.hasDepth || desc.hasStencil) {
+    std::unique_ptr<ITexture> depthTex;
+    if (depthAsTex) {
+        TextureDesc dd{};
+        dd.width = desc.width; dd.height = desc.height;
+        dd.format    = PixelFormat::Depth24Stencil8;
+        dd.minFilter = TextureFilter::Nearest;   // depth - point-sample (LINEAR не гарантирован)
+        dd.magFilter = TextureFilter::Nearest;
+        dd.wrapU = TextureWrap::ClampToEdge; dd.wrapV = TextureWrap::ClampToEdge;
+        dd.debugName = desc.debugName;
+        depthTex = CreateTexture(dd);
+        if (!depthTex) {
+            FIRE2D_ERROR("GLES3Device::CreateRenderTarget: depth texture creation failed");
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glDeleteFramebuffers(1, &fbo);
+            return nullptr;
+        }
+        const GLuint dh = static_cast<GLES3Texture*>(depthTex.get())->Handle();
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
+                                GL_TEXTURE_2D, dh, 0);
+    } else if (desc.hasDepth || desc.hasStencil) {
         glGenRenderbuffers(1, &depthRb);
         glBindRenderbuffer(GL_RENDERBUFFER, depthRb);
         const GLenum fmt = desc.hasStencil ? GL_DEPTH24_STENCIL8 : GL_DEPTH_COMPONENT24;
@@ -715,7 +753,7 @@ std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTarget(const RenderTarge
         if (depthRb)  glDeleteRenderbuffers(1, &depthRb);
         if (colorRb)  glDeleteRenderbuffers(1, &colorRb);
         glDeleteFramebuffers(1, &fbo);
-        return nullptr;
+        return nullptr;   // colorTex/depthTex авто-удаляются (unique_ptr)
     }
 
     // Resolve FBO - только для MSAA. Привязывает обычную (single-sample) texture
@@ -741,7 +779,8 @@ std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTarget(const RenderTarge
 
     return std::make_unique<GLES3RenderTarget>(
         fbo, resolveFbo, colorRb, depthRb, std::move(colorTex),
-        desc.width, desc.height, (uint32_t)S);
+        desc.width, desc.height, (uint32_t)S, /*ownsDepthRb=*/true,
+        std::move(depthTex));
 }
 
 std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTargetSharingDepthStencil(
@@ -852,6 +891,22 @@ void GLES3Device::BlitColor(IRenderTarget* src, IRenderTarget* dst) {
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, d->Handle());
     glBlitFramebuffer(0, 0, sw, sh, 0, 0, dw, dh, GL_COLOR_BUFFER_BIT,
                       (sw == dw && sh == dh) ? GL_NEAREST : GL_LINEAR);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void GLES3Device::BlitDepth(IRenderTarget* src, IRenderTarget* dst) {
+    if (!src || !dst) return;
+    auto* s = static_cast<GLES3RenderTarget*>(src);
+    auto* d = static_cast<GLES3RenderTarget*>(dst);
+    const GLint sw = (GLint)s->Width(), sh = (GLint)s->Height();
+    const GLint dw = (GLint)d->Width(), dh = (GLint)d->Height();
+    // Depth-blit: ТОЛЬКО GL_NEAREST, размеры обязаны совпадать (scaling depth
+    // запрещён спекой), depth-форматы src/dst обязаны совпадать (оба
+    // DEPTH24_STENCIL8 - см. EnsureSceneRT depthMode + DepthGrab). Не совпали ->
+    // GL_INVALID_OPERATION (тихо игнорируется, depth остаётся пустым).
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, s->Handle());
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, d->Handle());
+    glBlitFramebuffer(0, 0, sw, sh, 0, 0, dw, dh, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 

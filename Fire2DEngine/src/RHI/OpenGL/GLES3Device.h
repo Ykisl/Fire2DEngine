@@ -56,6 +56,7 @@ public:
     void BindRenderTarget(IRenderTarget* rt) override;
     void ResolveRenderTarget(IRenderTarget* rt) override;
     void BlitColor(IRenderTarget* src, IRenderTarget* dst) override;
+    void BlitDepth(IRenderTarget* src, IRenderTarget* dst) override;
     void ReadPixelsRGBA8(uint32_t x, uint32_t y, uint32_t w, uint32_t h, void* out) override;
     bool ReadPixelsFromTarget(IRenderTarget* rt, uint32_t x, uint32_t y,
                               uint32_t w, uint32_t h, void* out) override;

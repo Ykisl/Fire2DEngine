@@ -25,6 +25,10 @@ static std::shared_ptr<Texture> s_SceneColor;
 void SetSceneColorTexture(std::shared_ptr<Texture> tex) { s_SceneColor = std::move(tex); }
 const std::shared_ptr<Texture>& SceneColorTexture()     { return s_SceneColor; }
 
+static std::shared_ptr<Texture> s_CameraDepth;
+void SetCameraDepthTexture(std::shared_ptr<Texture> tex) { s_CameraDepth = std::move(tex); }
+const std::shared_ptr<Texture>& CameraDepthTexture()     { return s_CameraDepth; }
+
 void  SetFrameDeltaTime(float dt) {
     if (dt > 0.0f) {
         s_LastDt   = dt;

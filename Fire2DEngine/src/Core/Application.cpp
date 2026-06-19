@@ -483,6 +483,7 @@ void Application::RenderOnly() {
     ctx.postStack      = &m_PostStack;
     ctx.postFxMask     = &m_PostFxMask;
     ctx.sceneColorGrab = &m_SceneColorGrab;
+    ctx.depthGrab      = &m_DepthGrab;
     ctx.host           = this;
     m_Pipeline.Render(ctx);
 
@@ -519,6 +520,7 @@ bool Application::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFm
     // RT размера scene-RT, тоже сбрасываем на resize/смене формата.
     m_PostFxMask.Invalidate();
     m_SceneColorGrab.Invalidate();
+    m_DepthGrab.Invalidate();
 
     Graphics::RenderTextureOptions o;
     o.colorFormat = colorFmt;                      // linear → RGBA8_SRGB; non-linear+post → RGBA8

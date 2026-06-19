@@ -23,8 +23,9 @@ std::shared_ptr<RenderTexture> RenderTexture::Create(
     desc.width       = width;
     desc.height      = height;
     desc.colorFormat = opts.colorFormat;
-    desc.hasDepth    = opts.hasDepth;
-    desc.hasStencil  = opts.hasStencil;
+    desc.hasDepth       = opts.hasDepth;
+    desc.hasStencil     = opts.hasStencil;
+    desc.depthAsTexture = opts.depthAsTexture;
     desc.sampleCount = opts.sampleCount;
     desc.filter      = opts.filter;
     desc.wrap        = opts.wrap;
@@ -64,6 +65,14 @@ std::shared_ptr<Texture> RenderTexture::AsTexture() const {
     // Create - единственный путь), поэтому shared_from_this валиден.
     return Texture::FromBorrowedHandle(
         m_Target->ColorTexture(),
+        const_cast<RenderTexture*>(this)->shared_from_this());
+}
+
+std::shared_ptr<Texture> RenderTexture::DepthAsTexture() const {
+    if (!m_Target || !m_Target->DepthTexture()) return nullptr;
+    // Тот же anchor-через-shared_from_this контракт, что и AsTexture (см. выше).
+    return Texture::FromBorrowedHandle(
+        m_Target->DepthTexture(),
         const_cast<RenderTexture*>(this)->shared_from_this());
 }
 

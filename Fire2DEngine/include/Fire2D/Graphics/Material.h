@@ -83,12 +83,18 @@ public:
 
     // Unity-style render queue. Scene::Render партиционирует объекты по
     // renderQueue: <2500 = Opaque (front-to-back, ztest+zwrite), >=2500 =
-    // Transparent (back-to-front, ztest-only). Default 3000 (Transparent) -
-    // чтобы существующие материалы вели себя как до миграции (painter-sort,
-    // depth-write выкл - стандарт 2D). Геометрия без material (legacy/Tilemap/
-    // ShapeRenderer и т.п.) тоже считается Transparent.
+    // Transparent (back-to-front, ztest-only).
+    //
+    // Дефолт -1 = "БРАТЬ ИЗ ШЕЙДЕРА" (Unity material.renderQueue=-1): RenderQueue()
+    // возвращает queue из `tags { "Queue" = ... }` шейдера (Sprite/Line/SDF =
+    // Transparent, Mesh/Standard = Geometry, нет тега → Geometry). Явный
+    // SetRenderQueue(q>=0) перебивает на инстанс; SetRenderQueue(-1) - вернуть к
+    // шейдеру. Геометрия без material (legacy/Tilemap fallback) - см. Renderer.
     void SetRenderQueue(int q) { m_RenderQueue = q; }
-    int  RenderQueue() const   { return m_RenderQueue; }
+    int  RenderQueue() const {
+        return m_RenderQueue >= 0 ? m_RenderQueue
+                                  : (m_Shader ? m_Shader->RenderQueue() : 2000);
+    }
 
     // Сколько pass'ов у шейдера. Для single-pass = 1.
     uint32_t PassCount() const;
@@ -137,10 +143,10 @@ private:
     // решения "снимать ли scene-color". НЕ влияет на renderQueue-партиционирование.
     bool                            m_GrabsSceneColor = false;
 
-    // Unity-style render queue (см. SetRenderQueue). Default 3000 (Transparent)
-    // - совместимость с существующими 2D-материалами под новый 3-bucket Scene::
-    // Render. Чистое int-поле, не участвует в UBO.
-    int                             m_RenderQueue = 3000;
+    // Unity-style render queue override (см. SetRenderQueue/RenderQueue).
+    // -1 = "из шейдера" (Unity material.renderQueue=-1 дефолт); >=0 = явный
+    // override на инстанс. Чистое int-поле, не участвует в UBO.
+    int                             m_RenderQueue = -1;
 };
 
 } // namespace Fire2D::Graphics

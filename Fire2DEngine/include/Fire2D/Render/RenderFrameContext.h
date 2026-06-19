@@ -13,6 +13,7 @@ namespace Fire2D::Graphics {
     class PostProcessStack;
     class PostFxMask;
     class SceneColorGrab;
+    class DepthGrab;
 }
 
 namespace Fire2D::Render {
@@ -30,6 +31,7 @@ struct RenderFrameContext {
     Graphics::PostProcessStack*  postStack      = nullptr;  // &m_PostStack (config владеет App)
     Graphics::PostFxMask*        postFxMask     = nullptr;  // &m_PostFxMask
     Graphics::SceneColorGrab*    sceneColorGrab = nullptr;  // &m_SceneColorGrab
+    Graphics::DepthGrab*         depthGrab      = nullptr;  // &m_DepthGrab (_CameraDepthTexture)
     IRenderHost*                 host           = nullptr;  // platform-хуки (present/overlay/capture/sceneRT)
 };
 

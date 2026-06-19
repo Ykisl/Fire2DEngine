@@ -4,9 +4,13 @@
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Core/Log.h"
 
+#include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <string>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace Fire2D::Graphics {
@@ -20,6 +24,38 @@ namespace {
 std::unordered_set<std::string>& GlobalKeywords() {
     static std::unordered_set<std::string> s;
     return s;
+}
+
+// Unity-parity render-queue из `tags { "Queue" = ... }`: именованные очереди +
+// оффсет ("Geometry+10") + сырой int. НЕТ тега → Geometry(2000) (Unity-дефолт,
+// opaque). Граница opaque/transparent в Scene::Render - 2500.
+int ParseRenderQueue(const std::unordered_map<std::string, std::string>& tags) {
+    auto it = tags.find("Queue");
+    if (it == tags.end()) return 2000;          // нет тега → Geometry (Unity)
+    const std::string& raw = it->second;
+
+    std::string name = raw;
+    int offset = 0;
+    const size_t op = raw.find_first_of("+-");
+    if (op != std::string::npos) {
+        name   = raw.substr(0, op);
+        offset = std::atoi(raw.c_str() + op);   // "+10" / "-10"
+    }
+    // trim пробелы у имени
+    while (!name.empty() && (name.front() == ' ' || name.front() == '\t')) name.erase(name.begin());
+    while (!name.empty() && (name.back()  == ' ' || name.back()  == '\t')) name.pop_back();
+
+    std::string lo;
+    lo.reserve(name.size());
+    for (char c : name) lo += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+    if (lo == "background")  return 1000 + offset;
+    if (lo == "geometry")    return 2000 + offset;
+    if (lo == "alphatest")   return 2450 + offset;
+    if (lo == "transparent") return 3000 + offset;
+    if (lo == "overlay")     return 4000 + offset;
+    // Сырой int ("2000") или неизвестное имя → Geometry-дефолт.
+    return name.empty() ? 2000 : std::atoi(name.c_str());
 }
 
 // Глобальное время процесса в секундах. Заполняется в Shader::Bind для UBO
@@ -83,6 +119,7 @@ std::shared_ptr<Shader> Shader::FromBinary(
     s->m_MaterialFields  = subShader.passes[0].materialFields;
     s->m_Samplers        = subShader.passes[0].samplers;
     s->m_Properties      = asset.properties;
+    s->m_RenderQueue     = ParseRenderQueue(subShader.tags);  // Unity Queue-тег → int
 
     for (size_t passIdx = 0; passIdx < subShader.passes.size(); ++passIdx) {
         const auto& pass = subShader.passes[passIdx];
@@ -189,6 +226,7 @@ bool Shader::ReloadPipelines(const Shading::ShaderAsset& asset) {
     m_MaterialFields      = std::move(fresh->m_MaterialFields);
     m_Samplers            = std::move(fresh->m_Samplers);
     m_Properties          = std::move(fresh->m_Properties);
+    m_RenderQueue         = fresh->m_RenderQueue;
     return true;
 }
 

@@ -36,6 +36,11 @@ void PostBlitter::Blit(const std::shared_ptr<Texture>& src,
     // иначе при транзиентном пропадании маски (был кадр с маской → стал без)
     // материал держал бы текстуру прошлого кадра (stale mask).
     mat.SetTexture("_PostFxMask", mask ? mask : Texture::Black(), 1);
+    // _CameraDepthTexture (Unity) для post-fx по глубине (fog/outline/DoF).
+    // Глобал ставит RenderPipeline после opaque-grab'а; тот же bind-by-name
+    // контракт. Дефолт "far" = White (depth 1.0). unit 2.
+    const auto& camDepth = CameraDepthTexture();
+    mat.SetTexture("_CameraDepthTexture", camDepth ? camDepth : Texture::White(), 2);
     m_Quad->Draw(mat);                          // passthrough VS → fullscreen
     dst.Resolve();                              // MSAA resolve; no-op для samples=1
 }

@@ -1,4 +1,4 @@
-#include "Fire2D/Scene/RenderLayerMask.h"
+#include "Fire2D/Graphics/RenderLayerMask.h"
 
 #include "Fire2D/Core/Log.h"
 

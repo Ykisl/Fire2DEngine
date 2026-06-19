@@ -24,6 +24,8 @@ set(FIRE2D_SOURCES
     src/Graphics/RenderTexture.cpp
     src/Graphics/ReadbackResult.cpp
     src/Graphics/SceneColorGrab.cpp
+    src/Graphics/DepthGrab.cpp
+    src/Graphics/RenderLayerMask.cpp
     src/Graphics/PostProcess/PostBlitter.cpp
     src/Graphics/PostProcess/PostFxMask.cpp
     src/Graphics/PostProcess/PostProcessContext.cpp
@@ -47,7 +49,6 @@ set(FIRE2D_SOURCES
     src/Tilemap/TilemapCollider.cpp
     src/Scene/Scene.cpp
     src/Scene/Camera.cpp
-    src/Scene/RenderLayerMask.cpp
     src/Scene/Behaviour.cpp
     src/Scene/BehaviourManager.cpp
     src/Scene/FixedBehaviourManager.cpp
@@ -143,6 +144,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/Texture.h
     include/Fire2D/Graphics/RenderTexture.h
     include/Fire2D/Graphics/SceneColorGrab.h
+    include/Fire2D/Graphics/DepthGrab.h
     include/Fire2D/Graphics/PostProcess/PostEffect.h
     include/Fire2D/Graphics/PostProcess/MaterialEffect.h
     include/Fire2D/Graphics/PostProcess/PostProcessContext.h

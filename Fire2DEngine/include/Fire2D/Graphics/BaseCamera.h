@@ -3,6 +3,7 @@
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/CameraClearFlags.h"
 #include "Fire2D/Graphics/Color.h"
+#include "Fire2D/Graphics/RenderLayerMask.h"
 #include "Fire2D/Math/Math.h"
 #include <cmath>
 #include <cstdint>
@@ -63,14 +64,13 @@ public:
     Vec2                 transparencySortAxis = { 0.0f, 1.0f }; // XY-плоскость (CustomAxis)
 
     // --- Видимость: Unity Camera.cullingMask ------------------------------
-    // 32-битная маска видимых рендер-слоёв (бит i выставлен => Renderer с
-    // renderLayer==i рисуется этой камерой). Default 0xFFFFFFFF = ВСЕ слои =>
-    // byte-identical (фильтр - no-op). Scene::Render читает это с MainCamera
-    // (== рендеримая камера, инвариант RenderPipeline) и скипает рендереры вне
-    // маски. Raw uint32 (не RenderLayerMask) - Graphics не зависит от Scene-слоя;
-    // RenderLayerMask неявно конвертится в uint32 на стороне присваивания:
+    // Набор видимых рендер-слоёв: бит i выставлен => Renderer с renderLayer==i
+    // рисуется этой камерой. Дефолт Everything() = ВСЕ слои => фильтр no-op
+    // (byte-identical). Scene::Render читает это с MainCamera (== рендеримая
+    // камера, инвариант RenderPipeline) и скипает рендереры вне маски через
+    // cullingMask.Includes(renderLayer):
     //   cam->cullingMask = ~RenderLayerMask::GetMask({ "UI" });   // всё кроме UI
-    std::uint32_t cullingMask = 0xFFFFFFFFu;
+    RenderLayerMask cullingMask = RenderLayerMask::Everything();
 
     // --- Common controls (оба режима) -------------------------------------
     Vec2  position = { 0.0f, 0.0f };
@@ -121,6 +121,18 @@ public:
     //     ПРОЗРАЧНОГО композит-target'а - SolidColor + backgroundColor = {r,g,b,0}.
     CameraClearFlags clearFlags      = CameraClearFlags::SolidColor;
     Fire2D::Color    backgroundColor = Fire2D::Color::Black();
+
+    // Unity Camera.depthTextureMode. Запрашивает заполнение `_CameraDepthTexture`
+    // - снимок opaque-depth (после Pass1) в sampleable depth-текстуру, доступную
+    // И transparent-материалам (soft particles, вода), И post-fx (fog/outline/
+    // DoF). None (дефолт) = не генерится (нулевая цена - byte-identical).
+    // RenderPipeline форсит scene→RT с depth+stencil когда != None и делает
+    // DepthGrab в m_OnAfterOpaque. Линеаризация в шейдере - LinearEyeDepth/
+    // Linear01Depth (Fire2DShaderc инжектит из u_NearFarFovAspect; формула
+    // backend-независима - window-depth не зависит от clip-convention).
+    // v1: только Depth. Расширяемо до DepthNormals/MotionVectors (Unity).
+    enum class DepthTextureMode { None, Depth };
+    DepthTextureMode depthTextureMode = DepthTextureMode::None;
 
     // Override проекционной матрицы (Unity Camera.projectionMatrix /
     // CalculateObliqueMatrix). Когда задан - Projection() возвращает его вместо
@@ -265,7 +277,9 @@ public:
                  sn * vx +  c * vy + position.y };
     }
 
-    // Мировые → экранные (пиксели, Y-вниз). Ortho-only сегодня.
+    // Мировые → экранные (пиксели, Y-вниз). Vec2-плоскостная сокращёнка для
+    // 2D ortho-сцен (rotation/zoom вокруг Z). Для perspective / глубины бери
+    // Vec3-перегрузку WorldToScreen(Vec3) ниже (Unity WorldToScreenPoint).
     Vec2 WorldToScreen(Vec2 world) const {
         const Vec2 rel = world - position;
         const float c = std::cos(-rotation), sn = std::sin(-rotation);
@@ -277,6 +291,47 @@ public:
         const float ndcY = vy / hh;
         return {        (ndcX + 1.0f) * 0.5f * (float)m_ViewportW,
                  (1.0f - ndcY)        * 0.5f * (float)m_ViewportH };
+    }
+
+    // --- Vec3 (полный 3D, Unity ScreenToWorldPoint / WorldToScreenPoint) ----
+    // Движок 3D-готов (perspective). Эти версии работают в ОБОИХ режимах и
+    // несут глубину; Vec2-перегрузки выше - 2D-плоскостная сокращёнка.
+
+    // Мир (Vec3) → экран: x,y = пиксели (Y-вниз), z = ДИСТАНЦИЯ от камеры в
+    // мировых единицах вдоль forward (Unity WorldToScreenPoint.z). Корректно в
+    // ortho И perspective (через ViewProjection + View). z < 0 = за камерой.
+    Vec3 WorldToScreen(Vec3 world) const {
+        const Vec4 wp4  = { world.x, world.y, world.z, 1.0f };
+        const Vec4 clip = ViewProjection() * wp4;
+        const float invW = clip.w != 0.0f ? 1.0f / clip.w : 1.0f;   // ortho: w == 1
+        const float ndcX = clip.x * invW;
+        const float ndcY = clip.y * invW;
+        // Глубина = дистанция вдоль взгляда. Камера смотрит вдоль -Z в
+        // view-пространстве, поэтому точка перед камерой имеет view.z < 0.
+        const float dist = -(View() * wp4).z;
+        return {        (ndcX + 1.0f) * 0.5f * (float)m_ViewportW,
+                 (1.0f - ndcY)        * 0.5f * (float)m_ViewportH,
+                 dist };
+    }
+
+    // Экран (Vec3) → мир: x,y = пиксели (Y-вниз), z = ДИСТАНЦИЯ от камеры в
+    // мировых единицах (Unity ScreenToWorldPoint). Возвращает мировую точку,
+    // которая проецируется в (x,y) и лежит на расстоянии z от камеры вдоль
+    // forward. Round-trip с WorldToScreen(Vec3). Корректно в ortho И perspective.
+    Vec3 ScreenToWorld(Vec3 screen) const {
+        const Ray  r   = RayFromScreen(Vec2{ screen.x, screen.y });
+        const Vec3 fwd = Normalize(forward);
+        // Позиция камеры в мире: perspective → position3D; ortho → камера
+        // отодвинута на position3D.z вдоль -Z над плоскостью (position.xy).
+        const Vec3 camOrigin = (projectionType == ProjectionType::Perspective)
+            ? position3D
+            : Vec3{ position.x, position.y, position3D.z };
+        const float denom = Dot(r.direction, fwd);
+        // Луч параллелен плоскости камеры (вырожденный случай) → отдаём origin.
+        if (std::fabs(denom) < 1e-6f) return r.origin;
+        // Точка на луче, чья проекция на forward = screen.z (дистанция от камеры).
+        const float t = (screen.z - Dot(r.origin - camOrigin, fwd)) / denom;
+        return r.origin + r.direction * t;
     }
 
     // 3D-ray из экранной точки в мир - под perspective: origin = camera 3D-pos,

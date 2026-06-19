@@ -37,6 +37,14 @@ bool NeedsInstanceConstants(std::string_view passSource) {
         || passSource.find("InstanceConstants") != std::string_view::npos;
 }
 
+// Inject LinearEyeDepth/Linear01Depth - только если pass их зовёт (depth-эффекты:
+// soft particles, fog, outline). Зависят лишь от u_NearFarFovAspect (всегда в
+// EngineConstants), не от текстуры - можно ставить в prefix.
+bool NeedsCameraDepthHelpers(std::string_view passSource) {
+    return passSource.find("LinearEyeDepth") != std::string_view::npos
+        || passSource.find("Linear01Depth") != std::string_view::npos;
+}
+
 std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSource) {
     std::ostringstream o;
 
@@ -98,6 +106,36 @@ std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSourc
     o << "    float4   u_NearFarFovAspect;\n"; // (near, far, fovY rad, aspect) - perspective metadata
     o << "    column_major float4x4 u_Model;\n"; // per-draw MODEL (MeshRenderer); identity для batched sprite/line
     o << "};\n\n";
+
+    // -------------------------------------------------------------------
+    // _CameraDepthTexture линеаризация (Unity LinearEyeDepth/Linear01Depth).
+    // Условный инжект - только если pass их зовёт. Зависят лишь от
+    // u_NearFarFovAspect (near, far). Шейдер сам сэмплит `_CameraDepthTexture`
+    // (raw window-depth d in [0,1]) и зовёт LinearEyeDepth(d).
+    //
+    // BACKEND-НЕЗАВИСИМО (НЕ RHI-leak): сэмпл depth-текстуры - это window-depth
+    // d in [0,1] на ЛЮБОМ бэкенде (depth-range всегда [0,1]), и для данной eye-
+    // дистанции window-depth ТОЖДЕСТВЕНЕН при GL [-1,1] и D3D/Vulkan/Metal [0,1]
+    // клипе - NDC-диапазоны разные, но depth-range нормализует их в общий [0,1]
+    // (d = f(dist-n)/((f-n)dist) в обоих). Поэтому формула - чистая функция
+    // near/far, без clip-convention. Допущение: NON-reversed projection (d=0 у
+    // near, d=1 у far) - инвариант обоих режимов Mat4::Perspective, не backend-
+    // quirk. (Reversed-Z для precision потребовал бы CPU-считанный ZBufferParams.)
+    // Perspective-проекция (для ortho глубина уже линейна).
+    // -------------------------------------------------------------------
+    if (NeedsCameraDepthHelpers(passSource)) {
+        o << "// Eye-space distance (мир. ед.) из sampled window-depth d in [0,1].\n";
+        o << "// Backend-независимо (см. инжектор): чистая функция near/far, без NDC-convention.\n";
+        o << "float LinearEyeDepth(float d) {\n";
+        o << "    float n = u_NearFarFovAspect.x; float f = u_NearFarFovAspect.y;\n";
+        o << "    return (n * f) / (f - d * (f - n));\n";
+        o << "}\n";
+        o << "// Линейная глубина [0,1]: 0 = near plane, 1 = far plane.\n";
+        o << "float Linear01Depth(float d) {\n";
+        o << "    float n = u_NearFarFovAspect.x; float f = u_NearFarFovAspect.y;\n";
+        o << "    return (LinearEyeDepth(d) - n) / max(f - n, 1e-6);\n";
+        o << "}\n\n";
+    }
 
     // -------------------------------------------------------------------
     // Material properties (non-texture) → cbuffer MaterialConstants (b1)

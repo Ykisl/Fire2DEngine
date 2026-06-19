@@ -14,6 +14,8 @@ enum class PixelFormat : uint8_t {
     RGBA8_SRGB, // 4-канальный 8-bit, данные в sRGB (GPU линеаризует на сэмпле)
     RGBA16F,  // 4-канальный half-float (HDR)
     RGBA32F,  // 4-канальный full-float (данные, HDR)
+    Depth24Stencil8, // sampleable depth(24)+stencil(8) текстура; сэмпл -> .r = depth [0,1]
+                     // (Unity _CameraDepthTexture). COMPARE_MODE=NONE (не shadow).
 };
 
 enum class TextureFilter : uint8_t {

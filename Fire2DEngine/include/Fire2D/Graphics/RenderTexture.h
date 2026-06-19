@@ -11,9 +11,14 @@
 namespace Fire2D::Graphics {
 
 struct RenderTextureOptions {
+    // PixelFormat::Unknown -> colorless (нет color attachment; напр. depth-only
+    // grab). AsTexture() тогда null - бери DepthAsTexture().
     RHI::PixelFormat   colorFormat = RHI::PixelFormat::RGBA8;
     bool               hasDepth    = false;
     bool               hasStencil  = false;
+    // depth/stencil как SAMPLEABLE текстура (Depth24Stencil8) -> DepthAsTexture().
+    // Требует hasDepth, несовместимо с MSAA. См. RHI RenderTargetDesc.
+    bool               depthAsTexture = false;
     // 1 = без anti-aliasing. 2/4/8 = MSAA. После окончания отрисовки в RT
     // нужно вызвать Resolve() перед использованием AsTexture в шейдере.
     uint32_t           sampleCount = 1;
@@ -61,6 +66,12 @@ public:
     // НЕ хранится внутри RT → нет self-cycle (иначе RT никогда не освобождался
     // бы - утечка FBO/текстур на каждое пересоздание, напр. resize).
     std::shared_ptr<Texture> AsTexture() const;
+
+    // Sampleable depth/stencil attachment как Graphics::Texture (только если RT
+    // создан с depthAsTexture). null иначе. Сэмпл даёт raw depth в .r (Unity
+    // _CameraDepthTexture) - линеаризуй LinearEyeDepth/Linear01Depth в шейдере.
+    // Тот же anchor-lifetime контракт, что у AsTexture (view держит RT живым).
+    std::shared_ptr<Texture> DepthAsTexture() const;
 
     // --- CPU readback (project-callable; движок сам НЕ вызывает) -------------
     // Синхронно читает цвет RT в RGBA8 top-down PixelReadback. Для MSAA авто-

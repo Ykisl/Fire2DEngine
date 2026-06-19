@@ -152,6 +152,11 @@ void SpriteBatch::Flush() {
         // размера). Та же логика, что у _PostFxMask в PostBlitter.
         const auto& sceneColor = SceneColorTexture();
         mat->SetTexture("_SceneColor", sceneColor ? sceneColor : Texture::Black(), 1);
+        // _CameraDepthTexture (Unity): opaque-depth для soft particles / depth-
+        // fog. Тот же контракт (bind-by-name, no-op без сэмплера). Дефолт "far"
+        // = White (depth 1.0 → ничто не ближе). unit 2 (0=_MainTex, 1=_SceneColor).
+        const auto& camDepth = CameraDepthTexture();
+        mat->SetTexture("_CameraDepthTexture", camDepth ? camDepth : Texture::White(), 2);
     }
 
     // Загрузить CPU-буфер в GPU один раз - он переиспользуется всеми pass'ами.

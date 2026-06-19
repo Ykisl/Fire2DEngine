@@ -563,8 +563,16 @@ cam->transparencySortMode = BaseCamera::TransparencySortMode::Default;
                                           // Perspective / Orthographic / CustomAxis - явно
 cam->transparencySortAxis = { 0, 1 };     // top-down RPG (CustomAxis): высокий Y = передний план
 
-Vec2 world = cam->ScreenToWorld(Input::MousePosition());
+Vec2 world = cam->ScreenToWorld(Input::MousePosition());   // 2D-плоскостная сокращёнка
 Rect bounds = cam->VisibleWorldBounds();
+
+// Vec3-версии (Unity ScreenToWorldPoint / WorldToScreenPoint) - полный 3D,
+// работают в ortho И perspective; z = ДИСТАНЦИЯ от камеры в мировых единицах
+// вдоль forward:
+Vec3 scr = cam->WorldToScreen(Vec3{worldPos});             // x,y = пиксели (Y-вниз), z = дистанция
+Vec3 wp  = cam->ScreenToWorld(Vec3{mouse.x, mouse.y, 5});  // точка под курсором в 5 ед. от камеры
+// Vec2-перегрузки остаются 2D-сокращёнкой (ortho-плоскость); под perspective
+// бери Vec3-версии. Для picking'а (3D-ray) - cam->RayFromScreen (см. ниже).
 ```
 
 `Camera` = `Component + Graphics::BaseCamera` (множественное наследование), весь BaseCamera API доступен напрямую.
@@ -2124,6 +2132,50 @@ void main() { o_Color = texture(u_MainTex, v_UV) * v_Color * u_Tint; }
 - `mat4 u_Model` - per-draw MODEL (Unity UNITY_MATRIX_M). MeshRenderer ставит TRS
   объекта; identity для batched sprite/line. Mesh-шейдер: `mul(u_ViewProj, mul(u_Model, pos))`
 
+### Depth texture (`_CameraDepthTexture`, Unity-style)
+
+Глубина непрозрачной сцены в шейдерах - для soft particles, depth-fog, outline,
+DoF, soft-intersection. Аналог Unity `Camera.depthTextureMode` + `_CameraDepthTexture`.
+
+```cpp
+cam->depthTextureMode = BaseCamera::DepthTextureMode::Depth;   // None (дефолт) = выкл
+```
+
+Включает снятие opaque-depth **после Pass1** (между opaque и transparent) в
+sampleable depth-текстуру (как `_SceneColor`-grab, но DEPTH через `BlitDepth`).
+Доступна И transparent-материалам (soft particles/вода), И post-fx (fog/outline).
+`None` = нулевая цена (byte-identical). Форсит scene→RT (как linear/post/refraction).
+
+В шейдере (объяви texture-property + сэмпли + линеаризуй):
+```hlsl
+properties { _CameraDepthTexture ("Camera Depth", 2D) = "white" {} }  // engine-driven, дефолт far
+// ...в FS, screen-UV как у _SceneColor (clip.xy/clip.w*0.5+0.5):
+float raw      = _CameraDepthTexture.Sample(_CameraDepthTexture_sampler, suv).r; // window-depth [0,1]
+float sceneEye = LinearEyeDepth(raw);     // -> eye-дистанция (мир. ед.)
+float ownEye   = LinearEyeDepth(i.pos.z); // i.pos = SV_POSITION в FS = своя window-depth
+float edge     = 1.0 - saturate((sceneEye - ownEye) / _EdgeWidth);  // soft intersection
+```
+- `_CameraDepthTexture` - engine-driven (как `_SceneColor`/`_PostFxMask`): движок
+  биндит сам; bind-by-name (no-op без сэмплера); дефолт "white" = far (depth 1.0).
+- **`LinearEyeDepth(d)` / `Linear01Depth(d)` инжектит Fire2DShaderc** при ссылке на
+  имя (из `u_NearFarFovAspect` near/far). Сырой depth + хелперы (Unity-parity), без
+  ABI-бампа. **Backend-независимо** (НЕ RHI-leak): сэмпл = window-depth `[0,1]` на
+  любом бэкенде, и для данной дистанции window-depth тождественен при GL `[-1,1]` и
+  D3D/Vulkan/Metal `[0,1]` клипе (depth-range нормализует разные NDC) → формула =
+  чистая `near/far`, `fn/(f-d(f-n))`. Допущение - non-reversed projection (инвариант
+  обоих режимов `Mat4::Perspective`); reversed-Z для precision потребовал бы CPU-
+  считанный `ZBufferParams` (Unity-путь). Perspective (для ortho глубина уже линейна).
+- RHI: `RenderTargetDesc::depthAsTexture` (Depth24Stencil8 sampleable) +
+  `IRenderTarget::DepthTexture()` + `IRenderDevice::BlitDepth`. Класс `DepthGrab`
+  (зеркало `SceneColorGrab`). sceneRT при depth-mode получает stencil
+  (DEPTH24_STENCIL8) для format-match блита.
+- Демо: `Demos/DepthDemo` (soft-intersection "силовой щит" над колеблющимися
+  кубами; **1** = depthTextureMode On/Off A/B).
+- v1 ограничения: только `Depth` (не DepthNormals/MotionVectors); авто-детект по
+  материалу (как `NeedsSceneColorGrab`) отложен - включается явным `depthTextureMode`;
+  depth-сэмпл на mesh-материалах через MeshRenderer не биндится (только спрайты +
+  post-fx, как `_SceneColor`).
+
 ---
 
 ## Render passes - единый Renderer-проход (Unity-like 3-bucket)
@@ -2166,11 +2218,16 @@ bucket -> painter-sort + depth-test-on/write-off = прежний визуал.
   `Application::OnRender` - отдельный инфра-оверлей (ImGui/debug HUD на уровне
   приложения), остаётся.
 
-Для opaque-материалов: `mat->renderQueue = 2000;` + шейдер с `ZWrite On, ZTest
-LEqual`. Shader-baked depth state перебивает runtime `device.SetDepthState(...)`
-(Unity-pattern) - текущий Sprite-шейдер bake'ит zwrite off → transparent-семантика.
+Render queue **Unity-parity**: `Material` берёт очередь из `tags { "Queue" = ... }`
+шейдера (Background=1000/Geometry=2000/AlphaTest=2450/Transparent=3000/Overlay=4000
++ оффсет "Geometry+10"; НЕТ тега → Geometry). Built-in Sprite/Line/SDF/Refraction =
+Transparent, Mesh/Standard = Geometry. Material дефолтит `renderQueue=-1` ("из
+шейдера"); `mat->SetRenderQueue(q)` - override на инстанс, `SetRenderQueue(-1)` -
+вернуть к шейдеру. То есть opaque-меш (Mesh/Standard) **автоматически** в opaque-
+бакете - явный SetRenderQueue не нужен. Shader-baked depth state перебивает runtime
+`device.SetDepthState(...)` (Unity-pattern).
 
-Для Phase 3 voxel chunks: `mat->renderQueue = 2000;` (opaque), плюс шейдер
+Для Phase 3 voxel chunks: шейдер с `tags { "Queue" = "Geometry" }` (opaque), плюс
 с `ZWrite On, ZTest LEqual` (Unity-style depth state bake'ится в pass).
 RHI runtime override через `device.SetDepthState(...)` доступен (внутри
 Scene::Render вызывается per pass), но текущая семантика - shader-baked

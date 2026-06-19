@@ -199,10 +199,10 @@ void Scene::Render() {
         if (!r->gameObject->IsActiveInHierarchy()) continue;
         // Per-camera culling (Unity Camera.cullingMask). cam == рендеримая камера
         // (инвариант RenderPipeline). Null cam (headless / нет MainCamera) ->
-        // cam && короткозамыкается -> рисуем всё. Дефолтная маска 0xFFFFFFFF ->
-        // бит всегда выставлен -> continue не срабатывает (byte-identical).
-        // & 31 убивает UB-сдвиг 1u<<renderLayer для мусорных значений.
-        if (cam && (cam->cullingMask & (1u << (r->renderLayer & 31))) == 0u) continue;
+        // cam && короткозамыкается -> рисуем всё. Дефолтная маска Everything() ->
+        // Includes() всегда true -> continue не срабатывает (byte-identical).
+        // Includes bounds-guard'ит renderLayer вне [0,31] (мусор -> не виден).
+        if (cam && !cam->cullingMask.Includes(r->renderLayer)) continue;
         const int q  = r->RenderQueue();
         const int oi = indexOf(r->gameObject);
         (q < kOpaqueCutoff ? opaqueR : transparentR).push_back({ r, oi });

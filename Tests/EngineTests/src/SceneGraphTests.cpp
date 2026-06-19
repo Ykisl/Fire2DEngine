@@ -3,7 +3,7 @@
 #include "TestHarness.h"
 #include "Suites.h"
 #include <Fire2D/Fire2D.h>
-#include <Fire2D/Scene/RenderLayerMask.h>
+#include <Fire2D/Graphics/RenderLayerMask.h>
 
 using namespace Fire2D;
 using namespace Fire2D::Math;

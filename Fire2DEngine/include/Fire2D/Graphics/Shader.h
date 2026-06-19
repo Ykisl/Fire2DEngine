@@ -111,6 +111,13 @@ public:
     // дефолтов при создании.
     const std::vector<Shading::ShaderProperty>& Properties() const { return m_Properties; }
 
+    // Render queue из `tags { "Queue" = ... }` активного SubShader'а (Unity-
+    // parity: Background=1000, Geometry=2000, AlphaTest=2450, Transparent=3000,
+    // Overlay=4000, + оффсет "Geometry+10"=2010, + сырой int). НЕТ тега →
+    // Geometry(2000), как в Unity (opaque-by-default). Material с дефолтным
+    // (-1) renderQueue берёт ЭТО значение; явный SetRenderQueue его перебивает.
+    int RenderQueue() const { return m_RenderQueue; }
+
 private:
     Shader() = default;
 
@@ -131,6 +138,7 @@ private:
     std::vector<Shading::UboField>      m_MaterialFields;
     std::vector<Shading::SamplerBinding> m_Samplers;
     std::vector<Shading::ShaderProperty> m_Properties;
+    int                                 m_RenderQueue = 2000;  // из Queue-тега; дефолт Geometry
 };
 
 } // namespace Fire2D::Graphics

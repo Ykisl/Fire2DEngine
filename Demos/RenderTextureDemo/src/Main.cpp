@@ -16,7 +16,7 @@
 #include <Fire2D/Fire2D.h>
 #include <Fire2D/Graphics/RenderTexture.h>
 #include <Fire2D/Graphics/Blit.h>
-#include <Fire2D/Scene/RenderLayerMask.h>
+#include <Fire2D/Graphics/RenderLayerMask.h>
 #include <Fire2D/IO/Image/PngEncode.h>
 #include <Fire2D/Platform/PlatformPaths.h>
 

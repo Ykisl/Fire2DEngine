@@ -39,6 +39,16 @@ FIRE2D_EXPORT BaseCamera*  MainCamera();
 FIRE2D_EXPORT void SetSceneColorTexture(std::shared_ptr<Texture> tex);
 FIRE2D_EXPORT const std::shared_ptr<Texture>& SceneColorTexture();
 
+// --- Camera depth grab (`_CameraDepthTexture`, Unity) ----------------------
+// RenderPipeline регистрирует snapshot opaque-DEPTH (DepthGrab) когда у
+// MainCamera depthTextureMode != None; SpriteBatch::Flush (transparent-
+// материалы) и PostBlitter (post-fx) биндят его по имени `_CameraDepthTexture`
+// для soft particles / fog / outline / DoF. nullptr вне depth-кадра (шейдер
+// берёт дефолт "far" = white). Engine-driven - игра НЕ ставит вручную.
+// Сэмпл даёт RAW depth в .r; линеаризуй LinearEyeDepth/Linear01Depth в шейдере.
+FIRE2D_EXPORT void SetCameraDepthTexture(std::shared_ptr<Texture> tex);
+FIRE2D_EXPORT const std::shared_ptr<Texture>& CameraDepthTexture();
+
 // --- Frame timing ---------------------------------------------------------
 // Application::Frame() выставляет dt текущего кадра, чтобы Shader::Bind
 // мог заполнить u_DeltaTime в EngineConstants. SmoothDt - exponential

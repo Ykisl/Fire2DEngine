@@ -28,12 +28,13 @@
 #include <Fire2D/Graphics/PostProcess/PostProcessStack.h>
 #include <Fire2D/Graphics/PostProcess/PostFxMask.h>
 #include <Fire2D/Graphics/SceneColorGrab.h>
+#include <Fire2D/Graphics/DepthGrab.h>
 #include <Fire2D/Render/RenderPipeline.h>
 #include <Fire2D/Render/IRenderHost.h>
 #include <Fire2D/Scene/Scene.h>
 #include <Fire2D/Scene/Camera.h>
 #include <Fire2D/Scene/SpriteRenderer.h>
-#include <Fire2D/Scene/RenderLayerMask.h>
+#include <Fire2D/Graphics/RenderLayerMask.h>
 #include <Fire2D/IO/Image/PngDecode.h>
 #include <Fire2D/Math/Mat4.h>
 #include <Fire2D/Math/Quat.h>
@@ -667,7 +668,7 @@ void RunRenderLayerCullTest(RHI::IRenderDevice* device) {
     CHECK_MSG(px(rightX, cy, 1) < 80, "UI-layer sprite must be culled by cullingMask");
 
     // Default mask (all) -> both visible (byte-identical no-filter).
-    cam->cullingMask = 0xFFFFFFFFu;
+    cam->cullingMask = RenderLayerMask::Everything();
     device->SetClearColor(Color{ 0,0,0,1 }); device->Clear(RHI::ClearFlag_Color);
     scene.Render();
     CHECK_MSG(px(leftX, cy, 0) > 150 && px(rightX, cy, 1) > 150,
@@ -751,6 +752,79 @@ void RunClipConventionWiringTest(RHI::IRenderDevice* device) {
     CHECK_NEAR(P(3, 2), -(f + n) / (f - n), 1e-6);
 }
 
+// _CameraDepthTexture RHI-путь: sampleable depth-текстура + BlitDepth (DepthGrab).
+// Пинит новые RHI-примитивы (depthAsTexture / colorless RT / DepthTexture() /
+// BlitDepth) на РЕАЛЬНОМ GLES3. Значения глубины/линеаризация - в DepthDemo
+// (визуал) + LinearEyeDepth-формула в EngineTests ClipConvention (math).
+void RunDepthTextureTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    Test::Suite suite("DepthTexture");
+
+    // 1. Colorless depthAsTexture RT: sampleable DepthTexture, без color attachment.
+    RHI::RenderTargetDesc dd{};
+    dd.width = 64; dd.height = 64;
+    dd.colorFormat    = RHI::PixelFormat::Unknown;   // colorless (depth-only)
+    dd.hasDepth       = true;
+    dd.depthAsTexture = true;
+    auto depthRT = device->CreateRenderTarget(dd);
+    CHECK_MSG(depthRT != nullptr, "colorless depthAsTexture RT must create");
+    if (depthRT) {
+        CHECK_MSG(depthRT->DepthTexture() != nullptr, "depthAsTexture -> DepthTexture() non-null");
+        CHECK(depthRT->ColorTexture() == nullptr);   // colorless
+    }
+
+    // 2. DepthGrab: BlitDepth из scene-RT (DEPTH24_STENCIL8) в sampleable depth-
+    //    текстуру. scene-RT с hasStencil -> depth-формат совпадает с грабом (иначе
+    //    blit = GL_INVALID_OPERATION). Возвращает non-null Texture, pooled (повтор ок).
+    RHI::RenderTargetDesc sd{};
+    sd.width = 64; sd.height = 64;
+    sd.colorFormat = RHI::PixelFormat::RGBA8;
+    sd.hasDepth = true; sd.hasStencil = true;        // DEPTH24_STENCIL8
+    auto sceneRT = device->CreateRenderTarget(sd);
+    CHECK(sceneRT != nullptr);
+    if (sceneRT) {
+        device->BindRenderTarget(sceneRT.get());
+        device->Clear(RHI::ClearFlag_Depth);          // depth -> far (1.0)
+        DepthGrab grab;
+        auto depthTex = grab.Grab(sceneRT.get(), 64, 64);
+        CHECK_MSG(depthTex != nullptr, "DepthGrab must produce a sampleable depth texture");
+        CHECK(grab.Grab(sceneRT.get(), 64, 64) != nullptr);   // pooled re-grab
+        device->BindRenderTarget(nullptr);
+    }
+}
+
+// Render queue из Queue-тега шейдера (Unity-parity). Material с дефолтным
+// renderQueue (-1) берёт очередь из шейдера: Mesh/Standard=Geometry(2000,opaque),
+// Sprite=Transparent(3000). Критично - opaque-меш в opaque-бакете пишет depth ДО
+// _CameraDepthTexture-grab'а (баг "depth-view чёрный" был из-за дефолта 3000).
+void RunRenderQueueTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    (void)device;
+    Test::Suite suite("RenderQueue");
+
+    auto meshSh = BuiltinShaders::Mesh();
+    auto sprSh  = BuiltinShaders::Sprite();
+    CHECK(meshSh != nullptr);
+    CHECK(sprSh  != nullptr);
+    if (!meshSh || !sprSh) return;
+
+    // Shader парсит Queue-тег активного SubShader'а.
+    CHECK_MSG(meshSh->RenderQueue() == 2000, "Mesh shader Queue=Geometry -> 2000");
+    CHECK_MSG(sprSh->RenderQueue()  == 3000, "Sprite shader Queue=Transparent -> 3000");
+
+    // Material с дефолтным (-1) renderQueue берёт значение ИЗ ШЕЙДЕРА (THE FIX).
+    Material meshMat(meshSh);
+    Material sprMat(sprSh);
+    CHECK_MSG(meshMat.RenderQueue() == 2000, "Material(Mesh) default(-1) -> opaque 2000 (THE FIX)");
+    CHECK_MSG(sprMat.RenderQueue()  == 3000, "Material(Sprite) default(-1) -> transparent 3000");
+
+    // Явный override на инстанс + возврат к шейдеру через -1.
+    meshMat.SetRenderQueue(1234);
+    CHECK_MSG(meshMat.RenderQueue() == 1234, "SetRenderQueue override");
+    meshMat.SetRenderQueue(-1);
+    CHECK_MSG(meshMat.RenderQueue() == 2000, "SetRenderQueue(-1) reverts to shader queue");
+}
+
 int main(int, char**) {
     SetLogLevel(LogLevel::Off);
 
@@ -785,6 +859,8 @@ int main(int, char**) {
     RunRenderPipelineTargetTest(device.get());
     RunRenderLayerCullTest(device.get());
     RunCameraClearFlagsTest(device.get());
+    RunDepthTextureTest(device.get());
+    RunRenderQueueTest(device.get());
 
     // Teardown: GPU-ресурсы (rt/mesh/material) уже умерли в RunDepthClearTest
     // пока контекст жив; теперь снимаем device-current, гасим device, потом окно.

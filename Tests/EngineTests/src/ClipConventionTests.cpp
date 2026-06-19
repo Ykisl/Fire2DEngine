@@ -103,4 +103,78 @@ void RunClipConventionTests() {
         CHECK_NEAR(cam.Projection()(2, 2),
                    -2.0f / (cam.farClipPlane - cam.nearClipPlane), 1e-6);  // back to ortho build
     }
+
+    // ---------- Screen<->World Vec3 round-trip (Unity ScreenToWorldPoint /
+    //            WorldToScreenPoint): x,y = пиксели, z = дистанция от камеры ----
+    {
+        // Ortho: камера на (2,-1), отодвинута на position3D.z=10 вдоль -Z.
+        BaseCamera cam(10.0f);
+        cam.SetViewport(800, 600);
+        cam.position = { 2.0f, -1.0f };
+        const Vec3 P{ 3.0f, 1.5f, 0.0f };
+        const Vec3 scr = cam.WorldToScreen(P);
+        CHECK_NEAR(scr.z, cam.position3D.z, 1e-4);   // дистанция = 10 (точка в z=0 плоскости)
+        const Vec3 back = cam.ScreenToWorld(scr);    // round-trip
+        CHECK_NEAR(back.x, P.x, 1e-3);
+        CHECK_NEAR(back.y, P.y, 1e-3);
+        CHECK_NEAR(back.z, P.z, 1e-3);
+        // Vec2-перегрузка согласована с Vec3 по xy (плоскость z=0).
+        const Vec2 scr2 = cam.WorldToScreen(Vec2{ P.x, P.y });
+        CHECK_NEAR(scr2.x, scr.x, 1e-4);
+        CHECK_NEAR(scr2.y, scr.y, 1e-4);
+    }
+    {
+        // Perspective: камера на (0,0,10) смотрит -Z. Точка в 8 ед. ПЕРЕД ней.
+        BaseCamera cam;
+        cam.projectionType = BaseCamera::ProjectionType::Perspective;
+        cam.fov           = 60.0f * 3.14159265f / 180.0f;
+        cam.nearClipPlane = 0.1f;
+        cam.farClipPlane  = 1000.0f;
+        cam.position3D    = { 0.0f, 0.0f, 10.0f };
+        cam.forward       = { 0.0f, 0.0f, -1.0f };
+        cam.up            = { 0.0f, 1.0f, 0.0f };
+        cam.SetViewport(800, 600);
+        const Vec3 P{ 1.0f, 0.5f, 2.0f };            // world z=2 → 8 ед. перед камерой
+        const Vec3 scr = cam.WorldToScreen(P);
+        CHECK_NEAR(scr.z, 8.0f, 1e-3);               // глубина = дистанция вдоль forward
+        // Точка на оптической оси проецируется в центр экрана.
+        const Vec3 axis = cam.WorldToScreen(Vec3{ 0.0f, 0.0f, 0.0f });
+        CHECK_NEAR(axis.x, 400.0f, 1e-2);
+        CHECK_NEAR(axis.y, 300.0f, 1e-2);
+        const Vec3 back = cam.ScreenToWorld(scr);    // round-trip через InverseViewProjection
+        CHECK_NEAR(back.x, P.x, 1e-2);
+        CHECK_NEAR(back.y, P.y, 1e-2);
+        CHECK_NEAR(back.z, P.z, 1e-2);
+    }
+
+    // ---------- LinearEyeDepth (зеркало инжектируемого shader-хелпера) ----------
+    // Пинит формулу + ДОКАЗЫВАЕТ backend-независимость: одна (convention-
+    // independent) формула восстанавливает eye-дистанцию из window-depth,
+    // посчитанной через ОБЕ clip-конвенции - GL [-1,1] (zeroToOne=false) И
+    // D3D/Vulkan/Metal [0,1] (zeroToOne=true). window-depth для данной дистанции
+    // ТОЖДЕСТВЕНЕН в обеих → RHI-leak'а нет (см. HlslInjector LinearEyeDepth).
+    {
+        const float n = 0.5f, fz = 80.0f;
+        const float fov = 60.0f * 3.14159265f / 180.0f, aspect = 1.5f;
+        const Mat4 Pgl = Mat4::Perspective(fov, aspect, n, fz, /*zeroToOne=*/false); // GL NDC [-1,1]
+        const Mat4 Pzo = Mat4::Perspective(fov, aspect, n, fz, /*zeroToOne=*/true);  // D3D/etc [0,1]
+        // Convention-INDEPENDENT формула из HlslInjector (чистая функция near/far).
+        auto linearEyeDepth = [&](float d) { return (n * fz) / (fz - d * (fz - n)); };
+        // window-depth из NDC: GL = 0.5*ndc+0.5 ([-1,1]→[0,1]); ZO = ndc (уже [0,1]).
+        auto winDepth = [](const Mat4& P, float dist, bool zo) {
+            const Vec4 clip = P * Vec4{ 0.0f, 0.0f, -dist, 1.0f };  // eye z = -dist (перед камерой)
+            const float ndc = clip.z / clip.w;
+            return zo ? ndc : (ndc * 0.5f + 0.5f);
+        };
+        for (float dist : { 1.0f, 5.0f, 20.0f, 60.0f }) {
+            const float dGl = winDepth(Pgl, dist, false);
+            const float dZo = winDepth(Pzo, dist, true);
+            CHECK_NEAR(dGl, dZo, 1e-5);                           // window-depth ОДИНАКОВ в обеих конвенциях
+            CHECK_NEAR(linearEyeDepth(dGl), dist, dist * 2e-3f);  // одна формула -> дистанция (GL)
+            CHECK_NEAR(linearEyeDepth(dZo), dist, dist * 2e-3f);  // ... и [0,1]/D3D
+        }
+        // Граничные: near plane -> ~n, far plane -> ~far.
+        CHECK_NEAR(linearEyeDepth(0.0f), n,  1e-3);
+        CHECK_NEAR(linearEyeDepth(1.0f), fz, 1e-2);
+    }
 }

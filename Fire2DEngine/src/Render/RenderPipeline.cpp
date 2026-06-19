@@ -13,6 +13,7 @@
 #include "Fire2D/Graphics/PostProcess/PostProcessStack.h"
 #include "Fire2D/Graphics/PostProcess/PostFxMask.h"
 #include "Fire2D/Graphics/SceneColorGrab.h"
+#include "Fire2D/Graphics/DepthGrab.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 
 namespace Fire2D::Render {
@@ -148,10 +149,17 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     // Refraction: материал с grabsSceneColor требует scene-color grab (Unity
     // _CameraOpaqueTexture) - форсит RT-путь даже без linear/post.
     const bool needGrab = scene->NeedsSceneColorGrab();
-    // hasStencil только когда есть post (occluder mask). Legacy/linear-only путь
-    // остаётся без stencil - байт-идентичен прежнему поведению.
-    const bool useRT = (linear || needPost || needGrab)
-                     && host->EnsureSceneRT(W, H, sceneFmt, /*hasStencil=*/needPost);
+    // _CameraDepthTexture (Unity Camera.depthTextureMode): снимок opaque-depth
+    // после Pass1 - тоже форсит RT-путь. При этом sceneRT ОБЯЗАН иметь stencil
+    // (DEPTH24_STENCIL8), чтобы BlitDepth в DepthGrab-текстуру (тоже
+    // DEPTH24_STENCIL8) имел совпадающий depth-формат (GL-требование) - см. DepthGrab.
+    const bool needDepth = mainCam &&
+        mainCam->depthTextureMode != Graphics::BaseCamera::DepthTextureMode::None;
+    // hasStencil когда post (occluder mask) ЛИБО depth-grab (формат-match блита).
+    // Legacy/linear-only путь без обоих остаётся без stencil - байт-идентичен.
+    const bool useRT = (linear || needPost || needGrab || needDepth)
+                     && host->EnsureSceneRT(W, H, sceneFmt,
+                                            /*hasStencil=*/needPost || needDepth);
 
 #ifndef NDEBUG
     // Footgun-варн: экранная камера с clearFlags, пропускающим COLOR-clear, при
@@ -177,11 +185,21 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     // грабить нечего). Clear-at-frame-start: no-grab кадр не должен сэмплить
     // stale-grab прошлого кадра. Callback фаерится в Scene::Render между Pass1/Pass2.
     Graphics::SetSceneColorTexture(nullptr);
-    if (useRT && needGrab) {
-        auto* grab = ctx.sceneColorGrab;
-        scene->m_OnAfterOpaque = [host, grab, W, H] {
-            Graphics::SetSceneColorTexture(
-                grab->Grab(host->SceneRT()->Handle(), W, H, host->SceneRTFmt()));
+    Graphics::SetCameraDepthTexture(nullptr);
+    const bool doColorGrab = useRT && needGrab;
+    const bool doDepthGrab = useRT && needDepth;
+    if (doColorGrab || doDepthGrab) {
+        auto* cgrab = ctx.sceneColorGrab;
+        auto* dgrab = ctx.depthGrab;
+        scene->m_OnAfterOpaque = [host, cgrab, dgrab, doColorGrab, doDepthGrab, W, H] {
+            // Оба снимка между Pass1/Pass2; каждый Grab ребиндит sceneRT в конце,
+            // поэтому Pass2 продолжает в sceneRT независимо от порядка вызовов.
+            if (doColorGrab)
+                Graphics::SetSceneColorTexture(
+                    cgrab->Grab(host->SceneRT()->Handle(), W, H, host->SceneRTFmt()));
+            if (doDepthGrab)
+                Graphics::SetCameraDepthTexture(
+                    dgrab->Grab(host->SceneRT()->Handle(), W, H));
         };
     } else {
         scene->m_OnAfterOpaque = {};

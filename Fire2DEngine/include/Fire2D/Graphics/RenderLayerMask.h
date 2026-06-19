@@ -10,8 +10,10 @@
 namespace Fire2D {
 
 // Unity-inspired RENDER-слой mask: 32-битный набор рендер-слоёв + именованный
-// реестр. РЕНДЕР-ONLY и намеренно ОТДЕЛЁН от физических слоёв (graphics и physics
-// не смешиваем; физический layerMask, когда понадобится, - своя система).
+// реестр. Рендер-примитив Graphics-слоя (живёт НИЖЕ обоих юзеров:
+// BaseCamera.cullingMask и Scene::Renderer.renderLayer). РЕНДЕР-ONLY и намеренно
+// ОТДЕЛЁН от физических слоёв (graphics и physics не смешиваем; физический
+// layerMask, когда понадобится, - своя система).
 //
 // Терминология (не путать!):
 //   * Renderer.renderLayer (int 0..31) - в каком рендер-слое находится рендерер.
@@ -35,13 +37,19 @@ struct FIRE2D_EXPORT RenderLayerMask {
     static constexpr RenderLayerMask Everything() { return RenderLayerMask{ 0xFFFFFFFFu }; }
     static constexpr RenderLayerMask Nothing()    { return RenderLayerMask{ 0u }; }
 
+    // Битовые операции НА типе (Unity LayerMask поверх int). Возвращают
+    // RenderLayerMask, поэтому `~GetMask({...})` остаётся маской, а не uint32:
+    //   cam->cullingMask = ~RenderLayerMask::GetMask({ "UI" });   // всё кроме UI
+    constexpr RenderLayerMask operator~() const { return RenderLayerMask{ ~value }; }
+    constexpr RenderLayerMask operator|(RenderLayerMask o) const { return RenderLayerMask{ value | o.value }; }
+    constexpr RenderLayerMask operator&(RenderLayerMask o) const { return RenderLayerMask{ value & o.value }; }
+
     // OR битов по именам (Unity LayerMask.GetMask). Неизвестное имя -> warn+skip.
     //   cam->cullingMask = ~RenderLayerMask::GetMask({ "UI" });   // всё кроме UI
     static RenderLayerMask GetMask(std::initializer_list<std::string_view> names);
 
-    // Неявно -> uint32, чтобы cam->cullingMask = RenderLayerMask::GetMask({...})
-    // компилилось, а BaseCamera.cullingMask оставался тривиальным uint32-полем
-    // (Graphics не зависит от Scene-слоя).
+    // Неявно -> uint32 для interop (сырая bit-математика, сериализация). ctor
+    // из uint32 - explicit: нельзя случайно присвоить произвольный int маске.
     constexpr operator std::uint32_t() const { return value; }
 
     // --- Именованный реестр (Unity NameToLayer / LayerToName) --------------

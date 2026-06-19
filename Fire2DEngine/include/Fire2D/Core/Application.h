@@ -5,6 +5,7 @@
 #include "Fire2D/Core/AssetManager.h"
 #include "Fire2D/Graphics/PostProcess/PostFxMask.h"
 #include "Fire2D/Graphics/SceneColorGrab.h"
+#include "Fire2D/Graphics/DepthGrab.h"
 #include "Fire2D/Graphics/PostProcess/PostProcessStack.h"
 #include "Fire2D/Graphics/ReadbackResult.h"
 #include "Fire2D/Platform/Window.h"
@@ -204,6 +205,9 @@ private:
     // Snapshot opaque-цвета (refraction / _SceneColor). Pooled RT, инвалидируется
     // при пересоздании scene-RT (resize/формат).
     Graphics::SceneColorGrab                 m_SceneColorGrab;
+    // Snapshot opaque-depth (_CameraDepthTexture). Pooled depth-texture RT,
+    // инвалидируется при пересоздании scene-RT.
+    Graphics::DepthGrab                      m_DepthGrab;
 
     // Пересчёт m_TargetInterval после изменения m_TargetFps / refresh detection.
     void UpdateTargetInterval();

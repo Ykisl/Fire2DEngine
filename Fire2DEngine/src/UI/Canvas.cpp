@@ -6,7 +6,7 @@
 #include "Fire2D/Graphics/RenderContext.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Scene/Renderer.h"
-#include "Fire2D/Scene/RenderLayerMask.h"
+#include "Fire2D/Graphics/RenderLayerMask.h"
 #include "Fire2D/UI/Graphic.h"
 #include "Fire2D/UI/PointerHandler.h"
 #include "Fire2D/UI/RectTransform.h"
