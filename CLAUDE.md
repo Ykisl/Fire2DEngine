@@ -2371,6 +2371,70 @@ tileMaterial->SetPostFxOccluder(true); // кастом-меш (Mesh+Material, л
 
 ---
 
+## RenderTexture - off-screen рендеринг (Unity-inspired)
+
+`Graphics::RenderTexture` - обёртка над RHI render target'ом, которую можно
+сэмплить как обычную `Texture` (`AsTexture()`), рендерить в неё камеру
+(`Camera::targetTexture`), читать на CPU (`ReadPixels`/`SavePNG`) и гонять через
+`Graphics::Blit` для цепочек эффектов. Это РУЧНОЙ путь (зеркала / мини-карта /
+порталы / 3D-в-UI / скриншоты); авто scene-color-grab (`_SceneColor`/рефракция)
+- отдельный движковый путь, не затронут.
+
+```cpp
+// Создание. CreateForCamera => RT с depth (для камеры обязателен - иначе
+// opaque z-test молча no-op). Create(...) - общий, опции hasDepth/MSAA/format.
+auto rt = Graphics::RenderTexture::CreateForCamera(256, 256);
+
+// Сэмпл где угодно где принимается Texture (Material / SpriteRenderer / UI Image):
+img->texture = rt->AsTexture();        // живой color attachment, обновляется каждый кадр
+
+// Камера -> RT (Unity Camera.targetTexture). Камера НЕ должна быть MakeMain -
+// движок рисует target-камеры в начале кадра (Render::RenderPipeline), до
+// основного прохода, тем же Scene::Render. shared_ptr: камера со-владеет RT.
+auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(28.0f);
+cam->targetTexture    = rt;
+// Unity Camera.clearFlags + backgroundColor (единая политика screen+target):
+//   SolidColor (дефолт) - clear color+depth в backgroundColor
+//   Depth / Nothing     - только depth / ничего (камера-стэкинг, accumulation)
+//   Skybox              - hook есть, реализация позже
+cam->clearFlags       = Graphics::CameraClearFlags::SolidColor;
+cam->backgroundColor  = { 0, 0, 0, 1 };   // прозрачный композит-RT: a=0 при SolidColor
+cam->cullingMask      = ~RenderLayerMask::GetMask({ "UI" });  // напр. минимап без UI
+// projectionOverride (Unity Camera.projectionMatrix) - для planar-зеркал/порталов:
+//   cam->projectionOverride = ObliqueNearPlane(...);
+
+// CPU readback (RGBA8 top-down). Main-thread/GL-context; НЕ во время render-pass'а.
+Graphics::PixelReadback px = rt->ReadPixels();   // px.pixels / px.width / px.ToTexture()
+rt->SavePNG("shot.png");                          // ReadPixels -> IO::EncodePng -> файл
+// float-RT (RGBA16F/32F) readback -> ok=false (glReadPixels на float-FBO не гарантирован).
+
+// Скриншот ПРЕЗЕНТОВАННОГО кадра (со всем post-fx) - движок сам НЕ делает,
+// проект вызывает (свой хоткей). One-shot deferred callback (конец кадра):
+app->CaptureBackbuffer([](const Graphics::PixelReadback& r){ /* IO::EncodePng + write */ });
+
+// Graphics::Blit - цепочки эффектов вне PostProcessStack (caller владеет RT,
+// нет pool'а, нет global active-RT):
+Graphics::Blit(srcTex, dstRT);             // passthrough-копия
+Graphics::Blit(srcTex, dstRT, effectMat);  // mat сэмплит _MainTex (passthrough clip-VS)
+Graphics::Blit(srcRT, dstRT);              // RT->RT сахар; src==dst => no-op + warn
+```
+
+**Ориентация:** RT сэмплится правильной стороной вверх БЕЗ спецобработки - RT
+рендерится в native-ориентации backend'а (GL world-top → texture v=1), ровно как
+uploaded-текстура после flip-on-upload. (Пинится RenderTests
+`RenderTextureOrientation`.)
+
+**Лимиты v1** (документированы): target-камера рендерит **ВСЮ** сцену (нет
+`cullingMask` - у движка пока нет layer-системы; зеркало-спрайт видимое своей
+камере даёт 1-кадровый feedback, не UB); target-камеры **без** post-fx / scene-
+color-grab; multi-target порядок = instantiate (portals-of-portals = 1-кадровый
+лаг); нет temp-RT pool (caller сам аллоцирует ping-pong RT, как Unity
+`Graphics.Blit`), нет RT-мипов, нет async readback. **Shader ABI не менялся**
+(RT - обычный texture bind). Демо: `Demos/RenderTextureDemo` (мини-карта камеры
+в UI Image + M/P скриншоты).
+
+---
+
 ## Audio - miniaudio + TinySoundFont (SF2 synth)
 
 Движок звука построен на двух single-header библиотеках:

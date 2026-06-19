@@ -26,10 +26,23 @@ public:
     Camera() = default;
     explicit Camera(float viewSize) : Graphics::BaseCamera(viewSize) {}
 
-    // При уничтожении объекта - освобождаем слот главной камеры.
+    // При уничтожении объекта - освобождаем слот главной камеры. Из реестра
+    // CameraManager камеру снимает Scene::UnregisterComponentsFromManagers
+    // (как рендереры - явный unregister в PurgeDestroyed, не из dtor'а).
     ~Camera() override {
         if (IsMain()) Graphics::SetMainCamera(nullptr);
     }
+
+    // Регистрация в Scene::CameraMgr (mirror Renderer): на attach (если объект
+    // активен) и на hierarchy-activity cascade. Render::RenderPipeline читает
+    // CameraMgr().Active() вместо per-frame скана.
+    void OnAttach() override;
+    void OnHierarchyActivityChanged(bool nowActive) override;
+
+private:
+    void RegisterIntoManager();
+    void UnregisterFromManager();
+    bool m_CamRegistered = false;
 };
 
 } // namespace Fire2D

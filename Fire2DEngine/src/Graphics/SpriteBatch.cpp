@@ -328,6 +328,12 @@ void SpriteBatch::Draw(const Sprite& s) {
     //     Compensate: gl.v = 1 - top_down.v.
     //   - Vulkan/D3D/Metal: false. GPU остаётся top-down, передаём uvRect.y
     //     напрямую.
+    // ПРИМЕЧАНИЕ: RenderTexture-view (color attachment) сэмплится ЭТИМ ЖЕ путём
+    // без спецобработки - RT рендерится в native-ориентации backend'а (на GL
+    // world-top → high rows → texture v=1), РОВНО как uploaded-текстура после
+    // flip-on-upload (top → v=1). Обе хранятся одинаково относительно конвенции
+    // backend'а → один и тот же flip даёт upright. Проверено RenderTests
+    // RenderTextureOrientation (round-trip сохраняет ориентацию).
     float u0 = s.uvRect.Left();
     float u1 = s.uvRect.Right();
     float vTop, vBot;

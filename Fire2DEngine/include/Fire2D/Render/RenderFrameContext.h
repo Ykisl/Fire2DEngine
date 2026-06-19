@@ -1,0 +1,36 @@
+#pragma once
+
+#include <cstdint>
+
+// Fire2D::Render - render-orchestration слой. Стоит ВЫШЕ Graphics и Scene в
+// include-DAG: оркестратор оперирует Scene&/Camera (Scene -> Graphics строго
+// one-way), поэтому НЕ может жить в Graphics::. Application делегирует сюда весь
+// рендер кадра; сам остаётся platform-loop'ом + владельцем present-инфры.
+
+namespace Fire2D { class Scene; }
+namespace Fire2D::RHI { class IRenderDevice; }
+namespace Fire2D::Graphics {
+    class PostProcessStack;
+    class PostFxMask;
+    class SceneColorGrab;
+}
+
+namespace Fire2D::Render {
+
+class IRenderHost;
+
+// Per-frame связка ОДОЛЖЕННЫХ ресурсов: pipeline ничем не владеет, Application
+// владеет lifetime'ом (переживает scene-swap / resize / lifetime девайса).
+// Типизировано (не lambda-суп) - чистый seam между platform-слоем и рендером.
+struct RenderFrameContext {
+    RHI::IRenderDevice*          device         = nullptr;  // m_Device
+    Scene*                       scene          = nullptr;  // m_Scene (данные + Render()-примитив)
+    uint32_t                     screenW        = 0;        // m_Window->Width()
+    uint32_t                     screenH        = 0;        // m_Window->Height()
+    Graphics::PostProcessStack*  postStack      = nullptr;  // &m_PostStack (config владеет App)
+    Graphics::PostFxMask*        postFxMask     = nullptr;  // &m_PostFxMask
+    Graphics::SceneColorGrab*    sceneColorGrab = nullptr;  // &m_SceneColorGrab
+    IRenderHost*                 host           = nullptr;  // platform-хуки (present/overlay/capture/sceneRT)
+};
+
+} // namespace Fire2D::Render

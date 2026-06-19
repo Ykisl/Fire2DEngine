@@ -3,6 +3,7 @@
 #include "TestHarness.h"
 #include "Suites.h"
 #include <Fire2D/Fire2D.h>
+#include <Fire2D/Scene/RenderLayerMask.h>
 
 using namespace Fire2D;
 using namespace Fire2D::Math;
@@ -226,5 +227,69 @@ void RunSceneGraphTests() {
         b->SetParent(a);
         auto roots = scene.GetRootGameObjects();
         CHECK(roots.size() == 1 && roots[0] == a);     // parented child excluded
+    }
+
+    // ---------- FindComponentsOfType (Camera is a Component, not a GameObject) ----------
+    // Regression: RenderCameraTargets разбирал камеры через FindObjectsOfType<Camera>,
+    // который кастит GameObject'ы → пусто (Camera - Component) → target-камеры не
+    // рендерились (чёрная мини-карта). FindComponentsOfType сканит компоненты.
+    {
+        Scene scene;
+        auto* go = scene.Instantiate<GameObject>();
+        go->AddComponent<Camera>(10.0f);
+        scene.Update(0.016f);
+        CHECK(scene.FindObjectsOfType<Camera>().empty());          // GameObject-cast промахивается
+        CHECK(scene.FindComponentsOfType<Camera>().size() == 1);   // component-скан находит
+    }
+
+    // ---------- CameraManager: register-on-attach + re-enable ordering ----------
+    // Источник камер для Render::RenderPipeline (вместо per-frame скана). Mirror
+    // RendererManager: register на attach, lazy-null на SetActive(false), re-
+    // register в ХВОСТ на SetActive(true) (документированный enum-order сдвиг).
+    {
+        Scene scene;
+        auto* goA = scene.Instantiate<GameObject>(); auto* a = goA->AddComponent<Camera>(2.0f);
+        auto* goB = scene.Instantiate<GameObject>(); auto* b = goB->AddComponent<Camera>(2.0f);
+        scene.Update(0.016f);                       // flush -> OnAttach -> register
+        scene.CameraMgr().Compact();
+        CHECK(scene.CameraMgr().Active().size() == 2);
+        CHECK(scene.CameraMgr().Active()[0] == a && scene.CameraMgr().Active()[1] == b); // instantiate order
+
+        goA->SetActive(false);                      // cascade -> OnHierarchyActivityChanged(false) -> unregister
+        scene.CameraMgr().Compact();
+        CHECK(scene.CameraMgr().Active().size() == 1 && scene.CameraMgr().Active()[0] == b);
+
+        goA->SetActive(true);                       // re-register в хвост
+        scene.CameraMgr().Compact();
+        CHECK(scene.CameraMgr().Active().size() == 2);
+        CHECK(scene.CameraMgr().Active()[0] == b && scene.CameraMgr().Active()[1] == a); // A теперь последний
+    }
+
+    // ---------- RenderLayerMask: registry + masks + bit guard (render-only) ----------
+    {
+        using LM = RenderLayerMask;
+        CHECK(LM::NameToLayer("Default") == 0);
+        CHECK(LM::NameToLayer("UI") == LM::kUI);
+        CHECK(LM::NameToLayer("Nope") == -1);
+        CHECK(LM::NameToLayer("") == -1);                  // пустое имя не матчит
+        CHECK(LM::LayerToName(0) == "Default" && LM::LayerToName(LM::kUI) == "UI");
+        CHECK(LM::LayerToName(99).empty());                // OOB
+        LM::SetLayerName(8, "Enemy");
+        CHECK(LM::NameToLayer("Enemy") == 8 && LM::LayerToName(8) == "Enemy");
+
+        CHECK(LM::Everything().value == 0xFFFFFFFFu);
+        CHECK(LM::Nothing().value == 0u);
+        CHECK(LM::Bit(-1) == 0u && LM::Bit(32) == 0u);     // UB-guard на сдвиг
+        CHECK(LM::Bit(0) == 1u && LM::Bit(5) == (1u << 5));
+        CHECK(LM::GetMask({ "Default", "UI" }).value == (1u | (1u << LM::kUI)));
+        CHECK(LM::GetMask({ "Nope" }).value == 0u);        // unknown -> warn+skip
+
+        // Точная логика gate'а Scene::Render: (mask & (1u << (layer & 31))).
+        const std::uint32_t all   = LM::Everything();
+        const std::uint32_t noUI  = ~LM::GetMask({ "UI" });
+        CHECK((all  & (1u << (LM::kDefault & 31))) != 0u); // default видим всегда
+        CHECK((all  & (1u << (LM::kUI      & 31))) != 0u); // UI видим под all
+        CHECK((noUI & (1u << (LM::kDefault & 31))) != 0u); // default виден
+        CHECK((noUI & (1u << (LM::kUI      & 31))) == 0u); // UI отсечён
     }
 }

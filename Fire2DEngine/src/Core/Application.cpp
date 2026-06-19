@@ -15,6 +15,7 @@
 #include "Fire2D/Graphics/BuiltinShaders.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Input/Input.h"
+#include "Fire2D/IO/Image/PngDecode.h"   // IO::FlipPixelsY (CaptureBackbuffer)
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Physics/PhysicsWorld.h"
 #include "Fire2D/Platform/PlatformTime.h"
@@ -467,120 +468,43 @@ void Application::Frame() {
 }
 
 void Application::RenderOnly() {
-    if (m_Rendering) return;
+    if (m_Rendering) return;     // resize re-entry guard - остаётся в Application
     m_Rendering = true;
 
-    if (auto* cam = Graphics::MainCamera()) {
-        cam->SetViewport(m_Window->Width(), m_Window->Height());
-    }
+    // Вся оркестрация кадра делегирована Render::RenderPipeline (камеры, target-RT,
+    // post, present, MainCamera save/restore). Application лишь собирает borrowed-
+    // ресурсы в context + платформенный SwapBuffers. ServicePendingCapture фаерит
+    // pipeline через host РОВНО перед этим возвратом (перед swap).
+    Render::RenderFrameContext ctx;
+    ctx.device         = m_Device.get();
+    ctx.scene          = m_Scene.get();
+    ctx.screenW        = m_Window->Width();
+    ctx.screenH        = m_Window->Height();
+    ctx.postStack      = &m_PostStack;
+    ctx.postFxMask     = &m_PostFxMask;
+    ctx.sceneColorGrab = &m_SceneColorGrab;
+    ctx.host           = this;
+    m_Pipeline.Render(ctx);
 
+    m_Window->SwapBuffers();     // платформенная операция - остаётся в Application
+    m_Rendering = false;
+}
+
+void Application::ServicePendingCapture() {
+    if (!m_PendingCapture || !m_Device || !m_Window) return;
+    // Срабатывает РОВНО перед SwapBuffers: backbuffer (FBO 0) держит финальный
+    // презентованный кадр (включая post-fx + OETF). One-shot - забираем callback.
+    auto cb = std::move(m_PendingCapture);
+    m_PendingCapture = nullptr;
     const uint32_t W = m_Window->Width();
     const uint32_t H = m_Window->Height();
-    const RHI::Viewport vp{ 0, 0, (int)W, (int)H };
-
-    // RT-путь активен если включён linear-пайплайн ЛИБО есть активные post-
-    // эффекты (пост форсит scene→RT независимо от linear-toggle). Формат RT:
-    // linear → RGBA8_SRGB (перцептуальный store, как раньше), non-linear+post
-    // → RGBA8 (сырой store, без sRGB-кодирования). Если RT не создался -
-    // fallback на legacy прямой рендер в backbuffer.
-    const bool linear   = Graphics::ColorPipeline::LinearEnabled();
-    const bool needPost = m_PostStack.HasActiveEffects();
-    const RHI::PixelFormat sceneFmt = linear ? RHI::PixelFormat::RGBA8_SRGB
-                                             : RHI::PixelFormat::RGBA8;
-    // Refraction: материал с grabsSceneColor требует scene-color grab (Unity
-    // _CameraOpaqueTexture) - форсит RT-путь даже без linear/post.
-    const bool needGrab = m_Scene->NeedsSceneColorGrab();
-    // hasStencil только когда есть post (occluder mask). Legacy/linear-only путь
-    // остаётся без stencil - байт-идентичен прежнему поведению.
-    const bool useRT = (linear || needPost || needGrab)
-                     && EnsureSceneRT(W, H, sceneFmt, /*hasStencil=*/needPost);
-
-    // Scene-color grab callback ставится на сцену ТОЛЬКО на RT-пути (в backbuffer
-    // грабить нечего). Clear-at-frame-start: no-grab кадр не должен сэмплить
-    // stale-grab прошлого кадра. Callback фаерится в Scene::Render между Pass1/Pass2.
-    Graphics::SetSceneColorTexture(nullptr);
-    if (useRT && needGrab) {
-        m_Scene->m_OnAfterOpaque = [this, W, H] {
-            Graphics::SetSceneColorTexture(
-                m_SceneColorGrab.Grab(m_SceneRT->Handle(), W, H, m_SceneRTFmt));
-        };
-    } else {
-        m_Scene->m_OnAfterOpaque = {};
-    }
-
-    if (!useRT) {
-        // ── LEGACY-путь (linear OFF, нет post): байт-в-байт как раньше ──────
-        m_Device->SetViewport(vp);
-        m_Device->SetClearColor(m_Scene->clearColor);
-        m_Device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
-        // Сцена: единый sorted-проход по m_RendererMgr.Active() (см. Scene::Render).
-        m_Scene->Render();
-        // Инфраструктурный оверлей (ImGui, debug) - Application-уровень.
-        OnRender();
-        m_Window->SwapBuffers();
-        m_Rendering = false;
-        return;
-    }
-
-    // ── RT-путь (linear ИЛИ активный post) ──────────────────────────────────
-    m_Device->BindRenderTarget(m_SceneRT->Handle());  // auto-viewport = RT size
-    // clearColor линеаризуется ТОЛЬКО под linear (operand в linear-пространстве
-    // sRGB8-RT; glClear кодирует linear→sRGB на store). Под non-linear RT -
-    // сырой clearColor (gamma-space store), как в legacy.
-    m_Device->SetClearColor(linear
-        ? Graphics::ColorPipeline::ToRender(m_Scene->clearColor)
-        : m_Scene->clearColor);
-    uint32_t clearFlags = RHI::ClearFlag_Color | RHI::ClearFlag_Depth;
-    if (needPost) {
-        // sceneRT имеет stencil (occluder mask) - сбрасываем occluder-биты в 0
-        // каждый кадр. StencilDisabled восстанавливает полную write-маску
-        // (ApplyStencilState contract); иначе writeMask=0, оставшийся от резолва
-        // прошлого кадра, замаскировал бы glClear(stencil) в no-op.
-        m_Device->SetStencilState(Graphics::StencilDisabled());
-        clearFlags |= RHI::ClearFlag_Stencil;
-    }
-    m_Device->Clear(clearFlags);
-
-    m_Scene->Render();
-    OnRender();        // оверлей рисуется ВНУТРИ sceneRT (консистентно)
-    m_SceneRT->Resolve();
-
-    // sceneRT сэмпл даёт linear под linear-пайплайном (RGBA8_SRGB авто-декод),
-    // иначе gamma-space (RGBA8). Пост-цепочка сохраняет это цвет-пространство.
-    Graphics::PostProcessResult finalFrame;
-    if (needPost) {
-        // INVARIANT: MainCamera остаётся камерой сцены (Execute гардит null) -
-        // EngineConstants (u_InvViewProj) во время post отражают мир сцены.
-        // Рабочий формат интермедиатов:
-        //  - linear + float-RT есть: RGBA16F - истинная linear-цепочка без
-        //    per-stage 8-бит requantization (нет banding в градиентах);
-        //  - linear, float-RT нет (GLES3/WebGL2 без EXT_color_buffer_float):
-        //    RGBA8_SRGB - тоже linear-цепочка (sRGB сэмпл авто-декодит / store
-        //    кодит), но 8-бит perceptual точность per stage. Не молчим о no-post;
-        //  - non-linear: RGBA8 (gamma-space, как сцена).
-        const RHI::PixelFormat workFmt =
-            linear ? (m_Device->SupportsColorRenderableFloat()
-                          ? RHI::PixelFormat::RGBA16F
-                          : RHI::PixelFormat::RGBA8_SRGB)
-                   : RHI::PixelFormat::RGBA8;
-        // Occluder mask: резолвим stencil-метки scene-прохода в R8 (FBO делит
-        // stencil RB scene-RT). Безусловно когда post активен (один дешёвый R8-
-        // квад) - помеченный кастом-меш учитывается без Scene round-trip'а; ноль
-        // окклюдеров → маска вся 0 → эффект везде (дефолт). nullptr при сбое RT
-        // → Execute трактует как "маски нет".
-        auto maskTex = m_PostFxMask.ProduceMask(m_SceneRT->Handle(), W, H);
-        finalFrame = m_PostStack.Execute(m_SceneRT->AsTexture(), W, H, workFmt,
-                                         /*sceneIsLinear=*/linear, maskTex);
-    } else {
-        finalFrame = { m_SceneRT->AsTexture(), /*isLinear=*/linear };
-    }
-
-    m_Device->BindRenderTarget(nullptr);
-    m_Device->SetViewport(vp);
-    PresentFrame(finalFrame);
-    m_Window->SwapBuffers();
-
-    m_Rendering = false;
+    Graphics::PixelReadback r;
+    if (W == 0 || H == 0) { cb(r); return; }   // ok=false
+    r.pixels.resize(static_cast<std::size_t>(W) * H * 4);
+    m_Device->ReadPixelsRGBA8(0, 0, W, H, r.pixels.data());  // FBO 0 bound на этой точке
+    if (m_Device->IsYFlipped()) IO::FlipPixelsY(r.pixels.data(), W, H, 4);
+    r.width = W; r.height = H; r.ok = true;
+    cb(r);
 }
 
 bool Application::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFmt,

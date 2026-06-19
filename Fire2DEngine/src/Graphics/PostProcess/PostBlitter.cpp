@@ -1,12 +1,11 @@
 #include "Fire2D/Graphics/PostProcess/PostBlitter.h"
 
+#include "Fire2D/Graphics/Blit.h"            // FullscreenQuad (shared)
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Mesh.h"
-#include "Fire2D/Graphics/Primitives.h"
 #include "Fire2D/Graphics/RenderTexture.h"
 #include "Fire2D/Graphics/Texture.h"
-#include "Fire2D/Math/Rect.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 
 namespace Fire2D::Graphics {
@@ -16,11 +15,9 @@ PostBlitter::~PostBlitter() = default;
 
 void PostBlitter::EnsureQuad() {
     if (m_Quad) return;
-    // Fullscreen NDC quad: clip-space [-1,1]. Цвет White - материал post-фх
-    // умножает на свой результат (как present-quad). UV raw bottom-up
-    // (Primitives-конвенция) - совпадает с тем, как пост-шейдер сэмплит RT.
-    m_Quad = Primitives::Quad(Math::Rect{ -1.0f, -1.0f, 2.0f, 2.0f },
-                              Fire2D::Color::White());
+    // Общий fullscreen NDC-quad (clip-space [-1,1], bottom-up UV) - тот же, что
+    // у Graphics::Blit. Держим strong-member → шарим инстанс пока жив PostBlitter.
+    m_Quad = FullscreenQuad();
 }
 
 void PostBlitter::Blit(const std::shared_ptr<Texture>& src,

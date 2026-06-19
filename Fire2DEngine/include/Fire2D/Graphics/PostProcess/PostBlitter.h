@@ -38,7 +38,7 @@ public:
 
 private:
     void EnsureQuad();
-    std::unique_ptr<Mesh> m_Quad;   // лениво создаётся один раз
+    std::shared_ptr<Mesh> m_Quad;   // общий FullscreenQuad() (см. Blit.h); strong-ref
 };
 
 } // namespace Fire2D::Graphics

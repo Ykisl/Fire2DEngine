@@ -166,6 +166,20 @@ public:
         (void)x; (void)y; (void)w; (void)h; (void)out;
     }
 
+    // Читает COLOR attachment ПРОИЗВОЛЬНОГО render target'а (не обязательно
+    // bound), RGBA8, origin = bottom-left (как ReadPixelsRGBA8; нормализуй по
+    // IsYFlipped()). Для MSAA-RT берёт РЕЗОЛВ-буфер (caller должен предварительно
+    // ResolveRenderTarget) - на multisample-FBO glReadPixels был бы invalid.
+    // Восстанавливает прежний FBO-binding. Возвращает false для float-форматов
+    // (RGBA16F/RGBA32F: glReadPixels RGBA/UNSIGNED_BYTE на float-FBO в GLES3/
+    // WebGL2 не гарантирован) и при неуспехе/no-readback backend'е (default).
+    // out - w*h*4 байт. Main-thread / GL-context.
+    virtual bool ReadPixelsFromTarget(IRenderTarget* rt, uint32_t x, uint32_t y,
+                                      uint32_t w, uint32_t h, void* out) {
+        (void)rt; (void)x; (void)y; (void)w; (void)h; (void)out;
+        return false;
+    }
+
     // --- Draw -------------------------------------------------------------
     virtual void BindPipeline(IPipeline* pipeline) = 0;
     virtual void BindVertexBuffer(IBuffer* buffer) = 0;

@@ -887,6 +887,29 @@ void GLES3Device::ReadPixelsRGBA8(uint32_t x, uint32_t y, uint32_t w, uint32_t h
                  GL_RGBA, GL_UNSIGNED_BYTE, out);
 }
 
+bool GLES3Device::ReadPixelsFromTarget(IRenderTarget* rt, uint32_t x, uint32_t y,
+                                       uint32_t w, uint32_t h, void* out) {
+    if (!rt || !out || w == 0 || h == 0) return false;
+    auto* gl = static_cast<GLES3RenderTarget*>(rt);
+    // Float color: glReadPixels(GL_RGBA, GL_UNSIGNED_BYTE) на float-FBO в GLES3/
+    // WebGL2 не гарантирован - не выдаём мусор, честно false.
+    if (auto* ct = gl->ColorTexture()) {
+        const PixelFormat f = ct->Format();
+        if (f == PixelFormat::RGBA16F || f == PixelFormat::RGBA32F) return false;
+    }
+    // MSAA: читаем РЕЗОЛВ-FBO (single-sample); glReadPixels на multisample-FBO =
+    // GL_INVALID_OPERATION. Caller обязан был ResolveRenderTarget заранее.
+    const GLuint fbo = (gl->SampleCount() > 1 && gl->ResolveHandle() != 0)
+                       ? gl->ResolveHandle() : gl->Handle();
+    GLint prev = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prev);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glReadPixels((GLint)x, (GLint)y, (GLsizei)w, (GLsizei)h,
+                 GL_RGBA, GL_UNSIGNED_BYTE, out);
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prev);
+    return true;
+}
+
 void GLES3Device::ApplyBlendState(const BlendState& bs) {
     if (bs.enabled) {
         glEnable(GL_BLEND);

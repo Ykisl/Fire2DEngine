@@ -2,6 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Texture.h"
+#include "Fire2D/Graphics/ReadbackResult.h"
 #include "Fire2D/RHI/IRenderTarget.h"
 
 #include <memory>
@@ -37,6 +38,13 @@ public:
         std::unique_ptr<RHI::IRenderTarget> target,
         uint32_t width, uint32_t height);
 
+    // Удобный конструктор для Camera.targetTexture: hasDepth=true по умолчанию
+    // (3D/opaque-камера пишет depth - без depth-буфера z-test молча no-op,
+    // тихий z-fighting footgun). Unity ~ new RenderTexture(w, h, 24).
+    static std::shared_ptr<RenderTexture> CreateForCamera(
+        uint32_t width, uint32_t height,
+        RHI::PixelFormat color = RHI::PixelFormat::RGBA8);
+
     RHI::IRenderTarget* Handle()      const { return m_Target.get(); }
     uint32_t             Width()      const { return m_Width; }
     uint32_t             Height()     const { return m_Height; }
@@ -53,6 +61,20 @@ public:
     // НЕ хранится внутри RT → нет self-cycle (иначе RT никогда не освобождался
     // бы - утечка FBO/текстур на каждое пересоздание, напр. resize).
     std::shared_ptr<Texture> AsTexture() const;
+
+    // --- CPU readback (project-callable; движок сам НЕ вызывает) -------------
+    // Синхронно читает цвет RT в RGBA8 top-down PixelReadback. Для MSAA авто-
+    // Resolve'ит. Main-thread / GL-context only; НЕ звать во время активного
+    // render-pass'а (биндит/восстанавливает FBO + стопорит GPU). float-RT
+    // (RGBA16F/32F) → ok=false (см. ReadPixelsFromTarget). Аналог Unity
+    // Texture2D.ReadPixels, но источник - явный RT, без global active-RT.
+    PixelReadback ReadPixels() const;                                          // весь RT
+    PixelReadback ReadPixels(uint32_t x, uint32_t y, uint32_t w, uint32_t h) const; // top-left sub-rect
+
+    // ReadPixels -> IO::EncodePng -> файл. true при успехе. Скриншот того, что
+    // ТЫ отрисовал в RT (НЕ презентованного кадра - для него
+    // Application::CaptureBackbuffer).
+    bool SavePNG(std::string_view path) const;
 
     ~RenderTexture();
 

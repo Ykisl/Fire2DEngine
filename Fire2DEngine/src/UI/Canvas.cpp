@@ -6,6 +6,7 @@
 #include "Fire2D/Graphics/RenderContext.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Scene/Renderer.h"
+#include "Fire2D/Scene/RenderLayerMask.h"
 #include "Fire2D/UI/Graphic.h"
 #include "Fire2D/UI/PointerHandler.h"
 #include "Fire2D/UI/RectTransform.h"
@@ -68,6 +69,11 @@ void Canvas::OnInit() {
     // компонент (заменяет прежний OnRender override на GameObject).
     auto* r = AddComponent<CanvasRenderer>();
     r->canvas = this;
+    // UI садится на рендер-слой "UI" (Unity-parity), чтобы target-камеры
+    // (минимап/зеркало) могли исключить его через cullingMask и не рисовать UI
+    // (в т.ч. свой же дисплей RT) в свой проход. Дефолтная маска включает UI ->
+    // на экране всё как прежде; отличается только у камеры, снявшей бит UI.
+    r->renderLayer = RenderLayerMask::kUI;
 }
 
 Rect Canvas::ReferenceRect() const {

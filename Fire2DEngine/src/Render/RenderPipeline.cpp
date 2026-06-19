@@ -1,0 +1,262 @@
+#include "Fire2D/Render/RenderPipeline.h"
+#include "Fire2D/Render/IRenderHost.h"
+
+#include "Fire2D/Scene/Scene.h"
+#include "Fire2D/Scene/Camera.h"
+#include "Fire2D/Graphics/BaseCamera.h"
+#include "Fire2D/Graphics/CameraClearFlags.h"
+#include "Fire2D/Core/Log.h"
+#include "Fire2D/Graphics/GraphicsContext.h"
+#include "Fire2D/Graphics/ColorPipeline.h"
+#include "Fire2D/Graphics/OccluderStencil.h"          // StencilDisabled
+#include "Fire2D/Graphics/RenderTexture.h"
+#include "Fire2D/Graphics/PostProcess/PostProcessStack.h"
+#include "Fire2D/Graphics/PostProcess/PostFxMask.h"
+#include "Fire2D/Graphics/SceneColorGrab.h"
+#include "Fire2D/RHI/IRenderDevice.h"
+
+namespace Fire2D::Render {
+
+void RenderPipeline::Render(const RenderFrameContext& ctx) {
+    RenderTargetCameras(ctx);   // target-камеры -> их RT (до основного прохода)
+    RenderScreenCamera(ctx);    // экранная камера + present (+ ServicePendingCapture via host)
+}
+
+void RenderPipeline::ApplyCameraClear(const RenderFrameContext&    ctx,
+                                      const Graphics::BaseCamera*   cam,
+                                      const Fire2D::Color&          resolvedBg,
+                                      std::uint32_t                 extraClearBits,
+                                      bool                          forceDepthClear) {
+    using CF = Graphics::CameraClearFlags;
+    CF mode = cam ? cam->clearFlags : CF::SolidColor;
+
+    // v1: Skybox не реализован - схлопываем в SolidColor ровно ЗДЕСЬ, чтобы
+    // будущий skybox был fill-in'ом (см. SKYBOX HOOK ниже).
+    if (mode == CF::Skybox) mode = CF::SolidColor;
+
+    std::uint32_t flags = extraClearBits;   // напр. ClearFlag_Stencil (occluder mask)
+    switch (mode) {
+        case CF::SolidColor:
+            ctx.device->SetClearColor(resolvedBg);          // уже color-space resolved
+            flags |= RHI::ClearFlag_Color | RHI::ClearFlag_Depth;
+            break;
+        case CF::Depth:
+            flags |= RHI::ClearFlag_Depth;                  // color остаётся как был
+            break;
+        case CF::Nothing:
+            if (forceDepthClear) flags |= RHI::ClearFlag_Depth; // screen: никогда не пропускаем depth
+            break;                                           // иначе color+depth сохраняются
+        case CF::Skybox:                                     // unreachable (схлопнут выше)
+            break;
+    }
+
+    if (flags) ctx.device->Clear(flags);   // depth-mask-safe (GLES3Device::Clear, фикс 9e6600f)
+
+    // === SKYBOX HOOK (отложено - fill-in, НЕ рефактор) ======================
+    // Когда добавим skybox: НЕ схлопывать Skybox в SolidColor выше. Вместо этого
+    //   case CF::Skybox: flags |= RHI::ClearFlag_Depth; break;   // только depth
+    //   ... после `if (flags) ctx.device->Clear(flags);` ...
+    //   if (cam && cam->clearFlags == CF::Skybox) {
+    //       // depth (+stencil) уже очищены; MainCamera() == рендеримая камера
+    //       // (инвариант RenderPipeline) -> u_ViewProj/u_CameraForward/u_CameraUp
+    //       // валидны для cubemap-сэмпла. Рисуем на дальней плоскости (ztest On,
+    //       // zwrite Off); opaque-проход Scene::Render (ZTest LEqual) перекроет.
+    //       skyboxRenderer->Render(ctx);   // resolve = cam->skybox ?? scene->skybox
+    //   }
+    // RHI gap: cubemap ITexture пока нет - v1-skybox мог бы быть fullscreen-quad
+    // градиентом / 6-гранным мешем; cubemap - поздний RHI-add, hook не двигает.
+    // =========================================================================
+}
+
+void RenderPipeline::RenderTargetCameras(const RenderFrameContext& ctx) {
+    Scene* scene = ctx.scene;
+    if (!scene) return;
+    // Камеры с targetTexture рисуют ПЕРВЫМИ, чтобы их RT были заполнены до того,
+    // как основной проход сэмплит их в этом же кадре. Порядок - регистрации
+    // (instantiate для созданных-один-раз; см. CameraManager про re-enable).
+    // CameraMgr().Active() вместо per-frame FindComponentsOfType-скана.
+    scene->CameraMgr().Compact();   // убрать lazy-null слоты до итерации
+    const auto& cams = scene->CameraMgr().Active();
+    bool any = false;
+    for (Camera* cam : cams) {
+        if (!cam) continue;
+        if (!cam->targetTexture) continue;
+        if (cam->gameObject && !cam->gameObject->IsActiveInHierarchy()) continue;
+        if (m_RenderingTarget == cam->targetTexture.get()) continue;  // single-level guard
+        any = true;
+        break;
+    }
+    if (!any) return;   // быстрый выход: нет target-камер
+
+    Graphics::BaseCamera* savedMain = Graphics::MainCamera();
+    for (Camera* cam : cams) {
+        if (!cam) continue;
+        auto rt = cam->targetTexture;                       // shared_ptr - не данглит
+        if (!rt) continue;
+        if (cam->gameObject && !cam->gameObject->IsActiveInHierarchy()) continue;
+        if (m_RenderingTarget == rt.get()) continue;        // не рендерим в RT, в который уже рендерим
+        m_RenderingTarget = rt.get();
+
+        cam->SetViewport(rt->Width(), rt->Height());        // aspect от RT, не окна
+        Graphics::SetMainCamera(cam);                       // Scene::Render читает MainCamera()
+        ctx.device->BindRenderTarget(rt->Handle());         // auto-viewport = RT size
+        // Полная write-маска перед clear (см. основной проход: stale stencil/depth
+        // mask от предыдущей камеры замаскировал бы glClear в no-op).
+        ctx.device->SetStencilState(Graphics::StencilDisabled());
+        // clearFlags/backgroundColor интерпретируются единым ApplyCameraClear.
+        // forceDepthClear=false: user-owned RT - Nothing/Depth честно уважаются.
+        const Fire2D::Color bg = Graphics::ColorPipeline::LinearEnabled()
+            ? Graphics::ColorPipeline::ToRender(cam->backgroundColor)
+            : cam->backgroundColor;
+        ApplyCameraClear(ctx, cam, bg, /*extraClearBits=*/0, /*forceDepthClear=*/false);
+
+        scene->Render();                                    // полный 3-bucket проход в RT
+        rt->Resolve();                                      // MSAA resolve; no-op для samples=1
+
+        m_RenderingTarget = nullptr;
+    }
+    Graphics::SetMainCamera(savedMain);                     // вернуть камеру сцены
+    ctx.device->BindRenderTarget(nullptr);                  // основной путь ре-биндит sceneRT/backbuffer
+}
+
+void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
+    Scene* scene = ctx.scene;
+    IRenderHost* host = ctx.host;
+
+    if (auto* cam = Graphics::MainCamera()) {
+        cam->SetViewport(ctx.screenW, ctx.screenH);
+    }
+
+    const uint32_t W = ctx.screenW;
+    const uint32_t H = ctx.screenH;
+    const RHI::Viewport vp{ 0, 0, (int)W, (int)H };
+
+    // RT-путь активен если включён linear-пайплайн ЛИБО есть активные post-
+    // эффекты (пост форсит scene→RT независимо от linear-toggle). Формат RT:
+    // linear → RGBA8_SRGB (перцептуальный store, как раньше), non-linear+post
+    // → RGBA8 (сырой store, без sRGB-кодирования). Если RT не создался -
+    // fallback на legacy прямой рендер в backbuffer.
+    const bool linear   = Graphics::ColorPipeline::LinearEnabled();
+    const bool needPost = ctx.postStack->HasActiveEffects();
+    const RHI::PixelFormat sceneFmt = linear ? RHI::PixelFormat::RGBA8_SRGB
+                                             : RHI::PixelFormat::RGBA8;
+    // Refraction: материал с grabsSceneColor требует scene-color grab (Unity
+    // _CameraOpaqueTexture) - форсит RT-путь даже без linear/post.
+    const bool needGrab = scene->NeedsSceneColorGrab();
+    // hasStencil только когда есть post (occluder mask). Legacy/linear-only путь
+    // остаётся без stencil - байт-идентичен прежнему поведению.
+    const bool useRT = (linear || needPost || needGrab)
+                     && host->EnsureSceneRT(W, H, sceneFmt, /*hasStencil=*/needPost);
+
+#ifndef NDEBUG
+    // Footgun-варн: экранная камера с clearFlags, пропускающим COLOR-clear, при
+    // рендере в движковый sceneRT (linear/post) - цвет undefined в 1-м кадре и
+    // сэмплит прошлый кадр дальше (depth всё равно чистится, forceDepthClear).
+    // Легитимно только для trail/composite-эффектов. One-shot.
+    if (useRT) {
+        if (auto* sc = Graphics::MainCamera();
+            sc && sc->clearFlags != Graphics::CameraClearFlags::SolidColor
+               && sc->clearFlags != Graphics::CameraClearFlags::Skybox) {
+            static bool warned = false;
+            if (!warned) {
+                warned = true;
+                FIRE2D_WARN("Screen camera clearFlags skips color-clear while rendering "
+                            "into the engine sceneRT (linear/post): color is undefined "
+                            "frame 1, samples previous frame after. OK only for trails.");
+            }
+        }
+    }
+#endif
+
+    // Scene-color grab callback ставится на сцену ТОЛЬКО на RT-пути (в backbuffer
+    // грабить нечего). Clear-at-frame-start: no-grab кадр не должен сэмплить
+    // stale-grab прошлого кадра. Callback фаерится в Scene::Render между Pass1/Pass2.
+    Graphics::SetSceneColorTexture(nullptr);
+    if (useRT && needGrab) {
+        auto* grab = ctx.sceneColorGrab;
+        scene->m_OnAfterOpaque = [host, grab, W, H] {
+            Graphics::SetSceneColorTexture(
+                grab->Grab(host->SceneRT()->Handle(), W, H, host->SceneRTFmt()));
+        };
+    } else {
+        scene->m_OnAfterOpaque = {};
+    }
+
+    if (!useRT) {
+        // ── LEGACY-путь (linear OFF, нет post): байт-в-байт как раньше ──────
+        ctx.device->SetViewport(vp);
+        // Фон экрана = Scene::clearColor (byte-identical миграция). Дефолт
+        // clearFlags=SolidColor -> Clear(Color|Depth). forceDepthClear: движковый
+        // backbuffer всегда чистит depth.
+        ApplyCameraClear(ctx, Graphics::MainCamera(), scene->clearColor,
+                         /*extraClearBits=*/0, /*forceDepthClear=*/true);
+        // Сцена: единый sorted-проход по m_RendererMgr.Active() (см. Scene::Render).
+        scene->Render();
+        // Инфраструктурный оверлей (ImGui, debug) - Application-уровень.
+        host->DrawOverlay();
+        host->ServicePendingCapture();   // backbuffer (FBO 0) несёт финальный кадр
+        return;
+    }
+
+    // ── RT-путь (linear ИЛИ активный post) ──────────────────────────────────
+    ctx.device->BindRenderTarget(host->SceneRT()->Handle());  // auto-viewport = RT size
+    // clearColor линеаризуется ТОЛЬКО под linear (operand в linear-пространстве
+    // sRGB8-RT; glClear кодирует linear→sRGB на store). Под non-linear RT -
+    // сырой clearColor (gamma-space store), как в legacy.
+    const Fire2D::Color bg = linear
+        ? Graphics::ColorPipeline::ToRender(scene->clearColor)
+        : scene->clearColor;
+    std::uint32_t extra = 0;
+    if (needPost) {
+        // sceneRT имеет stencil (occluder mask) - сбрасываем occluder-биты в 0
+        // каждый кадр. StencilDisabled восстанавливает полную write-маску
+        // (ApplyStencilState contract); иначе writeMask=0, оставшийся от резолва
+        // прошлого кадра, замаскировал бы glClear(stencil) в no-op.
+        ctx.device->SetStencilState(Graphics::StencilDisabled());
+        extra |= RHI::ClearFlag_Stencil;
+    }
+    // forceDepthClear=true: движковый sceneRT всегда чистит depth (Nothing/Depth
+    // на экранной камере не должны воскресить masked-depth баг).
+    ApplyCameraClear(ctx, Graphics::MainCamera(), bg, extra, /*forceDepthClear=*/true);
+
+    scene->Render();
+    host->DrawOverlay();        // оверлей рисуется ВНУТРИ sceneRT (консистентно)
+    host->SceneRT()->Resolve();
+
+    // sceneRT сэмпл даёт linear под linear-пайплайном (RGBA8_SRGB авто-декод),
+    // иначе gamma-space (RGBA8). Пост-цепочка сохраняет это цвет-пространство.
+    Graphics::PostProcessResult finalFrame;
+    if (needPost) {
+        // INVARIANT: MainCamera остаётся камерой сцены (Execute гардит null) -
+        // EngineConstants (u_InvViewProj) во время post отражают мир сцены.
+        // Рабочий формат интермедиатов:
+        //  - linear + float-RT есть: RGBA16F - истинная linear-цепочка без
+        //    per-stage 8-бит requantization (нет banding в градиентах);
+        //  - linear, float-RT нет (GLES3/WebGL2 без EXT_color_buffer_float):
+        //    RGBA8_SRGB - тоже linear-цепочка (sRGB сэмпл авто-декодит / store
+        //    кодит), но 8-бит perceptual точность per stage. Не молчим о no-post;
+        //  - non-linear: RGBA8 (gamma-space, как сцена).
+        const RHI::PixelFormat workFmt =
+            linear ? (ctx.device->SupportsColorRenderableFloat()
+                          ? RHI::PixelFormat::RGBA16F
+                          : RHI::PixelFormat::RGBA8_SRGB)
+                   : RHI::PixelFormat::RGBA8;
+        // Occluder mask: резолвим stencil-метки scene-прохода в R8 (FBO делит
+        // stencil RB scene-RT). Безусловно когда post активен (один дешёвый R8-
+        // квад) - помеченный кастом-меш учитывается без Scene round-trip'а; ноль
+        // окклюдеров → маска вся 0 → эффект везде (дефолт). nullptr при сбое RT
+        // → Execute трактует как "маски нет".
+        auto maskTex = ctx.postFxMask->ProduceMask(host->SceneRT()->Handle(), W, H);
+        finalFrame = ctx.postStack->Execute(host->SceneRT()->AsTexture(), W, H, workFmt,
+                                            /*sceneIsLinear=*/linear, maskTex);
+    } else {
+        finalFrame = { host->SceneRT()->AsTexture(), /*isLinear=*/linear };
+    }
+
+    ctx.device->BindRenderTarget(nullptr);
+    ctx.device->SetViewport(vp);
+    host->PresentFrame(finalFrame);
+    host->ServicePendingCapture();   // FBO 0 несёт презентованный кадр (с post-fx/OETF)
+}
+
+} // namespace Fire2D::Render

@@ -1,12 +1,18 @@
 #pragma once
 
 #include "Fire2D/Graphics/GraphicsContext.h"
+#include "Fire2D/Graphics/CameraClearFlags.h"
+#include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Math/Math.h"
 #include <cmath>
 #include <cstdint>
+#include <memory>
+#include <optional>
 
 namespace Fire2D::Graphics {
 using namespace Math;
+
+class RenderTexture;   // fwd - targetTexture (полный тип не нужен в заголовке)
 
 // Unity-like 3D-backed camera. Поддерживает оба режима проекции: ortho (2D)
 // + perspective (3D / voxel-модуль). Это LOW-LEVEL класс (view/projection/
@@ -56,6 +62,16 @@ public:
     TransparencySortMode transparencySortMode = TransparencySortMode::Default;
     Vec2                 transparencySortAxis = { 0.0f, 1.0f }; // XY-плоскость (CustomAxis)
 
+    // --- Видимость: Unity Camera.cullingMask ------------------------------
+    // 32-битная маска видимых рендер-слоёв (бит i выставлен => Renderer с
+    // renderLayer==i рисуется этой камерой). Default 0xFFFFFFFF = ВСЕ слои =>
+    // byte-identical (фильтр - no-op). Scene::Render читает это с MainCamera
+    // (== рендеримая камера, инвариант RenderPipeline) и скипает рендереры вне
+    // маски. Raw uint32 (не RenderLayerMask) - Graphics не зависит от Scene-слоя;
+    // RenderLayerMask неявно конвертится в uint32 на стороне присваивания:
+    //   cam->cullingMask = ~RenderLayerMask::GetMask({ "UI" });   // всё кроме UI
+    std::uint32_t cullingMask = 0xFFFFFFFFu;
+
     // --- Common controls (оба режима) -------------------------------------
     Vec2  position = { 0.0f, 0.0f };
     float rotation = 0.0f; // радианы, вокруг Z
@@ -84,6 +100,37 @@ public:
     // Вертикаль камеры (для LookAt). По умолчанию +Y.
     Vec3  up         = { 0.0f, 1.0f, 0.0f };
 
+    // --- Render-to-texture (Unity Camera.targetTexture) -------------------
+    // null (дефолт) = камера рисует в backbuffer/sceneRT как раньше. Non-null =
+    // вид этой камеры рендерится В RT (зеркала / мини-карта / порталы / 3D-в-UI).
+    // shared_ptr: камера СО-владеет RT, поэтому он жив пока камера на него
+    // смотрит (нет dangle). Сбрось в null чтобы отпустить. Для 3D/opaque-target'а
+    // создавай через RenderTexture::CreateForCamera (нужен depth). Движок рисует
+    // target-камеры в начале кадра (Application::RenderCameraTargets) - их RT
+    // готовы к сэмплу в основном проходе того же кадра. Какие слои видит target-
+    // камера - задаётся cullingMask (выше): напр. минимап исключает "UI", чтобы
+    // не отрендерить свой же дисплей. Лимит: target-камера без post-fx / grab.
+    std::shared_ptr<RenderTexture> targetTexture;
+
+    // Unity Camera.clearFlags + Camera.backgroundColor. Интерпретируется
+    // RenderPipeline::ApplyCameraClear для ОБЕИХ камер - экранной и target
+    // (render-to-texture) - единая политика. Заменяет прежние
+    // clearTargetColor/clearTargetDepth/targetClearColor.
+    //   ЭКРАННАЯ камера: фон = Scene::clearColor (byte-identical миграция);
+    //     backgroundColor - per-camera override (для будущего use).
+    //   TARGET камера: фон = этот backgroundColor (дефолт opaque Black, как было
+    //     у targetClearColor). Для ПРОЗРАЧНОГО композит-target'а -
+    //     SolidColor + backgroundColor = {r,g,b,0}.
+    CameraClearFlags clearFlags      = CameraClearFlags::SolidColor;
+    Fire2D::Color    backgroundColor = Fire2D::Color::Black();
+
+    // Override проекционной матрицы (Unity Camera.projectionMatrix /
+    // CalculateObliqueMatrix). Когда задан - Projection() возвращает его вместо
+    // ortho/perspective-сборки (oblique near-plane для planar-зеркал, кастом-
+    // фрустумы). std::nullopt (дефолт) = выключено. InverseViewProjection /
+    // RayFromScreen наследуют его автоматически (композят Projection()).
+    std::optional<Mat4> projectionOverride;
+
     BaseCamera() = default;
     explicit BaseCamera(float viewSize) : m_ViewSize(viewSize) {}
 
@@ -103,6 +150,7 @@ public:
     // НЕ хардкодится, чтобы 2-й GPU-бэкенд не требовал правок камеры. На GL
     // (ClipDepthZeroToOne()==false) матрицы БАЙТ-идентичны прежним.
     Mat4 Projection() const {
+        if (projectionOverride) return *projectionOverride;   // Unity projectionMatrix
         const bool zo = ClipDepthZeroToOne();
         if (projectionType == ProjectionType::Perspective) {
             return Mat4::Perspective(fov, Aspect(), nearClipPlane, farClipPlane, zo);

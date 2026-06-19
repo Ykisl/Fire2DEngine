@@ -6,6 +6,7 @@ set(FIRE2D_SOURCES
     src/Core/Log.cpp
     src/Core/ProjectSettings.cpp
     src/Core/Time.cpp
+    src/Graphics/Blit.cpp
     src/Graphics/BuiltinShaders.cpp
     src/Graphics/EngineConstants.cpp
     src/Graphics/InstanceConstants.cpp
@@ -21,15 +22,18 @@ set(FIRE2D_SOURCES
     src/Graphics/LineBatch.cpp
     src/Graphics/Texture.cpp
     src/Graphics/RenderTexture.cpp
+    src/Graphics/ReadbackResult.cpp
     src/Graphics/SceneColorGrab.cpp
     src/Graphics/PostProcess/PostBlitter.cpp
     src/Graphics/PostProcess/PostFxMask.cpp
     src/Graphics/PostProcess/PostProcessContext.cpp
     src/Graphics/PostProcess/PostProcessStack.cpp
     src/Debug/Debug.cpp
+    src/Render/RenderPipeline.cpp
     src/Input/Input.cpp
     src/Platform/Window.cpp
     src/ThirdParty/stb_image.cpp
+    src/ThirdParty/stb_image_write.cpp
     src/ThirdParty/miniaudio_impl.cpp
     src/ThirdParty/tsf_impl.cpp
     src/Audio/AudioEngine.cpp
@@ -42,6 +46,8 @@ set(FIRE2D_SOURCES
     src/Tilemap/TilemapRenderer.cpp
     src/Tilemap/TilemapCollider.cpp
     src/Scene/Scene.cpp
+    src/Scene/Camera.cpp
+    src/Scene/RenderLayerMask.cpp
     src/Scene/Behaviour.cpp
     src/Scene/BehaviourManager.cpp
     src/Scene/FixedBehaviourManager.cpp

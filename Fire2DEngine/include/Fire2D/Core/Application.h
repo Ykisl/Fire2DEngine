@@ -6,10 +6,14 @@
 #include "Fire2D/Graphics/PostProcess/PostFxMask.h"
 #include "Fire2D/Graphics/SceneColorGrab.h"
 #include "Fire2D/Graphics/PostProcess/PostProcessStack.h"
+#include "Fire2D/Graphics/ReadbackResult.h"
 #include "Fire2D/Platform/Window.h"
+#include "Fire2D/Render/IRenderHost.h"
+#include "Fire2D/Render/RenderPipeline.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 #include "Fire2D/Scene/Scene.h"
 
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -36,7 +40,7 @@ namespace Graphics { class RenderTexture; class Material; class Mesh; }
 //           LoadScene(std::make_unique<GameScene>());
 //       }
 //   };
-class FIRE2D_EXPORT Application {
+class FIRE2D_EXPORT Application : public Render::IRenderHost {
 public:
     explicit Application(const WindowDesc& desc = {});
     virtual ~Application();
@@ -135,10 +139,29 @@ public:
     }
     void ClearPostEffects() { m_PostStack.Clear(); }
 
+    // Project-callable скриншот ПРЕЗЕНТОВАННОГО кадра (со всем post-fx). Движок
+    // САМ скриншоты не делает - проект решает когда/нужно ли (свой хоткей и т.п.).
+    // One-shot: захватывает СЛЕДУЮЩИЙ полностью отрисованный present-кадр в RGBA8
+    // top-down и отдаёт в callback (в конце того кадра, перед swap). Повторный
+    // вызов до срабатывания перезаписывает запрос. Для скриншота того, что ты сам
+    // отрисовал в RenderTexture - RenderTexture::SavePNG.
+    void CaptureBackbuffer(std::function<void(const Graphics::PixelReadback&)> onCaptured) {
+        m_PendingCapture = std::move(onCaptured);
+    }
+
 private:
     void Frame();
-    void RenderOnly();
+    void RenderOnly();              // собирает RenderFrameContext + m_Pipeline.Render() + SwapBuffers
     void ApplyPendingSceneSwap(); // выгрузить старую, загрузить новую
+
+    // --- Render::IRenderHost (pipeline вызывает; реализации - см. ниже/.cpp) ---
+    bool EnsureSceneRT(uint32_t w, uint32_t h,
+                       RHI::PixelFormat fmt, bool hasStencil) override;
+    Graphics::RenderTexture* SceneRT()    const override { return m_SceneRT.get(); }
+    RHI::PixelFormat         SceneRTFmt() const override { return m_SceneRTFmt; }
+    void PresentFrame(const Graphics::PostProcessResult& result) override;
+    void DrawOverlay() override { OnRender(); }
+    void ServicePendingCapture() override;   // обслуживает m_PendingCapture перед SwapBuffers
     static void EmscriptenFrameThunk(void* self);
 
     // Инициализация инфраструктуры (Window/RHI/Audio/Scene). Вызывается
@@ -148,6 +171,9 @@ private:
     WindowDesc                          m_PendingDesc;  // переданный в constructor + OnPreInit
     bool                                m_InfraReady = false;
 
+    std::function<void(const Graphics::PixelReadback&)> m_PendingCapture; // CaptureBackbuffer one-shot
+    Render::RenderPipeline              m_Pipeline;     // владеет оркестрацией кадра (см. RenderOnly)
+
     std::unique_ptr<Window>             m_Window;
     std::unique_ptr<RHI::IRenderDevice> m_Device;
     AssetManager                        m_Assets;       // кэш ассетов
@@ -156,22 +182,14 @@ private:
     std::unique_ptr<Scene>              m_PendingScene; // сцена, которая заменит активную в конце кадра
 
     // --- Linear color pipeline present (Graphics::ColorPipeline) ----------
-    // Когда linear-пайплайн включён: сцена рисуется в sRGB8 RT (linear blend
-    // + перцептуальная 8-бит точность), затем present-pass с OETF копирует в
-    // backbuffer. Lazy-init на первом linear-кадре; RT пересоздаётся на ресайз.
-    // Toggle OFF (default) → ветка не активируется, рендер прямо в backbuffer.
-    // Кэш по (w, h, colorFmt) - пересоздаётся при изменении любого. Формат
-    // параметризован: linear-путь даёт RGBA8_SRGB, non-linear+post - RGBA8.
-    // hasStencil: добавить depth24-stencil8 к scene-RT (нужно для post-fx
-    // occluder mask - помеченные draw'ы пишут occluder-бит в scene-проходе).
-    // Входит в cache-ключ: переключение post on/off пересоздаёт RT (и
-    // инвалидирует mask, делящий его stencil RB).
-    bool EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFmt,
-                       bool hasStencil);
-    // Present-проход: блит финальной текстуры в backbuffer. OETF берётся из
-    // ДАННЫХ, не из допущения: applyOetf = result.isLinear &&
-    // !BackbufferIsSrgbEncoded() (linear-сэмпл → кодируем; иначе копия 1:1).
-    void PresentFrame(const Graphics::PostProcessResult& result);
+    // EnsureSceneRT / PresentFrame объявлены выше как Render::IRenderHost-
+    // overrides (pipeline зовёт их через host). Семантика:
+    // - EnsureSceneRT: linear → сцена в sRGB8 RT (linear blend + перцептуальная
+    //   8-бит точность); кэш по (w,h,colorFmt,hasStencil), пересоздаётся на
+    //   resize/смену формата (+ инвалидирует mask/grab, делящие его RB).
+    //   hasStencil: depth24-stencil8 для post-fx occluder mask.
+    // - PresentFrame: блит финальной текстуры в backbuffer; OETF из ДАННЫХ
+    //   (applyOetf = result.isLinear && !BackbufferIsSrgbEncoded()).
     std::shared_ptr<Graphics::RenderTexture> m_SceneRT;
     RHI::PixelFormat                         m_SceneRTFmt = RHI::PixelFormat::RGBA8_SRGB;
     bool                                     m_SceneRTHasStencil = false;  // часть cache-ключа

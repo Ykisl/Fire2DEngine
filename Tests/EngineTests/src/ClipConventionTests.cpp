@@ -86,4 +86,21 @@ void RunClipConventionTests() {
         CHECK_NEAR(P(3, 2), -(cam.farClipPlane + cam.nearClipPlane)
                              / (cam.farClipPlane - cam.nearClipPlane), 1e-6);
     }
+
+    // ---------- projectionOverride (Unity Camera.projectionMatrix) ----------
+    // When set, Projection() returns the override verbatim (planar-mirror oblique
+    // matrices etc.); reset() falls back to the ortho/perspective build.
+    {
+        BaseCamera cam(10.0f);
+        cam.SetViewport(800, 600);
+        const Mat4 custom = Mat4::Perspective(1.0f, 1.5f, 0.5f, 50.0f);
+        cam.projectionOverride = custom;
+        const Mat4 P = cam.Projection();
+        bool same = true;
+        for (int i = 0; i < 16; ++i) if (P.m[i] != custom.m[i]) same = false;
+        CHECK_MSG(same, "projectionOverride must make Projection() return it verbatim");
+        cam.projectionOverride.reset();
+        CHECK_NEAR(cam.Projection()(2, 2),
+                   -2.0f / (cam.farClipPlane - cam.nearClipPlane), 1e-6);  // back to ortho build
+    }
 }

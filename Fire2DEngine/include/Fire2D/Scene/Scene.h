@@ -7,6 +7,7 @@
 #include "Fire2D/Physics/PhysicsWorld.h"
 #include "Fire2D/RHI/RHITypes.h"
 #include "Fire2D/Scene/BehaviourManager.h"
+#include "Fire2D/Scene/CameraManager.h"
 #include "Fire2D/Scene/FixedBehaviourManager.h"
 #include "Fire2D/Scene/GameObject.h"
 #include "Fire2D/Scene/LateBehaviourManager.h"
@@ -22,6 +23,7 @@
 namespace Fire2D {
 
 class Application; // forward declaration
+namespace Render { class RenderPipeline; } // ставит m_OnAfterOpaque (friend)
 
 // Scene - полиморфная сущность. Наследуйся и переопредели OnLoad() чтобы
 // наполнить сцену объектами. Application владеет активной сценой и сменяет её
@@ -95,6 +97,7 @@ public:
     FixedBehaviourManager& FixedBehaviourMgr() { return m_FixedBehaviourMgr; }
     LateBehaviourManager&  LateBehaviourMgr()  { return m_LateBehaviourMgr; }
     RendererManager&       RendererMgr()       { return m_RendererMgr; }
+    CameraManager&         CameraMgr()         { return m_CameraMgr; }
 
     // --- Информация ---------------------------------------------------------
     std::size_t ObjectCount() const { return m_Objects.size(); }
@@ -118,6 +121,19 @@ public:
         return out;
     }
 
+    // Unity-style FindObjectsOfType для КОМПОНЕНТОВ: возвращает компонент T с
+    // каждого GameObject'а, у которого он есть (в отличие от FindObjectsOfType,
+    // который кастит сами GameObject'ы). Нужен для типов вроде Camera/Light,
+    // живущих как Component, а не как GameObject-наследник.
+    template<typename T>
+    std::vector<T*> FindComponentsOfType() const {
+        std::vector<T*> out;
+        for (const auto& o : m_Objects) {
+            if (auto* c = o->GetComponent<T>()) out.push_back(c);
+        }
+        return out;
+    }
+
     // Unity-style GetRootGameObjects: только верхнеуровневые объекты
     // (GetParent() == nullptr). Удобно для сериализации, иерархических обходов
     // и иногда быстрее FindObjectsOfType (нет dynamic_cast'а).
@@ -132,6 +148,7 @@ public:
 
 private:
     friend class Application;
+    friend class Render::RenderPipeline;   // ставит m_OnAfterOpaque (grab-callback)
 
     void FlushPending();
     void PurgeDestroyed();
@@ -144,6 +161,7 @@ private:
     FixedBehaviourManager m_FixedBehaviourMgr;
     LateBehaviourManager  m_LateBehaviourMgr;
     RendererManager       m_RendererMgr;
+    CameraManager         m_CameraMgr;
 
     // ВАЖНО: m_Physics объявлен ПЕРЕД m_Objects. Деструкторы C++ идут в обратном
     // порядке объявления, значит сначала уничтожатся объекты (и их колайдеры,
@@ -158,9 +176,9 @@ private:
     std::vector<std::shared_ptr<GameObject>> m_Objects;
     std::vector<std::shared_ptr<GameObject>> m_Pending;
 
-    // Grab-callback ставится Application'ом каждый кадр (только когда нужен
-    // scene-color grab И сцена идёт через RT); Scene::Render зовёт его на границе
-    // opaque->transparent. Scene не знает про RT/Graphics-внутренности.
+    // Grab-callback ставится Render::RenderPipeline каждый кадр (только когда
+    // нужен scene-color grab И сцена идёт через RT); Scene::Render зовёт его на
+    // границе opaque->transparent. Scene не знает про RT/Graphics-внутренности.
     std::function<void()> m_OnAfterOpaque;
 };
 

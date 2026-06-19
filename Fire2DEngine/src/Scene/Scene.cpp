@@ -1,5 +1,6 @@
 #include "Fire2D/Scene/Scene.h"
 #include "Fire2D/Scene/Behaviour.h"
+#include "Fire2D/Scene/Camera.h"
 #include "Fire2D/Scene/IEnabled.h"
 #include "Fire2D/Scene/Renderer.h"
 #include "Fire2D/Graphics/BaseCamera.h"
@@ -196,6 +197,12 @@ void Scene::Render() {
         if (!r) continue;        // lazy-null после Compact не должно быть, но safety
         if (!r->gameObject || !r->gameObject->IsAlive()) continue;
         if (!r->gameObject->IsActiveInHierarchy()) continue;
+        // Per-camera culling (Unity Camera.cullingMask). cam == рендеримая камера
+        // (инвариант RenderPipeline). Null cam (headless / нет MainCamera) ->
+        // cam && короткозамыкается -> рисуем всё. Дефолтная маска 0xFFFFFFFF ->
+        // бит всегда выставлен -> continue не срабатывает (byte-identical).
+        // & 31 убивает UB-сдвиг 1u<<renderLayer для мусорных значений.
+        if (cam && (cam->cullingMask & (1u << (r->renderLayer & 31))) == 0u) continue;
         const int q  = r->RenderQueue();
         const int oi = indexOf(r->gameObject);
         (q < kOpaqueCutoff ? opaqueR : transparentR).push_back({ r, oi });
@@ -290,6 +297,7 @@ void Scene::Clear() {
     m_FixedBehaviourMgr.Clear();
     m_LateBehaviourMgr.Clear();
     m_RendererMgr.Clear();
+    m_CameraMgr.Clear();
 }
 
 void Scene::FlushPending() {
@@ -315,6 +323,8 @@ void Scene::UnregisterComponentsFromManagers(GameObject* go) {
         } else if (auto* r = dynamic_cast<Renderer*>(&c)) {
             if (r->IsActiveAndEnabled()) r->OnDisable();
             m_RendererMgr.Unregister(r);
+        } else if (auto* cam = dynamic_cast<Camera*>(&c)) {
+            m_CameraMgr.Unregister(cam);   // камера - не Behaviour/Renderer, нет OnDisable
         }
     });
 }

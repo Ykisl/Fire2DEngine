@@ -23,13 +23,28 @@
 #include <Fire2D/Graphics/SpriteBatch.h>
 #include <Fire2D/Graphics/Sprite.h>
 #include <Fire2D/Graphics/Texture.h>
+#include <Fire2D/Graphics/RenderTexture.h>
+#include <Fire2D/Graphics/Blit.h>
+#include <Fire2D/Graphics/PostProcess/PostProcessStack.h>
+#include <Fire2D/Graphics/PostProcess/PostFxMask.h>
+#include <Fire2D/Graphics/SceneColorGrab.h>
+#include <Fire2D/Render/RenderPipeline.h>
+#include <Fire2D/Render/IRenderHost.h>
+#include <Fire2D/Scene/Scene.h>
+#include <Fire2D/Scene/Camera.h>
+#include <Fire2D/Scene/SpriteRenderer.h>
+#include <Fire2D/Scene/RenderLayerMask.h>
+#include <Fire2D/IO/Image/PngDecode.h>
 #include <Fire2D/Math/Mat4.h>
 #include <Fire2D/Math/Quat.h>
 #include <Fire2D/Math/Rect.h>
 
 #include <cstdint>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <memory>
+#include <vector>
 
 namespace Test {
 int g_Failures = 0;
@@ -281,6 +296,441 @@ void RunMeshModelMatrixTest(RHI::IRenderDevice* device) {
 
 } // namespace
 
+// RenderTexture sampled via SpriteBatch must PRESERVE orientation (the Y-flip XOR
+// landmine, Tier 0). An RT color attachment is rendered in native GPU orientation
+// (GL bottom-up) and is NOT flipped on upload; if SpriteBatch flipped it like an
+// ordinary texture, an RT shown on a SpriteRenderer / UI Image would appear
+// upside-down on GL (correct on a top-left backend - the worst kind of bug).
+// Convention-independent differential test: render a top/bottom-asymmetric pattern
+// into RT_A and read it back directly (reference orientation). Then draw
+// RT_A->AsTexture() as a fullscreen sprite into RT_B and read THAT back. A correct
+// round-trip reproduces the same orientation; a missing/extra flip mirrors it
+// vertically -> mismatch. Both reads use the same readback convention, so the test
+// does not depend on glReadPixels' Y origin.
+void RunRenderTextureOrientationTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    Test::Suite suite("RenderTextureOrientation");
+
+    const uint32_t W = 32, H = 32;
+    auto rtA = RenderTexture::Create(W, H);
+    auto rtB = RenderTexture::Create(W, H);
+    CHECK(rtA != nullptr && rtB != nullptr);
+    if (!rtA || !rtB) return;
+
+    BaseCamera cam(2.0f);   // ortho, view height 2 -> world y in [-1, 1]
+    cam.SetViewport(W, H);
+    cam.MakeMain();
+
+    auto redAt = [&](int x, int y) -> uint8_t {
+        uint8_t p[4] = { 0, 0, 0, 0 };
+        device->ReadPixelsRGBA8(x, y, 1, 1, p);
+        return p[0];
+    };
+    const int cx  = (int)W / 2;
+    const int yHi = (int)H * 3 / 4;   // upper region (pixel space)
+    const int yLo = (int)H / 4;       // lower region
+
+    // Stage 1: red in the world-TOP half of RT_A; read back directly = reference.
+    device->BindRenderTarget(rtA->Handle());
+    device->SetClearColor(Color{ 0.0f, 0.0f, 0.0f, 1.0f });
+    device->Clear(RHI::ClearFlag_Color);
+    {
+        SpriteBatch batch(16);
+        batch.Begin();
+        Sprite s;
+        s.texture  = Texture::White();
+        s.position = { 0.0f, 0.5f, 0.0f };   // world-top (y > 0)
+        s.size     = { 2.0f, 1.0f };         // covers world y in [0, 1]
+        s.color    = Color::Red();
+        batch.Draw(s);
+        batch.End();
+    }
+    const bool aHi = redAt(cx, yHi) > 128;
+    const bool aLo = redAt(cx, yLo) > 128;
+    CHECK_MSG(aHi != aLo, "RT_A must have a top/bottom asymmetry for the orientation test");
+
+    // Stage 2: show RT_A as a fullscreen sprite into RT_B (how SpriteRenderer / UI
+    // Image would display an RT). AsTexture() is the framebuffer-origin view = fix.
+    device->BindRenderTarget(rtB->Handle());
+    device->SetClearColor(Color{ 0.0f, 0.0f, 0.0f, 1.0f });
+    device->Clear(RHI::ClearFlag_Color);
+    {
+        SpriteBatch batch(16);
+        batch.Begin();
+        Sprite s;
+        s.texture  = rtA->AsTexture();
+        s.position = { 0.0f, 0.0f, 0.0f };
+        s.size     = { 2.0f, 2.0f };         // full view
+        s.color    = Color::White();
+        batch.Draw(s);
+        batch.End();
+    }
+    const bool bHi = redAt(cx, yHi) > 128;
+    const bool bLo = redAt(cx, yLo) > 128;
+
+    CHECK_MSG(bHi == aHi && bLo == aLo,
+              "RenderTexture shown via SpriteBatch is vertically flipped (Y-flip XOR wrong)");
+
+    device->BindRenderTarget(nullptr);
+    SetMainCamera(nullptr);
+}
+
+// RenderTexture CPU readback (Tier 1): basic round-trip, MSAA resolve-FBO read
+// (MF1 - reading the multisample FBO directly would be GL_INVALID_OPERATION), and
+// the float-format reject (MF3). PixelReadback is RGBA8 top-down.
+void RunRenderTextureReadbackTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    Test::Suite suite("RenderTextureReadback");
+
+    // Basic readback + ToTexture round-trip.
+    {
+        auto rt = RenderTexture::Create(8, 8);
+        CHECK(rt != nullptr);
+        if (rt) {
+            device->BindRenderTarget(rt->Handle());
+            device->SetClearColor(Color{ 50.0f/255, 150.0f/255, 250.0f/255, 1.0f });
+            device->Clear(RHI::ClearFlag_Color);
+            device->BindRenderTarget(nullptr);
+
+            PixelReadback r = rt->ReadPixels();
+            CHECK(r.ok && r.width == 8 && r.height == 8
+                  && r.pixels.size() == 8u * 8u * 4u);
+            const size_t c = (4 * 8 + 4) * 4;   // center pixel
+            CHECK_MSG(r.ok
+                      && r.pixels[c+0] >= 46 && r.pixels[c+0] <= 54
+                      && r.pixels[c+1] >= 146 && r.pixels[c+1] <= 154
+                      && r.pixels[c+2] >= 246 && r.pixels[c+2] <= 254,
+                      "ReadPixels did not return the cleared color");
+            auto tex = r.ToTexture();
+            CHECK(tex != nullptr && tex->Width() == 8 && tex->Height() == 8);
+        }
+    }
+
+    // MSAA readback (MF1): ReadPixels must read the RESOLVE fbo, not the
+    // multisample fbo (glReadPixels on multisample = GL_INVALID_OPERATION).
+    {
+        RenderTextureOptions o; o.sampleCount = 4;
+        auto rt = RenderTexture::Create(8, 8, o);
+        if (rt && rt->SampleCount() > 1) {
+            device->BindRenderTarget(rt->Handle());
+            device->SetClearColor(Color{ 1.0f, 0.0f, 0.0f, 1.0f });
+            device->Clear(RHI::ClearFlag_Color);
+            device->BindRenderTarget(nullptr);
+            PixelReadback r = rt->ReadPixels();   // auto-Resolve + read resolve fbo
+            CHECK_MSG(r.ok && r.pixels.size() >= 4
+                      && r.pixels[0] > 200 && r.pixels[1] < 60,
+                      "MSAA RT readback failed (must read resolve FBO, not multisample)");
+        } else {
+            CHECK_MSG(true, "MSAA RT unavailable on this GPU - skipped");
+        }
+    }
+
+    // Float RT readback rejected (MF3): glReadPixels RGBA/UNSIGNED_BYTE on a float
+    // FBO is not guaranteed in GLES3/WebGL2 -> ok=false rather than garbage.
+    {
+        if (device->SupportsColorRenderableFloat()) {
+            RenderTextureOptions o; o.colorFormat = RHI::PixelFormat::RGBA16F;
+            auto rt = RenderTexture::Create(8, 8, o);
+            if (rt) {
+                PixelReadback r = rt->ReadPixels();
+                CHECK_MSG(!r.ok, "float (RGBA16F) RT readback must return ok=false in v1");
+            } else {
+                CHECK_MSG(true, "float RT creation failed - skipped");
+            }
+        } else {
+            CHECK_MSG(true, "float RT unsupported on this GPU - skipped");
+        }
+    }
+
+    // SavePNG end-to-end: encode (IO::EncodePng / stb writer) -> file -> decode
+    // back. Verifies the new encoder emits a valid PNG with correct dims/color.
+    {
+        auto rt = RenderTexture::Create(8, 8);
+        if (rt) {
+            device->BindRenderTarget(rt->Handle());
+            device->SetClearColor(Color{ 0.0f, 1.0f, 0.0f, 1.0f });   // green
+            device->Clear(RHI::ClearFlag_Color);
+            device->BindRenderTarget(nullptr);
+
+            const char* path = "rt_savepng_roundtrip.png";
+            const bool saved = rt->SavePNG(path);
+            CHECK(saved);
+            if (saved) {
+                std::vector<char> bytes;
+                {   // scope: ifstream must close before std::remove (Windows won't
+                    // delete an open file - else the test litters cwd).
+                    std::ifstream f(path, std::ios::binary);
+                    bytes.assign(std::istreambuf_iterator<char>(f),
+                                 std::istreambuf_iterator<char>());
+                }
+                auto dec = Fire2D::IO::DecodePng(bytes.data(), bytes.size());
+                CHECK_MSG(dec.ok() && dec.width == 8 && dec.height == 8
+                          && dec.rgba.size() >= 4
+                          && dec.rgba[0] < 60 && dec.rgba[1] > 200,
+                          "SavePNG produced an invalid or garbled PNG");
+                std::remove(path);
+            }
+        }
+    }
+
+    device->BindRenderTarget(nullptr);
+}
+
+// Graphics::Blit (Tier 2): material-less copy, material overload, and the
+// src==dst read-while-write guard. Uniform-color fills keep it orientation-
+// agnostic (a copy of a solid color is the same color whichever way up).
+void RunRenderTextureBlitTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    Test::Suite suite("RenderTextureBlit");
+
+    auto src = RenderTexture::Create(8, 8);
+    auto dst = RenderTexture::Create(8, 8);
+    CHECK(src != nullptr && dst != nullptr);
+    if (!src || !dst) return;
+
+    auto clearRT = [&](RenderTexture& rt, const Color& c) {
+        device->BindRenderTarget(rt.Handle());
+        device->SetClearColor(c);
+        device->Clear(RHI::ClearFlag_Color);
+        device->BindRenderTarget(nullptr);
+    };
+    auto center = [&](RenderTexture& rt, int ch) -> int {
+        PixelReadback r = rt.ReadPixels();
+        const size_t c = (4 * 8 + 4) * 4;
+        return (r.ok && r.pixels.size() > c + 3) ? (int)r.pixels[c + ch] : -1;
+    };
+
+    // Material-less copy: src(blue) -> dst(was red). dst must become blue.
+    clearRT(*src, Color{ 0.0f, 0.0f, 1.0f, 1.0f });
+    clearRT(*dst, Color{ 1.0f, 0.0f, 0.0f, 1.0f });
+    Blit(*src, *dst);
+    CHECK_MSG(center(*dst, 2) > 200 && center(*dst, 0) < 60,
+              "Blit copy did not overwrite dst with src color");
+
+    // Material overload (caller-supplied passthrough copy material).
+    clearRT(*dst, Color{ 1.0f, 0.0f, 0.0f, 1.0f });
+    auto copyMat = std::make_shared<Material>(BuiltinShaders::LinearPresent());
+    copyMat->SetFloat("_ApplyOETF", 0.0f);
+    Blit(src->AsTexture(), *dst, *copyMat);
+    CHECK_MSG(center(*dst, 2) > 200 && center(*dst, 0) < 60,
+              "Blit(src,dst,material) did not copy");
+
+    // src == dst guard: must be a no-op (read-while-write skipped) -> stays green.
+    clearRT(*dst, Color{ 0.0f, 1.0f, 0.0f, 1.0f });
+    Blit(*dst, *dst);
+    CHECK_MSG(center(*dst, 1) > 200 && center(*dst, 0) < 60 && center(*dst, 2) < 60,
+              "Blit(rt,rt) must be a no-op (src==dst guard)");
+
+    device->BindRenderTarget(nullptr);
+}
+
+// RenderTexture::CreateForCamera must produce a depth-capable RT (Tier 3 footgun:
+// a camera target without depth makes opaque z-test silently no-op). Render a NEAR
+// green quad, then a FAR red quad, both via the opaque depth-tested Mesh shader.
+// With depth: far fails z-test -> center stays GREEN. Without a depth buffer: the
+// far quad (drawn last) overwrites -> center RED. So green proves depth works.
+void RunRenderTextureCameraTargetTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    Test::Suite suite("RenderTextureCameraTarget");
+
+    auto rt = RenderTexture::CreateForCamera(32, 32);
+    CHECK(rt != nullptr);
+    if (!rt) return;
+
+    BaseCamera cam(2.0f);   // ortho, eye at z=+10 looking -Z: world z=0 nearer than z=-1
+    cam.SetViewport(32, 32);
+    cam.MakeMain();
+
+    auto matM   = std::make_shared<Material>(BuiltinShaders::Mesh());
+    matM->SetColor("_Tint", Color::White());
+    auto greenQ = Primitives::Quad(Math::Rect{ -0.5f, -0.5f, 1.0f, 1.0f }, Color{ 0,1,0,1 });
+    auto redQ   = Primitives::Quad(Math::Rect{ -0.5f, -0.5f, 1.0f, 1.0f }, Color{ 1,0,0,1 });
+
+    device->BindRenderTarget(rt->Handle());
+    device->SetClearColor(Color{ 0.0f, 0.0f, 0.0f, 1.0f });
+    device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
+    SetModelMatrix(Math::Mat4::Translation(Math::Vec3{ 0.0f, 0.0f, 0.0f }));   // near
+    greenQ->Draw(*matM);
+    SetModelMatrix(Math::Mat4::Translation(Math::Vec3{ 0.0f, 0.0f, -1.0f }));  // far (behind)
+    redQ->Draw(*matM);
+    SetModelMatrix(Math::Mat4::Identity());
+    device->BindRenderTarget(nullptr);
+
+    PixelReadback r = rt->ReadPixels();
+    const size_t c = (16 * 32 + 16) * 4;
+    CHECK_MSG(r.ok && r.pixels.size() > c + 3
+              && r.pixels[c+1] > 200 && r.pixels[c+0] < 60,
+              "CreateForCamera RT lacks working depth (far quad overwrote near)");
+
+    SetMainCamera(nullptr);
+    device->BindRenderTarget(nullptr);
+}
+
+// Minimal IRenderHost for driving RenderPipeline in isolation. With no linear/
+// post/grab the screen path takes the legacy fast path (EnsureSceneRT never even
+// called - first && operand is false), so these are mostly no-op stubs.
+struct PipelineTestHost : Fire2D::Render::IRenderHost {
+    bool EnsureSceneRT(uint32_t, uint32_t, RHI::PixelFormat, bool) override { return false; }
+    Fire2D::Graphics::RenderTexture* SceneRT() const override { return nullptr; }
+    RHI::PixelFormat SceneRTFmt() const override { return RHI::PixelFormat::RGBA8; }
+    void PresentFrame(const Fire2D::Graphics::PostProcessResult&) override {}
+    void DrawOverlay() override {}
+    void ServicePendingCapture() override {}
+};
+
+// Drives the ACTUAL Render::RenderPipeline (the relocated orchestration) end-to-
+// end: a target-texture camera must render the scene into its RT through the
+// pipeline. Proves RenderPipeline::RenderTargetCameras (was the inline
+// Application::RenderCameraTargets) works via the new render layer.
+void RunRenderPipelineTargetTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    Test::Suite suite("RenderPipelineTarget");
+
+    Scene scene;
+    scene.Instantiate<GameObject>()->AddComponent<Camera>(2.0f)->MakeMain();  // screen cam
+
+    auto rt = RenderTexture::CreateForCamera(32, 32);
+    CHECK(rt != nullptr);
+    if (!rt) { SetMainCamera(nullptr); return; }
+    auto* tcam = scene.Instantiate<GameObject>()->AddComponent<Camera>(2.0f);
+    tcam->targetTexture    = rt;
+    tcam->backgroundColor  = Color{ 0.0f, 0.0f, 0.0f, 1.0f };
+
+    auto* sr = scene.Instantiate<GameObject>()->AddComponent<SpriteRenderer>();
+    sr->texture = Texture::White();
+    sr->color   = Color{ 1.0f, 0.0f, 0.0f, 1.0f };
+    sr->size    = { 1.5f, 1.5f };
+    scene.Update(0.016f);   // flush pending -> renderers + cameras registered
+
+    PostProcessStack stack;
+    PostFxMask       mask;
+    SceneColorGrab   grab;
+    PipelineTestHost host;
+    Render::RenderFrameContext ctx;
+    ctx.device = device; ctx.scene = &scene;
+    ctx.screenW = 64; ctx.screenH = 64;
+    ctx.postStack = &stack; ctx.postFxMask = &mask; ctx.sceneColorGrab = &grab;
+    ctx.host = &host;
+
+    Render::RenderPipeline pipeline;
+    pipeline.Render(ctx);   // target cam -> rt, then screen cam -> backbuffer
+
+    PixelReadback r = rt->ReadPixels();
+    const size_t c = (16 * 32 + 16) * 4;   // center
+    CHECK_MSG(r.ok && r.pixels.size() > c + 3
+              && r.pixels[c+0] > 200 && r.pixels[c+1] < 60 && r.pixels[c+2] < 60,
+              "RenderPipeline did not render the target camera's view into its RT");
+
+    SetMainCamera(nullptr);
+    device->BindRenderTarget(nullptr);
+}
+
+// BaseCamera::cullingMask filters renderers by Renderer::renderLayer in
+// Scene::Render (reads MainCamera()->cullingMask). A/B: a sprite on layer
+// Default(0) and one on layer UI(1); excluding UI shows only the Default one;
+// default mask shows both. Byte-identical default = no filter.
+void RunRenderLayerCullTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    Test::Suite suite("RenderLayerCull");
+
+    Scene scene;
+    auto* cam = scene.Instantiate<GameObject>()->AddComponent<Camera>(2.0f);
+    cam->SetViewport(32, 32);
+    cam->MakeMain();
+
+    // Default(0) sprite - left half, red.
+    auto* sA = scene.Instantiate<GameObject>()->AddComponent<SpriteRenderer>();
+    sA->texture = Texture::White(); sA->color = Color{ 1,0,0,1 }; sA->size = { 0.8f, 2.0f };
+    sA->renderLayer = RenderLayerMask::kDefault;     // 0
+    sA->gameObject->transform.SetPosition(Math::Vec2{ -0.5f, 0.0f });
+    // UI(1) sprite - right half, green.
+    auto* sB = scene.Instantiate<GameObject>()->AddComponent<SpriteRenderer>();
+    sB->texture = Texture::White(); sB->color = Color{ 0,1,0,1 }; sB->size = { 0.8f, 2.0f };
+    sB->renderLayer = RenderLayerMask::kUI;           // 1
+    sB->gameObject->transform.SetPosition(Math::Vec2{ 0.5f, 0.0f });
+    scene.Update(0.016f);
+
+    auto rt = RenderTexture::Create(32, 32);
+    CHECK(rt != nullptr);
+    if (!rt) { SetMainCamera(nullptr); return; }
+    auto px = [&](int x, int y, int ch) -> int {
+        uint8_t p[4] = { 0,0,0,0 }; device->ReadPixelsRGBA8(x, y, 1, 1, p); return p[ch];
+    };
+    const int leftX = 8, rightX = 24, cy = 16;   // A region / B region / center
+
+    // Exclude UI -> only the Default (red, left) sprite; UI (green, right) culled.
+    cam->cullingMask = ~RenderLayerMask::GetMask({ "UI" });
+    device->BindRenderTarget(rt->Handle());
+    device->SetClearColor(Color{ 0,0,0,1 }); device->Clear(RHI::ClearFlag_Color);
+    scene.Render();
+    CHECK_MSG(px(leftX, cy, 0) > 150, "Default-layer sprite must render when UI is culled");
+    CHECK_MSG(px(rightX, cy, 1) < 80, "UI-layer sprite must be culled by cullingMask");
+
+    // Default mask (all) -> both visible (byte-identical no-filter).
+    cam->cullingMask = 0xFFFFFFFFu;
+    device->SetClearColor(Color{ 0,0,0,1 }); device->Clear(RHI::ClearFlag_Color);
+    scene.Render();
+    CHECK_MSG(px(leftX, cy, 0) > 150 && px(rightX, cy, 1) > 150,
+              "default cullingMask must render both layers");
+
+    device->BindRenderTarget(nullptr);
+    SetMainCamera(nullptr);
+}
+
+// Camera.clearFlags interpretation by RenderPipeline::ApplyCameraClear, driven
+// through the real pipeline on a target RT: SolidColor clears to backgroundColor,
+// alpha=0 gives a transparent RT, Nothing/Depth keep prior color content.
+void RunCameraClearFlagsTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    Test::Suite suite("CameraClearFlags");
+
+    PostProcessStack stack; PostFxMask mask; SceneColorGrab grab; PipelineTestHost host;
+    auto runTarget = [&](CameraClearFlags flags, const Color& bg,
+                         bool prefillMagenta, uint8_t out[4]) {
+        Scene scene;
+        scene.Instantiate<GameObject>()->AddComponent<Camera>(2.0f)->MakeMain();  // screen cam
+        auto rt = RenderTexture::CreateForCamera(32, 32);
+        if (!rt) { SetMainCamera(nullptr); out[0]=out[1]=out[2]=out[3]=0; return; }
+        auto* tc = scene.Instantiate<GameObject>()->AddComponent<Camera>(2.0f);
+        tc->targetTexture = rt; tc->clearFlags = flags; tc->backgroundColor = bg;
+        scene.Update(0.016f);
+        if (prefillMagenta) {                       // sentinel to detect "kept content"
+            device->BindRenderTarget(rt->Handle());
+            device->SetClearColor(Color{ 1,0,1,1 });
+            device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
+            device->BindRenderTarget(nullptr);
+        }
+        Render::RenderFrameContext ctx;
+        ctx.device = device; ctx.scene = &scene; ctx.screenW = 64; ctx.screenH = 64;
+        ctx.postStack = &stack; ctx.postFxMask = &mask; ctx.sceneColorGrab = &grab; ctx.host = &host;
+        Render::RenderPipeline pipe;
+        pipe.Render(ctx);                           // target cam (no renderers) -> ApplyCameraClear
+        PixelReadback r = rt->ReadPixels();
+        const size_t c = (16 * 32 + 16) * 4;
+        for (int i = 0; i < 4; ++i) out[i] = (r.ok && r.pixels.size() > c + 3) ? r.pixels[c + i] : 0;
+        SetMainCamera(nullptr);
+        device->BindRenderTarget(nullptr);
+    };
+    uint8_t p[4];
+
+    // SolidColor -> RT cleared to backgroundColor (RenderTests: linear OFF -> raw).
+    runTarget(CameraClearFlags::SolidColor, Color{ 0.1f, 0.2f, 0.3f, 1.0f }, false, p);
+    CHECK_MSG(p[0] >= 18 && p[0] <= 34 && p[1] >= 43 && p[1] <= 59 && p[2] >= 68 && p[2] <= 84,
+              "SolidColor must clear target RT to backgroundColor");
+
+    // SolidColor + alpha 0 -> transparent RT (the compositing path, NOT Nothing).
+    runTarget(CameraClearFlags::SolidColor, Color{ 0,0,0,0 }, false, p);
+    CHECK_MSG(p[3] < 8, "SolidColor + backgroundColor.a=0 must yield a transparent RT");
+
+    // Nothing -> prior content kept (no color/depth clear on a user RT).
+    runTarget(CameraClearFlags::Nothing, Color{ 0,0,0,1 }, /*prefill=*/true, p);
+    CHECK_MSG(p[0] > 200 && p[1] < 60 && p[2] > 200, "Nothing must keep prior RT content");
+
+    // Depth -> color kept (depth-only clear; distinguishes Depth from SolidColor).
+    runTarget(CameraClearFlags::Depth, Color{ 0,0,0,1 }, /*prefill=*/true, p);
+    CHECK_MSG(p[0] > 200 && p[1] < 60 && p[2] > 200, "Depth must keep prior color content");
+}
+
 // Clip-convention wiring with a REAL device present. EngineTests proves the
 // null-device fallback (-> GL); here we prove the camera actually consults the
 // device, and that the GLES3 backend reports the GL convention ([-1,1]).
@@ -328,6 +778,13 @@ int main(int, char**) {
     RunSpriteWorldGeometryTest(device.get());
     RunMeshModelMatrixTest(device.get());
     RunClipConventionWiringTest(device.get());
+    RunRenderTextureOrientationTest(device.get());
+    RunRenderTextureReadbackTest(device.get());
+    RunRenderTextureBlitTest(device.get());
+    RunRenderTextureCameraTargetTest(device.get());
+    RunRenderPipelineTargetTest(device.get());
+    RunRenderLayerCullTest(device.get());
+    RunCameraClearFlagsTest(device.get());
 
     // Teardown: GPU-ресурсы (rt/mesh/material) уже умерли в RunDepthClearTest
     // пока контекст жив; теперь снимаем device-current, гасим device, потом окно.

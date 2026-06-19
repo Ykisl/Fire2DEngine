@@ -32,6 +32,12 @@ public:
     int sortingLayer = 0;
     // Fine-grain порядок внутри одного sortingLayer (Unity sortingOrder).
     int sortingOrder = 0;
+    // Рендер-слой ВИДИМОСТИ (0..31), фильтруется BaseCamera::cullingMask
+    // (Unity ~ Renderer.renderingLayerMask, расцеплено от физики - см.
+    // RenderLayerMask.h). НЕ путать с sortingLayer (это порядок, не видимость).
+    // Default 0 (RenderLayerMask::kDefault) + дефолтный cullingMask=all =>
+    // рендерер виден всем камерам (byte-identical с прежним поведением).
+    int renderLayer = 0;
 
     bool IsEnabled() const override { return m_Enabled; }
 
