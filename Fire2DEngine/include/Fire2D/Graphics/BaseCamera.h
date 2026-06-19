@@ -23,7 +23,7 @@ using namespace Math;
 //   * ProjectionType - Orthographic (default - 2D, как было) или Perspective.
 //   * ViewSize (Ortho) - сколько мировых единиц помещается по ВЫСОТЕ.
 //     Ширина выводится из aspect окна автоматически.
-//   * fov/nearZ/farZ (Perspective) - стандартный 3D-фрустум.
+//   * fov/nearClipPlane/farClipPlane (Perspective) - стандартный 3D-фрустум.
 //   * position - 2D-позиция (Vec2). Под perspective z-плоскость камеры
 //     задаётся `position3D.z` (default 10 единиц вперёд от мира).
 //   * forward/up - ориентация для perspective (default смотрит -Z).
@@ -39,7 +39,7 @@ using namespace Math;
 //   Camera cam;
 //   cam.projectionType = ProjectionType::Perspective;
 //   cam.fov     = 60.0f * Mathf::Deg2Rad;
-//   cam.nearZ   = 0.1f; cam.farZ = 1000.0f;
+//   cam.nearClipPlane = 0.1f; cam.farClipPlane = 1000.0f;
 //   cam.position3D = { 0, 5, 10 };
 //   cam.forward    = Normalize(Vec3{ 0, -0.3f, -1 });
 class BaseCamera {
@@ -68,13 +68,14 @@ public:
 
     // --- Clip-плоскости + позиция камеры (оба режима, Unity-parity) -------
     float fov   = 60.0f * 3.14159265f / 180.0f; // fovY в радианах (~60°), перспектива
-    // near/far - ДИСТАНЦИИ плоскостей клипа от камеры (Unity nearClipPlane/
-    // farClipPlane). Perspective: стандартный фрустум. Orthographic: камера
-    // отодвинута на position3D.z вдоль -Z, видимы мир-Z ∈ [position3D.z - farZ,
-    // position3D.z - nearZ]. Дефолты (0.1/1000, z=10) → видимы мир-Z ∈
-    // [-990, 9.9] (контент у z=0 ок). Z в 2D = ось сортировки слоёв.
-    float nearZ = 0.1f;
-    float farZ  = 1000.0f;
+    // nearClipPlane/farClipPlane - ДИСТАНЦИИ плоскостей клипа от камеры (имена и
+    // семантика как в Unity Camera.nearClipPlane/farClipPlane). Perspective:
+    // стандартный фрустум. Orthographic: камера отодвинута на position3D.z вдоль
+    // -Z, видимы мир-Z ∈ [position3D.z - farClipPlane, position3D.z -
+    // nearClipPlane]. Дефолты (0.1/1000, z=10) → видимы мир-Z ∈ [-990, 9.9]
+    // (контент у z=0 ок). Z в 2D = ось сортировки слоёв.
+    float nearClipPlane = 0.1f;
+    float farClipPlane  = 1000.0f;
     // Полная 3D-позиция камеры. Ortho: xy берётся из `position` (Vec2), z - из
     // position3D.z (default 10 = отступ камеры от плоскости z=0, как в Unity).
     Vec3  position3D = { 0.0f, 0.0f, 10.0f };
@@ -97,11 +98,14 @@ public:
     uint32_t ViewportHeight() const { return m_ViewportH; }
     float    Aspect()         const { return (float)m_ViewportW / (float)m_ViewportH; }
 
-    // Projection: ветвится по projectionType. Ortho - как был; Perspective -
-    // стандартный fovY/aspect/near/far фрустум.
+    // Projection: ветвится по projectionType. NDC-depth конвенция (GL [-1,1] vs
+    // D3D/Vulkan/Metal [0,1]) берётся у backend'а через ClipDepthZeroToOne() -
+    // НЕ хардкодится, чтобы 2-й GPU-бэкенд не требовал правок камеры. На GL
+    // (ClipDepthZeroToOne()==false) матрицы БАЙТ-идентичны прежним.
     Mat4 Projection() const {
+        const bool zo = ClipDepthZeroToOne();
         if (projectionType == ProjectionType::Perspective) {
-            return Mat4::Perspective(fov, Aspect(), nearZ, farZ);
+            return Mat4::Perspective(fov, Aspect(), nearClipPlane, farClipPlane, zo);
         }
         const float hh = m_ViewSize * 0.5f / zoom;
         const float hw = hh * Aspect();
@@ -110,7 +114,7 @@ public:
         // Mat4::Ortho (стандартный glOrtho-знак) с положительными zNear/zFar
         // маппит view-Z ∈ [-zFar, -zNear] → NDC. Передаём near/far напрямую
         // (НЕ негируем - иначе диапазон уезжает за NDC и всё клиппится).
-        return Mat4::Ortho(-hw, hw, -hh, hh, nearZ, farZ);
+        return Mat4::Ortho(-hw, hw, -hh, hh, nearClipPlane, farClipPlane, zo);
     }
 
     // Инвертированный трансформ камеры: мир → пространство камеры.
@@ -240,9 +244,11 @@ public:
             const float ndcX =        (screen.x / (float)m_ViewportW) * 2.0f - 1.0f;
             const float ndcY = 1.0f - (screen.y / (float)m_ViewportH) * 2.0f;
             const Mat4 invVP = InverseViewProjection();
-            // Точка на ближней (z=-1) и дальней (z=+1) плоскостях NDC.
-            const Vec4 nh = invVP * Vec4{ ndcX, ndcY, -1.0f, 1.0f };
-            const Vec4 fh = invVP * Vec4{ ndcX, ndcY,  1.0f, 1.0f };
+            // Ближняя/дальняя плоскости в NDC. Far = +1 в обеих конвенциях;
+            // near = -1 (GL) или 0 (D3D/Vulkan/Metal [0,1]) - спрашиваем backend.
+            const float ndcNear = ClipDepthZeroToOne() ? 0.0f : -1.0f;
+            const Vec4 nh = invVP * Vec4{ ndcX, ndcY, ndcNear, 1.0f };
+            const Vec4 fh = invVP * Vec4{ ndcX, ndcY,  1.0f,   1.0f };
             const Vec3 nw = { nh.x / nh.w, nh.y / nh.w, nh.z / nh.w };
             const Vec3 fw = { fh.x / fh.w, fh.y / fh.w, fh.z / fh.w };
             const Vec3 dir = Normalize(fw - nw);
@@ -254,6 +260,14 @@ public:
     }
 
 private:
+    // NDC-depth конвенция текущего backend'а (GL [-1,1] → false; D3D/Vulkan/
+    // Metal [0,1] → true). Null-safe: без активного device (headless-тесты,
+    // standalone до Initialize) → false = GL-конвенция, проекция как раньше.
+    static bool ClipDepthZeroToOne() {
+        const RHI::IRenderDevice* dev = CurrentDevice();
+        return dev && dev->ClipSpaceDepthZeroToOne();
+    }
+
     uint32_t m_ViewportW = 1;
     uint32_t m_ViewportH = 1;
     float    m_ViewSize  = 2.0f;

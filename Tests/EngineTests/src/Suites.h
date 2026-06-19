@@ -31,3 +31,4 @@ void RunPostProcessTests(); // Camera InvViewProj + EngineConstants layout + Pos
 void RunPostFxMaskTests();  // OccluderStencil bit-semantics + excludeFromPostFx + mask plumbing
 void RunSpriteMaterialTests(); // SpriteRenderer.material default-null contract + field round-trip
 void RunInstancingTests();  // Phase 2 GPU instancing: InstanceConstants layout + chunking
+void RunClipConventionTests(); // Mat4::Ortho/Perspective zeroToOne (GL [-1,1] vs [0,1]) + GL regression + camera null-device fallback

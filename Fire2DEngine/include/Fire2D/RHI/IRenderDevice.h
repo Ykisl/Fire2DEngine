@@ -47,6 +47,17 @@ public:
     // top-down engine convention pixel data).
     bool IsYFlipped() const { return Origin() == TextureOrigin::BottomLeft; }
 
+    // Convention NDC-глубины clip-пространства этого backend'а:
+    //   false (ДЕФОЛТ) - GL/GLES: NDC depth ∈ [-1, 1] (glClipControl в GLES3
+    //     нет, поэтому GL всегда [-1,1]).
+    //   true            - D3D / Vulkan / Metal: NDC depth ∈ [0, 1].
+    // Зеркало Origin()/IsYFlipped(): проекционные матрицы и unprojection камеры
+    // (BaseCamera::Projection/RayFromScreen) спрашивают это, а не хардкодят GL -
+    // 2-й GPU-бэкенд не требует правок камеры/Math. Дефолт консервативный (как
+    // MaxTextureSize и пр.), чтобы заглушки/будущие backend'ы работали без
+    // переопределения; GL-путь при false БАЙТ-идентичен прежнему.
+    virtual bool ClipSpaceDepthZeroToOne() const { return false; }
+
     // Device limits / format support - заполняются backend'ом при Initialize
     // (контекст уже текущий). Дефолты консервативные, чтобы будущие backend'ы
     // и тестовые заглушки работали без переопределения.

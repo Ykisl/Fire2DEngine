@@ -182,8 +182,8 @@ void RunSpriteWorldGeometryTest(RHI::IRenderDevice* device) {
     BaseCamera cam(2.0f);
     cam.projectionType = BaseCamera::ProjectionType::Perspective;
     cam.fov        = 60.0f * 3.14159265f / 180.0f;
-    cam.nearZ      = 0.1f;
-    cam.farZ       = 100.0f;
+    cam.nearClipPlane = 0.1f;
+    cam.farClipPlane  = 100.0f;
     cam.position3D = { 0.0f, 0.0f, 5.0f };
     cam.forward    = { 0.0f, 0.0f, -1.0f };
     cam.up         = { 0.0f, 1.0f, 0.0f };
@@ -281,6 +281,26 @@ void RunMeshModelMatrixTest(RHI::IRenderDevice* device) {
 
 } // namespace
 
+// Clip-convention wiring with a REAL device present. EngineTests proves the
+// null-device fallback (-> GL); here we prove the camera actually consults the
+// device, and that the GLES3 backend reports the GL convention ([-1,1]).
+void RunClipConventionWiringTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    Test::Suite suite("ClipConventionWiring");
+
+    // GLES3/WebGL2 has no glClipControl -> always [-1,1].
+    CHECK(device->ClipSpaceDepthZeroToOne() == false);
+
+    // Camera (CurrentDevice == this GLES3 device) must produce the GL ortho
+    // Z-row, i.e. it read ClipSpaceDepthZeroToOne() == false off the device.
+    BaseCamera cam(10.0f);
+    cam.SetViewport(64, 64);
+    Math::Mat4 P = cam.Projection();
+    const float n = cam.nearClipPlane, f = cam.farClipPlane;
+    CHECK_NEAR(P(2, 2), -2.0f / (f - n), 1e-6);
+    CHECK_NEAR(P(3, 2), -(f + n) / (f - n), 1e-6);
+}
+
 int main(int, char**) {
     SetLogLevel(LogLevel::Off);
 
@@ -307,6 +327,7 @@ int main(int, char**) {
     RunSceneColorBlitTest(device.get());
     RunSpriteWorldGeometryTest(device.get());
     RunMeshModelMatrixTest(device.get());
+    RunClipConventionWiringTest(device.get());
 
     // Teardown: GPU-ресурсы (rt/mesh/material) уже умерли в RunDepthClearTest
     // пока контекст жив; теперь снимаем device-current, гасим device, потом окно.

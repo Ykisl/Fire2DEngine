@@ -24,6 +24,10 @@ public:
     // на upload чтобы сохранить top-down convention для CPU-side pixel data.
     TextureOrigin Origin() const override { return TextureOrigin::BottomLeft; }
 
+    // GLES3/WebGL2 NDC depth ∈ [-1, 1] (glClipControl недоступен). Явный override
+    // = дефолт базы, но документирует backend-конвенцию рядом с Origin().
+    bool ClipSpaceDepthZeroToOne() const override { return false; }
+
     // Caps - заполнены в Initialize() по живому GL-контексту, кэшированы.
     uint32_t MaxTextureSize() const override { return m_MaxTextureSize; }
     bool     SupportsTextureFormat(PixelFormat fmt) const override;

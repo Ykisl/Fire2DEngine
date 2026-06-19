@@ -65,30 +65,50 @@ struct Mat4 {
         return r;
     }
 
-    // Ортогональная проекция, GL-convention: z в [-1, 1]. Y-up.
+    // Ортогональная проекция (Y-up, right-handed). NDC-depth конвенция выбирается
+    // backend'ом, НЕ хардкодится:
+    //   zeroToOne = false (ДЕФОЛТ) - GL/GLES NDC depth [-1, 1] (glClipControl
+    //     в GLES3 нет, значит GL всегда [-1,1]). Формулы БАЙТ-идентичны прежним.
+    //   zeroToOne = true - D3D/Vulkan/Metal NDC depth [0, 1].
+    // Camera передаёт сюда IRenderDevice::ClipSpaceDepthZeroToOne() (см.
+    // BaseCamera::Projection) - тот же приём, что IsYFlipped() для Y. Math-слой
+    // остаётся чистым (про RHI не знает - получает bool сверху).
     static Mat4 Ortho(float left, float right, float bottom, float top,
-                      float zNear, float zFar) {
+                      float zNear, float zFar, bool zeroToOne = false) {
         Mat4 r{};
         r(0, 0) =  2.0f / (right - left);
         r(1, 1) =  2.0f / (top - bottom);
-        r(2, 2) = -2.0f / (zFar - zNear);
         r(3, 0) = -(right + left)   / (right - left);
         r(3, 1) = -(top   + bottom) / (top   - bottom);
-        r(3, 2) = -(zFar  + zNear)  / (zFar  - zNear);
         r(3, 3) =  1.0f;
+        if (zeroToOne) {
+            r(2, 2) = -1.0f / (zFar - zNear);
+            r(3, 2) = -zNear / (zFar - zNear);
+        } else {
+            r(2, 2) = -2.0f / (zFar - zNear);
+            r(3, 2) = -(zFar + zNear) / (zFar - zNear);
+        }
         return r;
     }
 
-    // Перспективная проекция (fovY в радианах). GL-convention.
-    static Mat4 Perspective(float fovY, float aspect, float zNear, float zFar) {
+    // Перспективная проекция (fovY в радианах, right-handed). NDC-depth конвенция
+    // через zeroToOne - см. Ortho выше. false (дефолт) = GL [-1,1] (байт-идентично
+    // прежнему), true = D3D/Vulkan/Metal [0,1].
+    static Mat4 Perspective(float fovY, float aspect, float zNear, float zFar,
+                            bool zeroToOne = false) {
         const float f = 1.0f / std::tan(fovY * 0.5f);
         Mat4 r{};
         r(0, 0) = f / aspect;
         r(1, 1) = f;
-        r(2, 2) = (zFar + zNear) / (zNear - zFar);
         r(2, 3) = -1.0f;
-        r(3, 2) = (2.0f * zFar * zNear) / (zNear - zFar);
         r(3, 3) = 0.0f;
+        if (zeroToOne) {
+            r(2, 2) = zFar / (zNear - zFar);
+            r(3, 2) = -(zFar * zNear) / (zFar - zNear);
+        } else {
+            r(2, 2) = (zFar + zNear) / (zNear - zFar);
+            r(3, 2) = (2.0f * zFar * zNear) / (zNear - zFar);
+        }
         return r;
     }
 

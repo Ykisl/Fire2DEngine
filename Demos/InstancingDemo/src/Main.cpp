@@ -41,8 +41,8 @@ public:
         m_Camera.position3D = { 0.0f, 0.0f, 30.0f };
         m_Camera.forward    = { 0.0f, 0.0f, -1.0f };
         m_Camera.up         = { 0.0f, 1.0f,  0.0f };
-        m_Camera.nearZ = 0.1f;
-        m_Camera.farZ  = 200.0f;
+        m_Camera.nearClipPlane = 0.1f;
+        m_Camera.farClipPlane  = 200.0f;
         m_Camera.fov   = 60.0f * 3.14159265f / 180.0f;
         m_Camera.MakeMain();
 

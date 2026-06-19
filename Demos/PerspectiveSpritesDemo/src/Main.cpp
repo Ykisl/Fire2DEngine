@@ -63,8 +63,8 @@ public:
         m_Cam = AddComponent<Camera>(10.0f);             // viewSize игнор в perspective
         m_Cam->projectionType = Graphics::BaseCamera::ProjectionType::Perspective;
         m_Cam->fov   = 55.0f * Deg2Rad;
-        m_Cam->nearZ = 0.1f;
-        m_Cam->farZ  = 200.0f;
+        m_Cam->nearClipPlane = 0.1f;
+        m_Cam->farClipPlane  = 200.0f;
         m_Cam->MakeMain();
         Apply();
     }

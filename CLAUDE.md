@@ -576,12 +576,12 @@ Rect bounds = cam->VisibleWorldBounds();
 
 ```cpp
 cam->projectionType = BaseCamera::ProjectionType::Perspective;
-cam->fov         = 60.0f * Mathf::Deg2Rad;
-cam->nearZ       = 0.1f;
-cam->farZ        = 1000.0f;
-cam->position3D  = { 0, 0, 10 };          // 3D-позиция (вместо 2D position)
-cam->forward     = { 0, 0, -1 };          // куда смотрим
-cam->up          = { 0, 1, 0 };
+cam->fov           = 60.0f * Mathf::Deg2Rad;
+cam->nearClipPlane = 0.1f;                // имена/семантика как в Unity Camera
+cam->farClipPlane  = 1000.0f;
+cam->position3D    = { 0, 0, 10 };        // 3D-позиция (вместо 2D position)
+cam->forward       = { 0, 0, -1 };        // куда смотрим
+cam->up            = { 0, 1, 0 };
 
 // Picking (3D ray из камеры через mouse) - perspective-aware:
 BaseCamera::Ray r = cam->RayFromScreen(Input::MousePosition());
@@ -592,6 +592,15 @@ BaseCamera::Ray r = cam->RayFromScreen(Input::MousePosition());
 branch'атся по `projectionType`. Ortho-режим - идентичный pre-Phase 1 (default).
 Perspective - `Mat4::Perspective` + `Mat4::LookAt`, `InverseViewProjection`
 через новый `Mat4::Inverse`.
+
+**Clip-конвенция backend-driven (не GL-хардкод).** NDC-глубину выбирает
+бэкенд через `RHI::IRenderDevice::ClipSpaceDepthZeroToOne()` (зеркало
+`IsYFlipped()`): GL/GLES → `false` ([-1,1]); будущие D3D/Vulkan/Metal →
+`true` ([0,1]). `BaseCamera::Projection()` прокидывает это в `Mat4::Ortho/
+Perspective(..., bool zeroToOne)`, `RayFromScreen` берёт near-NDC по той же
+конвенции. На GL всё БАЙТ-идентично прежнему - 2-й GPU-бэкенд не требует
+правок камеры или Math-слоя. (`Mat4::Ortho/Perspective` остаются чистыми:
+получают `bool` сверху, про RHI не знают.)
 
 ---
 
