@@ -242,6 +242,7 @@ public:
 
     void OnInit() override {
         auto* cam = AddComponent<Camera>(11.0f);
+        cam->backgroundColor = { 0.10f, 0.12f, 0.16f, 1.0f };  // фон экрана
         cam->MakeMain();
         m_Cam = cam;
         if (m_Player) {
@@ -394,7 +395,6 @@ std::unique_ptr<Scene> MakeScene();
 class KinematicScene : public Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.10f, 0.12f, 0.16f, 1.0f };
         // 60 Гц physics - matches 60Hz vsync. Per render frame ровно 1 tick,
         // accumulator leftover ≈ 0, alpha ≈ 0 → lerp(prev, cur, 0) = prev.
         // Каждый кадр показывает позицию после одного tick'а - equal motion

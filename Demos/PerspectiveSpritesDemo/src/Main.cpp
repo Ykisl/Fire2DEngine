@@ -65,6 +65,7 @@ public:
         m_Cam->fov   = 55.0f * Deg2Rad;
         m_Cam->nearClipPlane = 0.1f;
         m_Cam->farClipPlane  = 200.0f;
+        m_Cam->backgroundColor = { 0.06f, 0.07f, 0.10f, 1.0f };  // фон экрана
         m_Cam->MakeMain();
         Apply();
     }
@@ -147,7 +148,6 @@ private:
 class PerspectiveScene : public Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.06f, 0.07f, 0.10f, 1.0f };
         Instantiate<OrbitCamera>();
 
         // --- Пол: шахматка из плоских тайлов (7x7), уходит в перспективу ----

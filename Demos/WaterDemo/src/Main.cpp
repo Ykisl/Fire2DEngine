@@ -197,9 +197,8 @@ private:
 class WaterScene : public Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.45f, 0.72f, 0.92f, 1.0f };   // небо (верх кадра)
-
         auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(10.0f);
+        cam->backgroundColor = { 0.45f, 0.72f, 0.92f, 1.0f };   // небо (верх кадра)
         cam->MakeMain();
 
         // --- Надводное (верх) ---

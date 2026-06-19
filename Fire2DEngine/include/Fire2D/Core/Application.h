@@ -28,8 +28,8 @@ namespace Graphics { class RenderTexture; class Material; class Mesh; }
 // Паттерн:
 //   class GameScene : public Fire2D::Scene {
 //       void OnLoad() override {
-//           clearColor = { 0.05f, 0.05f, 0.1f, 1.0f };
 //           auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(20.0f);
+//           cam->backgroundColor = { 0.05f, 0.05f, 0.1f, 1.0f };  // фон экрана
 //           cam->MakeMain();
 //           Instantiate<Player>();
 //       }

@@ -93,10 +93,10 @@ private:
 class RtScene : public Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.10f, 0.12f, 0.18f, 1.0f };
-
         // Главная камера сцены (приближённый вид).
-        Instantiate<GameObject>()->AddComponent<Camera>(12.0f)->MakeMain();
+        auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(12.0f);
+        cam->backgroundColor = { 0.10f, 0.12f, 0.18f, 1.0f };
+        cam->MakeMain();
 
         // Мир: кольцо цветных маркеров.
         const Color cols[6] = {

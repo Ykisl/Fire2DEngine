@@ -51,6 +51,7 @@ class ShaderHost : public GameObject {
 public:
     void OnStart() override {
         m_Camera.SetViewSize(2.0f);
+        m_Camera.backgroundColor = { 0.1f, 0.12f, 0.16f, 1.0f };  // фон экрана
         m_Camera.MakeMain();
 
         auto texture = MakeCheckerboard();

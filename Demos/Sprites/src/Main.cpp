@@ -60,6 +60,7 @@ public:
 
     void OnStart() override {
         m_Camera.SetViewSize(20.0f);
+        m_Camera.backgroundColor = { 0.12f, 0.14f, 0.22f, 1.0f }; // видимый фон (backgroundColor-тест)
         m_Camera.MakeMain();
 
         m_Texture = MakeParticleTexture();
@@ -148,9 +149,8 @@ public:
     void OnInit() override {
         // Фаза 4: первый адоптер linear color-пайплайна. Текстура белая
         // (sRGB-нога no-op), зато 5000 полупрозрачных спрайтов = чистый тест
-        // ЛИНЕЙНОГО блендинга + present-OETF + clearColor-пути.
+        // ЛИНЕЙНОГО блендинга + present-OETF + backgroundColor-пути.
         Graphics::ColorPipeline::SetLinearEnabled(true);
-        GetScene().clearColor = { 0.12f, 0.14f, 0.22f, 1.0f }; // видимый фон (clearColor-тест)
         Instantiate<SpritesScene>();
     }
 };

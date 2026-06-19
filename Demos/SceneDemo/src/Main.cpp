@@ -201,9 +201,8 @@ private:
 class GameScene : public Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.05f, 0.05f, 0.1f, 1.0f };
-
         auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(20.0f);
+        cam->backgroundColor = { 0.05f, 0.05f, 0.1f, 1.0f };
         cam->MakeMain();
 
         auto* player = Instantiate<Player>();
@@ -214,9 +213,8 @@ public:
 class VictoryScene : public Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.0f, 0.1f, 0.05f, 1.0f };
-
         auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(20.0f);
+        cam->backgroundColor = { 0.0f, 0.1f, 0.05f, 1.0f };
         cam->MakeMain();
 
         // Корень сам вращается - все orbiter-дети наследуют это вращение.

@@ -65,9 +65,8 @@ private:
 class PostFxScene : public Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.05f, 0.05f, 0.1f, 1.0f };
-
         auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(2.0f);
+        cam->backgroundColor = { 0.05f, 0.05f, 0.1f, 1.0f };
         cam->MakeMain();
 
         // Сцена: один спрайт-квад с шахматной текстурой (как было -0.8..0.8).

@@ -123,9 +123,14 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     Scene* scene = ctx.scene;
     IRenderHost* host = ctx.host;
 
-    if (auto* cam = Graphics::MainCamera()) {
-        cam->SetViewport(ctx.screenW, ctx.screenH);
-    }
+    Graphics::BaseCamera* mainCam = Graphics::MainCamera();
+    if (mainCam) mainCam->SetViewport(ctx.screenW, ctx.screenH);
+
+    // Фон экрана = MainCamera->backgroundColor (Unity Camera.backgroundColor) -
+    // единая политика с target-камерами, без отдельного Scene-поля. Нет камеры
+    // (пустая сцена / до первого MakeMain) → Black fallback.
+    const Fire2D::Color screenBgRaw =
+        mainCam ? mainCam->backgroundColor : Fire2D::Color::Black();
 
     const uint32_t W = ctx.screenW;
     const uint32_t H = ctx.screenH;
@@ -154,7 +159,7 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     // сэмплит прошлый кадр дальше (depth всё равно чистится, forceDepthClear).
     // Легитимно только для trail/composite-эффектов. One-shot.
     if (useRT) {
-        if (auto* sc = Graphics::MainCamera();
+        if (auto* sc = mainCam;
             sc && sc->clearFlags != Graphics::CameraClearFlags::SolidColor
                && sc->clearFlags != Graphics::CameraClearFlags::Skybox) {
             static bool warned = false;
@@ -185,10 +190,11 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     if (!useRT) {
         // ── LEGACY-путь (linear OFF, нет post): байт-в-байт как раньше ──────
         ctx.device->SetViewport(vp);
-        // Фон экрана = Scene::clearColor (byte-identical миграция). Дефолт
+        // Фон экрана = MainCamera->backgroundColor. linear OFF в этой ветке -
+        // цвет пишется как есть (gamma-space store), как раньше. Дефолт
         // clearFlags=SolidColor -> Clear(Color|Depth). forceDepthClear: движковый
         // backbuffer всегда чистит depth.
-        ApplyCameraClear(ctx, Graphics::MainCamera(), scene->clearColor,
+        ApplyCameraClear(ctx, mainCam, screenBgRaw,
                          /*extraClearBits=*/0, /*forceDepthClear=*/true);
         // Сцена: единый sorted-проход по m_RendererMgr.Active() (см. Scene::Render).
         scene->Render();
@@ -200,12 +206,12 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
 
     // ── RT-путь (linear ИЛИ активный post) ──────────────────────────────────
     ctx.device->BindRenderTarget(host->SceneRT()->Handle());  // auto-viewport = RT size
-    // clearColor линеаризуется ТОЛЬКО под linear (operand в linear-пространстве
-    // sRGB8-RT; glClear кодирует linear→sRGB на store). Под non-linear RT -
-    // сырой clearColor (gamma-space store), как в legacy.
+    // backgroundColor линеаризуется ТОЛЬКО под linear (operand в linear-
+    // пространстве sRGB8-RT; glClear кодирует linear→sRGB на store). Под
+    // non-linear RT - сырой цвет (gamma-space store), как в legacy.
     const Fire2D::Color bg = linear
-        ? Graphics::ColorPipeline::ToRender(scene->clearColor)
-        : scene->clearColor;
+        ? Graphics::ColorPipeline::ToRender(screenBgRaw)
+        : screenBgRaw;
     std::uint32_t extra = 0;
     if (needPost) {
         // sceneRT имеет stencil (occluder mask) - сбрасываем occluder-биты в 0
@@ -217,7 +223,7 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     }
     // forceDepthClear=true: движковый sceneRT всегда чистит depth (Nothing/Depth
     // на экранной камере не должны воскресить masked-depth баг).
-    ApplyCameraClear(ctx, Graphics::MainCamera(), bg, extra, /*forceDepthClear=*/true);
+    ApplyCameraClear(ctx, mainCam, bg, extra, /*forceDepthClear=*/true);
 
     scene->Render();
     host->DrawOverlay();        // оверлей рисуется ВНУТРИ sceneRT (консистентно)

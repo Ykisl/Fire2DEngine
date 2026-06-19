@@ -13,7 +13,7 @@ namespace Fire2D::Graphics {
 // целое, иначе цвет ломается видимо):
 //   (a) color-текстуры с флагом IO::TextureFlags::SRgb грузятся как
 //       RGBA8_SRGB (GPU линеаризует на сэмпле);
-//   (b) author-цвета (vertex color, uniform tint, clearColor) линеаризуются
+//   (b) author-цвета (vertex color, uniform tint, camera backgroundColor) линеаризуются
 //       на CPU-границе записи в GPU через Fire2D::SrgbToLinear;
 //   (c) present-pass sRGB-кодирует финальный backbuffer (OETF в шейдере на
 //       GLES3/WebGL2; см. IRenderDevice::BackbufferIsSrgbEncoded()).

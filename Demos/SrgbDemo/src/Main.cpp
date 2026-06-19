@@ -47,6 +47,7 @@ public:
 
     void OnStart() override {
         m_Cam.SetViewSize(6.0f);
+        m_Cam.backgroundColor = { 0.5f, 0.5f, 0.5f, 1.0f }; // mid-gray (blend target)
         m_Cam.MakeMain();
         LoadTex();
         auto* r = AddComponent<SrgbRenderer>();
@@ -115,7 +116,6 @@ public:
     void OnInit() override {
         Assets::MountFres("SrgbDemo.fres");
         Graphics::ColorPipeline::SetLinearEnabled(true);  // стартуем в linear ON
-        GetScene().clearColor = { 0.5f, 0.5f, 0.5f, 1.0f }; // mid-gray (blend target)
         Instantiate<SrgbScene>();
     }
 };

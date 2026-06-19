@@ -44,6 +44,7 @@ public:
         m_Camera.nearClipPlane = 0.1f;
         m_Camera.farClipPlane  = 200.0f;
         m_Camera.fov   = 60.0f * 3.14159265f / 180.0f;
+        m_Camera.backgroundColor = { 0.06f, 0.06f, 0.10f, 1.0f };  // фон экрана
         m_Camera.MakeMain();
 
         m_Mesh = Graphics::Primitives::Cube({ 0.4f, 0.4f, 0.4f });
@@ -118,7 +119,6 @@ void InstancingRenderer::Render(Graphics::RenderContext& ctx) {
 class InstancingScene : public Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.06f, 0.06f, 0.10f, 1.0f };
         Instantiate<InstancingRoot>();
     }
 };

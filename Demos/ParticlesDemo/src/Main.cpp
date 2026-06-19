@@ -86,10 +86,9 @@ private:
 class DemoScene : public Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.08f, 0.10f, 0.13f, 1.0f };
-
         auto* camGO = Instantiate<GameObject>();
         auto* cam   = camGO->AddComponent<Camera>(kHalfH * 2.0f);
+        cam->backgroundColor = { 0.08f, 0.10f, 0.13f, 1.0f };
         cam->MakeMain();
 
         // ---------- Listья (continuous, верх экрана) ----------

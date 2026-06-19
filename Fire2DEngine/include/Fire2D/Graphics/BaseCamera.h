@@ -114,13 +114,11 @@ public:
 
     // Unity Camera.clearFlags + Camera.backgroundColor. Интерпретируется
     // RenderPipeline::ApplyCameraClear для ОБЕИХ камер - экранной и target
-    // (render-to-texture) - единая политика. Заменяет прежние
-    // clearTargetColor/clearTargetDepth/targetClearColor.
-    //   ЭКРАННАЯ камера: фон = Scene::clearColor (byte-identical миграция);
-    //     backgroundColor - per-camera override (для будущего use).
-    //   TARGET камера: фон = этот backgroundColor (дефолт opaque Black, как было
-    //     у targetClearColor). Для ПРОЗРАЧНОГО композит-target'а -
-    //     SolidColor + backgroundColor = {r,g,b,0}.
+    // (render-to-texture) - ЕДИНАЯ политика, единственный источник фона (нет
+    // отдельного Scene-поля; Unity-parity).
+    //   ЭКРАННАЯ камера: фон = backgroundColor MainCamera'ы. Нет камеры → Black.
+    //   TARGET камера: фон = её backgroundColor (дефолт opaque Black). Для
+    //     ПРОЗРАЧНОГО композит-target'а - SolidColor + backgroundColor = {r,g,b,0}.
     CameraClearFlags clearFlags      = CameraClearFlags::SolidColor;
     Fire2D::Color    backgroundColor = Fire2D::Color::Black();
 

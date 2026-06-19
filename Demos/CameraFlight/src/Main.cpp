@@ -59,6 +59,7 @@ class CameraController : public GameObject {
 public:
     void OnStart() override {
         m_Cam.SetViewSize(20.0f);
+        m_Cam.backgroundColor = { 0.05f, 0.08f, 0.1f, 1.0f };  // фон экрана
         m_Cam.MakeMain();
     }
 
@@ -179,7 +180,6 @@ public:
         : Application(WindowDesc{ "Fire2D - Camera Flight (WASD)", 1280, 720 }) {}
 
     void OnInit() override {
-        GetScene().clearColor = { 0.05f, 0.08f, 0.1f, 1.0f };
         Instantiate<CameraController>();
         Instantiate<FlightParticleSystem>();
     }

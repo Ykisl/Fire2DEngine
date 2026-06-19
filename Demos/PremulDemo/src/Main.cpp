@@ -23,6 +23,8 @@ class PremulScene : public GameObject {
 public:
     void OnStart() override {
         m_Cam.SetViewSize(6.0f);
+        // Светлый фон - тёмная окантовка straight-версии хорошо видна.
+        m_Cam.backgroundColor = { 0.78f, 0.80f, 0.84f, 1.0f };
         m_Cam.MakeMain();
         m_Straight = Assets::LoadTexture("fres://st/glow");
         m_Premul   = Assets::LoadTexture("fres://pm/glow");
@@ -62,8 +64,6 @@ public:
 
     void OnInit() override {
         Assets::MountFres("PremulDemo.fres");
-        // Светлый фон - тёмная окантовка straight-версии хорошо видна.
-        GetScene().clearColor = { 0.78f, 0.80f, 0.84f, 1.0f };
         Instantiate<PremulScene>();
     }
 };

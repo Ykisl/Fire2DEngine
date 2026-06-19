@@ -32,8 +32,8 @@ namespace Render { class RenderPipeline; } // ставит m_OnAfterOpaque (frie
 // Пример:
 //   class GameScene : public Fire2D::Scene {
 //       void OnLoad() override {
-//           clearColor = { 0.05f, 0.05f, 0.1f, 1.0f };
 //           auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(20.0f);
+//           cam->backgroundColor = { 0.05f, 0.05f, 0.1f, 1.0f };  // фон экрана
 //           cam->MakeMain();
 //           Instantiate<Player>();
 //       }
@@ -54,8 +54,9 @@ public:
     virtual void OnLoad()   {}
     virtual void OnUnload() {}
 
-    // --- Цвет очистки фона (вместо Application::SetClearColor) --------------
-    Color clearColor = { 0.1f, 0.12f, 0.16f, 1.0f };
+    // Цвет очистки фона - НЕ на сцене (Unity-parity). Экран чистится
+    // MainCamera->backgroundColor (Camera.backgroundColor + clearFlags),
+    // ровно как target-камеры. См. Graphics::BaseCamera::backgroundColor.
 
     // --- Создание объектов --------------------------------------------------
     template<typename T = GameObject, typename... Args>

@@ -56,9 +56,8 @@ private:
 class DemoScene : public Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.10f, 0.13f, 0.18f, 1.0f };
-
         auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(8.0f);
+        cam->backgroundColor = { 0.10f, 0.13f, 0.18f, 1.0f };
         cam->MakeMain();
 
         // Кастом-материал: SpriteWave (game-side .shader). Зона/параметры волны.

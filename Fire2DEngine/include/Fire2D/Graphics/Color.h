@@ -92,7 +92,7 @@ struct Color {
 // КРИТИЧНО: НЕ встроены в Color ctor/Lerp/Hex/operator намеренно. Иначе
 // каждый существующий вызов молча конвертировался бы дважды. Это явные
 // boundary-функции - вызываются ТОЛЬКО на границе записи цвета в GPU
-// (vertex color, uniform tint, clearColor), и только когда включён
+// (vertex color, uniform tint, camera backgroundColor), и только когда включён
 // linear-пайплайн (Graphics::ColorPipeline::LinearEnabled()).
 //
 // Конвертят только RGB; alpha линейна всегда и НЕ трогается. Формулы -

@@ -234,9 +234,8 @@ float FixedStep() const
 class GameScene : public Fire2D::Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.05f, 0.05f, 0.1f, 1.0f };
-
         auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(20.0f);
+        cam->backgroundColor = { 0.05f, 0.05f, 0.1f, 1.0f };  // фон экрана (Unity Camera.backgroundColor)
         cam->MakeMain();
 
         auto* player = Instantiate<Player>();
@@ -250,7 +249,8 @@ public:
 **Методы:**
 
 ```cpp
-RHI::Color4f clearColor;                          // поле, не метод - обычная запись
+// Фон экрана - НЕ на сцене (Unity-parity). Чистится MainCamera->backgroundColor
+// (Camera.backgroundColor + clearFlags). См. секцию Camera ниже.
 
 virtual void OnLoad()   = 0;                      // наполнение сцены
 virtual void OnUnload() = 0;                      // перед Clear
@@ -3062,9 +3062,13 @@ UiDemo есть кнопка "Reset scaler" - пример полного цик
 
 `export PATH="/c/msys64/ucrt64/bin:$PATH"` - иначе g++ молча падает.
 
-### Clear color
+### Clear color (фон экрана)
 
-Не `Application::SetClearColor` (удалено). Пиши `GetScene().clearColor = {...};` - поле сцены.
+Фон НЕ на сцене (Scene::clearColor удалён, Unity-parity) и НЕ через
+`Application::SetClearColor` (тоже удалено). Экран чистится цветом ГЛАВНОЙ
+камеры: `cam->backgroundColor = {...};` (Unity Camera.backgroundColor) на той
+камере, что вызывает `MakeMain()`. `cam->clearFlags` (SolidColor/Depth/Nothing)
+задаёт стратегию. Нет камеры → Black. Единый путь с target-камерами (RT).
 
 ### Rect::Intersects включает edge-touching
 
@@ -3153,7 +3157,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - Input: клавиатура, мышь, геймпад (до 4)
 - **Компонентная система**: Component с OnAttach/OnStart/OnFixedUpdate/OnUpdate/OnLateUpdate (per-component lifecycle, как у GameObject), SpriteRenderer, Camera
 - **SpriteRenderer.material (Unity-style кастом-материал на спрайте)**: `sr->material` (shared_ptr<Material>, default null → встроенный Sprite-шейдер, поведение не меняется). SpriteBatch уважает как flush-key (texture + occluder + material) - спрайт с кастом-материалом = отдельный draw call. Стандартный sprite vertex-layout (pos/uv/color), движковые built-in'ы (u_ViewProj/u_Time/...) + текстура спрайта в `_MainTex` (engine-driven каждый кадр); `a_Pos` = world-позиция (батч строит world-space quad'ы, 2D fast-path) - VS прокидывает варьингом для world.y-эффектов. premul-override применяется только к built-in пути (кастом сам рулит blend). Material::SetPostFxOccluder тоже метит спрайт occluder'ом (унифицировано с Mesh). Демо: `Demos/SpriteMaterialDemo` (SpriteWave.shader)
-- **Scene как сущность**: OnLoad/OnUnload, `Application::LoadScene(unique_ptr)`, `clearColor` на Scene
+- **Scene как сущность**: OnLoad/OnUnload, `Application::LoadScene(unique_ptr)` (фон экрана - на камере: `Camera::backgroundColor`, не на Scene)
 - **Transform иерархия**: Unity-style local/world API (`localPosition` + `position()/SetPosition()`), каскадный Destroy
 - **Math**: Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, **Mathf**, **Vec2 Unity-API**
 - **AssetManager**: weak-ref кэш текстур/AudioClip/SoundFont, Assets:: глобальный доступ

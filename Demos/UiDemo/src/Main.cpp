@@ -147,11 +147,11 @@ private:
 class UiScene : public Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.08f, 0.08f, 0.12f, 1.0f };
-
         // Основная камера сцены - пустая, нужна только чтобы Canvas мог
         // взять её viewport как размер окна.
-        Instantiate<GameObject>()->AddComponent<Camera>(2.0f)->MakeMain();
+        auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(2.0f);
+        cam->backgroundColor = { 0.08f, 0.08f, 0.12f, 1.0f };
+        cam->MakeMain();
 
         // Шрифт. CMake-цели fire2d_add_font + fire2d_add_pack пекут
         // SegoeUI.fnt и упаковывают в UiDemo.fres рядом с .exe.
@@ -719,9 +719,9 @@ private:
 class LoadingScene : public Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.03f, 0.03f, 0.05f, 1.0f };
-
-        Instantiate<GameObject>()->AddComponent<Camera>(2.0f)->MakeMain();
+        auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(2.0f);
+        cam->backgroundColor = { 0.03f, 0.03f, 0.05f, 1.0f };
+        cam->MakeMain();
 
         auto* canvas = Instantiate<Canvas>();
         canvas->referenceResolution = { 1920.0f, 1080.0f };

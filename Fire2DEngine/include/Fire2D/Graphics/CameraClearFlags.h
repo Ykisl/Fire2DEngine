@@ -11,8 +11,8 @@ namespace Fire2D::Graphics {
 //                схлопывается в SolidColor в единственной точке интерпретации.
 //                Будущий skybox-draw встаёт туда (depth очищен, color пропущен,
 //                небо рисуется на дальней плоскости) - fill-in, не рефактор.
-//   SolidColor - clear color + depth в фон (ДЕФОЛТ; byte-identical с прежним
-//                Scene::clearColor / targetClearColor).
+//   SolidColor - clear color + depth в фон (ДЕФОЛТ). Цвет = backgroundColor
+//                камеры (экранной MainCamera или target) - единый источник фона.
 //   Depth      - чистит ТОЛЬКО depth; color остаётся как был. Для двух камер,
 //                делящих один target-RT (camera-stacking композит). На ЭКРАННОЙ
 //                камере в движковый sceneRT депт всё равно чистится принудительно

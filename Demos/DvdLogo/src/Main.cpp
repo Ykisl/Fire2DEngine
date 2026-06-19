@@ -91,6 +91,7 @@ class DvdLogo : public GameObject {
 public:
     void OnStart() override {
         m_Camera.SetViewSize(20.0f);
+        m_Camera.backgroundColor = { 0.0f, 0.0f, 0.0f, 1.0f };  // фон экрана
         m_Camera.MakeMain();
 
         m_Texture = MakeDvdLogoTexture();
@@ -167,7 +168,6 @@ public:
         desc.targetFps = 0;
     }
     void OnInit() override {
-        GetScene().clearColor = { 0.0f, 0.0f, 0.0f, 1.0f };
         Instantiate<DvdLogo>();
     }
 };

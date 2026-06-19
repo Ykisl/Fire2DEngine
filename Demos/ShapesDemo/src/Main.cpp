@@ -84,10 +84,9 @@ private:
 class DemoScene : public Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.05f, 0.06f, 0.10f, 1.0f };
-
         auto* camGO = Instantiate<GameObject>();
         auto* cam = camGO->AddComponent<Camera>(12.0f);
+        cam->backgroundColor = { 0.05f, 0.06f, 0.10f, 1.0f };
         cam->MakeMain();
 
         // ---- Cubic Bezier - гладкая S-кривая, neon-cyan -------------------

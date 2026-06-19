@@ -345,11 +345,10 @@ public:
 class TilemapScene : public Scene {
 public:
     void OnLoad() override {
-        clearColor = { 0.15f, 0.17f, 0.22f, 1.0f };
-
         // Камера
         auto* camGO = Instantiate<GameObject>();
         auto* cam = camGO->AddComponent<Camera>(14.0f);
+        cam->backgroundColor = { 0.15f, 0.17f, 0.22f, 1.0f };
         cam->MakeMain();
 
         // Tileset
