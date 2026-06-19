@@ -96,6 +96,7 @@ struct BlendDirective {
     std::string dstAlpha = "Zero";
     std::string opAlpha  = "Add";
     bool        enabled  = false;       // true если в pass-блоке встретился `blend ...`
+    bool        opSpecified = false;    // true если встретился `blendop ...`
 };
 
 struct CullDirective {

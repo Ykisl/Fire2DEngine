@@ -34,3 +34,8 @@ target_include_directories(TestEngine PRIVATE
 )
 target_link_libraries(TestEngine PRIVATE Fire2D::Engine)
 set_target_properties(TestEngine PROPERTIES OUTPUT_NAME "EngineTests")
+
+# Тест-фикстура: шейдер с blend/blendop, кукается реальным Fire2DShaderc и
+# встраивается (kShader_BlendOpTest). ShaderBinaryTests проверяет round-trip.
+fire2d_add_shader(TARGET TestEngine SHADER shaders/BlendOpTest.shader
+                  MODE EMBED SYMBOL BlendOpTest)

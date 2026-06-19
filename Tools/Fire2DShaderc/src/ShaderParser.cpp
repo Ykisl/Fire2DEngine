@@ -18,10 +18,11 @@
 //
 //   pass         = "pass" string? '{' pass-body '}'
 //   pass-body    = (state-line | stencil-block | hlslprogram)*
-//   state-line   = "blend"  factor factor (factor factor)?
-//                | "cull"   ("off"|"front"|"back")
-//                | "zwrite" ("on"|"off")
-//                | "ztest"  compare-op
+//   state-line   = "blend"   factor factor (',' factor factor)?
+//                | "blendop" op (',' op)?
+//                | "cull"    ("off"|"front"|"back")
+//                | "zwrite"  ("on"|"off")
+//                | "ztest"   compare-op
 //   stencil-block = "stencil" '{' (stencil-line)* '}'
 //   hlslprogram  = "hlslprogram" '{' raw-text '}'   ; raw до закр.скобки на уровне 0
 //
@@ -482,6 +483,22 @@ static std::expected<ShaderPass, ParseError> ParsePass(Cursor& c) {
             } else {
                 p.state.blend.srcAlpha = p.state.blend.srcColor;
                 p.state.blend.dstAlpha = p.state.blend.dstColor;
+            }
+        } else if (k == "blendop") {
+            // BlendOp Op            -> один op на color и alpha
+            // BlendOp OpColor, OpA  -> раздельные. Требует blend (Unity-parity):
+            // op сериализуется только если pass объявил `blend ...` (packager
+            // предупреждает, если blendop встретился без blend).
+            p.state.blend.opSpecified = true;
+            auto a = ParseIdent(c); EXPECT(a.has_value(), "expected blend op");
+            p.state.blend.opColor = *std::move(a);
+            SkipWs(c);
+            if (c.Peek() == ',') {
+                c.Advance();
+                auto b = ParseIdent(c); EXPECT(b.has_value(), "expected blend alpha op");
+                p.state.blend.opAlpha = *std::move(b);
+            } else {
+                p.state.blend.opAlpha = p.state.blend.opColor;
             }
         } else if (k == "cull") {
             auto v = ParseIdent(c); EXPECT(v.has_value(), "expected cull mode");

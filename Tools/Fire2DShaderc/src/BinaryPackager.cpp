@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <iostream>
 
 namespace Fire2D::Shaderc {
 
@@ -85,6 +86,18 @@ MapBlendFactor(std::string_view s) {
     if (k == "dstcolor")         return F::DstColor;
     if (k == "oneminusdstcolor") return F::OneMinusDstColor;
     return std::unexpected(PackError{ "unknown blend factor: " + std::string(s) });
+}
+
+std::expected<Shading::SerializedBlendOp, PackError>
+MapBlendOp(std::string_view s) {
+    using O = Shading::SerializedBlendOp;
+    const std::string k = LowerStr(s);
+    if (k == "add")                                return O::Add;
+    if (k == "sub"    || k == "subtract")          return O::Subtract;
+    if (k == "revsub" || k == "reversesubtract")   return O::ReverseSubtract;
+    if (k == "min")                                return O::Min;
+    if (k == "max")                                return O::Max;
+    return std::unexpected(PackError{ "unknown blend op: " + std::string(s) });
 }
 
 std::expected<Shading::SerializedCullMode, PackError>
@@ -190,6 +203,16 @@ void WriteProperty(BinWriter& w, const ShaderProperty& p) {
 std::expected<void, PackError>
 WriteRenderState(BinWriter& w, const RenderStateAST& rs) {
     // ---- blend ----
+    // blendop валидируем ВСЕГДА когда он указан - даже если blend выключен,
+    // иначе typo в op-токене blend-off pass'а проглатывается молча. Unity-parity:
+    // blendop без blend не имеет эффекта (op не сериализуется), но это footgun -
+    // автор, портящий Unity-шейдер, ждёт что blendop включит смешивание -> warning.
+    if (rs.blend.opSpecified) {
+        if (auto oc = MapBlendOp(rs.blend.opColor); !oc) return std::unexpected(oc.error());
+        if (auto oa = MapBlendOp(rs.blend.opAlpha); !oa) return std::unexpected(oa.error());
+        if (!rs.blend.enabled)
+            std::cerr << "warning: 'blendop' has no effect without 'blend' in the same pass - op ignored\n";
+    }
     w.U8(rs.blend.enabled ? 1 : 0);
     if (rs.blend.enabled) {
         auto sc = MapBlendFactor(rs.blend.srcColor); if (!sc) return std::unexpected(sc.error());
@@ -198,9 +221,9 @@ WriteRenderState(BinWriter& w, const RenderStateAST& rs) {
         auto da = MapBlendFactor(rs.blend.dstAlpha); if (!da) return std::unexpected(da.error());
         w.U8((uint8_t)*sc); w.U8((uint8_t)*dc);
         w.U8((uint8_t)*sa); w.U8((uint8_t)*da);
-        // BlendOp пока всегда Add - парсер не различает.
-        w.U8((uint8_t)Shading::SerializedBlendOp::Add);
-        w.U8((uint8_t)Shading::SerializedBlendOp::Add);
+        auto oc = MapBlendOp(rs.blend.opColor); if (!oc) return std::unexpected(oc.error());
+        auto oa = MapBlendOp(rs.blend.opAlpha); if (!oa) return std::unexpected(oa.error());
+        w.U8((uint8_t)*oc); w.U8((uint8_t)*oa);
     }
     // ---- cull ----
     {

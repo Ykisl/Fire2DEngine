@@ -200,10 +200,24 @@ pass {
 |---|---|
 | `blend src dst` | Zero, One, SrcAlpha, OneMinusSrcAlpha, DstAlpha, OneMinusDstAlpha, SrcColor, OneMinusSrcColor, DstColor, OneMinusDstColor |
 | `blend src dst, srcA dstA` | разделённые color/alpha factors |
+| `blendop op` | Add, Sub, RevSub, Min, Max (один op на color+alpha) |
+| `blendop opColor, opAlpha` | разделённые color/alpha blend equation |
 | `cull` | Off, Front, Back |
 | `zwrite` | on, off |
 | `ztest` | Never, Less, LessEqual, Equal, NotEqual, GreaterEqual, Greater, Always |
 | `stencil { ref / comp / pass / fail / zfail / readmask / writemask }` | полный stencil state |
+
+`blendop` задаёт blend equation (Unity `BlendOp`). По умолчанию `Add`
+(`src*srcFactor + dst*dstFactor`). `Sub`/`RevSub` - вычитание, `Min`/`Max` -
+покомпонентный экстремум (factors игнорируются GL для Min/Max). Требует `blend`
+в том же pass'е (Unity-parity): без `blend ...` смешивание выключено и op
+игнорируется. Алиасы имён: `Sub`=`Subtract`, `RevSub`=`ReverseSubtract`.
+Примеры: additive glow - `blend One One`; "darken" - `blend One One` +
+`blendop Min`; soft-subtract - `blend One One` + `blendop RevSub`.
+
+> Не поддержано (core-GLES3 / single-RT): per-MRT индекс (`Blend N ...`),
+> advanced blend equations (Multiply/Screen/Overlay - нужен
+> `KHR_blend_equation_advanced`), `AlphaToMask`, `ColorMask` (нет RHI-поля).
 
 ---
 

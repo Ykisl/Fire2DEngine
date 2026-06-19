@@ -5,6 +5,7 @@
 #include <Fire2D/Shading/ShaderAsset.h>
 #include <Fire2D/Graphics/VertexLayout.h>
 #include <Fire2D/Graphics/Vertex.h>
+#include <Fire2D/RHI/BlendState.h>
 #include <cstdint>
 
 namespace Fire2D::Shading {
@@ -12,6 +13,7 @@ namespace Fire2D::Shading {
     extern const std::uint8_t kShader_Line[];   extern const std::size_t kShader_Line_Size;
     extern const std::uint8_t kShader_LinearPresent[]; extern const std::size_t kShader_LinearPresent_Size;
     extern const std::uint8_t kShader_MaskResolve[];   extern const std::size_t kShader_MaskResolve_Size;
+    extern const std::uint8_t kShader_BlendOpTest[];   extern const std::size_t kShader_BlendOpTest_Size;
 }
 
 using namespace Fire2D;
@@ -63,6 +65,44 @@ void RunShaderBinaryTests() {
     CHECK(mask.has_value());
     if (mask && !mask->subShaders.empty() && !mask->subShaders[0].passes.empty())
         CHECK(mask->subShaders[0].passes[0].vertexLayout.stride == 36);
+
+    // ---------- blend / blendop round-trip (cooked фикстура) ----------
+    // BlendOpTest.shader проходит реальный glslang->packager и встраивается.
+    // Проверяем что blend factors И blend op'ы (раньше всегда хардкодились Add)
+    // доезжают до RHI::RenderState через parser->packager->reader.
+    using BF = RHI::BlendFactor;
+    using BO = RHI::BlendOp;
+    auto bop = Shading::ParseShaderBinary(Shading::kShader_BlendOpTest, Shading::kShader_BlendOpTest_Size);
+    CHECK(bop.has_value());
+    if (bop) {
+        CHECK(bop->name == "BlendOpTest");
+        CHECK(!bop->subShaders.empty());
+        if (!bop->subShaders.empty()) {
+            const auto& passes = bop->subShaders[0].passes;
+            CHECK(passes.size() == 2);
+            if (passes.size() == 2) {
+                // Pass 0: blend One One + blendop Min -> op fan-out на color+alpha.
+                const auto& b0 = passes[0].state.blend;
+                CHECK(b0.enabled);
+                CHECK(b0.srcColor == BF::One);
+                CHECK(b0.dstColor == BF::One);
+                CHECK(b0.srcAlpha == BF::One);
+                CHECK(b0.dstAlpha == BF::One);
+                CHECK(b0.opColor  == BO::Min);   // раньше было бы Add (хардкод)
+                CHECK(b0.opAlpha  == BO::Min);
+
+                // Pass 1: раздельные factors + раздельные op'ы (RevSub, Max).
+                const auto& b1 = passes[1].state.blend;
+                CHECK(b1.enabled);
+                CHECK(b1.srcColor == BF::One);
+                CHECK(b1.dstColor == BF::OneMinusSrcAlpha);
+                CHECK(b1.srcAlpha == BF::SrcAlpha);
+                CHECK(b1.dstAlpha == BF::DstColor);
+                CHECK(b1.opColor  == BO::ReverseSubtract);
+                CHECK(b1.opAlpha  == BO::Max);
+            }
+        }
+    }
 
     // ---------- rejection ----------
     const std::uint8_t bad[16] = { 'X','X','X','X','X','X','X','X', 0,0,0,0,0,0,0,0 };

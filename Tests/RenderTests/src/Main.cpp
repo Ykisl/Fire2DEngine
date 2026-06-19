@@ -174,6 +174,106 @@ void RunSceneColorBlitTest(RHI::IRenderDevice* device) {
     device->BindRenderTarget(nullptr);
 }
 
+// Blend EQUATION (glBlendEquationSeparate) реально доходит до фреймбуфера через
+// RHI->GL путь (GLES3Device::ApplyBlendState). До добавления `blendop` в .shader
+// неАдд-операции (Min/Max/Sub/RevSub) были недостижимы из шейдеров и НИКОГДА не
+// проверялись эмпирически - этот тест закрывает дыру (документированный риск №1
+// "render output undertested").
+//
+// Метод: фактор-пара One/One выводит чистую операцию из формулы blend'а
+//   result = op(SRC * 1, DST * 1).
+// Чистим RT в DST, рисуем большой quad с SRC (vertex color Line-шейдера), ПОСЛЕ
+// mat->Apply() override'им blend-state (как в RunDepthClearTest для depth), читаем
+// центр. Каждая операция даёт РАЗЛИЧНЫЙ пиксель: если маппинг сломан и застрял на
+// Add, результат отличался бы (Add(SRC,DST) клампится в high), тест ловит регрессию.
+//
+// alpha=1 везде -> premultiply no-op; RGBA8 RT линеен 8-бит (без sRGB OETF) ->
+// clear/vertex значения мапятся в байты 1:1 (подтверждает RunSceneColorBlitTest).
+void RunBlendOpTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    Test::Suite suite("BlendOp");
+
+    RHI::RenderTargetDesc rtd;
+    rtd.width = 32; rtd.height = 32;
+    rtd.colorFormat = RHI::PixelFormat::RGBA8;
+    rtd.hasDepth    = false;
+    auto rt = device->CreateRenderTarget(rtd);
+    CHECK(rt != nullptr);
+    if (!rt) return;
+    device->BindRenderTarget(rt.get());
+
+    // Камера - чтобы u_ViewProj не был вырожденным. Ortho => quad z=0 в кадре.
+    BaseCamera cam(2.0f);
+    cam.SetViewport(rtd.width, rtd.height);
+    cam.MakeMain();
+
+    // DST = (0.50, 0.50, 0.50) -> ~128 в каждом канале; SRC = (0.75, 0.25, 0.50) ->
+    // ~(191, 64, 128). SRC несёт vertex color quad'а (Line-frag = color*_Tint*tex,
+    // при _Tint=white и _MainTex=white default = чистый vertex color).
+    const Color dstColor{ 0.50f, 0.50f, 0.50f, 1.0f };
+    const Color srcColor{ 0.75f, 0.25f, 0.50f, 1.0f };
+
+    // Большой quad перекрывает центр RT. Vertex color = SRC.
+    auto quad = Primitives::Quad(Math::Rect{ -10.0f, -10.0f, 20.0f, 20.0f }, srcColor);
+    auto mat  = std::make_shared<Material>(BuiltinShaders::Line());
+    mat->SetColor("_Tint", Color::White());
+
+    // op -> ожидаемый центральный пиксель (RGB, 8-бит) при факторах One/One.
+    struct Case { const char* name; RHI::BlendOp op;
+                  uint8_t er, eg, eb; };
+    const Case cases[] = {
+        // Min  -> min(SRC, DST) = (128,  64, 128)
+        { "Min",             RHI::BlendOp::Min,             128,  64, 128 },
+        // Max  -> max(SRC, DST) = (191, 128, 128)
+        { "Max",             RHI::BlendOp::Max,             191, 128, 128 },
+        // ReverseSubtract -> dst - src, clamp>=0 = (0, 64, 0)
+        { "ReverseSubtract", RHI::BlendOp::ReverseSubtract,   0,  64,   0 },
+        // Subtract        -> src - dst, clamp>=0 = (64,  0, 0)
+        { "Subtract",        RHI::BlendOp::Subtract,         64,   0,   0 },
+    };
+
+    for (const auto& c : cases) {
+        // 1. Чистим RT в DST.
+        device->SetClearColor(dstColor);
+        device->Clear(RHI::ClearFlag_Color);
+
+        // 2. Рисуем SRC-quad. Line печёт blend SrcAlpha/OneMinusSrcAlpha - поэтому
+        //    blend-state ОБЯЗАТЕЛЬНО override'им ПОСЛЕ Apply (BindPipeline ставит
+        //    baked state, наш override идёт следом и выигрывает - семантика
+        //    SetBlendState: поверх текущего pipeline'а). Факторы One/One выводят
+        //    чистую операцию: result = op(SRC, DST).
+        mat->Apply();
+        device->SetBlendState(RHI::BlendState{
+            /*enabled=*/true,
+            /*srcColor=*/RHI::BlendFactor::One, /*dstColor=*/RHI::BlendFactor::One,
+            /*opColor=*/c.op,
+            /*srcAlpha=*/RHI::BlendFactor::One, /*dstAlpha=*/RHI::BlendFactor::One,
+            /*opAlpha=*/c.op });
+        device->BindVertexBuffer(quad->VertexBuffer());
+        if (quad->IsIndexed()) {
+            device->BindIndexBuffer(quad->IndexBuffer(), quad->IndexFormat());
+            device->DrawIndexed(quad->IndexCount());
+        } else {
+            device->Draw(quad->VertexCount());
+        }
+
+        // 3. Центральный пиксель: op(SRC, DST), допуск +-8.
+        uint8_t px[4] = { 0, 0, 0, 0 };
+        device->ReadPixelsRGBA8(rtd.width / 2, rtd.height / 2, 1, 1, px);
+        const int dr = (int)px[0] - (int)c.er;
+        const int dg = (int)px[1] - (int)c.eg;
+        const int db = (int)px[2] - (int)c.eb;
+        char msg[160];
+        std::snprintf(msg, sizeof(msg),
+                      "blendop %s: got (%d,%d,%d) expected (%d,%d,%d) +-8",
+                      c.name, px[0], px[1], px[2], c.er, c.eg, c.eb);
+        CHECK_MSG(dr >= -8 && dr <= 8 && dg >= -8 && dg <= 8 && db >= -8 && db <= 8, msg);
+    }
+
+    device->BindRenderTarget(nullptr);
+    SetMainCamera(nullptr);
+}
+
 // Спрайт - НАСТОЯЩАЯ world-space геометрия (Unity SpriteRenderer), а не screen-
 // locked карточка. SpriteBatch строит угол = position + rotation*offset с реальным
 // per-vertex Z; проекцию делает камера (u_ViewProj). Проверка под ПЕРСПЕКТИВНОЙ
@@ -849,6 +949,7 @@ int main(int, char**) {
 
     RunDepthClearTest(device.get());
     RunSceneColorBlitTest(device.get());
+    RunBlendOpTest(device.get());
     RunSpriteWorldGeometryTest(device.get());
     RunMeshModelMatrixTest(device.get());
     RunClipConventionWiringTest(device.get());

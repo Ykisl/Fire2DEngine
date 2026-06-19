@@ -107,6 +107,8 @@ std::string DumpAstJson(const ShaderAsset& asset) {
                 o << ",\"dst\":";  EmitString(o, p.state.blend.dstColor);
                 o << ",\"srcA\":"; EmitString(o, p.state.blend.srcAlpha);
                 o << ",\"dstA\":"; EmitString(o, p.state.blend.dstAlpha);
+                o << ",\"opColor\":"; EmitString(o, p.state.blend.opColor);
+                o << ",\"opAlpha\":"; EmitString(o, p.state.blend.opAlpha);
                 o << "}";
             } else {
                 o << "null";
