@@ -7,7 +7,7 @@
 namespace Fire2D {
 
 // Named volume group для mixer'а. Создаётся через AudioEngine::GetOrCreateBus
-// (или Audio::GetBus). Каждый AudioSource опционально привязан к bus'у;
+// (или Audio::GetBus). Каждый AudioVoice опционально привязан к bus'у;
 // effective volume в миксе = source.volume × bus.volume × master.
 //
 // Типичные имена ("SFX", "Music", "Voice", "UI", "Ambient") - convention,
@@ -24,7 +24,7 @@ public:
     float Volume() const     { return volume; }
     void  SetVolume(float v) { volume = v; }
 
-    // Прямой доступ - симметрично AudioSource::volume. Audio-thread читает
+    // Прямой доступ - симметрично AudioVoice::volume. Audio-thread читает
     // без блокировки; на современных архитектурах aligned-float не tear'ает
     // (тот же паттерн что и AudioEngine::m_MasterVolume).
     float volume = 1.0f;

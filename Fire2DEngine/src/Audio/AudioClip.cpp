@@ -113,23 +113,4 @@ std::shared_ptr<AudioClip> AudioClip::MakeSineBeep(float frequencyHz,
     return FromPCM(std::move(pcm), sampleRate, 1);
 }
 
-// --- OneShotSource ----------------------------------------------------------
-
-OneShotSource::OneShotSource(std::shared_ptr<AudioClip> clip, float vol) : m_Clip(std::move(clip)) {
-    volume = vol;
-}
-
-uint32_t OneShotSource::Render(float* out, uint32_t frames) {
-    if (!m_Clip || m_Cursor >= m_Clip->frames) return 0;
-    uint32_t remaining = m_Clip->frames - m_Cursor;
-    uint32_t toRender  = frames < remaining ? frames : remaining;
-    std::memcpy(out, m_Clip->samples.data() + m_Cursor * 2, sizeof(float) * toRender * 2);
-    m_Cursor += toRender;
-    return toRender;
-}
-
-void OneShotSource::Stop() {
-    m_Cursor = m_Clip ? m_Clip->frames : 0;
-}
-
 } // namespace Fire2D

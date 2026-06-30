@@ -1,12 +1,16 @@
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Audio/AudioBus.h"
 #include "Fire2D/Audio/AudioClip.h"
+#include "Fire2D/Audio/AudioHandle.h"
+#include "Fire2D/Audio/OneShotVoice.h"
+#include "Fire2D/Audio/Spatializer/PanSpatializer.h"
 #include "Fire2D/Core/Log.h"
 
 #include "miniaudio.h"
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
 
 namespace Fire2D {
 
@@ -16,7 +20,10 @@ static void MiniaudioCallback(ma_device* device, void* output, const void* /*inp
     self->OnData(static_cast<float*>(output), frames);
 }
 
-AudioEngine::AudioEngine() = default;
+AudioEngine::AudioEngine()
+    : m_DefaultSpatializer(std::make_unique<PanSpatializer>()) {
+    m_Spatializer = m_DefaultSpatializer.get();
+}
 
 AudioEngine::~AudioEngine() { Shutdown(); }
 
@@ -54,13 +61,24 @@ bool AudioEngine::Init(uint32_t sampleRate) {
     return true;
 }
 
+bool AudioEngine::InitHeadless(uint32_t sampleRate) {
+    if (m_Initialized) return true;
+    m_SampleRate  = sampleRate;   // m_DeviceHandle остаётся null - устройства нет
+    m_Initialized = true;
+    FIRE2D_INFO("AudioEngine initialized (headless)");
+    return true;
+}
+
 void AudioEngine::Shutdown() {
     if (!m_Initialized) return;
 
-    auto* device = static_cast<ma_device*>(m_DeviceHandle);
-    ma_device_uninit(device);
-    delete device;
-    m_DeviceHandle = nullptr;
+    // Headless (InitHeadless) не открывал устройство - m_DeviceHandle null.
+    if (m_DeviceHandle) {
+        auto* device = static_cast<ma_device*>(m_DeviceHandle);
+        ma_device_uninit(device);
+        delete device;
+        m_DeviceHandle = nullptr;
+    }
 
     {
         std::lock_guard<std::mutex> lk(m_Mutex);
@@ -70,36 +88,83 @@ void AudioEngine::Shutdown() {
     FIRE2D_INFO("AudioEngine shut down");
 }
 
-void AudioEngine::AddSource(std::shared_ptr<AudioSource> src) {
+void AudioEngine::AddSource(std::shared_ptr<AudioVoice> src) {
     if (!src) return;
     std::lock_guard<std::mutex> lk(m_Mutex);
     m_Sources.push_back(std::move(src));
 }
 
-void AudioEngine::RemoveSource(AudioSource* src) {
+void AudioEngine::RemoveSource(AudioVoice* src) {
     if (!src) return;
     std::lock_guard<std::mutex> lk(m_Mutex);
     m_Sources.erase(
         std::remove_if(m_Sources.begin(), m_Sources.end(),
-            [src](const std::shared_ptr<AudioSource>& s) { return s.get() == src; }),
+            [src](const std::shared_ptr<AudioVoice>& s) { return s.get() == src; }),
         m_Sources.end());
 }
 
-void AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, float volume) {
-    if (!clip) return;
-    auto src = std::make_shared<OneShotSource>(clip, volume);
-    AddSource(src);
+void AudioEngine::SetListener(const ListenerState& state) {
+    std::lock_guard<std::mutex> lk(m_Mutex);
+    m_Listener = state;
 }
 
-void AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, AudioBus* bus, float volume) {
-    if (!clip) return;
-    auto src = std::make_shared<OneShotSource>(clip, volume);
+void AudioEngine::SetSpatializer(ISpatializer* spatializer) {
+    std::lock_guard<std::mutex> lk(m_Mutex);
+    m_Spatializer = spatializer ? spatializer : m_DefaultSpatializer.get();
+}
+
+std::size_t AudioEngine::SourceCount() const {
+    std::lock_guard<std::mutex> lk(m_Mutex);
+    return m_Sources.size();
+}
+
+AudioHandle AudioEngine::PlayClipAtPoint(std::shared_ptr<AudioClip> clip, Math::Vec3 worldPos,
+                                         float volume, AudioBus* bus) {
+    if (!clip) return {};
+    auto v = std::make_shared<OneShotVoice>(std::move(clip), volume);
+    v->bus = bus;
+    auto& sp = v->spatial;
+    sp.spatializeEnabled = true;
+    sp.spatialBlend      = 1.0f;        // полностью 3D
+    sp.position          = worldPos;
+    // min/max/rolloff - дефолты VoiceSpatial (1 / 500 / Logarithmic).
+    std::weak_ptr<OneShotVoice> w = v;
+    AddSource(std::move(v));
+    return AudioHandle(w);
+}
+
+void AudioEngine::StopAll() {
+    std::lock_guard<std::mutex> lk(m_Mutex);
+    m_Sources.clear();
+}
+
+void AudioEngine::StopAll(AudioBus* bus) {
+    std::lock_guard<std::mutex> lk(m_Mutex);
+    m_Sources.erase(
+        std::remove_if(m_Sources.begin(), m_Sources.end(),
+            [bus](const std::shared_ptr<AudioVoice>& s) { return s->bus == bus; }),
+        m_Sources.end());
+}
+
+AudioHandle AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, float volume) {
+    if (!clip) return {};
+    auto src = std::make_shared<OneShotVoice>(std::move(clip), volume);
+    std::weak_ptr<OneShotVoice> w = src;
+    AddSource(std::move(src));
+    return AudioHandle(w);
+}
+
+AudioHandle AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, AudioBus* bus, float volume) {
+    if (!clip) return {};
+    auto src = std::make_shared<OneShotVoice>(std::move(clip), volume);
     src->bus = bus;
-    AddSource(src);
+    std::weak_ptr<OneShotVoice> w = src;
+    AddSource(std::move(src));
+    return AudioHandle(w);
 }
 
-void AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, std::string_view busName, float volume) {
-    PlayOneShot(std::move(clip), GetOrCreateBus(busName), volume);
+AudioHandle AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, std::string_view busName, float volume) {
+    return PlayOneShot(std::move(clip), GetOrCreateBus(busName), volume);
 }
 
 AudioBus* AudioEngine::GetOrCreateBus(std::string_view name) {
@@ -131,25 +196,74 @@ void AudioEngine::OnData(float* output, uint32_t frames) {
 
     std::lock_guard<std::mutex> lk(m_Mutex);
 
+    // Снимок listener'а + активный спатилайзер - под уже-held m_Mutex
+    // (audio-thread держит его весь микс; отдельный lock-free handoff не нужен).
+    const ListenerState listener    = m_Listener;
+    const ISpatializer* spatializer = m_Spatializer;
+
     // Рендерим и миксуем каждый источник.
     for (auto it = m_Sources.begin(); it != m_Sources.end(); ) {
         auto& src = *it;
-        uint32_t remaining = frames;
-        uint32_t outOffset = 0;
+        const float busVol = src->bus ? src->bus->volume : 1.0f;
+        const float vol    = src->volume * busVol * m_MasterVolume;
 
-        while (remaining > 0) {
-            uint32_t chunk = remaining > kChunk ? kChunk : remaining;
-            uint32_t rendered = src->Render(tmp, chunk);
+        if (!src->spatial.spatializeEnabled || !spatializer) {
+            // --- Legacy scalar-путь (байт-идентично прежнему миксу) ----------
+            uint32_t remaining = frames;
+            uint32_t outOffset = 0;
+            while (remaining > 0) {
+                uint32_t chunk    = remaining > kChunk ? kChunk : remaining;
+                uint32_t rendered = src->Render(tmp, chunk);
+                for (uint32_t i = 0; i < rendered * 2; ++i)
+                    output[outOffset * 2 + i] += tmp[i] * vol;
+                outOffset += rendered;
+                remaining -= rendered;
+                if (rendered < chunk) break;
+            }
+        } else {
+            // --- Spatial-путь: blend(2D passthrough, 3D mono-pan) + gain-ramp -
+            // Спатилайзер даёт две пары целевых гейнов: 2D (panStereo passthrough
+            // по исходным L/R) и 3D (пан+затухание по mono = 0.5*(L+R)).
+            float t2L, t2R, t3L, t3R;
+            spatializer->ComputeGains(src->spatial, listener, t2L, t2R, t3L, t3R);
+            const float blend = std::clamp(src->spatial.spatialBlend, 0.0f, 1.0f);
+            const float inv2D = 1.0f - blend;
 
-            const float busVol = src->bus ? src->bus->volume : 1.0f;
-            const float vol    = src->volume * busVol * m_MasterVolume;
-            for (uint32_t i = 0; i < rendered * 2; ++i)
-                output[outOffset * 2 + i] += tmp[i] * vol;
+            VoiceRampState& r = src->ramp;
+            if (!r.primed) {
+                // Первый блок voice'а - прыжок на target (без фейда из нуля).
+                r.g2L = t2L; r.g2R = t2R; r.g3L = t3L; r.g3R = t3R;
+                r.primed = true;
+            }
+            // Шаг рампы рассчитан на ВЕСЬ блок (frames); продвигаем по факт.
+            // эмитнутым кадрам - при под-заполнении cur замирает на последнем
+            // эмитнутом кадре, не на target (анти-щелчок на EOF, MF3).
+            const float inv = frames > 0 ? 1.0f / static_cast<float>(frames) : 0.0f;
+            const float d2L = (t2L - r.g2L) * inv;
+            const float d2R = (t2R - r.g2R) * inv;
+            const float d3L = (t3L - r.g3L) * inv;
+            const float d3R = (t3R - r.g3R) * inv;
 
-            outOffset += rendered;
-            remaining -= rendered;
-
-            if (rendered < chunk) break; // источник закончился
+            uint32_t remaining = frames;
+            uint32_t outOffset = 0;
+            while (remaining > 0) {
+                uint32_t chunk    = remaining > kChunk ? kChunk : remaining;
+                uint32_t rendered = src->Render(tmp, chunk);
+                for (uint32_t f = 0; f < rendered; ++f) {
+                    const float sL   = tmp[f * 2];
+                    const float sR   = tmp[f * 2 + 1];
+                    const float mono = 0.5f * (sL + sR);
+                    const float L = inv2D * r.g2L * sL + blend * r.g3L * mono;
+                    const float R = inv2D * r.g2R * sR + blend * r.g3R * mono;
+                    const uint32_t o = (outOffset + f) * 2;
+                    output[o]     += vol * L;
+                    output[o + 1] += vol * R;
+                    r.g2L += d2L; r.g2R += d2R; r.g3L += d3L; r.g3R += d3R;
+                }
+                outOffset += rendered;
+                remaining -= rendered;
+                if (rendered < chunk) break;
+            }
         }
 
         if (src->IsFinished()) it = m_Sources.erase(it);
@@ -164,24 +278,31 @@ namespace {
 
 namespace Audio {
 
-AudioEngine* Current()                 { return s_Current; }
+AudioEngine* Current()                  { return s_Current; }
 void         SetCurrent(AudioEngine* e) { s_Current = e; }
 
-void PlayOneShot(std::shared_ptr<AudioClip> clip, float volume) {
-    if (s_Current) s_Current->PlayOneShot(std::move(clip), volume);
+AudioHandle PlayOneShot(std::shared_ptr<AudioClip> clip, float volume) {
+    return s_Current ? s_Current->PlayOneShot(std::move(clip), volume) : AudioHandle{};
 }
 
-void Play(std::shared_ptr<AudioClip> clip, AudioBus* bus, float volume) {
-    if (s_Current) s_Current->PlayOneShot(std::move(clip), bus, volume);
+AudioHandle Play(std::shared_ptr<AudioClip> clip, AudioBus* bus, float volume) {
+    return s_Current ? s_Current->PlayOneShot(std::move(clip), bus, volume) : AudioHandle{};
 }
 
-void Play(std::shared_ptr<AudioClip> clip, std::string_view busName, float volume) {
-    if (s_Current) s_Current->PlayOneShot(std::move(clip), busName, volume);
+AudioHandle Play(std::shared_ptr<AudioClip> clip, std::string_view busName, float volume) {
+    return s_Current ? s_Current->PlayOneShot(std::move(clip), busName, volume) : AudioHandle{};
 }
 
 AudioBus* GetBus(std::string_view name) {
     return s_Current ? s_Current->GetOrCreateBus(name) : nullptr;
 }
+
+AudioHandle PlayClipAtPoint(std::shared_ptr<AudioClip> clip, Math::Vec3 worldPos, float volume) {
+    return s_Current ? s_Current->PlayClipAtPoint(std::move(clip), worldPos, volume) : AudioHandle{};
+}
+
+void StopAll()              { if (s_Current) s_Current->StopAll(); }
+void StopAll(AudioBus* bus) { if (s_Current) s_Current->StopAll(bus); }
 
 } // namespace Audio
 

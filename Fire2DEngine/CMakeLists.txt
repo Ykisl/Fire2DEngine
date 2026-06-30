@@ -40,15 +40,20 @@ set(FIRE2D_SOURCES
     src/ThirdParty/tsf_impl.cpp
     src/Audio/AudioEngine.cpp
     src/Audio/AudioClip.cpp
+    src/Audio/OneShotVoice.cpp
+    src/Audio/AudioHandle.cpp
     src/Audio/Music.cpp
     src/Audio/SoundFont.cpp
     src/Audio/MidiTrack.cpp
+    src/Audio/Spatializer/PanSpatializer.cpp
     src/Tilemap/Tileset.cpp
     src/Tilemap/Tilemap.cpp
     src/Tilemap/TilemapRenderer.cpp
     src/Tilemap/TilemapCollider.cpp
     src/Scene/Scene.cpp
     src/Scene/Camera.cpp
+    src/Scene/AudioListener.cpp
+    src/Scene/AudioSource.cpp
     src/Scene/Behaviour.cpp
     src/Scene/BehaviourManager.cpp
     src/Scene/FixedBehaviourManager.cpp
@@ -206,6 +211,8 @@ set(FIRE2D_HEADERS
     include/Fire2D/Scene/MeshRenderer.h
     include/Fire2D/Scene/ShapeRenderer.h
     include/Fire2D/Scene/Camera.h
+    include/Fire2D/Scene/AudioListener.h
+    include/Fire2D/Scene/AudioSource.h
     include/Fire2D/Scene/GameObject.h
     include/Fire2D/Scene/Scene.h
     include/Fire2D/Scene/SceneApp.h
@@ -266,10 +273,19 @@ set(FIRE2D_HEADERS
     include/Fire2D/IO/Manifest/ManifestHeader.h
     include/Fire2D/Audio/AudioBus.h
     include/Fire2D/Audio/AudioEngine.h
-    include/Fire2D/Audio/AudioSource.h
+    include/Fire2D/Audio/AudioVoice.h
     include/Fire2D/Audio/AudioClip.h
+    include/Fire2D/Audio/OneShotVoice.h
+    include/Fire2D/Audio/AudioHandle.h
     include/Fire2D/Audio/SoundFont.h
     include/Fire2D/Audio/MidiTrack.h
+    include/Fire2D/Audio/AudioRolloffMode.h
+    include/Fire2D/Audio/RolloffCurve.h
+    include/Fire2D/Audio/ListenerState.h
+    include/Fire2D/Audio/VoiceSpatial.h
+    include/Fire2D/Audio/VoiceRampState.h
+    include/Fire2D/Audio/Spatializer/ISpatializer.h
+    include/Fire2D/Audio/Spatializer/PanSpatializer.h
     include/Fire2D/Tilemap/TileBehavior.h
     include/Fire2D/Tilemap/Tileset.h
     include/Fire2D/Tilemap/Tilemap.h

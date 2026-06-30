@@ -132,7 +132,7 @@ private:
 
     std::shared_ptr<AudioClip>   m_ClipLow, m_ClipMid, m_ClipHigh;
     std::shared_ptr<SoundFont>   m_SoundFont;
-    std::shared_ptr<AudioSource> m_SfSource;
+    std::shared_ptr<AudioVoice> m_SfSource;
     std::shared_ptr<MidiTrack>   m_Midi;
     StatusIndicator*             m_Indicator = nullptr;
 };

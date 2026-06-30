@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Audio/VoiceSpatial.h"
+#include "Fire2D/Audio/VoiceRampState.h"
 #include <cstdint>
 
 namespace Fire2D {
@@ -13,9 +15,9 @@ class AudioBus;
 // ВАЖНО: Render() вызывается на RT-thread - никаких аллокаций, file IO или
 // незащищённых блокировок. Команды от игрового потока должны проходить через
 // lock-free очередь или thread-safe API конкретной реализации.
-class FIRE2D_EXPORT AudioSource {
+class FIRE2D_EXPORT AudioVoice {
 public:
-    virtual ~AudioSource() = default;
+    virtual ~AudioVoice() = default;
 
     // Срендерить `frames` stereo-кадров в `out` (interleaved LR float32).
     // Возвращает число фактически записанных кадров (может быть < frames
@@ -35,6 +37,16 @@ public:
     // master. Effective vol = source.volume × (bus ? bus->volume : 1) × master.
     // Получить bus через Audio::GetBus("SFX") / AudioEngine::GetOrCreateBus.
     AudioBus* bus = nullptr;
+
+    // Пространственные параметры. Пишет AudioSource-компонент из game-thread'а,
+    // читает спатилайзер в OnData (audio-thread). spatial.spatializeEnabled =
+    // false (дефолт) -> legacy scalar-путь: Music/MidiTrack/SoundFont и
+    // fire-and-forget one-shot'ы НЕ затронуты (байт-идентичны прежнему миксу).
+    VoiceSpatial spatial;
+
+    // Состояние гейн-рампы - ПРИВАТНОЕ для audio-thread'а (читает/пишет только
+    // OnData). Сглаживает скачки пространственного гейна между блоками.
+    VoiceRampState ramp;
 };
 
 } // namespace Fire2D

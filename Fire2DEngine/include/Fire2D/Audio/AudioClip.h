@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
-#include "Fire2D/Audio/AudioSource.h"
 
 #include <memory>
 #include <string>
@@ -42,20 +41,6 @@ public:
     static std::shared_ptr<AudioClip> MakeSineBeep(float frequencyHz,
                                                    float durationSec,
                                                    uint32_t sampleRate = 48000);
-};
-
-// Источник, проигрывающий AudioClip один раз (и завершающийся).
-class FIRE2D_EXPORT OneShotSource : public AudioSource {
-public:
-    OneShotSource(std::shared_ptr<AudioClip> clip, float vol = 1.0f);
-
-    uint32_t Render(float* out, uint32_t frames) override;
-    bool     IsFinished() const override { return m_Cursor >= (m_Clip ? m_Clip->frames : 0); }
-    void     Stop() override;
-
-private:
-    std::shared_ptr<AudioClip> m_Clip;
-    uint32_t m_Cursor = 0;
 };
 
 } // namespace Fire2D

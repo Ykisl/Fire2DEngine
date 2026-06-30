@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
-#include "Fire2D/Audio/AudioSource.h"
+#include "Fire2D/Audio/AudioVoice.h"
 
 #include <atomic>
 #include <cstddef>
@@ -32,7 +32,7 @@ namespace Fire2D {
 //   - Play/Pause/Stop/Seek/SetLoop - из game-thread'а.
 //   - Внутренний mutex защищает ma_decoder между ними. Хват короткий
 //     (только в Render и в control-методах); RT-impact ничтожен.
-class FIRE2D_EXPORT Music : public AudioSource {
+class FIRE2D_EXPORT Music : public AudioVoice {
 public:
     // Загрузить из in-memory blob'а (типично от Assets::LoadMusic через VFS).
     // Bytes ХРАНЯТСЯ внутри Music - decoder читает их on-demand. Caller
@@ -53,7 +53,7 @@ public:
     Music(const Music&) = delete;
     Music& operator=(const Music&) = delete;
 
-    // --- AudioSource interface (вызывается из audio-thread'а) -------------
+    // --- AudioVoice interface (вызывается из audio-thread'а) -------------
     uint32_t Render(float* out, uint32_t frames) override;
     bool     IsFinished() const override { return m_Stopped.load(); }
     void     Stop() override;

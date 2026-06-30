@@ -10,7 +10,7 @@
 
 namespace Fire2D {
 class AudioBus;
-class AudioSource;
+class AudioVoice;
 class GameObject;
 class Image;
 class RectTransform;
@@ -72,7 +72,7 @@ FIRE2D_EXPORT TweenHandle ValueTo (float& value, float target, float duration);
 //   Tween::Volume(oldMusic, 0.0f, 1.5f).OnComplete([oldMusic]{ oldMusic->Stop(); });
 //   newMusic->volume = 0; newMusic->Play();
 //   Tween::Volume(newMusic, 1.0f, 1.5f);
-FIRE2D_EXPORT TweenHandle Volume(std::shared_ptr<AudioSource> src,
+FIRE2D_EXPORT TweenHandle Volume(std::shared_ptr<AudioVoice> src,
                                   float targetVolume, float duration);
 
 // MasterVolume - global volume через Audio::Current()->SetMasterVolume.

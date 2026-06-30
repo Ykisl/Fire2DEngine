@@ -27,6 +27,7 @@ add_executable(TestEngine
     src/SpriteMaterialTests.cpp
     src/InstancingTests.cpp
     src/ClipConventionTests.cpp
+    src/AudioTests.cpp
 )
 target_include_directories(TestEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src

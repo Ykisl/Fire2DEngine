@@ -11,8 +11,8 @@
 namespace Fire2D {
 
 // --- SoundFontSource --------------------------------------------------------
-// AudioSource, который рендерит активные voices SoundFont'а.
-class SoundFontSource : public AudioSource {
+// AudioVoice, который рендерит активные voices SoundFont'а.
+class SoundFontSource : public AudioVoice {
 public:
     explicit SoundFontSource(std::shared_ptr<SoundFont> font) : m_Font(std::move(font)) {}
 
@@ -131,7 +131,7 @@ void SoundFont::ApplyMidiEventUnlocked(int channel, int status, int data1, int d
     }
 }
 
-std::shared_ptr<AudioSource> SoundFont::CreateSource() {
+std::shared_ptr<AudioVoice> SoundFont::CreateSource() {
     return std::make_shared<SoundFontSource>(shared_from_this());
 }
 

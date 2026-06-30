@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
-#include "Fire2D/Audio/AudioSource.h"
+#include "Fire2D/Audio/AudioVoice.h"
 
 #include <memory>
 #include <mutex>
@@ -55,9 +55,9 @@ public:
     std::string PresetName(int preset) const;
     uint32_t SampleRate() const { return m_SampleRate; }
 
-    // --- Получить AudioSource, рендерящий активные voices ---------------
+    // --- Получить AudioVoice, рендерящий активные voices ---------------
     // Добавь в AudioEngine, иначе голоса никто не услышит.
-    std::shared_ptr<AudioSource> CreateSource();
+    std::shared_ptr<AudioVoice> CreateSource();
 
     // --- MIDI ----------------------------------------------------------
     // Удобство: загрузить .mid и получить MidiTrack. Трек уже использует
