@@ -153,6 +153,10 @@ void Canvas::RenderCanvas() {
 
 void Canvas::RenderNode(GameObject* node, GraphicContext& ctx) {
     if (!node || !node->IsAlive()) return;
+    // Unity-parity: inactive GameObject (и весь его subtree) не рендерится.
+    // Без этой проверки SetActive(false) на оверлее не убирает его из кадра -
+    // все меню/попапы рисовались бы одновременно.
+    if (!node->IsActiveInHierarchy()) return;
 
     if (auto* rt = node->GetComponent<RectTransform>()) {
         if (auto* g = node->GetComponent<Graphic>()) {
@@ -179,6 +183,9 @@ namespace {
 // IPointerHandler. Возвращает nullptr если ничего не попало.
 GameObject* HitTestNode(GameObject* node, Math::Vec2 pt) {
     if (!node || !node->IsAlive()) return nullptr;
+    // Неактивный subtree не кликается (Unity-parity): иначе скрытая кнопка
+    // «GAME OVER → NEW GAME» ловила бы клики поверх титульного экрана.
+    if (!node->IsActiveInHierarchy()) return nullptr;
 
     // Сначала проверяем детей в обратном порядке (поздние рисуются поверх).
     const auto& kids = node->GetChildren();
