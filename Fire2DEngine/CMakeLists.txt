@@ -430,14 +430,14 @@ endif()
 if(TARGET Fire2DShaderc)
     # Пути относительные к Fire2DEngine/ (CALLER's CMAKE_CURRENT_SOURCE_DIR).
     # Это позволяет engine'у работать как submodule в parent project'е.
-    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Sprite.shader)
-    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Line.shader)
-    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/SDF_Text.shader)
-    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/LinearPresent.shader)
-    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/MaskResolve.shader)
-    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Standard.shader)
-    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Mesh.shader)
-    fire2d_add_shader(TARGET Fire2DEngine SHADER Shaders/Refraction.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Sprite.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Line.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/SDF_Text.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/LinearPresent.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/MaskResolve.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Standard.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Mesh.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Refraction.shader)
 endif()
 
 # -----------------------------------------------------------------------------

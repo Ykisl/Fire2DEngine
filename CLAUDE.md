@@ -2392,7 +2392,7 @@ tileMaterial->SetPostFxOccluder(true); // кастом-меш (Mesh+Material, л
   sceneRT получает stencil только когда post активен; резолв безусловный (один
   дешёвый R8-квад). Бит 0 stencil зарезервирован (`Graphics::kPostFxOccluderBit`).
 - Файлы: `Graphics/OccluderStencil.{h,cpp}`, `Graphics/PostProcess/PostFxMask.{h,cpp}`,
-  built-in `Shaders/MaskResolve.shader`. Демо: `Demos/WaterDemo` (передние блоки -
+  built-in `shaders/MaskResolve.shader`. Демо: `Demos/WaterDemo` (передние блоки -
   спрайт + кастом-меш + круг-cutout окклюдеры; **M** - A/B "вода поверх блоков", **N**
   - per-pixel vs whole-quad на круге). **ABI не менялся** (`_PostFxMask` - property).
 
