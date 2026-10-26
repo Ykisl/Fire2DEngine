@@ -401,8 +401,8 @@ hlslprogram {
 Препроцессор расставляет `#line N "filename"` директивы. glslang сразу даёт сообщение с **исходным** путём и строкой:
 
 ```
-ERROR: E:/.../Demos/PostFxDemo/PostFx.shader:36: '__BI_SampelTYPO' : no matching overloaded function
-ERROR: E:/.../Demos/PostFxDemo/Color.hlsli:6: 'BADSYMBOL' : unknown variable
+ERROR: E:/.../demos/PostFxDemo/PostFx.shader:36: '__BI_SampelTYPO' : no matching overloaded function
+ERROR: E:/.../demos/PostFxDemo/Color.hlsli:6: 'BADSYMBOL' : unknown variable
 ```
 
 Ошибки в auto-injected prefix помечаются `<auto-injected>:N` - явно понятно что код generated.

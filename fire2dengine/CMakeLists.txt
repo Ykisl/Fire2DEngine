@@ -1,0 +1,462 @@
+include(GenerateExportHeader)
+
+set(FIRE2D_SOURCES
+    src/Core/Application.cpp
+    src/Core/AssetManager.cpp
+    src/Core/Log.cpp
+    src/Core/ProjectSettings.cpp
+    src/Core/Time.cpp
+    src/Graphics/Blit.cpp
+    src/Graphics/BuiltinShaders.cpp
+    src/Graphics/EngineConstants.cpp
+    src/Graphics/InstanceConstants.cpp
+    src/Graphics/Text/Font.cpp
+    src/Graphics/GraphicsContext.cpp
+    src/Graphics/Material.cpp
+    src/Graphics/Mesh.cpp
+    src/Graphics/OccluderStencil.cpp
+    src/Graphics/Primitives.cpp
+    src/Graphics/RenderContext.cpp
+    src/Graphics/Shader.cpp
+    src/Graphics/SpriteBatch.cpp
+    src/Graphics/LineBatch.cpp
+    src/Graphics/Texture.cpp
+    src/Graphics/RenderTexture.cpp
+    src/Graphics/ReadbackResult.cpp
+    src/Graphics/SceneColorGrab.cpp
+    src/Graphics/DepthGrab.cpp
+    src/Graphics/RenderLayerMask.cpp
+    src/Graphics/PostProcess/PostBlitter.cpp
+    src/Graphics/PostProcess/PostFxMask.cpp
+    src/Graphics/PostProcess/PostProcessContext.cpp
+    src/Graphics/PostProcess/PostProcessStack.cpp
+    src/Debug/Debug.cpp
+    src/Render/RenderPipeline.cpp
+    src/Input/Input.cpp
+    src/Platform/Window.cpp
+    src/ThirdParty/stb_image.cpp
+    src/ThirdParty/stb_image_write.cpp
+    src/ThirdParty/miniaudio_impl.cpp
+    src/ThirdParty/tsf_impl.cpp
+    src/Audio/AudioEngine.cpp
+    src/Audio/AudioClip.cpp
+    src/Audio/OneShotVoice.cpp
+    src/Audio/AudioHandle.cpp
+    src/Audio/Music.cpp
+    src/Audio/SoundFont.cpp
+    src/Audio/MidiTrack.cpp
+    src/Audio/Spatializer/PanSpatializer.cpp
+    src/Tilemap/Tileset.cpp
+    src/Tilemap/Tilemap.cpp
+    src/Tilemap/TilemapRenderer.cpp
+    src/Tilemap/TilemapCollider.cpp
+    src/Scene/Scene.cpp
+    src/Scene/Camera.cpp
+    src/Scene/AudioListener.cpp
+    src/Scene/AudioSource.cpp
+    src/Scene/Behaviour.cpp
+    src/Scene/BehaviourManager.cpp
+    src/Scene/FixedBehaviourManager.cpp
+    src/Scene/LateBehaviourManager.cpp
+    src/Scene/RendererManager.cpp
+    src/Scene/Renderer.cpp
+    src/Scene/SpriteRenderer.cpp
+    src/Scene/LineRenderer.cpp
+    src/Scene/MeshRenderer.cpp
+    src/Scene/Animator.cpp
+    src/Scene/KinematicBody2D.cpp
+    src/Scene/ShapeRenderer.cpp
+    src/Shading/ShaderAsset.cpp
+    src/UI/RectTransform.cpp
+    src/UI/Canvas.cpp
+    src/UI/Image.cpp
+    src/UI/SDFTextBatch.cpp
+    src/UI/EventSystem.cpp
+    src/UI/Selectable.cpp
+    src/UI/Slider.cpp
+    src/UI/Scrollbar.cpp
+    src/UI/Layout/LayoutGroup.cpp
+    src/UI/Layout/ContentSizeFitter.cpp
+    src/UI/Layout/HorizontalLayoutGroup.cpp
+    src/UI/Layout/VerticalLayoutGroup.cpp
+    src/UI/Layout/GridLayoutGroup.cpp
+    src/UI/Text/Text.cpp
+    src/UI/Text/RichText.cpp
+    src/Physics/PhysicsWorld.cpp
+    src/Physics/Integrator.cpp
+    src/Physics/ContactSolver.cpp
+    src/Physics/ContactEvents.cpp
+    src/Physics/Ccd.cpp
+    src/Physics/NarrowphaseCircle.cpp
+    src/Physics/NarrowphasePolygon.cpp
+    src/Physics/NarrowphaseDispatch.cpp
+    src/Physics/RayPrimitives.cpp
+    src/Physics/Queries.cpp
+    src/Physics/Sweep.cpp
+    src/Physics/PhysicsGlobals.cpp
+    src/Physics/UniformGrid.cpp
+    src/Physics/Body2D.cpp
+    src/Physics/Rigidbody2D.cpp
+    src/IO/FileSystem.cpp
+    src/IO/FresMount.cpp
+    src/IO/FpckReader.cpp
+    src/IO/ManifestLoader.cpp
+    src/IO/AsyncManifestLoader.cpp
+    src/IO/ThreadPool.cpp
+    src/Graphics/SpriteAtlas.cpp
+    src/Graphics/SpriteAnimation.cpp
+    src/Scene/SpriteAnimator.cpp
+    src/Animation/Easing.cpp
+    src/Animation/TweenHandle.cpp
+    src/Animation/TweenManager.cpp
+    src/Animation/Tween.cpp
+    src/Animation/SequenceHandle.cpp
+    src/Particles/ParticleCurve.cpp
+    src/Particles/ParticleGradient.cpp
+    src/Particles/ParticleSystem.cpp
+    src/RHI/OpenGL/GLES3Device.cpp
+    src/RHI/OpenGL/GLES3Shader.cpp
+    src/RHI/OpenGL/GLES3Buffer.cpp
+    src/RHI/OpenGL/GLES3Pipeline.cpp
+    src/RHI/OpenGL/GLES3Texture.cpp
+    src/RHI/OpenGL/GLES3RenderTarget.cpp
+)
+
+set(FIRE2D_HEADERS
+    include/Fire2D/Fire2D.h
+    include/Fire2D/Core/Application.h
+    include/Fire2D/Core/AssetManager.h
+    include/Fire2D/Core/Log.h
+    include/Fire2D/Graphics/BaseCamera.h
+    include/Fire2D/Graphics/Color.h
+    include/Fire2D/Graphics/Text/Font.h
+    include/Fire2D/Graphics/Text/FontGlyph.h
+    include/Fire2D/Graphics/Text/FontBinary.h
+    include/Fire2D/Graphics/Text/FontBinaryHeader.h
+    include/Fire2D/Graphics/Text/FontBinaryGlyph.h
+    include/Fire2D/Graphics/Text/FontBinaryFlags.h
+    include/Fire2D/Graphics/GraphicsContext.h
+    include/Fire2D/Graphics/Material.h
+    include/Fire2D/Graphics/Mesh.h
+    include/Fire2D/Graphics/Primitives.h
+    include/Fire2D/Graphics/Shader.h
+    include/Fire2D/Graphics/Sprite.h
+    include/Fire2D/Graphics/SpriteBatch.h
+    include/Fire2D/Graphics/LineBatch.h
+    include/Fire2D/Graphics/LineJoin.h
+    include/Fire2D/Graphics/Stroke.h
+    include/Fire2D/Graphics/Shape.h
+    include/Fire2D/Graphics/Texture.h
+    include/Fire2D/Graphics/RenderTexture.h
+    include/Fire2D/Graphics/SceneColorGrab.h
+    include/Fire2D/Graphics/DepthGrab.h
+    include/Fire2D/Graphics/PostProcess/PostEffect.h
+    include/Fire2D/Graphics/PostProcess/MaterialEffect.h
+    include/Fire2D/Graphics/PostProcess/PostProcessContext.h
+    include/Fire2D/Graphics/PostProcess/PostProcessStack.h
+    include/Fire2D/Graphics/PostProcess/PostBlitter.h
+    include/Fire2D/Debug/Debug.h
+    include/Fire2D/Graphics/Vertex.h
+    include/Fire2D/Graphics/VertexLayout.h
+    include/Fire2D/Input/Gamepad.h
+    include/Fire2D/Input/Input.h
+    include/Fire2D/Input/Keys.h
+    include/Fire2D/Math/Math.h
+    include/Fire2D/Math/Mathf.h
+    include/Fire2D/Math/Vec2.h
+    include/Fire2D/Math/Vec3.h
+    include/Fire2D/Math/Vec4.h
+    include/Fire2D/Math/Mat3.h
+    include/Fire2D/Math/Mat4.h
+    include/Fire2D/Math/Quat.h
+    include/Fire2D/Math/Rect.h
+    include/Fire2D/Math/ITransform.h
+    include/Fire2D/Platform/Window.h
+    include/Fire2D/Platform/PlatformTime.h
+    include/Fire2D/Platform/PlatformPaths.h
+    include/Fire2D/UI/Button.h
+    include/Fire2D/UI/Canvas.h
+    include/Fire2D/UI/EventSystem.h
+    include/Fire2D/UI/Graphic.h
+    include/Fire2D/UI/Image.h
+    include/Fire2D/UI/PointerHandler.h
+    include/Fire2D/UI/RectTransform.h
+    include/Fire2D/UI/SDFTextBatch.h
+    include/Fire2D/UI/Selectable.h
+    include/Fire2D/UI/Slider.h
+    include/Fire2D/UI/Scrollbar.h
+    include/Fire2D/UI/Text.h
+    include/Fire2D/UI/Toggle.h
+    include/Fire2D/UI/Text/RichText.h
+    include/Fire2D/UI/Text/Utf8.h
+    include/Fire2D/UI/VertexSDFText.h
+    include/Fire2D/UI/Layout/LayoutPadding.h
+    include/Fire2D/UI/Layout/LayoutGroup.h
+    include/Fire2D/UI/Layout/HorizontalLayoutGroup.h
+    include/Fire2D/UI/Layout/VerticalLayoutGroup.h
+    include/Fire2D/UI/Layout/GridLayoutGroup.h
+    include/Fire2D/UI/Layout/ContentSizeFitter.h
+    include/Fire2D/UI/Layout/ILayoutElement.h
+    include/Fire2D/Scene/Behaviour.h
+    include/Fire2D/Scene/BehaviourManager.h
+    include/Fire2D/Scene/Component.h
+    include/Fire2D/Scene/ComponentList.h
+    include/Fire2D/Scene/FixedBehaviourManager.h
+    include/Fire2D/Scene/IEnabled.h
+    include/Fire2D/Scene/LateBehaviourManager.h
+    include/Fire2D/Scene/Renderer.h
+    include/Fire2D/Scene/RendererManager.h
+    include/Fire2D/Scene/SpriteRenderer.h
+    include/Fire2D/Scene/LineRenderer.h
+    include/Fire2D/Scene/MeshRenderer.h
+    include/Fire2D/Scene/ShapeRenderer.h
+    include/Fire2D/Scene/Camera.h
+    include/Fire2D/Scene/AudioListener.h
+    include/Fire2D/Scene/AudioSource.h
+    include/Fire2D/Scene/GameObject.h
+    include/Fire2D/Scene/Scene.h
+    include/Fire2D/Scene/SceneApp.h
+    include/Fire2D/Physics/Collider.h
+    include/Fire2D/Physics/CircleCollider.h
+    include/Fire2D/Physics/BoxCollider.h
+    include/Fire2D/Physics/CapsuleCollider.h
+    include/Fire2D/Physics/PolygonCollider.h
+    include/Fire2D/Physics/ICompositeCollider.h
+    include/Fire2D/Physics/PhysicsWorld.h
+    include/Fire2D/Physics/UniformGrid.h
+    include/Fire2D/Physics/Contact.h
+    include/Fire2D/Physics/Rigidbody2D.h
+    include/Fire2D/IO/Crc32.h
+    include/Fire2D/IO/FileSystem.h
+    include/Fire2D/IO/FpckReader.h
+    include/Fire2D/IO/FresMount.h
+    include/Fire2D/IO/IMount.h
+    include/Fire2D/IO/ManifestLoader.h
+    include/Fire2D/IO/AsyncManifestLoader.h
+    include/Fire2D/IO/ThreadPool.h
+    include/Fire2D/IO/SpriteAtlas/Fsa.h
+    include/Fire2D/IO/SpriteAtlas/FsaHeader.h
+    include/Fire2D/IO/SpriteAtlas/FsaSpriteEntry.h
+    include/Fire2D/Graphics/AtlasSprite.h
+    include/Fire2D/Graphics/SpriteAtlas.h
+    include/Fire2D/Graphics/AnimationLoopMode.h
+    include/Fire2D/Graphics/SpriteAnimation.h
+    include/Fire2D/Graphics/SpriteAnimationFrame.h
+    include/Fire2D/Scene/SpriteAnimator.h
+    include/Fire2D/Scene/Animator.h
+    include/Fire2D/Scene/AnimatorState.h
+    include/Fire2D/Scene/AnimatorTransition.h
+    include/Fire2D/Animation/Easing.h
+    include/Fire2D/Animation/Tween.h
+    include/Fire2D/Animation/TweenHandle.h
+    include/Fire2D/Animation/TweenImpl.h
+    include/Fire2D/Animation/TweenLoopType.h
+    include/Fire2D/Animation/TweenManager.h
+    include/Fire2D/Animation/SequenceHandle.h
+    include/Fire2D/Animation/SequenceImpl.h
+    include/Fire2D/IO/Fpck/Fpck.h
+    include/Fire2D/IO/Fpck/FpckCodec.h
+    include/Fire2D/IO/Fpck/FpckEntry.h
+    include/Fire2D/IO/Fpck/FpckHeader.h
+    include/Fire2D/IO/Fres/Fres.h
+    include/Fire2D/IO/Fres/FresAssetEntry.h
+    include/Fire2D/IO/Fres/FresFpckEntry.h
+    include/Fire2D/IO/Fres/FresFpckFlags.h
+    include/Fire2D/IO/Fres/FresHeader.h
+    include/Fire2D/IO/Texture/Texture.h
+    include/Fire2D/IO/Texture/TextureFlags.h
+    include/Fire2D/IO/Texture/TextureFormat.h
+    include/Fire2D/IO/Texture/TextureHeader.h
+    include/Fire2D/IO/Manifest/Manifest.h
+    include/Fire2D/IO/Manifest/ManifestAssetType.h
+    include/Fire2D/IO/Manifest/ManifestEntry.h
+    include/Fire2D/IO/Manifest/ManifestHeader.h
+    include/Fire2D/Audio/AudioBus.h
+    include/Fire2D/Audio/AudioEngine.h
+    include/Fire2D/Audio/AudioVoice.h
+    include/Fire2D/Audio/AudioClip.h
+    include/Fire2D/Audio/OneShotVoice.h
+    include/Fire2D/Audio/AudioHandle.h
+    include/Fire2D/Audio/SoundFont.h
+    include/Fire2D/Audio/MidiTrack.h
+    include/Fire2D/Audio/AudioRolloffMode.h
+    include/Fire2D/Audio/RolloffCurve.h
+    include/Fire2D/Audio/ListenerState.h
+    include/Fire2D/Audio/VoiceSpatial.h
+    include/Fire2D/Audio/VoiceRampState.h
+    include/Fire2D/Audio/Spatializer/ISpatializer.h
+    include/Fire2D/Audio/Spatializer/PanSpatializer.h
+    include/Fire2D/Tilemap/TileBehavior.h
+    include/Fire2D/Tilemap/Tileset.h
+    include/Fire2D/Tilemap/Tilemap.h
+    include/Fire2D/Tilemap/TilemapCollider.h
+    include/Fire2D/Particles/ColorOverLifetime.h
+    include/Fire2D/Particles/EmissionModule.h
+    include/Fire2D/Particles/Particle.h
+    include/Fire2D/Particles/ParticleCurve.h
+    include/Fire2D/Particles/ParticleGradient.h
+    include/Fire2D/Particles/ParticleInitModule.h
+    include/Fire2D/Particles/ParticleSystem.h
+    include/Fire2D/Particles/RenderModule.h
+    include/Fire2D/Particles/RotationOverLifetime.h
+    include/Fire2D/Particles/ShapeModule.h
+    include/Fire2D/Particles/SizeOverLifetime.h
+    include/Fire2D/Particles/SubEmitterModule.h
+    include/Fire2D/Particles/VelocityOverLifetime.h
+    include/Fire2D/Shading/ShaderBinary.h
+    include/Fire2D/Shading/ShaderAsset.h
+    include/Fire2D/RHI/RHITypes.h
+    include/Fire2D/RHI/TextureOrigin.h
+    include/Fire2D/RHI/IShader.h
+    include/Fire2D/RHI/IBuffer.h
+    include/Fire2D/RHI/IPipeline.h
+    include/Fire2D/RHI/ITexture.h
+    include/Fire2D/RHI/IRenderTarget.h
+    include/Fire2D/RHI/IRenderDevice.h
+    src/RHI/OpenGL/GLHeaders.h
+    src/RHI/OpenGL/GLES3Device.h
+    src/RHI/OpenGL/GLES3Shader.h
+    src/RHI/OpenGL/GLES3Buffer.h
+    src/RHI/OpenGL/GLES3Pipeline.h
+    src/RHI/OpenGL/GLES3Texture.h
+)
+
+if(FIRE2D_SHARED)
+    add_library(Fire2DEngine SHARED ${FIRE2D_SOURCES} ${FIRE2D_HEADERS})
+    target_compile_definitions(Fire2DEngine PRIVATE FIRE2D_BUILD_DLL)
+else()
+    add_library(Fire2DEngine STATIC ${FIRE2D_SOURCES} ${FIRE2D_HEADERS})
+    target_compile_definitions(Fire2DEngine PUBLIC FIRE2D_STATIC)
+endif()
+
+add_library(Fire2D::Engine ALIAS Fire2DEngine)
+
+generate_export_header(Fire2DEngine
+    BASE_NAME FIRE2D
+    EXPORT_FILE_NAME ${CMAKE_CURRENT_BINARY_DIR}/include/Fire2D/Fire2DExport.h
+)
+
+target_include_directories(Fire2DEngine
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+# ---- Vendored single-header libs ----
+# stb (image / rect_pack / truetype), miniaudio, TinySoundFont (tsf + tml) -
+# headers лежат в src/ThirdParty/<lib>/. Implementations - отдельные .cpp
+# wrapper'ы (stb_image.cpp, miniaudio_impl.cpp, tsf_impl.cpp) уже в
+# FIRE2D_SOURCES выше.
+set(_FIRE2D_TP "${CMAKE_CURRENT_SOURCE_DIR}/src/ThirdParty")
+target_include_directories(Fire2DEngine PRIVATE
+    "${_FIRE2D_TP}/stb"
+    "${_FIRE2D_TP}/miniaudio"
+    "${_FIRE2D_TP}/tsf"
+)
+
+# ---- GLFW ----
+if(EMSCRIPTEN)
+    # Порт GLFW3 идёт внутри Emscripten; символы GL - тоже.
+    target_link_options(Fire2DEngine PUBLIC
+        "-sUSE_GLFW=3"
+        "-sMIN_WEBGL_VERSION=2"
+        "-sMAX_WEBGL_VERSION=2"
+        "-sFULL_ES3=1"
+    )
+else()
+    # Vendored 3.4 - external/glfw/ (без docs/tests/examples).
+    set(GLFW_BUILD_DOCS      OFF CACHE BOOL "" FORCE)
+    set(GLFW_BUILD_TESTS     OFF CACHE BOOL "" FORCE)
+    set(GLFW_BUILD_EXAMPLES  OFF CACHE BOOL "" FORCE)
+    set(GLFW_INSTALL         OFF CACHE BOOL "" FORCE)
+    add_subdirectory(external/glfw EXCLUDE_FROM_ALL)
+    target_link_libraries(Fire2DEngine PUBLIC glfw)
+
+    # ---- glad (OpenGL ES 3.0 loader) - pre-generated, без Python/XML ----
+    # gles2.c/gles2.h сгенерированы glad 2.0.6 один раз offline для
+    # api=gles2=3.0. Если понадобится другой API/extensions - перегенерить
+    # на glad.sh и заменить src/include в src/ThirdParty/glad/.
+    add_library(glad_gles2 STATIC "${_FIRE2D_TP}/glad/src/gles2.c")
+    target_include_directories(glad_gles2 PUBLIC
+        $<BUILD_INTERFACE:${_FIRE2D_TP}/glad/include>)
+    set_target_properties(glad_gles2 PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_link_libraries(Fire2DEngine PUBLIC glad_gles2)
+    target_compile_definitions(Fire2DEngine PUBLIC FIRE2D_USE_GLAD)
+endif()
+
+if(MSVC)
+    target_compile_options(Fire2DEngine PRIVATE /W4 /permissive-)
+else()
+    target_compile_options(Fire2DEngine PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# Vendored lz4 (см. cmake/Fire2DLz4.cmake) - линкуется и в Engine, и в
+# Fire2DPackc/Manifestc tools.
+target_link_libraries(Fire2DEngine PUBLIC Fire2DLz4)
+
+# DWM API (Windows only) - DwmGetCompositionTimingInfo используется GLES3Device
+# для VBLANK-anchored timing (см. GLES3Device::GetTime). Закрывает gap
+# OpenGL vs DXGI present timing без переписывания backend'а.
+# winmm - timeBeginPeriod(1): точность sleep_for для frame pacing'а
+# (см. Application::InitInfrastructure).
+if(WIN32 AND NOT EMSCRIPTEN)
+    target_link_libraries(Fire2DEngine PRIVATE dwmapi winmm)
+endif()
+
+# Платформенный фасад тайминга (Fire2D::Platform) - per-OS translation unit.
+# Application/Window зовут фасад, сами без #ifdef по ОС. Win32 = high-res
+# waitable timer + DwmFlush; generic = sleep_for + busy-spin (Linux/Mac/web).
+if(WIN32 AND NOT EMSCRIPTEN)
+    target_sources(Fire2DEngine PRIVATE src/Platform/Win32/PlatformTime_Win32.cpp)
+else()
+    target_sources(Fire2DEngine PRIVATE src/Platform/Generic/PlatformTime_Generic.cpp)
+endif()
+
+# Платформенный фасад путей (Fire2D::Platform - persistent/data/temp). Общая
+# композиция (PlatformPaths.cpp) всегда; per-OS примитивы - translation unit.
+target_sources(Fire2DEngine PRIVATE src/Platform/PlatformPaths.cpp)
+if(WIN32 AND NOT EMSCRIPTEN)
+    target_sources(Fire2DEngine PRIVATE src/Platform/Win32/PlatformPaths_Win32.cpp)
+else()
+    target_sources(Fire2DEngine PRIVATE src/Platform/Generic/PlatformPaths_Generic.cpp)
+endif()
+
+# -----------------------------------------------------------------------------
+# Built-in shaders. Компилируются Fire2DShaderc при билде и встраиваются как
+# C++ массивы байт в Fire2DEngine.lib - игре не нужно таскать .fgs.
+# -----------------------------------------------------------------------------
+if(TARGET Fire2DShaderc)
+    # Пути относительные к fire2dengine/ (CALLER's CMAKE_CURRENT_SOURCE_DIR).
+    # Это позволяет engine'у работать как submodule в parent project'е.
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Sprite.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Line.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/SDF_Text.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/LinearPresent.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/MaskResolve.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Standard.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Mesh.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Refraction.shader)
+endif()
+
+# -----------------------------------------------------------------------------
+# Default window icon. Fire2DIconc встраивает assets/Fire2D_Icon_app.png (256)
+# как C++ байт-массив kIcon_Default (F2DI-блоб, 16/32/48 RGBA8) в Fire2DEngine
+# - даёт zero-config иконку любому таргету, линкующему Fire2D::Engine (тот же
+# приём, что kShader_Sprite). FIRE2D_HAS_DEFAULT_ICON говорит Window.cpp, что
+# символ есть (при FIRE2D_BUILD_TOOLS=OFF дефолта нет → GLFW-иконка).
+# -----------------------------------------------------------------------------
+if(TARGET Fire2DIconc)
+    set(_icon_default_cpp "${CMAKE_CURRENT_BINARY_DIR}/Fire2D_DefaultIcon.cpp")
+    add_custom_command(
+        OUTPUT "${_icon_default_cpp}"
+        COMMAND $<TARGET_FILE:Fire2DIconc>
+                --input "${CMAKE_CURRENT_SOURCE_DIR}/assets/Fire2D_Icon_app.png"
+                --emit-cpp "${_icon_default_cpp}" --symbol Default --sizes 16,32,48
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/Fire2D_Icon_app.png" Fire2DIconc
+        COMMENT "Fire2DIconc: embed default window icon (kIcon_Default)"
+        VERBATIM)
+    target_sources(Fire2DEngine PRIVATE "${_icon_default_cpp}")
+    target_compile_definitions(Fire2DEngine PRIVATE FIRE2D_HAS_DEFAULT_ICON)
+endif()

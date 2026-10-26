@@ -207,11 +207,11 @@ Phase-2-инертные поля (`pitch`/`dopplerLevel`/`spread`) при != д
 
 ## Тесты и демо
 
-- **`Tests/EngineTests` Audio suite** (70 checks, headless): PanSpatializer
+- **`tests/EngineTests` Audio suite** (70 checks, headless): PanSpatializer
   пан/затухание pure-CPU; offline-render через `AudioEngine::InitHeadless` +
   ручной `OnData` (legacy байт-идентичность, 2D-passthrough 0 dB, 3D пан вправо
   = atten, mono-downmix, near>far); OneShotVoice transport; RolloffCurve;
   AudioHandle (stop-конкретного / expired-no-op / SetPosition / global+null).
   Звук нельзя "посмотреть" -> проверяем реальными сэмплами (empirical > abstract).
-- **`Demos/AudioListenerDemo`**: движущийся 3D-источник вокруг listener'а
+- **`demos/AudioListenerDemo`**: движущийся 3D-источник вокруг listener'а
   (пан + затухание на слух); 1 = 2D/3D A/B, 2 = PlayClipAtPoint, 3 = StopAll.

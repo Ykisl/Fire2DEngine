@@ -40,7 +40,7 @@ function(fire2d_add_icon)
                 BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
         endif()
     else()
-        set(FI_ICON "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../Fire2DEngine/assets/Fire2D_Icon.png")
+        set(FI_ICON "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../fire2dengine/assets/Fire2D_Icon.png")
     endif()
 
     # ВАЖНО: НЕ library/ - иконочные .ico/.rc/.cpp линкуются (target_sources),

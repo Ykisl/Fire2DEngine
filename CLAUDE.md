@@ -9,7 +9,7 @@
 
 ```
 Fire2D/
-├── Fire2DEngine/           # движок (библиотека)
+├── fire2dengine/           # движок (библиотека)
 │   ├── include/Fire2D/
 │   │   ├── Audio/          # AudioEngine, AudioVoice, AudioClip, OneShotVoice,
 │   │   │                   # Music, SoundFont (SF2), MidiTrack (MIDI),
@@ -38,7 +38,7 @@ Fire2D/
 │   │   └── RHI/            # IRenderDevice, IShader, IBuffer, IPipeline,
 │   │                       # ITexture, RHITypes
 │   └── src/                # реализации
-├── Demos/
+├── demos/
 │   ├── Triangle/           # треугольник + Material + анимированный tint
 │   ├── TexturedQuad/       # квад + Texture + Material
 │   ├── Sprites/            # 5000 частиц + SpriteBatch
@@ -61,14 +61,14 @@ Fire2D/
 │   │                       # (CanvasScaler автоматом подстраивает разрешение)
 │   └── InstancingDemo/     # GPU instancing: 4913 кубов в 17x17x17 perspective grid,
 │                           # один Graphics::DrawMeshInstanced -> 5 draw calls
-├── Tests/
+├── tests/
 │   ├── Common/TestHarness.h # CHECK/CHECK_NEAR/Suite (общий, exit-code==failures)
 │   ├── PhysicsTests/       # headless регрессия kinematic-коллизий (271 check)
 │   │                       # exit code = failures; гонять после правок физики
 │   └── EngineTests/        # headless регрессия НЕ-физических подсистем (541 check):
 │                           # math/color/easing, IO-форматы, scene/anim/tween,
 │                           # tilemap, UI-layout/parsers. Гонять после правок этих.
-├── Sandbox/src/Main.cpp    # пустая стартовая точка
+├── sandbox/src/Main.cpp    # пустая стартовая точка
 └── build/                  # артефакты
 ```
 
@@ -103,8 +103,8 @@ Toolchain: MSYS2 UCRT64 GCC 15.2 в `C:\msys64\ucrt64\bin` + Ninja.
 
 ### Добавить новый демо
 
-1. Создать `Demos/MyDemo/src/Main.cpp` и `Demos/MyDemo/CMakeLists.txt` (скопировать из `Demos/SceneDemo/`).
-2. Добавить `add_subdirectory(Demos/MyDemo)` в корневой `CMakeLists.txt`.
+1. Создать `demos/MyDemo/src/Main.cpp` и `demos/MyDemo/CMakeLists.txt` (скопировать из `demos/SceneDemo/`).
+2. Добавить `add_subdirectory(demos/MyDemo)` в корневой `CMakeLists.txt`.
 
 ---
 
@@ -508,7 +508,7 @@ sr->material = mat;
 - **Batch-break на смене материала** (flush-key наряду с текстурой/occluder) -
   отдельный draw call. Для единичных спецспрайтов это норма; не делай КАЖДЫЙ спрайт
   с уникальным материалом (потеряешь батчинг).
-- Демо: `Demos/SpriteMaterialDemo` (SpriteWave.shader - подводный тинт по world.y +
+- Демо: `demos/SpriteMaterialDemo` (SpriteWave.shader - подводный тинт по world.y +
   u_Time; клавиша 1 - A/B custom vs built-in).
 
 **Full 3D Quat rendering.** SpriteBatch::Draw применяет `transform.rotation()`
@@ -728,7 +728,7 @@ Unity решает через layerMask. У нас пока нет layers - дв
 
 ### Broadphase
 
-`PhysicsWorld` использует uniform-grid broadphase ([Physics/UniformGrid.h](Fire2DEngine/include/Fire2D/Physics/UniformGrid.h))
+`PhysicsWorld` использует uniform-grid broadphase ([Physics/UniformGrid.h](fire2dengine/include/Fire2D/Physics/UniformGrid.h))
 - spatial hash из cells, в которые вставляются AABB колайдеров. Cell size
 по умолчанию авто-пересчитывается раз в 60 кадров по среднему максимальному
 side AABB × 2 (типичный коллайдер попадает в 1-4 cells).
@@ -839,7 +839,7 @@ block-solver (box-box LCP) либо TGS/sub-stepping а-ля Box2D v3, ИЛИ
 no drift / no collapse / settled / stable-over-time) написан и отложен -
 вернуться отдельной задачей. См. память fire2d-stack-stability.
 
-`Demos/PhysicsDemo` - шарики + boxes падают и сталкиваются. LMB = spawn ball,
+`demos/PhysicsDemo` - шарики + boxes падают и сталкиваются. LMB = spawn ball,
 RMB = spawn box, R = reset. Boxes наглядно показывают angular dynamics
 (вращаются от off-center hits + тормозят на полу friction'ом).
 
@@ -1130,7 +1130,7 @@ auto custom = Fire2D::ProjectSettings::Get("myKey", "fallback");  // расши�
 
 Application на старте логирует identity + persistentDataPath. App-identity НЕ
 живёт в `WindowDesc` (намеренно - это конфиг проекта, не параметр окна).
-Пример: `Demos/Sprites/project_settings/` (ProjectConfig + WebPlatformConfig).
+Пример: `demos/Sprites/project_settings/` (ProjectConfig + WebPlatformConfig).
 
 ---
 
@@ -1144,7 +1144,7 @@ Application на старте логирует identity + persistentDataPath. Ap
 ### Pipeline
 
 ```
-Demos/<MyDemo>/assets/                  ← source (PNG, OGG, .font, ...)
+demos/<MyDemo>/assets/                  ← source (PNG, OGG, .font, ...)
                 ↓ fire2d_add_font / fire2d_add_textures / ...
 build/.../library/                      ← intermediate (.fnt, .ftex)
                 ↓ fire2d_add_pack → Fire2DPackc.exe
@@ -1227,7 +1227,7 @@ fire2d_add_pack(TARGET      DemoMyDemo
 Mix-style **тоже OK** — можно вызвать explicit `fire2d_add_shader(MODE EMBED)`
 для одного шейдера, потом `fire2d_add_assets(SOURCE_DIR assets)` для остального.
 Explicit регистрирует свой input в `FIRE2D_REGISTERED_ASSETS`, assets его skip'ает
-(no double-cook). Live примеры: `Demos/UiDemo` (umbrella) vs `Demos/SpriteMaterialDemo`
+(no double-cook). Live примеры: `demos/UiDemo` (umbrella) vs `demos/SpriteMaterialDemo`
 (low-level explicit) — оба собирают идентичный .fres.
 
 `SOURCES` принимает несколько папок - мерж по relative path. Дубликаты
@@ -1277,7 +1277,7 @@ CRC32 (IEEE 802.3) проверяется на двух уровнях: per-entr
 
 ### Vendored deps
 
-`Fire2DEngine/src/ThirdParty/lz4/` (v1.10.0) - единственный кодек в v1.
+`fire2dengine/src/ThirdParty/lz4/` (v1.10.0) - единственный кодек в v1.
 Build без интернета. zstd может добавиться позже как extra FpckCodec value
 (старые .fres продолжат читаться).
 
@@ -1977,7 +1977,7 @@ Tween::Color(*image, Color::Red(), 0.3f);
 Tween::Fade(*image, 0.0f, 0.5f);             // только альфа
 ```
 
-Файл: [Fire2DEngine/include/Fire2D/Graphics/Color.h](Fire2DEngine/include/Fire2D/Graphics/Color.h).
+Файл: [fire2dengine/include/Fire2D/Graphics/Color.h](fire2dengine/include/Fire2D/Graphics/Color.h).
 
 ---
 
@@ -2172,7 +2172,7 @@ float edge     = 1.0 - saturate((sceneEye - ownEye) / _EdgeWidth);  // soft inte
   `IRenderTarget::DepthTexture()` + `IRenderDevice::BlitDepth`. Класс `DepthGrab`
   (зеркало `SceneColorGrab`). sceneRT при depth-mode получает stencil
   (DEPTH24_STENCIL8) для format-match блита.
-- Демо: `Demos/DepthDemo` (soft-intersection "силовой щит" над колеблющимися
+- Демо: `demos/DepthDemo` (soft-intersection "силовой щит" над колеблющимися
   кубами; **1** = depthTextureMode On/Off A/B).
 - v1 ограничения: только `Depth` (не DepthNormals/MotionVectors); авто-детект по
   материалу (как `NeedsSceneColorGrab`) отложен - включается явным `depthTextureMode`;
@@ -2293,7 +2293,7 @@ Standard (GPU instancing) - отдельный путь через `u_InstanceMo
 - Auto-batching `MeshRenderer`'ов с shared mesh+material - Phase X
 - `Material::enableInstancing` flag - вместе с Phase X
 
-**Демо**: `Demos/InstancingDemo` - 17×17×17 = 4913 кубов в perspective-камере,
+**Демо**: `demos/InstancingDemo` - 17×17×17 = 4913 кубов в perspective-камере,
 каждый со своим phase-offset spin'ом. 5 draw calls на 4913 кубов.
 
 **No shader binary version bump** (Phase 2 не трогает EngineConstants UBO -
@@ -2331,7 +2331,7 @@ class GameScene : public Scene {
 
 Пост-шейдеры используют **passthrough clip-space VS** (fullscreen quad движка уже
 в NDC, без `u_ViewProj`) И обязаны прокидывать `color` (иначе vertex layout не
-совпадёт). Копируй `Demos/WaterDemo/PostFx.hlsli` рядом со своим шейдером:
+совпадёт). Копируй `demos/WaterDemo/PostFx.hlsli` рядом со своим шейдером:
 
 ```hlsl
 #include "PostFx.hlsli"   // FullscreenVsIn/Out + passthrough vert + PostUvToWorld
@@ -2392,7 +2392,7 @@ tileMaterial->SetPostFxOccluder(true); // кастом-меш (Mesh+Material, л
   sceneRT получает stencil только когда post активен; резолв безусловный (один
   дешёвый R8-квад). Бит 0 stencil зарезервирован (`Graphics::kPostFxOccluderBit`).
 - Файлы: `Graphics/OccluderStencil.{h,cpp}`, `Graphics/PostProcess/PostFxMask.{h,cpp}`,
-  built-in `shaders/MaskResolve.shader`. Демо: `Demos/WaterDemo` (передние блоки -
+  built-in `shaders/MaskResolve.shader`. Демо: `demos/WaterDemo` (передние блоки -
   спрайт + кастом-меш + круг-cutout окклюдеры; **M** - A/B "вода поверх блоков", **N**
   - per-pixel vs whole-quad на круге). **ABI не менялся** (`_PostFxMask` - property).
 
@@ -2404,7 +2404,7 @@ tileMaterial->SetPostFxOccluder(true); // кастом-меш (Mesh+Material, л
 - Порядок = порядок `Add` (reorder: `MoveBefore/MoveAfter/ToFront/ToBack` по
   `PostEffect*`). `SetEnabled(false)` исключает из цепочки. `Find(name)` для дебага.
 - Файлы: `Graphics/PostProcess/{PostEffect,MaterialEffect,PostProcessContext,
-  PostProcessStack,PostBlitter}`. Демо: `Demos/WaterDemo` (headline), `Demos/PostFxDemo`
+  PostProcessStack,PostBlitter}`. Демо: `demos/WaterDemo` (headline), `demos/PostFxDemo`
   (WAVE/GRAYSCALE/VIGNETTE через стек).
 - **NB shader ABI v12**: `u_Model` (per-draw MODEL, Unity UNITY_MATRIX_M) добавлен
   в EngineConstants (offset 400, 400->464 б) - MeshRenderer уважает transform
@@ -2490,7 +2490,7 @@ uploaded-текстура после flip-on-upload. (Пинится RenderTests
 color-grab; multi-target порядок = instantiate (portals-of-portals = 1-кадровый
 лаг); нет temp-RT pool (caller сам аллоцирует ping-pong RT, как Unity
 `Graphics.Blit`), нет RT-мипов, нет async readback. **Shader ABI не менялся**
-(RT - обычный texture bind). Демо: `Demos/RenderTextureDemo` (мини-карта камеры
+(RT - обычный texture bind). Демо: `demos/RenderTextureDemo` (мини-карта камеры
 в UI Image + M/P скриншоты).
 
 ---
@@ -2774,7 +2774,7 @@ void OnUpdate(float dt) override {
 ### Slopes (TileShape)
 
 Solid-тайл может быть склоном - `TileDef::shape` / последний параметр
-`DefineFromGrid`. Enum `TileShape` ([Tilemap/TileShape.h](Fire2DEngine/include/Fire2D/Tilemap/TileShape.h)):
+`DefineFromGrid`. Enum `TileShape` ([Tilemap/TileShape.h](fire2dengine/include/Fire2D/Tilemap/TileShape.h)):
 
 | Shape | Поверхность (local 0..1) | Вид |
 |---|---|---|
@@ -2994,7 +2994,7 @@ Scene::Render:
 
 ### Демо
 
-`Demos/UiDemo/` - HP-бар (растянут по нижнему краю, ширина пульсирует через
+`demos/UiDemo/` - HP-бар (растянут по нижнему краю, ширина пульсирует через
 `Mathf::PingPong`, цвет green→yellow→red), score-иконка в правом верхнем углу
 (круг, pulse-анимация через localScale), центральный logo (медленно вращается
 через localRotation). Поресайзь окно - углы остаются на местах. Клавиши 1..6
@@ -3011,7 +3011,7 @@ Scene::Render:
 
 ### Text (SDF, TMP-style)
 
-`Graphics::Font` грузит `.fnt` - формат, который генерит `Tools/Fire2DFontc`
+`Graphics::Font` грузит `.fnt` - формат, который генерит `tools/Fire2DFontc`
 из обычного TTF/OTF offline. Аналог Fire2DShaderc для шрифтов: stb_truetype
 живёт только в инструменте, runtime читает плотный blob.
 
@@ -3020,7 +3020,7 @@ Scene::Render:
 .font (декларация) → Fire2DFontc → .fnt (header + glyphs + R8 atlas) → Font::FromFile
 ```
 
-Декларация `.font` в проекте (синтаксис см. `Demos/UiDemo/assets/SegoeUI.font`):
+Декларация `.font` в проекте (синтаксис см. `demos/UiDemo/assets/SegoeUI.font`):
 ```
 font "SegoeUI" {
     source     "C:/Windows/Fonts/segoeui.ttf"   // абс. или отн. от .font
@@ -3251,7 +3251,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - Graphics: BaseCamera, Texture, Shader, Material, Mesh, SpriteBatch, Primitives
 - Input: клавиатура, мышь, геймпад (до 4)
 - **Компонентная система**: Component с OnAttach/OnStart/OnFixedUpdate/OnUpdate/OnLateUpdate (per-component lifecycle, как у GameObject), SpriteRenderer, Camera
-- **SpriteRenderer.material (Unity-style кастом-материал на спрайте)**: `sr->material` (shared_ptr<Material>, default null → встроенный Sprite-шейдер, поведение не меняется). SpriteBatch уважает как flush-key (texture + occluder + material) - спрайт с кастом-материалом = отдельный draw call. Стандартный sprite vertex-layout (pos/uv/color), движковые built-in'ы (u_ViewProj/u_Time/...) + текстура спрайта в `_MainTex` (engine-driven каждый кадр); `a_Pos` = world-позиция (батч строит world-space quad'ы, 2D fast-path) - VS прокидывает варьингом для world.y-эффектов. premul-override применяется только к built-in пути (кастом сам рулит blend). Material::SetPostFxOccluder тоже метит спрайт occluder'ом (унифицировано с Mesh). Демо: `Demos/SpriteMaterialDemo` (SpriteWave.shader)
+- **SpriteRenderer.material (Unity-style кастом-материал на спрайте)**: `sr->material` (shared_ptr<Material>, default null → встроенный Sprite-шейдер, поведение не меняется). SpriteBatch уважает как flush-key (texture + occluder + material) - спрайт с кастом-материалом = отдельный draw call. Стандартный sprite vertex-layout (pos/uv/color), движковые built-in'ы (u_ViewProj/u_Time/...) + текстура спрайта в `_MainTex` (engine-driven каждый кадр); `a_Pos` = world-позиция (батч строит world-space quad'ы, 2D fast-path) - VS прокидывает варьингом для world.y-эффектов. premul-override применяется только к built-in пути (кастом сам рулит blend). Material::SetPostFxOccluder тоже метит спрайт occluder'ом (унифицировано с Mesh). Демо: `demos/SpriteMaterialDemo` (SpriteWave.shader)
 - **Scene как сущность**: OnLoad/OnUnload, `Application::LoadScene(unique_ptr)` (фон экрана - на камере: `Camera::backgroundColor`, не на Scene)
 - **Transform иерархия**: Unity-style local/world API (`localPosition` + `position()/SetPosition()`), каскадный Destroy
 - **Math**: Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, **Mathf**, **Vec2 Unity-API**
@@ -3265,8 +3265,8 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Input latch**: `IsKeyPressed/Released` через event-latch (не state-diff) - не теряет fast-tap на низком FPS
 - **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) - `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_View/u_Projection/u_InvViewProj/u_CameraPos/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы. **Binary v9** (`kShaderBinaryVersion`): добавление `u_InvViewProj` (EngineConstants 288→352)
 - **Post-processing (game-level fullscreen)**: `Graphics::PostProcessStack` (ping-pong RT A/B + temp-пул + scheduling) + `Application::AddPostEffect(mat)` → `MaterialEffect*` / `PostProcess()` / `ClearPostEffects()`. `PostEffect` база (multi-pass через `PostProcessContext::AcquireTemp/Blit`, `source()/sceneColor()/destination()`). Активные эффекты форсят scene→RT независимо от linear-toggle; интермедиаты RGBA16F (linear, нет banding) / RGBA8_SRGB fallback (device probe `SupportsColorRenderableFloat`) / RGBA8 (gamma); единый OETF на present (из `isLinear`). Built-in `u_InvViewProj` (screen→world) + `BaseCamera::InverseViewProjection()`. Пост-шейдеры: passthrough VS + `PostFx.hlsli` (`PostUvToWorld`). Auto-clear стека при смене сцены. **Occluder mask**: per-draw флаг (`SpriteRenderer/Sprite::excludeFromPostFx`, `Material::SetPostFxOccluder`, low-level `Graphics::OccluderStencilWrite()`) исключает помеченные draw'ы из эффекта - пишут stencil-бит в scene-проходе (fixed-function, любой шейдер/layout без правок), движок резолвит в R8 (`PostFxMask`, shared depth-stencil RB) и биндит пост-шейдерам как `_PostFxMask` (дефолт "black" = эффект везде; bind по имени - no-op для шейдеров без него; ABI не менялся). Решает "вода поверх блоков" + рефракцию-фона + тинт игрока одной фичей. Демо: WaterDemo (headline; M = A/B mask), PostFxDemo (мигрирован). См. секцию "Post-processing" выше
-- **UI**: `Canvas` (GameObject + CanvasScaler: ConstantPixelSize, ScaleWithScreenSize × {MatchWidthOrHeight log-blend, Expand, Shrink}), `RectTransform` (Unity-style anchors/pivot/sizeDelta/anchoredPosition), `Math::ITransform` интерфейс. `Graphic` базовый Component + `GraphicContext` (Canvas не знает про конкретные UI-элементы). `Image` (texture + color + uvRect). `Text` (UTF-8, multi-line, rich-text парсер). Resize-aware каждый кадр. Демо `Demos/UiDemo/`
-- **SDF Text (TMP-style)**: offline `.font` declarative asset → `Tools/Fire2DFontc` → `.fnt` (header + glyphs + R8 atlas, формат v2). `Graphics::Font` runtime читает blob, заливает atlas. `SDF_Text.shader` (EMBED) - `smoothstep` по distance + per-vertex `weight` для **настоящего** bold через сдвиг SDF порога (без bold-fontа). `<b>/<i>/<color>/<size>/<br>` rich-text теги. `SDFTextBatch` с `VertexSDFText` (pos+uv+color+weight) - отдельный batch для текста. CMake `fire2d_add_font()`. ASCII + Latin-1 supp + Cyrillic + явные chars по умолчанию
+- **UI**: `Canvas` (GameObject + CanvasScaler: ConstantPixelSize, ScaleWithScreenSize × {MatchWidthOrHeight log-blend, Expand, Shrink}), `RectTransform` (Unity-style anchors/pivot/sizeDelta/anchoredPosition), `Math::ITransform` интерфейс. `Graphic` базовый Component + `GraphicContext` (Canvas не знает про конкретные UI-элементы). `Image` (texture + color + uvRect). `Text` (UTF-8, multi-line, rich-text парсер). Resize-aware каждый кадр. Демо `demos/UiDemo/`
+- **SDF Text (TMP-style)**: offline `.font` declarative asset → `tools/Fire2DFontc` → `.fnt` (header + glyphs + R8 atlas, формат v2). `Graphics::Font` runtime читает blob, заливает atlas. `SDF_Text.shader` (EMBED) - `smoothstep` по distance + per-vertex `weight` для **настоящего** bold через сдвиг SDF порога (без bold-fontа). `<b>/<i>/<color>/<size>/<br>` rich-text теги. `SDFTextBatch` с `VertexSDFText` (pos+uv+color+weight) - отдельный batch для текста. CMake `fire2d_add_font()`. ASCII + Latin-1 supp + Cyrillic + явные chars по умолчанию
 - **UI EventSystem + Button (Unity-style)**: `IPointerHandler` интерфейс (Enter/Exit/Down/Up/Click), `EventSystem` GameObject опрашивает мышь и диспатчит через `Canvas::HitTest` + `Canvas::ScreenToCanvas` (инверсия CanvasScaler). `Selectable` базовый Component с state-machine (Normal/Selected/Hover/Pressed/Disabled) и автоматическим color-tint на targetGraphic. `Button : Selectable` + `std::function<void()> onClick`. EventSystem держит exclusive **Selected** state - последний кликнутый Selectable. `Scene::FindObjectsOfType<T>()` и `GetRootGameObjects()`. `Component::OnUpdate/OnLateUpdate` lifecycle hooks
 - **UI Toggle/Slider/Scrollbar**: `Toggle` (checkbox + checkmark Graphic + onValueChanged), `Slider` (min/max/value + handle + drag через Component::OnUpdate, horizontal/vertical), `Scrollbar` (value/size 0..1 + auto-sized handle thumb, drag-grab-offset). Все базируются на Selectable
 - **UI Layout Groups + ContentSizeFitter**: `HorizontalLayoutGroup`/`VerticalLayoutGroup`/`GridLayoutGroup` (GameObject'ы, раскладывают детей в OnLateUpdate, hash-based dirty tracking). `ILayoutElement` интерфейс (PreferredSize). `ContentSizeFitter` Component сам подсасывает к lifecycle через Component::OnLateUpdate, читает ILayoutElement, пишет в RectTransform.sizeDelta. **LayoutGroup НИЧЕГО НЕ ЗНАЕТ про ContentSizeFitter** - чистая инверсия зависимости

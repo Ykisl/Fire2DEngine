@@ -29,7 +29,7 @@ This file exists to keep the attribution honest and visible without cluttering g
 
 ## Vendored Dependencies
 
-Third-party libraries used in Fire2D (all permissively licensed, bundled in `Fire2DEngine/src/ThirdParty/` and `Fire2DEngine/external/`):
+Third-party libraries used in Fire2D (all permissively licensed, bundled in `fire2dengine/src/ThirdParty/` and `fire2dengine/external/`):
 
 - **GLFW** - window/input
 - **glad** - OpenGL loader
@@ -40,4 +40,4 @@ Third-party libraries used in Fire2D (all permissively licensed, bundled in `Fir
 - **LZ4** - asset compression
 - **glslang + SPIRV-Cross** - shader compilation pipeline
 
-Their respective licenses ship in `Fire2DEngine/external/<lib>/LICENSE` or alongside the source headers.
+Their respective licenses ship in `fire2dengine/external/<lib>/LICENSE` or alongside the source headers.

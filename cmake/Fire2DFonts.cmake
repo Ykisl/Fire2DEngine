@@ -4,7 +4,7 @@
 #
 #   fire2d_add_font(TARGET <name> ASSET path/to/asset.font)
 #
-# Где `asset.font` - текстовый файл-декларация (см. Tools/Fire2DFontc для
+# Где `asset.font` - текстовый файл-декларация (см. tools/Fire2DFontc для
 # полного синтаксиса):
 #
 #   font "SegoeUI" {
