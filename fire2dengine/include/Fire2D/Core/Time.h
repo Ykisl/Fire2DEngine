@@ -23,6 +23,16 @@ namespace Fire2D::Time {
 FIRE2D_EXPORT void  SetFixedDeltaTime(float dt);
 FIRE2D_EXPORT float FixedDeltaTime();
 
+// Сколько времени один кадр может положить в аккумулятор fixed-step'а, секунды
+// (Unity `Time.maximumDeltaTime`, default 1/3 s как там). Кадр длиннее (hitch,
+// перетаскивание окна, брейкпоинт, загрузка) прогоняет не больше
+// max / FixedDeltaTime() шагов, остаток выбрасывается: логика игры на этом
+// кадре отстаёт от wall-clock, а не догоняет пачкой шагов (spiral of death,
+// всплеск звука у игр, которые пишут звук из fixed-step'а). 0 = без предела.
+// Time::DeltaTime() (OnUpdate) остаётся измеренным dt.
+FIRE2D_EXPORT void  SetMaximumDeltaTime(float seconds);
+FIRE2D_EXPORT float MaximumDeltaTime();
+
 // Per-frame dt текущего кадра в секундах (Unity-equivalent `Time.deltaTime`).
 // Application::Frame устанавливает это значение в начале каждого кадра.
 //

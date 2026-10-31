@@ -445,6 +445,12 @@ void Application::Frame() {
     // Экспортируем snapped dt как Time::SmoothDeltaTime для camera follow и
     // прочей variable-dt анимации, чувствительной к vsync jitter'у.
     Time::SetSmoothDeltaTime(accumDt);
+    // Предел догона (Time::MaximumDeltaTime): длинный кадр не прогоняет
+    // пачку fixed-step'ов, игра на нём отстаёт от wall-clock.
+    const float maxDt = Time::MaximumDeltaTime();
+    if (maxDt > 0.0f && accumDt > maxDt) {
+        accumDt = maxDt;
+    }
     m_FixedAccum += accumDt;
     while (m_FixedAccum >= fixedStep) {
         m_Scene->FixedUpdate(fixedStep);
@@ -601,6 +607,11 @@ void Application::Run() {
 
     // Если OnInit вызвал LoadScene - применить сразу, до первого кадра.
     ApplyPendingSceneSwap();
+
+    // Часы кадров - с первого кадра: время OnInit (загрузка) не попадает в dt
+    // первого кадра (иначе он прогонял бы пачку fixed-step'ов за загрузку).
+    m_AppStartTime    = m_Device->GetTime();
+    m_TotalDtReturned = 0.0;
 
 #ifdef __EMSCRIPTEN__
     emscripten_set_main_loop_arg(&Application::EmscriptenFrameThunk, this, 0, 1);

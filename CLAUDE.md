@@ -227,6 +227,17 @@ void  SetFixedStep(float dt)                      // по умолч. 1/50 = 50 
 float FixedStep() const
 ```
 
+**Предел догона fixed-step'а** (Unity `Time.maximumDeltaTime`):
+```cpp
+Time::SetMaximumDeltaTime(0.1f);   // default 1/3 s; 0 = без предела
+```
+Длинный кадр (hitch, перетаскивание окна, брейкпоинт, загрузка) кладёт в аккумулятор
+не больше `MaximumDeltaTime()` - прогоняет `<= max / FixedStep` шагов, остаток
+выбрасывается: логика отстаёт от wall-clock, а не догоняет пачкой (spiral of death,
+всплеск звука у игр, которые пишут звук из fixed-step'а). `Time::DeltaTime()` в
+`OnUpdate` остаётся измеренным dt. Часы кадров стартуют ПОСЛЕ `OnInit` - время
+загрузки не попадает в dt первого кадра.
+
 ---
 
 ## Scene - полиморфная сущность
