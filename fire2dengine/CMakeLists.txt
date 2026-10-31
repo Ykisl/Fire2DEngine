@@ -174,6 +174,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Platform/Window.h
     include/Fire2D/Platform/PlatformTime.h
     include/Fire2D/Platform/PlatformPaths.h
+    include/Fire2D/Platform/FileDialog.h
     include/Fire2D/UI/Button.h
     include/Fire2D/UI/Canvas.h
     include/Fire2D/UI/EventSystem.h
@@ -421,6 +422,16 @@ if(WIN32 AND NOT EMSCRIPTEN)
     target_sources(Fire2DEngine PRIVATE src/Platform/Win32/PlatformPaths_Win32.cpp)
 else()
     target_sources(Fire2DEngine PRIVATE src/Platform/Generic/PlatformPaths_Generic.cpp)
+endif()
+
+# Платформенный фасад файловых диалогов (Fire2D::Platform::OpenFileDialog).
+# Win32 = Common Item Dialog (COM: ole32/uuid, SHCreateItemFromParsingName:
+# shell32); прочие платформы - Unsupported.
+if(WIN32 AND NOT EMSCRIPTEN)
+    target_sources(Fire2DEngine PRIVATE src/Platform/Win32/FileDialog_Win32.cpp)
+    target_link_libraries(Fire2DEngine PRIVATE ole32 uuid shell32)
+else()
+    target_sources(Fire2DEngine PRIVATE src/Platform/Generic/FileDialog_Generic.cpp)
 endif()
 
 # -----------------------------------------------------------------------------

@@ -1097,6 +1097,28 @@ std::ofstream save(dir + "/save.dat");                 // dir уже созда�
   реального персиста). Создаётся при первом доступе.
 - company/product берутся из **ProjectSettings** (см. ниже).
 
+### Системный диалог выбора файла (`Platform/FileDialog.h`)
+
+```cpp
+Platform::OpenFileDialogDesc d;
+d.title   = "Import a level";
+d.filters = { { "Level", "*.json;*.lvl" } };       // пусто = все файлы
+d.owner   = &app.GetWindow();                     // модально к окну игры
+std::string path;
+switch (Platform::OpenFileDialog(d, path)) {      // блокирует до закрытия, main-thread
+    case Platform::FileDialogResult::Selected:    /* path - выбранный файл */ break;
+    case Platform::FileDialogResult::Cancelled:   break;
+    case Platform::FileDialogResult::Unsupported: /* свой fallback (путь из argv) */ break;
+    case Platform::FileDialogResult::Failed:      break;   // детали в логе
+}
+```
+- Строки UTF-8. Windows - Common Item Dialog (COM; поток в MTA -> диалог на
+  временном STA-потоке без owner'а). Прочие платформы - `Unsupported`
+  (`HasFileDialogs() == false`; web/Linux-портал - follow-up).
+- Узкие file-API CRT (`fopen`/`ifstream`) читают UTF-8 путь только при UTF-8 code
+  page процесса (manifest `<activeCodePage>UTF-8</activeCodePage>`, Win10 1903+);
+  иначе путь вне ANSI code page перекодируй сам.
+
 ### ProjectSettings - запечённый при сборке конфиг
 
 Декларации `.projectsettings` пекутся `Fire2DSettingsc`'ом в бинарную структуру
