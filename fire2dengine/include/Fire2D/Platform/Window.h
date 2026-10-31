@@ -32,6 +32,11 @@ struct WindowDesc {
     bool        resizable   = true;
     int         monitor     = 0;       // -1 = текущий primary monitor
 
+    // false: окно создаётся скрытым и не забирает фокус - для инструментов,
+    // тестов и захвата кадров через readback, которые не должны появляться на
+    // рабочем столе и перехватывать ввод пользователя.
+    bool        visible     = true;
+
     // Allow maximize state (Win+↑ / title bar maximize button / double-click
     // on title). Default true для backward compat. **Set false на Windows
     // если важно frame pacing**: maximized windows проходят через специальный
@@ -81,6 +86,11 @@ public:
     bool        IsVSync()      const { return m_VsyncMode != VsyncMode::Off; }
     VsyncMode   GetVsyncMode() const { return m_VsyncMode; }
     GLFWwindow* Native()       const { return m_Handle; }
+
+    // Фокус ввода и свёрнутость окна (опрос GLFW) - например, чтобы ставить
+    // игру на паузу, когда окно неактивно.
+    bool IsFocused()   const;
+    bool IsMinimized() const;
 
     // Wall-время последнего SwapBuffers (swap + опц. DwmFlush), сек.
     // Полевая телеметрия: атрибуция кадровых стопов - блокирует present-путь

@@ -66,6 +66,9 @@ Window::Window(const WindowDesc& desc)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
     glfwWindowHint(GLFW_RESIZABLE, desc.resizable ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_VISIBLE, desc.visible ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_FOCUSED, desc.visible ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_FOCUS_ON_SHOW, desc.visible ? GLFW_TRUE : GLFW_FALSE);
 
     GLFWmonitor* monitor = nullptr;
     int          createW = (int)desc.width;
@@ -249,6 +252,14 @@ void Window::SetSize(uint32_t width, uint32_t height) {
     }
     glfwSetWindowSize(m_Handle, (int)width, (int)height);
     // m_Width/m_Height обновятся в FramebufferSizeCallback.
+}
+
+bool Window::IsFocused() const {
+    return m_Handle && glfwGetWindowAttrib(m_Handle, GLFW_FOCUSED) != 0;
+}
+
+bool Window::IsMinimized() const {
+    return m_Handle && glfwGetWindowAttrib(m_Handle, GLFW_ICONIFIED) != 0;
 }
 
 void Window::SetFullscreen(bool fullscreen) {

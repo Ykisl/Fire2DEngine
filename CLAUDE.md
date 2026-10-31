@@ -168,6 +168,8 @@ struct WindowDesc {
     bool        vsync       = true;
     bool        resizable   = true;
     int         monitor     = 0;       // -1 = primary
+    bool        visible     = true;    // false = скрытое окно без фокуса (тулы, тесты,
+                                       // захват кадров через readback)
 };
 ```
 
@@ -181,7 +183,8 @@ w.SetVSync(false);         // glfwSwapInterval
 w.SetTitle("New title");
 ```
 
-`Window::IsFullscreen()` / `IsVSync()` - текущее состояние.
+`Window::IsFullscreen()` / `IsVSync()` - текущее состояние. `IsFocused()` /
+`IsMinimized()` - фокус ввода и свёрнутость (пауза игры в фоне).
 
 ### Жизненный цикл Application
 
