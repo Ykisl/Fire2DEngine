@@ -209,13 +209,22 @@ Run()
      │    └─ Pass 3: depth-off + Debug:: overlay (LineBatch flush)
      ├─ Application::OnRender()           ← инфра-оверлей (ImGui); обычно не нужен
      └─ ApplyPendingSceneSwap()           ← смена сцены в конце кадра
+ └─ OnShutdown()                          ← после цикла, пока наследник жив (native)
 ```
+
+`OnShutdown` зовётся из `Run()` после выхода из цикла - тогда переопределение
+наследника ещё доступно (из деструктора `Application` виртуальный вызов дошёл бы
+только до базового пустого). Деструктор вызывает его, только если `Run()` этого не
+сделал.
 
 ### Методы Application
 
 ```cpp
 Scene& GetScene()                                 // текущая активная сцена
 void   LoadScene(std::unique_ptr<Scene>)          // сменить сцену (в конце кадра или сразу из OnInit)
+void   Quit()                                     // выйти как по закрытию окна: кадр доигрывается,
+                                                  // затем OnShutdown и возврат из Run() (меню "Выход",
+                                                  // тулы/тесты на N кадров). IsQuitting() - уже вызван
 template<T> T* Instantiate(...)                   // shortcut → m_Scene->Instantiate<T>()
 
 Window&             GetWindow()

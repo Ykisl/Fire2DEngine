@@ -51,6 +51,12 @@ public:
 
     void Run();
 
+    // Завершить приложение, как закрытием окна: текущий кадр доигрывается,
+    // затем Run() возвращается (перед этим - OnShutdown). Для пункта меню
+    // "Выход" и для тулов/тестов, которые работают заданное число кадров.
+    void Quit();
+    bool IsQuitting() const { return !m_Running; }
+
     // --- Lifecycle hooks ----------------------------------------------------
     // OnPreInit вызывается ДО создания Window/RHI/Audio. Получает mutable
     // WindowDesc - здесь читай user settings (settings.ini, JSON, ...) и
@@ -171,6 +177,7 @@ private:
 
     WindowDesc                          m_PendingDesc;  // переданный в constructor + OnPreInit
     bool                                m_InfraReady = false;
+    bool                                m_ShutdownCalled = false; // OnShutdown уже вызван (в конце Run)
 
     std::function<void(const Graphics::PixelReadback&)> m_PendingCapture; // CaptureBackbuffer one-shot
     Render::RenderPipeline              m_Pipeline;     // владеет оркестрацией кадра (см. RenderOnly)

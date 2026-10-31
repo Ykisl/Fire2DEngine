@@ -135,7 +135,9 @@ void Application::UpdateTargetInterval() {
 }
 
 Application::~Application() {
-    if (m_InfraReady) OnShutdown();
+    // Run() уже позвал OnShutdown при выходе из цикла; из деструктора виртуальный
+    // вызов дошёл бы только до базового (пустого) OnShutdown.
+    if (m_InfraReady && !m_ShutdownCalled) OnShutdown();
     Animation::TweenManager::Instance().KillAll();
     if (m_Scene) m_Scene->Clear();
     m_Assets.Clear();
@@ -594,6 +596,14 @@ void Application::SetTargetFps(int fps) {
     UpdateTargetInterval(); // dt-snap re-anchor (priority: targetFps > refresh)
 }
 
+void Application::Quit() {
+    if (!m_Running) return;
+    m_Running = false;
+#ifdef __EMSCRIPTEN__
+    emscripten_cancel_main_loop();
+#endif
+}
+
 void Application::Run() {
     // 1. Пользовательский pre-init hook видит дефолтный WindowDesc и может
     //    его переписать (settings.ini / fullscreen toggle / etc).
@@ -617,6 +627,12 @@ void Application::Run() {
     emscripten_set_main_loop_arg(&Application::EmscriptenFrameThunk, this, 0, 1);
 #else
     while (m_Running) Frame();
+    // Пока наследник жив: OnShutdown из деструктора Application уже не доходит
+    // до переопределения.
+    if (m_InfraReady && !m_ShutdownCalled) {
+        m_ShutdownCalled = true;
+        OnShutdown();
+    }
 #endif
 }
 
