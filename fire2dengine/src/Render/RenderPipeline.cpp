@@ -124,8 +124,14 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     Scene* scene = ctx.scene;
     IRenderHost* host = ctx.host;
 
+    // Фиксированное внутреннее разрешение: сцена рисуется в RT renderW x renderH,
+    // present масштабирует его в окно (host->PresentFrame). Иначе - размер экрана.
+    const bool     fixedRes = ctx.renderW != 0 && ctx.renderH != 0;
+    const uint32_t W = fixedRes ? ctx.renderW : ctx.screenW;
+    const uint32_t H = fixedRes ? ctx.renderH : ctx.screenH;
+
     Graphics::BaseCamera* mainCam = Graphics::MainCamera();
-    if (mainCam) mainCam->SetViewport(ctx.screenW, ctx.screenH);
+    if (mainCam) mainCam->SetViewport(W, H);
 
     // Фон экрана = MainCamera->backgroundColor (Unity Camera.backgroundColor) -
     // единая политика с target-камерами, без отдельного Scene-поля. Нет камеры
@@ -133,9 +139,8 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     const Fire2D::Color screenBgRaw =
         mainCam ? mainCam->backgroundColor : Fire2D::Color::Black();
 
-    const uint32_t W = ctx.screenW;
-    const uint32_t H = ctx.screenH;
     const RHI::Viewport vp{ 0, 0, (int)W, (int)H };
+    const RHI::Viewport screenVp{ 0, 0, (int)ctx.screenW, (int)ctx.screenH };
 
     // RT-путь активен если включён linear-пайплайн ЛИБО есть активные post-
     // эффекты (пост форсит scene→RT независимо от linear-toggle). Формат RT:
@@ -157,7 +162,8 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
         mainCam->depthTextureMode != Graphics::BaseCamera::DepthTextureMode::None;
     // hasStencil когда post (occluder mask) ЛИБО depth-grab (формат-match блита).
     // Legacy/linear-only путь без обоих остаётся без stencil - байт-идентичен.
-    const bool useRT = (linear || needPost || needGrab || needDepth)
+    // Фиксированное разрешение тоже форсит RT: backbuffer другого размера.
+    const bool useRT = (fixedRes || linear || needPost || needGrab || needDepth)
                      && host->EnsureSceneRT(W, H, sceneFmt,
                                             /*hasStencil=*/needPost || needDepth);
 
@@ -278,7 +284,7 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     }
 
     ctx.device->BindRenderTarget(nullptr);
-    ctx.device->SetViewport(vp);
+    ctx.device->SetViewport(screenVp);
     host->PresentFrame(finalFrame);
     host->ServicePendingCapture();   // FBO 0 несёт презентованный кадр (с post-fx/OETF)
 }

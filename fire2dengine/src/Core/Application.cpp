@@ -488,6 +488,10 @@ void Application::RenderOnly() {
     ctx.scene          = m_Scene.get();
     ctx.screenW        = m_Window->Width();
     ctx.screenH        = m_Window->Height();
+    if (m_RenderResolution.IsFixed()) {
+        ctx.renderW = m_RenderResolution.width;
+        ctx.renderH = m_RenderResolution.height;
+    }
     ctx.postStack      = &m_PostStack;
     ctx.postFxMask     = &m_PostFxMask;
     ctx.sceneColorGrab = &m_SceneColorGrab;
@@ -519,8 +523,12 @@ void Application::ServicePendingCapture() {
 bool Application::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFmt,
                                bool hasStencil) {
     if (w == 0 || h == 0) return false;
+    // Фиксированное внутреннее разрешение - пиксель-арт: present масштабирует
+    // RT в окно, Linear размыл бы пиксели.
+    const bool nearest = m_RenderResolution.IsFixed();
     if (m_SceneRT && m_SceneRT->Width() == w && m_SceneRT->Height() == h
-        && m_SceneRTFmt == colorFmt && m_SceneRTHasStencil == hasStencil) {
+        && m_SceneRTFmt == colorFmt && m_SceneRTHasStencil == hasStencil
+        && m_SceneRTNearest == nearest) {
         return true;
     }
     // Пересоздаём scene-RT - mask держит ЗАИМСТВОВАННЫЙ stencil RB старого RT,
@@ -535,14 +543,15 @@ bool Application::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFm
     o.hasDepth    = true;                          // паритет с backbuffer (depth clear)
     o.hasStencil  = hasStencil;                    // occluder mask пишет stencil-бит в scene-проходе
     o.sampleCount = 1;                             // non-MSAA: избегаем флаки sRGB-MSAA (TODO MSAA)
-    o.filter      = RHI::TextureFilter::Linear;    // present 1:1 (Linear==Nearest на integer-
-                                                   // aligned), но stage-0 post (рефракция/blur)
-                                                   // сэмплит со смещением - Linear интерполирует
+    o.filter      = nearest                        // present 1:1 (Linear==Nearest на integer-
+                  ? RHI::TextureFilter::Nearest    // aligned), но stage-0 post (рефракция/blur)
+                  : RHI::TextureFilter::Linear;    // сэмплит со смещением - Linear интерполирует
     o.debugName   = "EngineSceneRT";
     m_SceneRT = Graphics::RenderTexture::Create(w, h, o);
     if (m_SceneRT) {
         m_SceneRTFmt        = colorFmt;
         m_SceneRTHasStencil = hasStencil;
+        m_SceneRTNearest    = nearest;
     } else {
         FIRE2D_WARN("Application: sceneRT creation failed - fallback на прямой backbuffer");
     }
@@ -568,6 +577,21 @@ void Application::PresentFrame(const Graphics::PostProcessResult& result) {
     }
     if (!m_PresentMat || !m_PresentMesh || !result.texture) return;
 
+    // Фиксированное разрешение: кадр ложится в present-rect, вокруг - чёрные
+    // поля (backbuffer чистим целиком: окно могло сменить размер).
+    const uint32_t winW = m_Window->Width();
+    const uint32_t winH = m_Window->Height();
+    m_PresentViewport = { 0, 0, (int32_t)winW, (int32_t)winH };
+    if (m_RenderResolution.IsFixed()) {
+        m_PresentViewport = Render::ComputePresentViewport(
+            result.texture->Width(), result.texture->Height(), winW, winH,
+            m_RenderResolution.scaling);
+        m_Device->SetClearColor(Fire2D::Color::Black());
+        m_Device->Clear(RHI::ClearFlag_Color);
+        if (m_PresentViewport.width <= 0 || m_PresentViewport.height <= 0) return;
+        m_Device->SetViewport(m_PresentViewport);
+    }
+
     m_PresentMat->SetTexture("_MainTex", result.texture, 0);
     // OETF (linear→sRGB) нужен ТОЛЬКО если сэмпл финальной текстуры linear
     // (result.isLinear) И backbuffer НЕ кодирует аппаратно (GLES3/WebGL2).
@@ -575,6 +599,8 @@ void Application::PresentFrame(const Graphics::PostProcessResult& result) {
     const bool applyOetf = result.isLinear && !m_Device->BackbufferIsSrgbEncoded();
     m_PresentMat->SetFloat("_ApplyOETF", applyOetf ? 1.0f : 0.0f);
     m_PresentMesh->Draw();
+    if (m_RenderResolution.IsFixed())
+        m_Device->SetViewport({ 0, 0, (int32_t)winW, (int32_t)winH });
 }
 
 void Application::EmscriptenFrameThunk(void* self) {

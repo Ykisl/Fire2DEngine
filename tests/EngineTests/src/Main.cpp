@@ -49,6 +49,7 @@ int main(int, char**) {
     RunSpriteMaterialTests();
     RunInstancingTests();
     RunClipConventionTests();
+    RunRenderResolutionTests();
     RunAudioTests();
 
     std::printf("\n%s: %d/%d checks passed, %d failed\n",

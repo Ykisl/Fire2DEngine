@@ -32,6 +32,7 @@ set(FIRE2D_SOURCES
     src/Graphics/PostProcess/PostProcessStack.cpp
     src/Debug/Debug.cpp
     src/Render/RenderPipeline.cpp
+    src/Render/RenderResolution.cpp
     src/Input/Input.cpp
     src/Platform/Window.cpp
     src/ThirdParty/stb_image.cpp

@@ -28,6 +28,10 @@ struct RenderFrameContext {
     Scene*                       scene          = nullptr;  // m_Scene (данные + Render()-примитив)
     uint32_t                     screenW        = 0;        // m_Window->Width()
     uint32_t                     screenH        = 0;        // m_Window->Height()
+    // Фиксированное внутреннее разрешение сцены (Application::SetRenderResolution);
+    // 0 x 0 = сцена в разрешении экрана. Present масштабирует его сам (host).
+    uint32_t                     renderW        = 0;
+    uint32_t                     renderH        = 0;
     Graphics::PostProcessStack*  postStack      = nullptr;  // &m_PostStack (config владеет App)
     Graphics::PostFxMask*        postFxMask     = nullptr;  // &m_PostFxMask
     Graphics::SceneColorGrab*    sceneColorGrab = nullptr;  // &m_SceneColorGrab

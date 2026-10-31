@@ -250,6 +250,27 @@ Time::SetMaximumDeltaTime(0.1f);   // default 1/3 s; 0 = без предела
 `OnUpdate` остаётся измеренным dt. Часы кадров стартуют ПОСЛЕ `OnInit` - время
 загрузки не попадает в dt первого кадра.
 
+### Фиксированное внутреннее разрешение (pixel-art / ретро)
+
+Unity Pixel Perfect Camera / Godot viewport stretch: сцена рисуется в RT ровно W x H,
+present масштабирует его в окно, остаток окна - чёрные поля.
+```cpp
+SetRenderResolution(320, 180);                               // Integer (дефолт)
+SetRenderResolution(320, 180, Render::PresentScaling::Fit);
+SetRenderResolution(0, 0);                                   // выключить (дефолт): разрешение окна
+RHI::Viewport vp = PresentViewport();   // куда лёг кадр (пиксели окна, bottom-left)
+```
+- `Integer` - наибольший ЦЕЛЫЙ масштаб по центру (все пиксели одного размера); окно
+  меньше кадра -> падает в `Fit` (не обрезает). `Fit` - пропорции, масштаб может быть
+  нецелым. `Stretch` - всё окно. Математика - `Render::ComputePresentViewport(...)`.
+- Камера получает viewport W x H; scene-RT - Nearest. В тот же RT идут post-fx и
+  оверлей `OnRender`. Canvas масштабируется от W x H (CanvasScaler видит внутреннее
+  разрешение).
+- **Мышь остаётся в пикселях окна**: `Input::MousePosition()`, `ScreenToWorld`,
+  EventSystem-хиттест координаты НЕ переводят - в игре с фиксированным разрешением
+  переводи сам через `PresentViewport()` (мышь Y-down, вьюпорт bottom-left).
+- Можно менять на лету (настройка масштаба, ресайз): RT пересоздаётся по размеру.
+
 ---
 
 ## Scene - полиморфная сущность

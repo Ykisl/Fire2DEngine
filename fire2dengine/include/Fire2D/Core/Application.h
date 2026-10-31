@@ -11,6 +11,7 @@
 #include "Fire2D/Platform/Window.h"
 #include "Fire2D/Render/IRenderHost.h"
 #include "Fire2D/Render/RenderPipeline.h"
+#include "Fire2D/Render/RenderResolution.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 #include "Fire2D/Scene/Scene.h"
 
@@ -111,6 +112,22 @@ public:
     bool SoftPacingActive()     const { return m_PacingActiveDiag; }
     bool VsyncOverrideLatched() const { return m_VsyncOverrideLatch; }
 
+    // --- Фиксированное внутреннее разрешение (pixel-art / ретро) ------------
+    // Экранная камера рисует сцену (и post-fx) в RT ровно width x height
+    // пикселей (Nearest), present масштабирует его в окно по scaling, остаток
+    // окна - чёрные поля (Unity Pixel Perfect Camera / Godot viewport stretch).
+    // 0 x 0 = выключено (по умолч.): сцена в разрешении окна. Оверлей OnRender
+    // рисуется в тот же RT, т.е. тоже во внутреннем разрешении.
+    void SetRenderResolution(uint32_t width, uint32_t height,
+                             Render::PresentScaling scaling = Render::PresentScaling::Integer) {
+        m_RenderResolution = { width, height, scaling };
+    }
+    const Render::RenderResolution& GetRenderResolution() const { return m_RenderResolution; }
+    // Куда лёг последний кадр в окне (пиксели окна, bottom-left origin) - для
+    // перевода координат мыши во внутреннее разрешение. Весь backbuffer, если
+    // фиксированное разрешение выключено.
+    RHI::Viewport PresentViewport() const { return m_PresentViewport; }
+
     // --- Прочее -------------------------------------------------------------
     Window&             GetWindow() { return *m_Window; }
     RHI::IRenderDevice& GetDevice() { return *m_Device; }
@@ -201,6 +218,9 @@ private:
     std::shared_ptr<Graphics::RenderTexture> m_SceneRT;
     RHI::PixelFormat                         m_SceneRTFmt = RHI::PixelFormat::RGBA8_SRGB;
     bool                                     m_SceneRTHasStencil = false;  // часть cache-ключа
+    bool                                     m_SceneRTNearest = false;     // часть cache-ключа
+    Render::RenderResolution                 m_RenderResolution;           // SetRenderResolution
+    RHI::Viewport                            m_PresentViewport;            // последний present-rect
     std::shared_ptr<Graphics::Material>      m_PresentMat;
     std::unique_ptr<Graphics::Mesh>          m_PresentMesh;
 
