@@ -20,6 +20,7 @@
 #include <spirv_hlsl.hpp>
 #include <spirv_msl.hpp>
 
+#include <algorithm>
 #include <cstring>
 
 namespace Fire2D::Shaderc {
@@ -51,13 +52,23 @@ void AssignSamplerBindings(spirv_cross::CompilerGLSL& c)
 {
     auto samplers = c.get_combined_image_samplers();
     uint32_t unit = 2;
+    std::vector<std::string> usedNames;
     for (const auto& s : samplers) {
         c.set_decoration(s.combined_id, spv::DecorationBinding, unit);
         c.set_decoration(s.combined_id, spv::DecorationDescriptorSet, 0);
 
+        // Имя combined-sampler'а = имя texture-property: runtime биндит юнит по
+        // нему (Material → SetInt(name)). Texture2D, которую шейдер и сэмплит,
+        // и читает через Load, даёт ВТОРУЮ пару (texture, dummy-sampler) - ей
+        // суффикс, чтобы GLSL не получил два uniform'а с одним именем (такую
+        // текстуру читай одним способом: Load-пара останется непривязанной).
         const std::string& imageName = c.get_name(s.image_id);
         if (!imageName.empty()) {
-            c.set_name(s.combined_id, imageName);
+            std::string name = imageName;
+            if (std::find(usedNames.begin(), usedNames.end(), name) != usedNames.end())
+                name += "_fetch";
+            usedNames.push_back(name);
+            c.set_name(s.combined_id, name);
         }
         ++unit;
     }
@@ -90,6 +101,9 @@ std::expected<std::string, SpirvError>
 TranspileSpirvToGlslES300(const SpirvBlob& spirv) {
     try {
         spirv_cross::CompilerGLSL compiler(spirv.code);
+        // texelFetch в GLSL ES 3.00 требует sampler2D: HLSL Texture2D.Load без
+        // своего SamplerState получает dummy-sampler (до combined-сборки).
+        compiler.build_dummy_sampler_for_combined_images();
         compiler.build_combined_image_samplers();
 
         const auto res = compiler.get_shader_resources();
