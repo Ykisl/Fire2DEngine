@@ -46,6 +46,8 @@ set(FIRE2D_SOURCES
     src/Audio/Music.cpp
     src/Audio/SoundFont.cpp
     src/Audio/MidiTrack.cpp
+    src/Audio/Resampler.cpp
+    src/Audio/AudioStream.cpp
     src/Audio/Spatializer/PanSpatializer.cpp
     src/Tilemap/Tileset.cpp
     src/Tilemap/Tilemap.cpp
@@ -281,6 +283,8 @@ set(FIRE2D_HEADERS
     include/Fire2D/Audio/AudioHandle.h
     include/Fire2D/Audio/SoundFont.h
     include/Fire2D/Audio/MidiTrack.h
+    include/Fire2D/Audio/Resampler.h
+    include/Fire2D/Audio/AudioStream.h
     include/Fire2D/Audio/AudioRolloffMode.h
     include/Fire2D/Audio/RolloffCurve.h
     include/Fire2D/Audio/ListenerState.h

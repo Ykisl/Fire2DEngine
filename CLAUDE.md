@@ -12,6 +12,7 @@ Fire2D/
 ├── fire2dengine/           # движок (библиотека)
 │   ├── include/Fire2D/
 │   │   ├── Audio/          # AudioEngine, AudioVoice, AudioClip, OneShotVoice,
+│   │   │                   # AudioStream (PCM от producer-потока), Resampler,
 │   │   │                   # Music, SoundFont (SF2), MidiTrack (MIDI),
 │   │   │                   # Spatializer/ (spatial DSP), AudioHandle.
 │   │   │                   # AudioListener/AudioSource-компонент - в Scene/.
@@ -2640,6 +2641,47 @@ class MySrc : public AudioVoice {
 Audio::Current()->AddSource(std::make_shared<MySrc>());
 ```
 
+### AudioStream - PCM от другого потока в своей частоте (+ Resampler)
+
+Для источников, которые генерируют звук НЕ в audio-callback'е и не в частоте
+устройства: эмулятор/синтезатор игры, декодер видео, сетевой голос. Producer
+(обычно game-thread, раз в кадр) пишет готовые кадры, голос ресемплирует их в
+частоту устройства на audio-thread'е:
+```cpp
+AudioStream::Desc d;
+d.sampleRate = 63360;        // частота producer'а (любая)
+d.channels   = 2;            // 1 = mono в оба уха
+d.latency    = 0.05f;        // целевой запас в кольце, сек
+d.capacity   = 0.25f;        // ёмкость кольца: latency + самая большая пачка между двумя Render
+auto stream = std::make_shared<AudioStream>(d);   // outputRate = частота текущего AudioEngine
+Audio::Current()->AddSource(stream);
+stream->Write(frames, count);  // interleaved float32; не блокирует, лишнее при полном кольце -> DroppedFrames()
+```
+- Кольцо - lock-free SPSC (один producer, audio-thread - читатель).
+- **Дрейф часов** (фиксированный шаг игры против кварца звуковой карты): соотношение
+  частот подстраивается в пределах ±0.5% так, чтобы запас держался около `latency`
+  (пропорциональный регулятор по сглаженному заполнению); перебор > 3x цели (устройство
+  стояло) срезается прыжком к цели.
+- Кольцо опустело -> тишина и повторный набор `latency` (`Underruns()`), без "рваного" звука.
+- Статистика: `Underruns()`, `DroppedFrames()`, `DriftRatio()`, `FillFrames()` (задержка).
+- Producer пишет звук из fixed-step'а -> после hitch'а он догоняет пачкой; ограничь её
+  `Time::SetMaximumDeltaTime` и заложи в `capacity`.
+
+`Resampler` (Audio/Resampler.h) - потоковый ресемплер interleaved float32 (1..8
+каналов), годится и сам по себе (WAV-экспорт, будущий `pitch`):
+```cpp
+Resampler rs(2);                       // Quality::Sinc (дефолт) или Quality::Linear
+rs.SetRates(63360, 48000);             // или SetRatio(in / out); можно менять на лету
+uint32_t used = 0;
+uint32_t made = rs.Process(in, inFrames, used, out, outCapacity);  // used входа съедено, made выхода
+```
+- Sinc: windowed-sinc (Кайзер, beta 8, ~-80 dB), полифазная таблица 256 фаз с
+  линейной интерполяцией; срез 0.94 от меньшего Найквиста (при понижении частоты это
+  анти-алиасинг); ширина ядра растёт при сильном понижении (до 128 отсчётов).
+- `Process` не аллоцирует; `SetRatio` перестраивает ядро только при изменении среза
+  > 2% (мелкая подстройка дрейфа - бесплатна, её можно звать из Render).
+- Задержка ~ полуширины ядра входных кадров (первый выход совпадает по времени с первым входом).
+
 ### Spatial audio (AudioListener / AudioSource-компонент / AudioHandle)
 
 Полное руководство - **[docs/AudioSpatial.md](docs/AudioSpatial.md)**. Кратко:
@@ -2684,9 +2726,10 @@ Audio::Current()->AddSource(std::make_shared<MySrc>());
 - **Спатиализуется только in-RAM clip** (`OneShotVoice`/`AudioSource`); `Music`
   (стрим, лочит decoder в Render) - на legacy non-spatial ветке (эмбиент-лупы =
   короткие in-RAM клипы -> спатиализуемы; диегетический стрим - Phase-2)
-- НЕ сделано: `pitch` != 1 / доплер / spread (нужен ресемплер), HRTF/surround,
-  DSP-эффекты (reverb/filter), spatial streaming
-- Есть: streaming music (Music), mixer-шины (AudioBus), 2D/3D-spatial, AudioHandle
+- НЕ сделано: `pitch` != 1 / доплер / spread (ресемплер есть - `Resampler`, в голоса
+  не встроен), HRTF/surround, DSP-эффекты (reverb/filter), spatial streaming
+- Есть: streaming music (Music), mixer-шины (AudioBus), 2D/3D-spatial, AudioHandle,
+  AudioStream (PCM от другого потока в любой частоте), Resampler
 
 ---
 
@@ -3348,6 +3391,6 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - Частицы как компонент (ParticleSystem)
 - `Scene::LoadFromFile` - парсер JSON/binary (сейчас заглушка)
 - Box2D (когда нужна полная физика)
-- Audio (Phase-2): `pitch` != 1 / доплер / spread (ресемплер), HRTF/surround, DSP-эффекты (reverb/filter), spatial streaming (диегетическое радио), sample-accurate MIDI dispatch. (streaming music, 2D/3D-spatial, шины/ducking, AudioHandle - СДЕЛАНО)
+- Audio (Phase-2): `pitch` != 1 / доплер / spread (`Resampler` есть, в голоса не встроен), HRTF/surround, DSP-эффекты (reverb/filter), spatial streaming (диегетическое радио), sample-accurate MIDI dispatch. (streaming music, 2D/3D-spatial, шины/ducking, AudioHandle, AudioStream + Resampler - СДЕЛАНО)
 - Tilemap: произвольные углы склонов / steep-ceiling (floor 45/22.5/63.4 и ceiling 45/22.5 есть), rotated/animated tiles, Tiled JSON loader
 - Шейдеры (мелочи): SubShader fallback по device caps, Material parameter blocks (для inspector'а), shader compile cache по hash, `.hlsli` deps в CMake build dependency graph

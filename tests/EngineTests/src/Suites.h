@@ -34,3 +34,4 @@ void RunInstancingTests();  // Phase 2 GPU instancing: InstanceConstants layout 
 void RunClipConventionTests(); // Mat4::Ortho/Perspective zeroToOne (GL [-1,1] vs [0,1]) + GL regression + camera null-device fallback
 void RunRenderResolutionTests(); // ComputePresentViewport: Integer/Fit/Stretch present-rect + degenerate sizes
 void RunAudioTests();       // Spatial audio DSP: PanSpatializer pan/attenuation + offline-render (InitHeadless) blend/mono-downmix + OneShotVoice transport + RolloffCurve
+void RunAudioStreamTests(); // Resampler (DC/frequency/anti-aliasing/frame count) + AudioStream (priming, underrun, overflow, drift)

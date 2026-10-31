@@ -62,6 +62,8 @@
 #include "Fire2D/Audio/Music.h"
 #include "Fire2D/Audio/SoundFont.h"
 #include "Fire2D/Audio/MidiTrack.h"
+#include "Fire2D/Audio/Resampler.h"
+#include "Fire2D/Audio/AudioStream.h"
 #include "Fire2D/Tilemap/TileBehavior.h"
 #include "Fire2D/Tilemap/Tileset.h"
 #include "Fire2D/Tilemap/Tilemap.h"
