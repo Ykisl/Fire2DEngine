@@ -24,6 +24,7 @@
 
 #include <GLFW/glfw3.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <string>
@@ -523,9 +524,11 @@ void Application::ServicePendingCapture() {
 bool Application::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFmt,
                                bool hasStencil) {
     if (w == 0 || h == 0) return false;
-    // Фиксированное внутреннее разрешение - пиксель-арт: present масштабирует
-    // RT в окно, Linear размыл бы пиксели.
-    const bool nearest = m_RenderResolution.IsFixed();
+    // Фиксированное внутреннее разрешение с целым масштабом (Integer) - Nearest:
+    // present кладёт ровно k x k пикселей на тексель. Fit/Stretch масштабируют на
+    // нецелое - там present делает sharp bilinear, ему нужен Linear.
+    const bool nearest = m_RenderResolution.IsFixed()
+                      && m_RenderResolution.scaling == Render::PresentScaling::Integer;
     if (m_SceneRT && m_SceneRT->Width() == w && m_SceneRT->Height() == h
         && m_SceneRTFmt == colorFmt && m_SceneRTHasStencil == hasStencil
         && m_SceneRTNearest == nearest) {
@@ -598,6 +601,18 @@ void Application::PresentFrame(const Graphics::PostProcessResult& result) {
     // Non-linear post-цепочка отдаёт уже gamma-space значения → копия 1:1.
     const bool applyOetf = result.isLinear && !m_Device->BackbufferIsSrgbEncoded();
     m_PresentMat->SetFloat("_ApplyOETF", applyOetf ? 1.0f : 0.0f);
+    // Fit/Stretch - нецелый масштаб: sharp bilinear (пиксели одного размера и
+    // чёткие, переход в один пиксель на стыке). Integer и обычный путь - как есть.
+    Math::Vec4 sharp{ 0.0f, 0.0f, 0.0f, 0.0f };
+    if (m_RenderResolution.IsFixed()
+        && m_RenderResolution.scaling != Render::PresentScaling::Integer) {
+        const float tw = (float)result.texture->Width();
+        const float th = (float)result.texture->Height();
+        sharp = { tw, th,
+                  std::max(1.0f, (float)m_PresentViewport.width  / tw),
+                  std::max(1.0f, (float)m_PresentViewport.height / th) };
+    }
+    m_PresentMat->SetVec4("_SharpTexel", sharp);
     m_PresentMesh->Draw();
     if (m_RenderResolution.IsFixed())
         m_Device->SetViewport({ 0, 0, (int32_t)winW, (int32_t)winH });

@@ -261,12 +261,17 @@ SetRenderResolution(320, 180, Render::PresentScaling::Fit);
 SetRenderResolution(0, 0);                                   // выключить (дефолт): разрешение окна
 RHI::Viewport vp = PresentViewport();   // куда лёг кадр (пиксели окна, bottom-left)
 ```
-- `Integer` - наибольший ЦЕЛЫЙ масштаб по центру (все пиксели одного размера); окно
-  меньше кадра -> падает в `Fit` (не обрезает). `Fit` - пропорции, масштаб может быть
-  нецелым. `Stretch` - всё окно. Математика - `Render::ComputePresentViewport(...)`.
-- Камера получает viewport W x H; scene-RT - Nearest. В тот же RT идут post-fx и
-  оверлей `OnRender`. Canvas масштабируется от W x H (CanvasScaler видит внутреннее
-  разрешение).
+- `Integer` - наибольший ЦЕЛЫЙ масштаб по центру (все пиксели одного размера, но
+  поля и сверху/снизу, если высота окна не кратна H); окно меньше кадра -> падает в
+  `Fit` (не обрезает). `Fit` - во всю высоту (или ширину) с сохранением пропорций,
+  масштаб нецелый. `Stretch` - всё окно. Математика - `Render::ComputePresentViewport(...)`.
+- **Нецелый масштаб без "пляшущих" пикселей**: `Fit`/`Stretch` выводят кадр через
+  sharp bilinear (`LinearPresent` `_SharpTexel`) - внутри пикселя его точный цвет,
+  все пиксели одного размера, сглажен только один выходной пиксель на стыке. Голый
+  Nearest на 5.5x давал бы строки по 5 и 6 пикселей (дрожь при прокрутке).
+- Камера получает viewport W x H; scene-RT - Nearest при `Integer`, Linear при
+  `Fit`/`Stretch` (нужен sharp bilinear). В тот же RT идут post-fx и оверлей
+  `OnRender`. Canvas масштабируется от W x H (CanvasScaler видит внутреннее разрешение).
 - **Мышь остаётся в пикселях окна**: `Input::MousePosition()`, `ScreenToWorld`,
   EventSystem-хиттест координаты НЕ переводят - в игре с фиксированным разрешением
   переводи сам через `PresentViewport()` (мышь Y-down, вьюпорт bottom-left).

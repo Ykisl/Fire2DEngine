@@ -40,8 +40,10 @@
 #include <Fire2D/Math/Quat.h>
 #include <Fire2D/Math/Rect.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -925,6 +927,74 @@ void RunRenderQueueTest(RHI::IRenderDevice* device) {
     CHECK_MSG(meshMat.RenderQueue() == 2000, "SetRenderQueue(-1) reverts to shader queue");
 }
 
+// Sharp bilinear present (LinearPresent _SharpTexel; PresentScaling::Fit/Stretch):
+// нецелый масштаб пиксель-арта. Источник 4x1 (чёрный/белый через тексель, Linear)
+// растягивается на 17 пикселей (4.25x). Пиксель, целиком лежащий в одном текселе,
+// обязан быть ТОЧНО его цветом (чёткий, все пиксели одного размера); смешанным
+// может быть только пиксель на стыке текселей - их 3. Контроль: обычный bilinear
+// (_SharpTexel.z = 0) на том же растяжении размывает больше - тест различает.
+// Целый масштаб (4x на 16 пикселей) с sharp вырождается в nearest.
+void RunSharpPresentTest(RHI::IRenderDevice* device) {
+    using namespace Fire2D::Graphics;
+    Test::Suite suite("SharpPresent");
+
+    const uint8_t px[4 * 4] = {
+        0, 0, 0, 255,   255, 255, 255, 255,   0, 0, 0, 255,   255, 255, 255, 255,
+    };
+    auto src = Texture::FromPixels(px, 4, 1, RHI::PixelFormat::RGBA8);  // Linear, ClampToEdge
+    auto mat = std::make_shared<Material>(BuiltinShaders::LinearPresent());
+    CHECK(src != nullptr);
+    if (!src) return;
+    mat->SetFloat("_ApplyOETF", 0.0f);
+
+    // Растянуть src на w пикселей; красный канал каждого пикселя.
+    auto stretch = [&](uint32_t w, float pixelsPerTexel) {
+        std::vector<int> out;
+        auto dst = RenderTexture::Create(w, 1);
+        if (!dst) return out;
+        mat->SetVec4("_SharpTexel", Math::Vec4{ 4.0f, 1.0f, pixelsPerTexel, 1.0f });
+        Blit(src, *dst, *mat);
+        device->BindRenderTarget(nullptr);
+        PixelReadback r = dst->ReadPixels();
+        if (r.ok && r.pixels.size() >= (size_t)w * 4)
+            for (uint32_t x = 0; x < w; ++x) out.push_back(r.pixels[(size_t)x * 4]);
+        return out;
+    };
+    auto texelColor = [](int t) { return (t & 1) ? 255 : 0; };
+    auto blendedCount = [](const std::vector<int>& v) {
+        int n = 0;
+        for (int c : v) if (c > 1 && c < 254) ++n;
+        return n;
+    };
+
+    // ---------- 4.25x: чёткие пиксели, переход только на стыках ----------
+    const uint32_t W = 17;
+    const float    k = (float)W / 4.0f;
+    const auto sharp = stretch(W, k);
+    CHECK(sharp.size() == W);
+    int crispWrong = 0;
+    for (uint32_t x = 0; x < sharp.size(); ++x) {
+        const int t0 = (int)std::floor((float)x / k);
+        const int t1 = (int)std::floor((float)(x + 1) / k - 1e-4f);
+        if (t0 == t1 && std::abs(sharp[x] - texelColor(t0)) > 1) ++crispWrong;
+    }
+    CHECK_MSG(crispWrong == 0, "sharp: a pixel inside one texel must be exactly that texel's color");
+    CHECK_MSG(blendedCount(sharp) <= 3, "sharp: only the 3 pixels on texel seams may blend");
+
+    // ---------- контроль: обычный bilinear размывает больше ----------
+    const auto plain = stretch(W, 0.0f);
+    CHECK(plain.size() == W);
+    CHECK_MSG(blendedCount(plain) > 3, "control: plain bilinear must blur more (the test discriminates)");
+
+    // ---------- целый масштаб: = nearest ----------
+    const auto whole = stretch(16, 4.0f);
+    CHECK(whole.size() == 16);
+    int wholeWrong = 0;
+    for (uint32_t x = 0; x < whole.size(); ++x)
+        if (std::abs(whole[x] - texelColor((int)x / 4)) > 1) ++wholeWrong;
+    CHECK_MSG(wholeWrong == 0, "sharp at a whole scale must equal nearest");
+}
+
 int main(int, char**) {
     SetLogLevel(LogLevel::Off);
 
@@ -962,6 +1032,7 @@ int main(int, char**) {
     RunCameraClearFlagsTest(device.get());
     RunDepthTextureTest(device.get());
     RunRenderQueueTest(device.get());
+    RunSharpPresentTest(device.get());
 
     // Teardown: GPU-ресурсы (rt/mesh/material) уже умерли в RunDepthClearTest
     // пока контекст жив; теперь снимаем device-current, гасим device, потом окно.
