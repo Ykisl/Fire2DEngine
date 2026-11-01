@@ -94,11 +94,35 @@ void AssetManager::CacheSpriteAtlas(const std::string& key, std::shared_ptr<Grap
     if (!a) return;
     m_SpriteAtlases[key] = a;
     m_FrameKeepAlive.push_back(a);
+
+    // Имя атласа для квалифицированных имён = stem ключа загрузки:
+    // "fres://blue_blob" → "blue_blob", "fres://buddy" → "buddy".
+    std::string atlasName = key;
+    if (const auto slash = atlasName.find_last_of("/\\");
+        slash != std::string::npos) {
+        atlasName.erase(0, slash + 1);
+    }
+    if (const auto dot = atlasName.find_last_of('.');
+        dot != std::string::npos) {
+        atlasName.erase(dot);
+    }
+
     // Auto-register все sprite'ы атласа в global registry (Unity-style).
     // Этот путь хитов из manifest preload через ManifestLoader/Async - без
     // него GetSprite("name") вернёт nullptr.
     for (const auto& [name, sprite] : a->Sprites()) {
-        RegisterSprite(name, sprite);
+        // КАНОНИЧЕСКОЕ имя - всегда "<atlas>/<sprite>". Атласы разных существ
+        // легко имеют одинаковые стемы (idle.png, jump.png, death.png) -
+        // без префикса они затирали бы друг друга в глобальном registry.
+        if (!atlasName.empty()) {
+            RegisterSprite(atlasName + "/" + name, sprite);
+        }
+        // Короткое имя - legacy-алиас: регистрируем ТОЛЬКО если ещё свободно
+        // (первый атлас выигрывает), иначе порядок загрузки молча менял бы
+        // смысл коротких имён. Кто хочет однозначности - зовёт "<atlas>/<name>".
+        if (m_Sprites.find(name) == m_Sprites.end()) {
+            m_Sprites.emplace(name, sprite);
+        }
     }
 }
 

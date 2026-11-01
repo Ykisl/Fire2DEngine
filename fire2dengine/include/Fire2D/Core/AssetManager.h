@@ -249,6 +249,11 @@ FIRE2D_EXPORT const Graphics::AtlasSprite* LoadSprite(const std::string& path);
 // Global sprite lookup. Sprite автоматически попадает в registry при загрузке
 // его атласа через LoadSpriteAtlas (или PreloadManifest со spriteatlas entry).
 // nullptr если не найден.
+//
+// Имена: КАНОНИЧЕСКОЕ - "<atlas>/<sprite>" (напр. "blue_blob/idle",
+// "buddy/buddy_idle_01"), где <atlas> - stem ключа LoadSpriteAtlas. Короткое
+// имя ("idle") - legacy-алиас первого загрузившего атласа: у разных существ
+// бывают одинаковые стемы, поэтому в game-коде лучше звать полное имя.
 FIRE2D_EXPORT const Graphics::AtlasSprite* GetSprite(std::string_view name);
 
 // --- VFS / .fres bundles ----------------------------------------------------
