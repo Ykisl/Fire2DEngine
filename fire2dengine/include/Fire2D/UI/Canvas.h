@@ -64,7 +64,10 @@ public:
     //   0.5 = log-blend (Unity default - компромисс)
     float            matchWidthOrHeight = 0.5f;
 
-    // При нескольких Canvas - выше sortOrder рисуется поверх.
+    // При нескольких Canvas - выше sortOrder рисуется поверх. Реализован:
+    // CanvasRenderer.sortingOrder = sortOrder, а сам Canvas живёт в
+    // overlay-sortingLayer 30000 (выше всех игровых слоёв) - поэтому UI и
+    // полноэкранные оверлеи (fade) всегда поверх мира.
     int              sortOrder = 0;
 
     Canvas();

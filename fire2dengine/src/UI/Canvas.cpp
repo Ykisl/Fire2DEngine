@@ -22,13 +22,20 @@ using Math::Vec2;
 
 namespace {
 
+// Overlay-сortingLayer для ВСЕХ Canvas'ов. Игровые рендереры сортируются по
+// sortingLayer (у слоёв уровня это orderIndex 0..N), поэтому Canvas обязан
+// сидеть ВЫШЕ них - иначе трава/вода/спрайты с бо́льшим sortingLayer
+// рисуются поверх UI и полноэкранных fade-оверлеев.
+constexpr int kUiOverlaySortingLayer = 30000;
+
 // Внутренний Renderer-компонент Canvas'а. Не-батчируемый: дренит scene-батчи
 // перед UI-проходом, потом просит Canvas нарисоваться в свои внутренние батчи
 // (UI-камера/SpriteBatch/SDFTextBatch).
 //
-// RenderQueue() переопределён в фиксированный UI overlay queue 4000 - выше
-// transparent (3000), так что UI всегда поверх сцены без требования к
-// пользователю ставить material.renderQueue.
+// RenderQueue() переопределён в фиксированный UI overlay queue 4000 (выше
+// transparent 3000). ВАЖНО: queue лишь делит проходы opaque/transparent, а
+// порядок ВНУТРИ transparent-бакета задают sortingLayer -> sortingOrder ->
+// depth, поэтому overlay-ность обеспечивает именно sortingLayer (см. выше).
 class CanvasRenderer : public Renderer {
 public:
     // UI overlay queue. Unity uses ~5000 для UGUI; Fire2D пока использует
@@ -42,6 +49,10 @@ public:
 
     void Render(Graphics::RenderContext& ctx) override {
         if (!IsEnabled() || !canvas) return;
+        // Overlay-слой + порядок между Canvas'ами (Canvas::sortOrder).
+        // Обновляем каждый кадр: sortOrder может поменяться в рантайме.
+        sortingLayer = kUiOverlaySortingLayer;
+        sortingOrder = canvas->sortOrder;
         // UI меняет MainCamera + рисует своими батчами - дренить мировые
         // батчи (sprites/lines) перед swap'ом камеры.
         ctx.FlushBatches();
@@ -74,6 +85,9 @@ void Canvas::OnInit() {
     // (в т.ч. свой же дисплей RT) в свой проход. Дефолтная маска включает UI ->
     // на экране всё как прежде; отличается только у камеры, снявшей бит UI.
     r->renderLayer = RenderLayerMask::kUI;
+    // Overlay поверх ВСЕХ игровых sortingLayer (0..N) + порядок между Canvas'ами.
+    r->sortingLayer = kUiOverlaySortingLayer;
+    r->sortingOrder = sortOrder;
 }
 
 Rect Canvas::ReferenceRect() const {
