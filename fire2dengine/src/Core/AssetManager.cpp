@@ -1,6 +1,7 @@
 #include "Fire2D/Core/AssetManager.h"
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Core/Log.h"
+#include "Fire2D/IO/DirMount.h"
 #include "Fire2D/IO/FileSystem.h"
 #include "Fire2D/IO/ManifestLoader.h"
 #include "Fire2D/IO/Sprite/Fspr.h"
@@ -561,6 +562,15 @@ bool MountFres(const std::string& fresPath) {
 
 void UnmountAllFres() {
     IO::FileSystem::Instance().UnmountAll();
+}
+
+IO::IMount* MountDirectory(const std::string& dirPath, bool front) {
+    return IO::FileSystem::Instance().Mount(
+        std::make_unique<IO::DirMount>(std::filesystem::path(dirPath)), front);
+}
+
+bool Unmount(IO::IMount* mount) {
+    return IO::FileSystem::Instance().Unmount(mount);
 }
 
 uint32_t PreloadManifest(const std::string& uri, std::string_view groupFilter) {

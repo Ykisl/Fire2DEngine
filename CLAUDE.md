@@ -1134,6 +1134,31 @@ VFS (mounted .fres), при промахе fallback на `std::ifstream(path)`. 
 - если URI начинается с `fres://` - только VFS (нет disk-fallback)
 - если URI без префикса - пробуется и VFS (как logical path), и disk
 
+### Mount'ы: порядок, папка-overlay (`IO::DirMount`)
+
+Mount'ы ищутся по порядку, первый найденный ключ побеждает. `MountFres` и
+`Mount(m)` - в конец, `Mount(m, /*front*/ true)` - в начало (поверх паков).
+
+```cpp
+// Папка на диске поверх .fres (dev-overlay: свежий экспорт без пересборки пака).
+IO::IMount* overlay = Assets::MountDirectory(tmpExportDir, /*front*/ true);
+// ... fres://levels/a.bgl теперь читается из tmpExportDir/levels/a.bgl
+Assets::Unmount(overlay);
+
+// Свой backend: IO::FileSystem::Instance().Mount(std::make_unique<MyMount>(), front);
+```
+
+`DirMount`: `fres://<path>` → `<root>/<path>`. Ключи cooked-ассетов в .fres
+БЕЗ расширения (STRIP_EXT pack'а), поэтому при промахе точного пути DirMount
+дописывает расширения по порядку: `.fnt .ftex .fam .fsa .fgs .fspr .fsnd`,
+потом `.png .jpg .jpeg .tga .bmp` - `fres://tiles_atlas` найдёт и
+`tiles_atlas.ftex`, и сырой `tiles_atlas.png` (`Texture::FromMemory` декодирует
+оба). `..` за root и абсолютные пути отвергаются; чтение с диска на каждый
+запрос (без кэша файлов). Кэш AssetManager mount/unmount НЕ сбрасывает:
+живые ассеты остаются прежними - для перезагрузки отпусти shared_ptr'ы (weak-кэш
+протухнет). FileSystem потокобезопасна: чтение под shared-локом, Mount/Unmount -
+под эксклюзивным (можно звать при живых worker'ах AsyncManifestLoader).
+
 ---
 
 ## ProjectSettings + пути ФС (Unity Application.*Path-аналог)

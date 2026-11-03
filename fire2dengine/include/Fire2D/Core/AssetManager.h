@@ -19,6 +19,8 @@
 
 namespace Fire2D {
 
+namespace IO { class IMount; }
+
 // AssetManager - кэш ассетов с weak-ссылками.
 //
 // Логика: пользователи получают shared_ptr<Texture>. Менеджер хранит weak_ptr
@@ -258,6 +260,16 @@ FIRE2D_EXPORT const Graphics::AtlasSprite* GetSprite(std::string_view name);
 // Mount'ы ищутся в порядке добавления.
 FIRE2D_EXPORT bool MountFres(const std::string& fresPath);
 FIRE2D_EXPORT void UnmountAllFres();
+
+// Подмонтировать папку на диске (IO::DirMount): "fres://<path>" →
+// <dirPath>/<path>, ключи cooked-ассетов без расширения находят и сырые .png.
+// front = true - поверх уже смонтированных паков (dev-overlay: свежий экспорт
+// без пересборки .fres). Возвращает ключ для Unmount; кэш AssetManager не
+// сбрасывается - уже загруженные (живые) ассеты остаются прежними.
+FIRE2D_EXPORT IO::IMount* MountDirectory(const std::string& dirPath, bool front = false);
+
+// Снять mount, полученный из MountDirectory. false - такого нет.
+FIRE2D_EXPORT bool Unmount(IO::IMount* mount);
 
 // --- Manifest preload -------------------------------------------------------
 // Загружает все ассеты из .manifest blob'а в AssetManager-кэш. Удобный

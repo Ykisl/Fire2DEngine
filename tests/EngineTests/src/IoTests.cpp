@@ -1,14 +1,20 @@
 // IO: Crc32 (golden + streaming) + .ftex F2DT decode (DecodeFromMemory CPU half)
-// + FlipPixelsY. Blob'ы собираются через packed-структуры (byte-exact).
+// + FlipPixelsY + DirMount / FileSystem::Mount (порядок, overlay, Unmount).
+// Blob'ы собираются через packed-структуры (byte-exact).
 #include "TestHarness.h"
 #include "Suites.h"
 #include <Fire2D/IO/Crc32.h>
+#include <Fire2D/IO/DirMount.h>
+#include <Fire2D/IO/FileSystem.h>
 #include <Fire2D/IO/Image/PngDecode.h>
 #include <Fire2D/IO/Texture/Texture.h>
 #include <Fire2D/Graphics/Texture.h>
 #include <Fire2D/RHI/RHITypes.h>
 
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
 #include <vector>
 #include <cstdint>
 
@@ -34,6 +40,16 @@ std::vector<uint8_t> BuildFtex(uint32_t w, uint32_t h, IO::TextureFormat fmt,
     std::memcpy(blob.data(), &hd, sizeof(hd));
     if (!data.empty()) std::memcpy(blob.data() + sizeof(hd), data.data(), data.size());
     return blob;
+}
+
+void WriteText(const std::filesystem::path& p, const std::string& text) {
+    std::filesystem::create_directories(p.parent_path());
+    std::ofstream f(p, std::ios::binary | std::ios::trunc);
+    f << text;
+}
+
+std::string AsText(const std::vector<uint8_t>& bytes) {
+    return std::string(bytes.begin(), bytes.end());
 }
 }
 
@@ -161,4 +177,77 @@ void RunIoTests() {
         IO::FlipPixelsY(nullptr, 2, 2, 4);                 // must not crash
         CHECK(true);
     }
+
+    // ---------- DirMount ----------
+    namespace fs = std::filesystem;
+    const fs::path base = fs::temp_directory_path() / "fire2d_dirmount_test";
+    std::error_code ec;
+    fs::remove_all(base, ec);
+    const fs::path dirA = base / "a";
+    const fs::path dirB = base / "b";
+    WriteText(dirA / "plain.txt",          "plain");
+    WriteText(dirA / "sub" / "deep.bin",   "deep");
+    WriteText(dirA / "tiles_atlas.png",    "png-bytes");     // raw: ключ без расширения
+    WriteText(dirA / "cooked.ftex",        "ftex-bytes");    // cooked побеждает raw
+    WriteText(dirA / "cooked.png",         "png-bytes");
+    WriteText(dirA / "lvl.v2.bgl",         "level");         // точный путь с точками
+    WriteText(base / "outside.txt",        "secret");        // за пределами root
+    WriteText(dirA / "dirmount_test" / "shared.txt", "from-a");
+    WriteText(dirB / "dirmount_test" / "shared.txt", "from-b");
+    WriteText(dirB / "dirmount_test" / "only_b.txt", "only-b");
+    {
+        IO::DirMount m(dirA);
+        std::vector<uint8_t> out;
+        CHECK(m.ReadAsset("plain.txt", out) && AsText(out) == "plain");
+        CHECK(m.ReadAsset("sub/deep.bin", out) && AsText(out) == "deep");
+        CHECK(m.ReadAsset("tiles_atlas", out) && AsText(out) == "png-bytes");
+        CHECK(m.ReadAsset("cooked", out) && AsText(out) == "ftex-bytes");
+        CHECK(m.ReadAsset("lvl.v2.bgl", out) && AsText(out) == "level");
+        CHECK(m.ReadAsset("./sub/../plain.txt", out) && AsText(out) == "plain");
+        CHECK(!m.ReadAsset("missing", out));
+        CHECK(!m.ReadAsset("", out));
+        CHECK(!m.ReadAsset("sub", out));                      // папка - не ассет
+        CHECK(!m.ReadAsset("../outside.txt", out));           // за root - нельзя
+        CHECK(!m.ReadAsset("sub/../../outside.txt", out));
+        CHECK(!m.ReadAsset((base / "outside.txt").string(), out));   // абсолютный
+        CHECK(m.Exists("tiles_atlas") && m.Exists("sub/deep.bin"));
+        CHECK(!m.Exists("missing") && !m.Exists("../outside.txt"));
+    }
+    {   // Свой список расширений: .png не в нём - ключ без расширения не находится.
+        IO::DirMount m(dirA, { ".ftex" });
+        std::vector<uint8_t> out;
+        CHECK(!m.ReadAsset("tiles_atlas", out));
+        CHECK(m.ReadAsset("cooked", out) && AsText(out) == "ftex-bytes");
+    }
+
+    // ---------- FileSystem::Mount / Unmount: порядок и overlay ----------
+    {
+        auto& vfs = IO::FileSystem::Instance();
+        std::vector<uint8_t> out;
+        CHECK(vfs.Mount(nullptr) == nullptr);
+
+        IO::IMount* back  = vfs.Mount(std::make_unique<IO::DirMount>(dirB));
+        CHECK(back != nullptr);
+        CHECK(vfs.ReadAsset("fres://dirmount_test/shared.txt", out) && AsText(out) == "from-b");
+
+        // В конец: уже смонтированный b по-прежнему первый.
+        IO::IMount* tail = vfs.Mount(std::make_unique<IO::DirMount>(dirA));
+        CHECK(vfs.ReadAsset("fres://dirmount_test/shared.txt", out) && AsText(out) == "from-b");
+        CHECK(vfs.Unmount(tail));
+
+        // В начало: overlay перекрывает одноимённый ключ, остальное - из b.
+        IO::IMount* front = vfs.Mount(std::make_unique<IO::DirMount>(dirA), true);
+        CHECK(vfs.ReadAsset("fres://dirmount_test/shared.txt", out) && AsText(out) == "from-a");
+        CHECK(vfs.ReadAsset("dirmount_test/only_b.txt", out) && AsText(out) == "only-b");
+        CHECK(vfs.Exists("fres://tiles_atlas"));
+
+        CHECK(vfs.Unmount(front));
+        CHECK(!vfs.Unmount(front));                            // уже снят
+        CHECK(vfs.ReadAsset("fres://dirmount_test/shared.txt", out) && AsText(out) == "from-b");
+        CHECK(!vfs.Exists("fres://tiles_atlas"));
+
+        CHECK(vfs.Unmount(back));
+        CHECK(!vfs.ReadAsset("fres://dirmount_test/shared.txt", out));
+    }
+    fs::remove_all(base, ec);
 }

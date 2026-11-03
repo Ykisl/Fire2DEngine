@@ -100,6 +100,7 @@ set(FIRE2D_SOURCES
     src/Physics/UniformGrid.cpp
     src/Physics/Body2D.cpp
     src/Physics/Rigidbody2D.cpp
+    src/IO/DirMount.cpp
     src/IO/FileSystem.cpp
     src/IO/FresMount.cpp
     src/IO/FpckReader.cpp
