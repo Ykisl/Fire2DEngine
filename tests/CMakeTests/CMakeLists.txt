@@ -12,6 +12,8 @@
 #   2. _fire2d_check_already_registered — dedup-guard semantics
 #   3. .meta pack mode validation (cook|raw|skip)
 #   4. FIRE2D_ASSETS_HANDLED gating в fire2d_add_pack default EXCLUDE_EXT
+#   5. fire2d_add_textures дважды для одного TARGET (разные SOURCE_DIR) -
+#      уникальные helper-target'ы, оба набора .ftex в FIRE2D_PACK_DEPS
 #
 # Не покрывает (out of scope для CMake-script-level tests):
 #   - Реальное cooking (требует Fire2DTexc/Atlasc/etc binary) - покрыто
@@ -247,6 +249,45 @@ foreach(_m IN LISTS _invalid_modes)
     endif()
     math(EXPR _FIRE2D_TEST_COUNT "${_FIRE2D_TEST_COUNT} + 1")
 endforeach()
+
+# ============================================================================
+# 5. fire2d_add_textures: несколько вызовов для одного TARGET
+# ============================================================================
+# Раньше helper-target назывался фиксированно <TARGET>_Textures → второй
+# вызов (например, выход редактора + собственные текстуры игры) валил
+# configure на CMP0002. Только регистрация (custom_command'ы не собираются:
+# фиктивный target не в ALL), Fire2DTexc-бинарь не нужен.
+if(TARGET Fire2DTexc)
+    set(_tex_a "${_TEST_TMP}/tex_a")
+    set(_tex_b "${_TEST_TMP}/tex_b/ui")
+    file(WRITE "${_tex_a}/one.png" "fake")
+    file(WRITE "${_tex_b}/two.png" "fake")
+    add_custom_target(_f2d_test_multi_tex)
+    fire2d_add_textures(TARGET _f2d_test_multi_tex SOURCE_DIR "${_tex_a}"
+                        OUTPUT_DIR "${_TEST_TMP}/tex_out")
+    fire2d_add_textures(TARGET _f2d_test_multi_tex SOURCE_DIR "${_TEST_TMP}/tex_b"
+                        OUTPUT_DIR "${_TEST_TMP}/tex_out")
+
+    set(_result FALSE)
+    if(TARGET _f2d_test_multi_tex_Textures)
+        set(_result TRUE)
+    endif()
+    _fire2d_test_assert_true(${_result} "multi-tex: first call keeps <TARGET>_Textures")
+
+    set(_result FALSE)
+    if(TARGET _f2d_test_multi_tex_Textures2)
+        set(_result TRUE)
+    endif()
+    _fire2d_test_assert_true(${_result} "multi-tex: second call gets <TARGET>_Textures2")
+
+    get_property(_deps TARGET _f2d_test_multi_tex PROPERTY FIRE2D_PACK_DEPS)
+    set(_result FALSE)
+    if("${_TEST_TMP}/tex_out/one.ftex" IN_LIST _deps AND
+       "${_TEST_TMP}/tex_out/ui/two.ftex" IN_LIST _deps)
+        set(_result TRUE)
+    endif()
+    _fire2d_test_assert_true(${_result} "multi-tex: both calls' .ftex in pack deps (keys relative to own SOURCE_DIR)")
+endif()
 
 # ============================================================================
 # Cleanup + report

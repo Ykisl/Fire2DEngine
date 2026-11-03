@@ -23,6 +23,11 @@
 # Custom target <TARGET>_Textures зависит от всех .ftex'ов и attached
 # к <TARGET> через add_dependencies.
 #
+# Можно звать НЕСКОЛЬКО раз для одного TARGET (разные SOURCE_DIR - например,
+# выход редактора уровней и собственные текстуры игры): ключ = relpath от
+# СВОЕГО SOURCE_DIR. Helper-target первого вызова - <TARGET>_Textures,
+# следующих - <TARGET>_Textures2, _Textures3, ...
+#
 # Затем fire2d_add_pack(SOURCES SOURCE_DIR cooked-dir) подхватит .ftex
 # из cooked-dir и упакует в .fres (с автоматическим STRIP_EXT .ftex).
 
@@ -194,7 +199,20 @@ function(fire2d_add_textures)
     endforeach()
 
     if(_all_texture_outputs)
+        # Имя helper-target'а уникально на КАЖДЫЙ вызов: раньше оно было
+        # фиксированным, и второй fire2d_add_textures для того же TARGET
+        # падал на configure (CMP0002, target уже существует). Первый вызов
+        # сохраняет прежнее имя - внешние ссылки на <TARGET>_Textures живы.
+        get_property(_calls TARGET ${FT_TARGET} PROPERTY FIRE2D_TEXTURES_CALLS)
+        if(NOT _calls)
+            set(_calls 0)
+        endif()
+        math(EXPR _calls "${_calls} + 1")
+        set_property(TARGET ${FT_TARGET} PROPERTY FIRE2D_TEXTURES_CALLS ${_calls})
         set(_helper "${FT_TARGET}_Textures")
+        if(_calls GREATER 1)
+            set(_helper "${FT_TARGET}_Textures${_calls}")
+        endif()
         add_custom_target(${_helper} DEPENDS ${_all_texture_outputs})
         add_dependencies(${FT_TARGET} ${_helper})
         set_property(TARGET ${FT_TARGET} APPEND
