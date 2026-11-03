@@ -43,6 +43,7 @@ void AudioSource::Play() {
         m_Voice->Restart();
         m_Voice->SetPaused(false);
         m_Voice->SetLoop(loop);
+        m_Voice->SetPitch(pitch);
         m_Voice->volume = mute ? 0.0f : volume;
         m_Voice->bus    = outputBus;
         FillSpatial(*m_Voice);
@@ -51,13 +52,22 @@ void AudioSource::Play() {
 
     m_Voice = std::make_shared<OneShotVoice>(clip, mute ? 0.0f : volume, eng->SampleRate());
     m_Voice->SetLoop(loop);
+    m_Voice->SetPitch(pitch);
     m_Voice->bus = outputBus;
     FillSpatial(*m_Voice);
     eng->AddSource(m_Voice);
 }
 
-void AudioSource::Stop() {
+void AudioSource::Stop(float fadeOutSeconds) {
     auto* eng = Audio::Current();
+    if (m_Voice && fadeOutSeconds > 0.0f) {
+        // Догорает сам: в список one-shot'ов (снимется по IsFinished, а на
+        // teardown компонента - detach), primary освобождается под новый Play.
+        m_Voice->Stop(fadeOutSeconds);
+        m_OneShots.push_back(std::move(m_Voice));
+        m_Voice.reset();
+        return;
+    }
     if (m_Voice) {
         m_Voice->Stop();
         if (eng) eng->RemoveSource(m_Voice.get());
@@ -69,12 +79,20 @@ void AudioSource::Pause()   { if (m_Voice) m_Voice->SetPaused(true); }
 void AudioSource::UnPause() { if (m_Voice) m_Voice->SetPaused(false); }
 
 AudioHandle AudioSource::PlayOneShot(std::shared_ptr<AudioClip> c, float volumeScale) {
+    AudioPlayParams p;
+    p.volume = volumeScale;
+    return PlayOneShot(std::move(c), p);
+}
+
+AudioHandle AudioSource::PlayOneShot(std::shared_ptr<AudioClip> c, const AudioPlayParams& params) {
     auto* eng = Audio::Current();
     if (!eng || !c) return {};
     WarnUnsupportedOnce();
-    auto v = std::make_shared<OneShotVoice>(std::move(c), (mute ? 0.0f : volume) * volumeScale,
-                                            eng->SampleRate());
-    v->bus = outputBus;
+    auto v = eng->CreateVoice(std::move(c), params);
+    if (!v) return {};                // лимит экземпляров / кулдаун
+    v->volume *= mute ? 0.0f : volume;
+    v->SetPitch(v->Pitch() * pitch);
+    if (!params.bus) v->bus = outputBus;
     FillSpatial(*v);                 // снимок текущей позы source'а
     std::weak_ptr<OneShotVoice> w = v;
     m_OneShots.push_back(v);          // трекаем -> detach на teardown
@@ -109,6 +127,7 @@ void AudioSource::OnLateUpdate(float) {
     if (m_Voice) {
         m_Voice->volume = mute ? 0.0f : volume;
         m_Voice->bus    = outputBus;
+        if (m_Voice->Pitch() != pitch) m_Voice->SetPitch(pitch);
         FillSpatial(*m_Voice);
     }
 }
@@ -133,8 +152,8 @@ AudioSource::~AudioSource()     { DetachAll(); }
 
 void AudioSource::WarnUnsupportedOnce() {
     if (m_Warned) return;
-    if (pitch != 1.0f || dopplerLevel != 0.0f || spread != 0.0f) {
-        FIRE2D_WARN("AudioSource: pitch/dopplerLevel/spread require the Phase-2 resampler "
+    if (dopplerLevel != 0.0f || spread != 0.0f) {
+        FIRE2D_WARN("AudioSource: dopplerLevel/spread are not implemented yet "
                     "and are ignored in this build");
         m_Warned = true;
     }

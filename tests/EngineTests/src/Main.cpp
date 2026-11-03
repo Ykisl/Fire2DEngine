@@ -54,6 +54,7 @@ int main(int, char**) {
     RunAudioTests();
     RunAudioStreamTests();
     RunSoundAssetTests();
+    RunAudioPlayTests();
 
     std::printf("\n%s: %d/%d checks passed, %d failed\n",
                 Test::g_Failures ? "RESULT" : "ALL PASS",

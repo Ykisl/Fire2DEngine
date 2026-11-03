@@ -32,6 +32,7 @@ add_executable(TestEngine
     src/AudioTests.cpp
     src/AudioStreamTests.cpp
     src/SoundAssetTests.cpp
+    src/AudioPlayTests.cpp
 )
 target_include_directories(TestEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src

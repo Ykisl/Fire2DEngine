@@ -38,12 +38,15 @@ public:
     bool IsPlaying() const;   // жив И активен И не на паузе
 
     void Stop();
+    void Stop(float fadeOutSeconds);          // плавно в ноль, затем стоп
     void Pause();
     void UnPause();
     void  SetVolume(float volume);            // громкость этого звука (fade/ducking)
     float Volume() const;                     // 0, если голоса уже нет
     void  SetPosition(Math::Vec3 worldPos);   // двигать позиционный звук
 
+    void  SetPitch(float pitch);              // скорость: 2 - октава вверх (× pitch шины)
+    float Pitch() const;                      // 1, если голоса уже нет
     void  SetLoop(bool loop);                 // зациклить (уважает петлю клипа)
     bool  IsLoop() const;
     void  SetTime(float seconds);             // перемотка (позиция в клипе)

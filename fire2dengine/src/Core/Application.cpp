@@ -421,6 +421,7 @@ void Application::Frame() {
     // Tween advance - раньше Scene::Update, чтобы tweened-значения
     // (position/color/etc) были актуальны на момент пользовательских OnUpdate.
     Animation::TweenManager::Instance().Tick(dt);
+    m_Audio.Update();   // ядра ресемплера, заказанные миксом (pitch шин)
 
     // Фиксированный шаг - вызывает OnFixedUpdate у объектов 0..N раз за кадр.
     // Source of truth - Time::FixedDeltaTime() (Unity-style).

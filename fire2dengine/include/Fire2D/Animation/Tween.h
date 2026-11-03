@@ -80,6 +80,12 @@ FIRE2D_EXPORT TweenHandle Volume(const AudioHandle& sound,
 FIRE2D_EXPORT TweenHandle Volume(std::shared_ptr<AudioVoice> src,
                                   float targetVolume, float duration);
 
+// Pitch: высота/скорость конкретного звука (обороты мотора, разгон, slow-mo
+// одного эффекта). Доигравший голос -> apply no-op.
+//   Tween::Pitch(engine, 1.8f, 2.0f).SetEase(Easing::InOutSine);
+FIRE2D_EXPORT TweenHandle Pitch(const AudioHandle& sound,
+                                 float targetPitch, float duration);
+
 // MasterVolume - global volume через Audio::Current()->SetMasterVolume.
 // Если Audio::Current() == nullptr - apply no-op (tween естественно завершится).
 //

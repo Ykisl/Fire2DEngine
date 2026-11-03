@@ -286,6 +286,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Audio/AudioClip.h
     include/Fire2D/Audio/OneShotVoice.h
     include/Fire2D/Audio/AudioHandle.h
+    include/Fire2D/Audio/AudioPlayParams.h
     include/Fire2D/Audio/SoundFont.h
     include/Fire2D/Audio/MidiTrack.h
     include/Fire2D/Audio/Resampler.h

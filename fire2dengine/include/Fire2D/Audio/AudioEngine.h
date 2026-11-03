@@ -4,7 +4,9 @@
 #include "Fire2D/Audio/AudioVoice.h"
 #include "Fire2D/Audio/ListenerState.h"
 #include "Fire2D/Audio/AudioHandle.h"
+#include "Fire2D/Audio/AudioPlayParams.h"
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -18,6 +20,7 @@ namespace Fire2D {
 
 class AudioBus;
 class AudioClip;
+class OneShotVoice;
 struct ISpatializer;
 
 // AudioEngine - обёртка над miniaudio-устройством + миксер.
@@ -80,6 +83,35 @@ public:
     void StopAll();
     void StopAll(AudioBus* bus);   // только голоса, привязанные к этой шине
 
+    // --- Проигрывание с параметрами (pitch, разброс, задержка, фейд, лимиты) --
+    // Создать голос по AudioPlayParams, НЕ добавляя в микс (AudioSource и свои
+    // эмиттеры донастраивают и добавляют сами через AddSource). nullptr -
+    // отклонён лимитом экземпляров (RejectNew) или кулдауном клипа. Game-thread.
+    std::shared_ptr<OneShotVoice> CreateVoice(std::shared_ptr<AudioClip> clip,
+                                              const AudioPlayParams& params);
+
+    // 2D-звук по параметрам. Невалидный handle - отклонён лимитом/кулдауном.
+    AudioHandle Play(std::shared_ptr<AudioClip> clip, const AudioPlayParams& params);
+
+    // Позиционный (3D) звук по параметрам - как PlayClipAtPoint ниже.
+    AudioHandle PlayClipAtPoint(std::shared_ptr<AudioClip> clip, Math::Vec3 worldPos,
+                                const AudioPlayParams& params);
+
+    // DSP-часы: кадров, смикшированных с запуска (часы звуковой карты,
+    // монотонно). Основа задержек и PlayScheduled (AudioPlayParams::startDspTime).
+    uint64_t DspFrame() const { return m_DspFrame.load(std::memory_order_acquire); }
+    double   DspTime()  const {
+        return m_SampleRate ? static_cast<double>(DspFrame()) / m_SampleRate : 0.0;
+    }
+
+    // Game-thread, раз в кадр (зовёт Application): достроить ядра ресемплера,
+    // которые заказал микс (например, pitch шины ушёл в новый диапазон).
+    void Update();
+
+    // Сид разброса AudioPlayParams (volumeRandom/pitchRandom/randomStart) -
+    // воспроизводимость в тестах и реплеях.
+    void SetRandomSeed(uint64_t seed);
+
     // Одноразовое воспроизведение клипа - shortcut. Без bus = только master.
     // Возвращает AudioHandle (невладеющий) - можно остановить/изменить звук.
     AudioHandle PlayOneShot(std::shared_ptr<AudioClip> clip, float volume = 1.0f);
@@ -127,6 +159,21 @@ private:
     mutable std::mutex m_BusMutex;
     std::unordered_map<std::string, std::unique_ptr<AudioBus>> m_Buses;
 
+    // Лимиты экземпляров / кулдаун - по клипу (game-thread, CreateVoice).
+    struct ClipPlayState {
+        std::weak_ptr<AudioClip>                 clip;     // ключ - адрес; сверка от повторного адреса
+        std::vector<std::weak_ptr<OneShotVoice>> voices;   // живые экземпляры, по порядку старта
+        uint64_t lastStart = 0;
+        bool     hasStart  = false;
+    };
+    std::mutex m_PlayMutex;
+    std::unordered_map<const AudioClip*, ClipPlayState> m_ClipStates;
+    uint64_t m_Rng = 0x9E3779B97F4A7C15ull;
+    float Random01();          // [0, 1)
+    float RandomSigned();      // [-1, 1)
+
+    std::atomic<uint64_t> m_DspFrame{ 0 };
+
     uint32_t m_SampleRate   = 0;
     float    m_MasterVolume = 1.0f;
     bool     m_Initialized  = false;
@@ -151,6 +198,14 @@ FIRE2D_EXPORT AudioBus* GetBus(std::string_view name);
 // Engine-scoped позиционный one-shot (см. AudioEngine::PlayClipAtPoint).
 FIRE2D_EXPORT AudioHandle PlayClipAtPoint(std::shared_ptr<AudioClip> clip, Math::Vec3 worldPos,
                                           float volume = 1.0f);
+
+// С параметрами (pitch, разброс, задержка, фейд, лимиты) - см. AudioPlayParams.
+FIRE2D_EXPORT AudioHandle Play(std::shared_ptr<AudioClip> clip, const AudioPlayParams& params);
+FIRE2D_EXPORT AudioHandle PlayClipAtPoint(std::shared_ptr<AudioClip> clip, Math::Vec3 worldPos,
+                                          const AudioPlayParams& params);
+
+// DSP-часы текущего движка, секунды (0 - нет движка). Для startDspTime.
+FIRE2D_EXPORT double DspTime();
 
 // Жёсткий стоп всех голосов / голосов одной шины (явный, не авто на scene-swap).
 FIRE2D_EXPORT void StopAll();

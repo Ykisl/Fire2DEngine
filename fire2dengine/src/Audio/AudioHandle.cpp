@@ -16,6 +16,7 @@ bool AudioHandle::IsPlaying() const {
 }
 
 void AudioHandle::Stop()    { if (auto v = m_Voice.lock()) v->Stop(); }
+void AudioHandle::Stop(float fadeOutSeconds) { if (auto v = m_Voice.lock()) v->Stop(fadeOutSeconds); }
 void AudioHandle::Pause()   { if (auto v = m_Voice.lock()) v->SetPaused(true); }
 void AudioHandle::UnPause() { if (auto v = m_Voice.lock()) v->SetPaused(false); }
 
@@ -30,6 +31,13 @@ float AudioHandle::Volume() const {
 
 void AudioHandle::SetPosition(Math::Vec3 worldPos) {
     if (auto v = m_Voice.lock()) v->spatial.position = worldPos;
+}
+
+void AudioHandle::SetPitch(float pitch) { if (auto v = m_Voice.lock()) v->SetPitch(pitch); }
+
+float AudioHandle::Pitch() const {
+    auto v = m_Voice.lock();
+    return v ? v->Pitch() : 1.0f;
 }
 
 void AudioHandle::SetLoop(bool loop) { if (auto v = m_Voice.lock()) v->SetLoop(loop); }

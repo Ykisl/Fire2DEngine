@@ -248,11 +248,10 @@ void RunSoundAssetTests() {
         OneShotVoice v(clip, 1.0f, 48000);
         const auto out = RenderAll(v);
         const std::size_t frames = out.size() / 2;
-        CHECK_MSG(frames >= 4800 && frames <= 5100, "~2x frames + short kernel tail");
-        if (frames < 4801) std::printf("    resampled voice frames = %zu\n", frames);
+        CHECK_MSG(frames == 4800, "exactly 2x frames (output stops at the last real input frame)");
         CHECK(v.IsFinished());
         int crossings = 0;
-        if (frames >= 4801) {
+        if (frames >= 4800) {
         float peak = 0.0f;
         for (std::size_t i = 1; i < 4800; ++i) {
             if ((out[(i - 1) * 2] < 0.0f) != (out[i * 2] < 0.0f)) ++crossings;
@@ -414,7 +413,8 @@ void RunSoundAssetTests() {
 
             OneShotVoice r(b, 1.0f, 48000);                          // родная 22050 -> микс 48000
             const std::size_t rf = RenderAll(r).size() / 2;
-            CHECK_MSG(rf >= 19200 && rf <= 19500, "compressed clip resampled by the voice");
+            // 22050/48000 = 147/320 в double неточно - накопленная позиция даёт ±1 кадр
+            CHECK_MSG(rf >= 19199 && rf <= 19201, "compressed clip resampled by the voice (exact length)");
         }
     }
     // Streaming (Vorbis): голос декодирует .ogg сам, петля через seek Vorbis

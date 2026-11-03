@@ -36,4 +36,5 @@ void RunClipConventionTests(); // Mat4::Ortho/Perspective zeroToOne (GL [-1,1] v
 void RunRenderResolutionTests(); // ComputePresentViewport: Integer/Fit/Stretch present-rect + degenerate sizes
 void RunAudioTests();       // Spatial audio DSP: PanSpatializer pan/attenuation + offline-render (InitHeadless) blend/mono-downmix + OneShotVoice transport + RolloffCurve
 void RunAudioStreamTests(); // Resampler (DC/frequency/anti-aliasing/frame count) + AudioStream (priming, underrun, overflow, drift)
+void RunAudioPlayTests();   // pitch (voice/bus/live), Resampler kernel cache, AudioPlayParams (random/delay/scheduled/start/fades/limits/cooldown), audible Time, Tween::Pitch
 void RunSoundAssetTests();  // .fsnd: ParseFsnd + AudioClip decode (PCM16/QOA/Vorbis, rate at load, loop) + voice resample + Fire2DSoundc fixtures

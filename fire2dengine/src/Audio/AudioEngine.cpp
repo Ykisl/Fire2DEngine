@@ -3,12 +3,14 @@
 #include "Fire2D/Audio/AudioClip.h"
 #include "Fire2D/Audio/AudioHandle.h"
 #include "Fire2D/Audio/OneShotVoice.h"
+#include "Fire2D/Audio/Resampler.h"
 #include "Fire2D/Audio/Spatializer/PanSpatializer.h"
 #include "Fire2D/Core/Log.h"
 
 #include "miniaudio.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <memory>
 
@@ -118,11 +120,104 @@ std::size_t AudioEngine::SourceCount() const {
     return m_Sources.size();
 }
 
+namespace {
+constexpr float kStealFadeSeconds = 0.015f;   // вытесненный экземпляр гаснет без щелчка
+}
+
+float AudioEngine::Random01() {
+    // xorshift64* - быстрый, воспроизводимый по сиду.
+    m_Rng ^= m_Rng >> 12;
+    m_Rng ^= m_Rng << 25;
+    m_Rng ^= m_Rng >> 27;
+    const uint64_t r = m_Rng * 0x2545F4914F6CDD1Dull;
+    return static_cast<float>(r >> 40) / static_cast<float>(1u << 24);
+}
+
+float AudioEngine::RandomSigned() { return Random01() * 2.0f - 1.0f; }
+
+void AudioEngine::SetRandomSeed(uint64_t seed) {
+    std::lock_guard<std::mutex> lk(m_PlayMutex);
+    m_Rng = seed ? seed : 0x9E3779B97F4A7C15ull;
+}
+
+void AudioEngine::Update() {
+    Resampler::BuildRequestedKernels();
+}
+
+std::shared_ptr<OneShotVoice> AudioEngine::CreateVoice(std::shared_ptr<AudioClip> clip,
+                                                       const AudioPlayParams& p) {
+    if (!clip) return nullptr;
+    const double   rate = m_SampleRate ? m_SampleRate : (clip->sampleRate ? clip->sampleRate : 48000);
+    const uint64_t now  = DspFrame();
+    uint64_t start = 0;
+    if (p.startDspTime > 0.0) start = static_cast<uint64_t>(std::llround(p.startDspTime * rate));
+    else if (p.delay > 0.0f)  start = now + static_cast<uint64_t>(std::llround(p.delay * rate));
+    const uint64_t effStart = std::max(start, now);
+
+    std::lock_guard<std::mutex> lk(m_PlayMutex);
+
+    // Состояние клипа: живые экземпляры + последний старт.
+    ClipPlayState& st = m_ClipStates[clip.get()];
+    if (st.clip.lock() != clip) st = ClipPlayState{};   // новый клип на месте старого адреса
+    st.clip = clip;
+    st.voices.erase(std::remove_if(st.voices.begin(), st.voices.end(),
+                        [](const std::weak_ptr<OneShotVoice>& w) {
+                            auto v = w.lock();
+                            return !v || v->IsFinished();
+                        }),
+                    st.voices.end());
+
+    if (p.cooldown > 0.0f && st.hasStart &&
+        effStart < st.lastStart + static_cast<uint64_t>(std::llround(p.cooldown * rate)))
+        return nullptr;
+
+    if (p.maxInstances > 0 && static_cast<int>(st.voices.size()) >= p.maxInstances) {
+        if (p.steal == AudioStealMode::RejectNew) return nullptr;
+        while (static_cast<int>(st.voices.size()) >= p.maxInstances) {
+            if (auto old = st.voices.front().lock()) old->Stop(kStealFadeSeconds);
+            st.voices.erase(st.voices.begin());
+        }
+    }
+
+    const float volume = std::max(0.0f, p.volume * (1.0f + RandomSigned() * p.volumeRandom));
+    const float pitch  = p.pitch * (1.0f + RandomSigned() * p.pitchRandom);
+    auto v = std::make_shared<OneShotVoice>(clip, volume, m_SampleRate);
+    v->SetPitch(pitch);
+    v->SetLoop(p.loop);
+    v->SetFadeIn(p.fadeIn);
+    v->bus        = p.bus;
+    v->startFrame = start;
+    if (p.randomStart)
+        v->SeekFrame(static_cast<uint64_t>(Random01() * static_cast<float>(clip->LoopEndFrame())));
+    else if (p.startTime > 0.0f)
+        v->SeekFrame(static_cast<uint64_t>(std::llround(p.startTime * clip->sampleRate)));
+
+    st.voices.push_back(v);
+    st.lastStart = effStart;
+    st.hasStart  = true;
+
+    // Клипы, которых уже нет, - из таблицы (дёшево и редко).
+    if (m_ClipStates.size() > 256) {
+        for (auto it = m_ClipStates.begin(); it != m_ClipStates.end(); ) {
+            if (it->second.clip.expired()) it = m_ClipStates.erase(it);
+            else                           ++it;
+        }
+    }
+    return v;
+}
+
+AudioHandle AudioEngine::Play(std::shared_ptr<AudioClip> clip, const AudioPlayParams& params) {
+    auto v = CreateVoice(std::move(clip), params);
+    if (!v) return {};
+    std::weak_ptr<OneShotVoice> w = v;
+    AddSource(std::move(v));
+    return AudioHandle(w);
+}
+
 AudioHandle AudioEngine::PlayClipAtPoint(std::shared_ptr<AudioClip> clip, Math::Vec3 worldPos,
-                                         float volume, AudioBus* bus) {
-    if (!clip) return {};
-    auto v = std::make_shared<OneShotVoice>(std::move(clip), volume, m_SampleRate);
-    v->bus = bus;
+                                         const AudioPlayParams& params) {
+    auto v = CreateVoice(std::move(clip), params);
+    if (!v) return {};
     auto& sp = v->spatial;
     sp.spatializeEnabled = true;
     sp.spatialBlend      = 1.0f;        // полностью 3D
@@ -131,6 +226,14 @@ AudioHandle AudioEngine::PlayClipAtPoint(std::shared_ptr<AudioClip> clip, Math::
     std::weak_ptr<OneShotVoice> w = v;
     AddSource(std::move(v));
     return AudioHandle(w);
+}
+
+AudioHandle AudioEngine::PlayClipAtPoint(std::shared_ptr<AudioClip> clip, Math::Vec3 worldPos,
+                                         float volume, AudioBus* bus) {
+    AudioPlayParams p;
+    p.volume = volume;
+    p.bus    = bus;
+    return PlayClipAtPoint(std::move(clip), worldPos, p);
 }
 
 void AudioEngine::StopAll() {
@@ -147,20 +250,16 @@ void AudioEngine::StopAll(AudioBus* bus) {
 }
 
 AudioHandle AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, float volume) {
-    if (!clip) return {};
-    auto src = std::make_shared<OneShotVoice>(std::move(clip), volume, m_SampleRate);
-    std::weak_ptr<OneShotVoice> w = src;
-    AddSource(std::move(src));
-    return AudioHandle(w);
+    AudioPlayParams p;
+    p.volume = volume;
+    return Play(std::move(clip), p);
 }
 
 AudioHandle AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, AudioBus* bus, float volume) {
-    if (!clip) return {};
-    auto src = std::make_shared<OneShotVoice>(std::move(clip), volume, m_SampleRate);
-    src->bus = bus;
-    std::weak_ptr<OneShotVoice> w = src;
-    AddSource(std::move(src));
-    return AudioHandle(w);
+    AudioPlayParams p;
+    p.volume = volume;
+    p.bus    = bus;
+    return Play(std::move(clip), p);
 }
 
 AudioHandle AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, std::string_view busName, float volume) {
@@ -200,6 +299,7 @@ void AudioEngine::OnData(float* output, uint32_t frames) {
     // (audio-thread держит его весь микс; отдельный lock-free handoff не нужен).
     const ListenerState listener    = m_Listener;
     const ISpatializer* spatializer = m_Spatializer;
+    const uint64_t      blockStart  = m_DspFrame.load(std::memory_order_relaxed);
 
     // Рендерим и миксуем каждый источник.
     for (auto it = m_Sources.begin(); it != m_Sources.end(); ) {
@@ -207,10 +307,23 @@ void AudioEngine::OnData(float* output, uint32_t frames) {
         const float busVol = src->bus ? src->bus->volume : 1.0f;
         const float vol    = src->volume * busVol * m_MasterVolume;
 
+        // Запланированный старт: до него голос не рендерится, внутри блока -
+        // вступает с точностью до сэмпла.
+        uint32_t skip = 0;
+        if (src->startFrame > blockStart) {
+            const uint64_t wait = src->startFrame - blockStart;
+            if (wait >= frames) {
+                if (src->IsFinished()) it = m_Sources.erase(it);   // остановлен до старта
+                else                    ++it;
+                continue;
+            }
+            skip = static_cast<uint32_t>(wait);
+        }
+
         if (!src->spatial.spatializeEnabled || !spatializer) {
             // --- Legacy scalar-путь (байт-идентично прежнему миксу) ----------
-            uint32_t remaining = frames;
-            uint32_t outOffset = 0;
+            uint32_t remaining = frames - skip;
+            uint32_t outOffset = skip;
             while (remaining > 0) {
                 uint32_t chunk    = remaining > kChunk ? kChunk : remaining;
                 uint32_t rendered = src->Render(tmp, chunk);
@@ -244,8 +357,8 @@ void AudioEngine::OnData(float* output, uint32_t frames) {
             const float d3L = (t3L - r.g3L) * inv;
             const float d3R = (t3R - r.g3R) * inv;
 
-            uint32_t remaining = frames;
-            uint32_t outOffset = 0;
+            uint32_t remaining = frames - skip;
+            uint32_t outOffset = skip;
             while (remaining > 0) {
                 uint32_t chunk    = remaining > kChunk ? kChunk : remaining;
                 uint32_t rendered = src->Render(tmp, chunk);
@@ -269,6 +382,7 @@ void AudioEngine::OnData(float* output, uint32_t frames) {
         if (src->IsFinished()) it = m_Sources.erase(it);
         else                    ++it;
     }
+    m_DspFrame.store(blockStart + frames, std::memory_order_release);
 }
 
 // --- Глобальный доступ ------------------------------------------------------
@@ -300,6 +414,17 @@ AudioBus* GetBus(std::string_view name) {
 AudioHandle PlayClipAtPoint(std::shared_ptr<AudioClip> clip, Math::Vec3 worldPos, float volume) {
     return s_Current ? s_Current->PlayClipAtPoint(std::move(clip), worldPos, volume) : AudioHandle{};
 }
+
+AudioHandle Play(std::shared_ptr<AudioClip> clip, const AudioPlayParams& params) {
+    return s_Current ? s_Current->Play(std::move(clip), params) : AudioHandle{};
+}
+
+AudioHandle PlayClipAtPoint(std::shared_ptr<AudioClip> clip, Math::Vec3 worldPos,
+                            const AudioPlayParams& params) {
+    return s_Current ? s_Current->PlayClipAtPoint(std::move(clip), worldPos, params) : AudioHandle{};
+}
+
+double DspTime() { return s_Current ? s_Current->DspTime() : 0.0; }
 
 void StopAll()              { if (s_Current) s_Current->StopAll(); }
 void StopAll(AudioBus* bus) { if (s_Current) s_Current->StopAll(bus); }

@@ -207,6 +207,20 @@ TweenHandle Volume(const AudioHandle& sound, float target, float duration) {
     return TweenManager::Instance().Submit(std::move(impl));
 }
 
+TweenHandle Pitch(const AudioHandle& sound, float target, float duration) {
+    auto impl = MakeImpl(duration, nullptr);
+    auto lazy = MakeLazy<float>(*impl);
+    impl->apply = [h = AudioHandle(sound), lazy, target](float t) mutable {
+        if (!h.IsValid()) return;
+        if (!lazy->captured) {
+            lazy->value    = h.Pitch();
+            lazy->captured = true;
+        }
+        h.SetPitch(lazy->value + (target - lazy->value) * t);
+    };
+    return TweenManager::Instance().Submit(std::move(impl));
+}
+
 TweenHandle MasterVolume(float target, float duration) {
     auto impl = MakeImpl(duration, nullptr);
     auto lazy = MakeLazy<float>(*impl);

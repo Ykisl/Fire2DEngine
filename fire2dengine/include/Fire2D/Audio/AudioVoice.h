@@ -38,6 +38,12 @@ public:
     // Получить bus через Audio::GetBus("SFX") / AudioEngine::GetOrCreateBus.
     AudioBus* bus = nullptr;
 
+    // Запланированный старт: абсолютный DSP-кадр движка (AudioEngine::DspFrame),
+    // с которого голос звучит; 0 - сразу. Микс не рендерит голос до этого кадра
+    // и вступает с точностью до сэмпла внутри блока (Unity PlayScheduled).
+    // Ставится до AddSource.
+    uint64_t startFrame = 0;
+
     // Пространственные параметры. Пишет AudioSource-компонент из game-thread'а,
     // читает спатилайзер в OnData (audio-thread). spatial.spatializeEnabled =
     // false (дефолт) -> legacy scalar-путь: MidiTrack/SoundFont/AudioStream и

@@ -89,7 +89,8 @@ sr->outputBus    = Audio::GetBus("SFX");
 | `minDistance` / `maxDistance` | 1 / 500 | окно затухания |
 | `rolloffMode` (+`customRolloff`) | Logarithmic | Log / Linear / Custom |
 | `outputBus` | null=master | mixer-шина |
-| `pitch` / `dopplerLevel` / `spread` | 1 / 0 / 0 | **Phase-2** (warn-once при != дефолт) |
+| `pitch` | 1 | скорость/высота (× pitch шины), можно менять каждый кадр |
+| `dopplerLevel` / `spread` | 0 / 0 | **Phase-2** (warn-once при != дефолт) |
 
 Каждый кадр (`OnLateUpdate`) пушит мировую позицию + spatial-параметры + scalar
 volume в свой voice. `PlayOneShot(clip)` слоит транзиент поверх primary'а
@@ -196,14 +197,14 @@ if (cancelled) h.Stop();    // оборвать ИМЕННО его
 
 | MVP (готово) | Phase-2 (нужен ресемплер / доп. DSP) |
 |---|---|
-| 2D/3D blend + equal-power пан + затухание | `pitch` != 1 (resample) |
+| 2D/3D blend + equal-power пан + затухание | (pitch - сделан: голос + шина + AudioPlayParams) |
 | Log/Linear/Custom rolloff | `dopplerLevel` (relative-velocity pitch) |
 | mono-downmix + gain-ramp | `spread` стерео-конус |
 | AudioListener + AudioSource + транспорт | HRTF-спатилайзер (тот же seam) |
 | PlayClipAtPoint / StopAll / AudioHandle | стрим с диска + декод на рабочем потоке |
 | спатиализация любого AudioClip (в т.ч. музыки) | |
 
-Phase-2-инертные поля (`pitch`/`dopplerLevel`/`spread`) при != дефолт ->
+Phase-2-инертные поля (`dopplerLevel`/`spread`) при != дефолт ->
 **warn-once** (no silent footgun).
 
 ---

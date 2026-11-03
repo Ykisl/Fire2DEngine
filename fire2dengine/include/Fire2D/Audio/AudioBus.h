@@ -24,10 +24,18 @@ public:
     float Volume() const     { return volume; }
     void  SetVolume(float v) { volume = v; }
 
+    float Pitch() const      { return pitch; }
+    void  SetPitch(float p)  { pitch = p; }
+
     // Прямой доступ - симметрично AudioVoice::volume. Audio-thread читает
     // без блокировки; на современных архитектурах aligned-float не tear'ает
     // (тот же паттерн что и AudioEngine::m_MasterVolume).
     float volume = 1.0f;
+
+    // Множитель скорости всех клипов шины (OneShotVoice: pitch голоса ×
+    // pitch шины). Slow-mo одной строкой: Audio::GetBus("SFX")->pitch = timeScale.
+    // Голоса других типов (SoundFont, AudioStream) его не трогают.
+    float pitch = 1.0f;
 
 private:
     std::string m_Name;

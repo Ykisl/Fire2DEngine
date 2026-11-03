@@ -1994,6 +1994,7 @@ Audio:
   Идиомы: fade-in BGM, ducking под диалог, crossfade двух треков (см. Tween.h).
 - `Volume(shared_ptr<AudioVoice>, target, dur)` - то же для своих голосов
   (SoundFont, AudioStream); держит weak_ptr.
+- `Pitch(AudioHandle, target, dur)` - высота/скорость звука (разгон мотора).
 - `MasterVolume(target, dur)` - global через `Audio::Current()->SetMasterVolume`.
   Pause-menu fade-to-silence / game-over.
 
@@ -2726,6 +2727,44 @@ Tween::Volume(bgm, 0.0f, 1.5f).OnComplete([bgm]() mutable { bgm.Stop(); });   //
 float len = track->Length();                     // длина, секунды
 ```
 
+### Pitch, AudioPlayParams, фейды, лимиты
+
+```cpp
+// Одна структура параметров на все пути: Audio::Play / Audio::PlayClipAtPoint /
+// AudioSource::PlayOneShot (все поля опциональны, см. Audio/AudioPlayParams.h).
+AudioPlayParams p;
+p.bus          = Audio::GetBus("SFX");
+p.pitchRandom  = 0.06f;      // ± доля: каждый шаг/выстрел чуть другой (нет "пулемёта")
+p.volumeRandom = 0.1f;
+p.maxInstances = 3;          // 30 монет за кадр -> 3 чистых звона (лишние вытесняются)
+p.steal        = AudioStealMode::StopOldest;   // или RejectNew - новый не играет
+p.cooldown     = 0.05f;      // мин. интервал между стартами клипа
+Audio::Play(footstep, p);                       // 2D
+Audio::PlayClipAtPoint(shot, pos, p);           // 3D
+// Прочее: pitch, delay (сек, точно до сэмпла), startDspTime (PlayScheduled по
+// Audio::DspTime()), startTime / randomStart (эмбиент-петли не в унисон),
+// fadeIn, loop. Отклонён лимитом/кулдауном -> невалидный AudioHandle.
+
+// Pitch = множитель скорости (Unity): 2 - октава вверх и вдвое быстрее.
+src->pitch = 1.0f + rpm * 0.002f;               // AudioSource: можно каждый кадр
+h.SetPitch(1.5f);                               // конкретный звук
+Tween::Pitch(h, 2.0f, 1.0f);                    // разгон
+Audio::GetBus("SFX")->pitch = timeScale;        // slow-mo всей шины одной строкой
+// Итог = pitch голоса × pitch шины; clamp голоса [0.05, 8].
+
+h.Stop(0.2f);  src->Stop(0.2f);                 // плавно в ноль - без щелчка у лупов
+double t = Audio::DspTime();                    // DSP-часы (кадры микса / частота)
+```
+
+- Все клипы идут через sinc-ресемплер голоса (частота клипа ≠ микса, pitch,
+  шина); при скорости 1 отсчёты проходят без фильтра - pitch меняется на лету
+  без щелчков, длина вывода точная (ровно до последнего кадра клипа).
+- `AudioHandle::Time()` / `AudioSource::Time()` - то, что **слышно** (за вычетом
+  буфера ресемплера), с учётом петли - для ритм-синхронизации.
+- Лимиты/кулдаун считаются по клипу на весь движок; вытесненный экземпляр гаснет
+  за 15 мс. Разброс воспроизводим: `AudioEngine::SetRandomSeed`.
+- Pitch шины влияет на голоса клипов (OneShotVoice), не на SoundFont/AudioStream.
+
 ### Управление через Application
 
 ```cpp
@@ -2788,8 +2827,16 @@ uint32_t made = rs.Process(in, inFrames, used, out, outCapacity);  // used вх�
 - Sinc: windowed-sinc (Кайзер, beta 8, ~-80 dB), полифазная таблица 256 фаз с
   линейной интерполяцией; срез 0.94 от меньшего Найквиста (при понижении частоты это
   анти-алиасинг); ширина ядра растёт при сильном понижении (до 128 отсчётов).
-- `Process` не аллоцирует; `SetRatio` перестраивает ядро только при изменении среза
-  > 2% (мелкая подстройка дрейфа - бесплатна, её можно звать из Render).
+- **Ядра общие и неизменяемые** - по корзинам полосы среза с шагом 1/8 октавы
+  (полоса корзины не шире нужной: без алиасинга, уже максимум на ~9%), строятся
+  один раз на процесс. `SetRatio` строит недостающее (не для audio-thread'а);
+  `SetRatioRealtime` - для audio-thread'а: ничего не строит, при промахе берёт
+  ближайшее более узкое готовое и заказывает нужное (строит
+  `Resampler::BuildRequestedKernels`, его зовёт `AudioEngine::Update` раз в кадр).
+  `Resampler::PrepareRatio(r)` - построить заранее. Окно держит историю под самое
+  широкое ядро - смена ядра на лету без щелчка. `Process` не аллоцирует.
+- ratio 1 на целой позиции - отсчёты как есть (без фильтра, та же задержка).
+- `InputPosition()` - позиция входа следующего выходного кадра (точная длина/время).
 - Задержка ~ полуширины ядра входных кадров (первый выход совпадает по времени с первым входом).
 
 ### Spatial audio (AudioListener / AudioSource-компонент / AudioHandle)
@@ -2817,7 +2864,8 @@ uint32_t made = rs.Process(in, inFrames, used, out, outCapacity);  // used вх�
   ```
   `weak_ptr` -> не держит голос, не dangling'ует (доигравший -> тихий no-op),
   утечек/ручной очистки нет (владелец - движок, авто-cleanup на `IsFinished`).
-- **Phase-2** (warn-once при != дефолт): `pitch`/`dopplerLevel`/`spread`, HRTF.
+- **Phase-2** (warn-once при != дефолт): `dopplerLevel`/`spread`, HRTF. (`pitch`
+  работает - см. "Pitch, AudioPlayParams".)
   Музыка/радио в мире - обычный AudioClip (`load stream`) на AudioSource.
 
 ### Threading
@@ -2837,8 +2885,8 @@ uint32_t made = rs.Process(in, inFrames, used, out, outCapacity);  // used вх�
   декодер у сжатого) - диегетическая музыка через AudioSource работает
 - `Streaming` v1 = сжатый .fsnd в RAM (декод голосом на audio-thread'е); чтение
   с диска кусками + декод на рабочем потоке - следующий шаг (без перекука ассетов)
-- НЕ сделано: `pitch` != 1 / доплер / spread (ресемплер уже в голосе - частота
-  клипа != микса), HRTF/surround, DSP-эффекты (reverb/filter), Vorbis-энкодер в
+- НЕ сделано: доплер / spread, фильтры на голос (low/high-pass), HRTF/surround,
+  DSP-эффекты на шинах (reverb/limiter), Vorbis-энкодер в
   туле (сейчас vorbis = только .ogg как есть), SF2→SF3-запекание, .soundcue
 - Есть: .fsnd (PCM16/QOA/Vorbis, load types, петля), mixer-шины (AudioBus),
   2D/3D-spatial, AudioHandle (loop/seek/time), AudioStream (PCM от другого потока
@@ -3479,7 +3527,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Math**: Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, **Mathf**, **Vec2 Unity-API**
 - **AssetManager**: weak-ref кэш текстур/AudioClip/SoundFont, Assets:: глобальный доступ
 - **Физика**: Collider/CircleCollider/BoxCollider, PhysicsWorld (uniform-grid broadphase, auto cell size), `OnTrigger*`, `Raycast/RaycastAll`, `Raycast<T>/RaycastAll<T>`, `OverlapCircle/Box`, `RaycastHit::As<T>()`, `RaycastWhere` (с предикатом)
-- **Audio**: AudioEngine на miniaudio, AudioClip (Unity-style: PCM16/моно, петля, load types DecompressOnLoad/CompressedInMemory/Streaming; .fsnd или WAV/OGG/MP3/FLAC/procedural), OneShotVoice (transport loop/pause/seek, декодер сжатого клипа на голос, sinc-ресемплинг частоты клипа), SoundFont на TinySoundFont (live NoteOn/NoteOff, SF3), MidiTrack на TinyMidiLoader, AudioBus (шины). **Запечённый звук `.fsnd`** (Fire2DSoundc: PCM16/QOA/Vorbis-как-есть, mono/trim/resample/normalize, петля из WAV smpl / Ogg LOOPSTART; fire2d_add_assets + `.meta`). **Spatial audio** (docs/AudioSpatial.md): AudioListener + AudioSource-компонент (Unity-parity) + 2D/3D-спатиализация (equal-power пан + затухание + mono-downmix + gain-ramp, ISpatializer-seam под HRTF) + PlayClipAtPoint/StopAll + AudioHandle (управление конкретным one-shot'ом - выше Unity)
+- **Audio**: AudioEngine на miniaudio, AudioClip (Unity-style: PCM16/моно, петля, load types DecompressOnLoad/CompressedInMemory/Streaming; .fsnd или WAV/OGG/MP3/FLAC/procedural), OneShotVoice (transport loop/pause/seek, pitch, фейды, декодер сжатого клипа на голос, sinc-ресемплинг), AudioPlayParams (разброс pitch/громкости, задержка/PlayScheduled по DspTime, старт со смещения, фейд-ин, лимит экземпляров со вытеснением, кулдаун), pitch шины (slow-mo), SoundFont на TinySoundFont (live NoteOn/NoteOff, SF3), MidiTrack на TinyMidiLoader, AudioBus (шины). **Запечённый звук `.fsnd`** (Fire2DSoundc: PCM16/QOA/Vorbis-как-есть, mono/trim/resample/normalize, петля из WAV smpl / Ogg LOOPSTART; fire2d_add_assets + `.meta`). **Spatial audio** (docs/AudioSpatial.md): AudioListener + AudioSource-компонент (Unity-parity) + 2D/3D-спатиализация (equal-power пан + затухание + mono-downmix + gain-ramp, ISpatializer-seam под HRTF) + PlayClipAtPoint/StopAll + AudioHandle (управление конкретным one-shot'ом - выше Unity)
 - **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` - kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** - представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`). **Floor normal + maxFloorAngle**: `GetFloorNormal()/GetFloorAngle()` (настоящая нормаль опоры), `maxFloorAngle` (Godot floor_max_angle - круче лимита тело сползает). **Grid-DDA Raycast**: `Tilemap::RaycastGrid` (Amanatides-Woo, box + slope-клинья) - тайлы видны Physics::Raycast/RaycastAll через ICompositeCollider::RaycastNearest. **Ceiling/steep тайлы**: своды пещер (solid выше кромки, скольжение головой, верх свода - пол) + 63.4° slide-зоны (solid-интервалы граней через TileShape_EdgeSolidInterval - все фильтры швов category-aware). **Rigidbody2D vs tilemap**: Step narrowphase собирает пары динамических тел с composite (Circle через capsule-путь, Box/Polygon через `CollectConvexContacts` - per-tile SAT manifold с фильтром швов) - мячи катятся по склонам, ящики лежат/скользят, OnCollision* фаерятся. **One-way (jump-through) платформы**: `TileDef::oneWay` - solid только сверху (приземление/стояние авто по `oneWayRefBottom`, проход снизу/с боков, прозрачны для рейкастов); drop-through через `KinematicBody2D::DropThroughOneWay()` (таймер) + ручной `ignoreOneWay`
 - **CapsuleCollider + SweepCapsule**: vertical pill для platformer-персонажей - corner-climb, стабильное стояние на краю уступа (floor-вертикализация), sub-stepping против tunneling'а, jam-detection, ground probe (Unity isGrounded parity). KinematicBody2D авто-dispatch'ит shape → SweepCapsule/SweepAABB, единый PhysicsWorld путь (tilemap поле удалено)
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnDestroy / OnTrigger*. Рендер - **только** через Renderer-subclass и AddComponent (legacy `OnRender`/`OnPreRender` УДАЛЕНЫ из GameObject).
@@ -3504,6 +3552,6 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - Частицы как компонент (ParticleSystem)
 - `Scene::LoadFromFile` - парсер JSON/binary (сейчас заглушка)
 - Box2D (когда нужна полная физика)
-- Audio (Phase-2): `pitch` != 1 / доплер / spread (ресемплер в голосе уже есть), HRTF/surround, DSP-эффекты (reverb/filter), Streaming с диска (сейчас - сжатый .fsnd в RAM), Vorbis-энкодер в Fire2DSoundc, SF2→SF3-запекание, .soundcue (вариации), sample-accurate MIDI dispatch. (.fsnd, 2D/3D-spatial любых клипов, шины/ducking, AudioHandle, AudioStream + Resampler - СДЕЛАНО)
+- Audio (Phase-2): доплер / spread, фильтры на голос (low/high-pass), лимитер мастера, лимит/виртуализация голосов движка, HRTF/surround, DSP-эффекты (reverb/filter), Streaming с диска (сейчас - сжатый .fsnd в RAM), Vorbis-энкодер в Fire2DSoundc, SF2→SF3-запекание, .soundcue (вариации), sample-accurate MIDI dispatch. (.fsnd, pitch + AudioPlayParams, 2D/3D-spatial любых клипов, шины/ducking, AudioHandle, AudioStream + Resampler - СДЕЛАНО)
 - Tilemap: произвольные углы склонов / steep-ceiling (floor 45/22.5/63.4 и ceiling 45/22.5 есть), rotated/animated tiles, Tiled JSON loader
 - Шейдеры (мелочи): SubShader fallback по device caps, Material parameter blocks (для inspector'а), shader compile cache по hash, `.hlsli` deps в CMake build dependency graph

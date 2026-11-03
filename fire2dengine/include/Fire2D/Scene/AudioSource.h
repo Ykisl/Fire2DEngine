@@ -5,6 +5,7 @@
 #include "Fire2D/Audio/AudioRolloffMode.h"
 #include "Fire2D/Audio/RolloffCurve.h"
 #include "Fire2D/Audio/AudioHandle.h"
+#include "Fire2D/Audio/AudioPlayParams.h"
 
 #include <memory>
 #include <vector>
@@ -42,17 +43,23 @@ public:
     AudioRolloffMode rolloffMode = AudioRolloffMode::Logarithmic;
     RolloffCurve     customRolloff;       // если rolloffMode == Custom
 
-    // --- Phase-2 (нужен ресемплер; до тех пор инертны, warn-once при != дефолт) ---
-    float  pitch        = 1.0f;           // Unity default 1
+    // Скорость/высота (Unity pitch): 2 - октава вверх и вдвое быстрее. Можно
+    // менять каждый кадр (обороты мотора); итог = pitch × pitch шины.
+    float  pitch        = 1.0f;
+
+    // --- Phase-2 (пока инертны, warn-once при != дефолт) ---
     float  dopplerLevel = 0.0f;           // диверг. от Unity(1): 0=off до Phase-2
     float  spread       = 0.0f;           // 0..360
 
     // --- API (Unity) ---
     void  Play();
-    void  Stop();
+    void  Stop(float fadeOutSeconds = 0.0f);   // > 0 - плавно в ноль (без щелчка)
     void  Pause();
     void  UnPause();
     AudioHandle PlayOneShot(std::shared_ptr<AudioClip> c, float volumeScale = 1.0f);
+    // С параметрами (разброс, задержка, лимиты...). Громкость и pitch
+    // умножаются на поля компонента; шина - params.bus, иначе outputBus.
+    AudioHandle PlayOneShot(std::shared_ptr<AudioClip> c, const AudioPlayParams& params);
     bool  IsPlaying() const;
     void  SetTime(float seconds);
     float Time() const;
@@ -66,7 +73,7 @@ public:
 private:
     void FillSpatial(OneShotVoice& v) const;  // spatial-параметры из текущего состояния
     void DetachAll();                          // stop + RemoveSource всех голосов
-    void WarnUnsupportedOnce();                // pitch/doppler/spread != дефолт -> warn-once
+    void WarnUnsupportedOnce();                // doppler/spread != дефолт -> warn-once
 
     std::shared_ptr<OneShotVoice>              m_Voice;     // primary
     std::vector<std::shared_ptr<OneShotVoice>> m_OneShots;  // PlayOneShot extra (трекаем -> detach)

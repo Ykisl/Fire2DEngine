@@ -8,12 +8,15 @@
 // Звуки - запечённые .fsnd из assets/Sfx (Fire2DSoundc, см. CMakeLists + .meta):
 //   Hum  - .ogg, load compressed: Vorbis в RAM как есть, голос декодирует сам;
 //   Ping - .wav -> QOA, распакован при загрузке, тишина в начале срезана.
+// Гул меняет высоту со скоростью источника (AudioSource::pitch, как обороты).
 //
 // Управление:
 //   1 - spatialBlend 1.0 (3D: пан+затухание) <-> 0.0 (2D: центр, без позиции)
 //   2 - PlayClipAtPoint: позиционный one-shot на месте источника (engine-scoped,
-//       переживает эмиттер - Unity-идиома для звука взрыва/смерти)
+//       переживает эмиттер). Каждый звон чуть другой (pitchRandom), не больше
+//       3 сразу (maxInstances) - зажми клавишу/долби: не каша
 //   3 - StopAll (жёсткий стоп всех голосов)
+//   4 - slow-mo шины SFX (bus pitch 1 <-> 0.5): всё на шине - вдвое медленнее
 
 #include <Fire2D/Fire2D.h>
 
@@ -44,6 +47,7 @@ public:
         m_Audio->minDistance  = 1.0f;
         m_Audio->maxDistance  = 12.0f;
         m_Audio->rolloffMode  = AudioRolloffMode::Linear;  // для демо нагляднее
+        m_Audio->outputBus    = Audio::GetBus("SFX");
     }
 
     void OnStart() override {
@@ -56,6 +60,9 @@ public:
         const float x = std::sin(m_T * 0.8f) * 7.0f;
         const float y = std::cos(m_T * 0.5f) * 2.0f;
         transform.SetPosition(Vec2{ x, y });
+        // Быстрее летит - выше гудит (|vx| до 5.6 ед/с -> pitch 0.85..1.25).
+        const float speed = std::fabs(std::cos(m_T * 0.8f));
+        m_Audio->pitch = 0.85f + 0.4f * speed;
 
         if (Input::IsKeyPressed(Input::Key::Num1)) {
             m_3D = !m_3D;
@@ -64,12 +71,22 @@ public:
                         + (m_3D ? "1.0 (3D - пан + затухание)" : "0.0 (2D - центр)"));
         }
         if (Input::IsKeyPressed(Input::Key::Num2)) {
-            Audio::PlayClipAtPoint(m_Ping, transform.position(), 0.9f);
+            AudioPlayParams p;
+            p.volume       = 0.9f;
+            p.pitchRandom  = 0.08f;                  // каждый звон чуть другой
+            p.maxInstances = 3;                      // долбёжка клавиши - не каша
+            p.bus          = Audio::GetBus("SFX");
+            Audio::PlayClipAtPoint(m_Ping, transform.position(), p);
             FIRE2D_INFO("PlayClipAtPoint - позиционный one-shot (переживает эмиттер)");
         }
         if (Input::IsKeyPressed(Input::Key::Num3)) {
             Audio::StopAll();
             FIRE2D_INFO("StopAll");
+        }
+        if (Input::IsKeyPressed(Input::Key::Num4)) {
+            AudioBus* sfx = Audio::GetBus("SFX");
+            sfx->pitch = sfx->pitch == 1.0f ? 0.5f : 1.0f;
+            FIRE2D_INFO(sfx->pitch == 1.0f ? "SFX bus pitch 1.0" : "SFX bus pitch 0.5 (slow-mo)");
         }
 
         // Визуал: кольца min/max вокруг listener'а + луч к источнику.
@@ -108,7 +125,7 @@ public:
         Instantiate<ListenerMarker>();
         Instantiate<SoundSource>();
 
-        FIRE2D_INFO("AudioListenerDemo: 1 = 2D/3D, 2 = PlayClipAtPoint, 3 = StopAll");
+        FIRE2D_INFO("AudioListenerDemo: 1 = 2D/3D, 2 = PlayClipAtPoint, 3 = StopAll, 4 = slow-mo");
     }
 };
 

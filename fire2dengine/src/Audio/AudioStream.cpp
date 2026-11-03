@@ -37,6 +37,11 @@ AudioStream::AudioStream(const Desc& desc, uint32_t outputRate)
     m_Ring.assign(static_cast<std::size_t>(m_Capacity) * m_Channels, 0.0f);
 
     m_BaseRatio = static_cast<double>(m_SampleRate) / m_OutputRate;
+    // Ядра под базовое ratio и его дрейф строим здесь (game-thread): Render
+    // зовёт SetRatio на audio-thread'е, где ядра не строятся.
+    Resampler::PrepareRatio(m_BaseRatio * (1.0 - kMaxDrift));
+    Resampler::PrepareRatio(m_BaseRatio);
+    Resampler::PrepareRatio(m_BaseRatio * (1.0 + kMaxDrift));
     m_Resampler.SetRatio(m_BaseRatio);
     m_FillAvg = m_TargetFrames;
     if (m_Channels == 1) m_Scratch.resize(kScratchFrames);
@@ -100,7 +105,7 @@ uint32_t AudioStream::Render(float* out, uint32_t frames) {
         m_FillAvg += (fill - m_FillAvg) * alpha;
         const double err    = (m_FillAvg - m_TargetFrames) / m_TargetFrames;
         const double adjust = 1.0 + std::clamp(err * kDriftGain, -kMaxDrift, kMaxDrift);
-        m_Resampler.SetRatio(m_BaseRatio * adjust);
+        m_Resampler.SetRatioRealtime(m_BaseRatio * adjust);   // audio-thread: ядра не строим
         m_DriftPub.store(adjust, std::memory_order_relaxed);
         m_FillPub.store(m_FillAvg, std::memory_order_relaxed);
     }
