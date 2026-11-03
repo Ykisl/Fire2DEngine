@@ -15,7 +15,7 @@ class AudioClip;
 class AudioBus;
 class OneShotVoice;
 
-// AudioSource - Unity-parity компонент-эмиттер. Играет AudioClip (in-RAM) с
+// AudioSource - Unity-parity компонент-эмиттер. Играет AudioClip (любой load type) с
 // 2D/3D-пространственностью. Привязан к GameObject -> глохнет со сценой (через
 // OnDisable). Для звуков, переживающих эмиттер (взрыв на смерти объекта), -
 // engine-scoped Audio::PlayClipAtPoint.

@@ -53,6 +53,7 @@ int main(int, char**) {
     RunRenderResolutionTests();
     RunAudioTests();
     RunAudioStreamTests();
+    RunSoundAssetTests();
 
     std::printf("\n%s: %d/%d checks passed, %d failed\n",
                 Test::g_Failures ? "RESULT" : "ALL PASS",

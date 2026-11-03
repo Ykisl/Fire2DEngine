@@ -13,7 +13,7 @@ Fire2D/
 │   ├── include/Fire2D/
 │   │   ├── Audio/          # AudioEngine, AudioVoice, AudioClip, OneShotVoice,
 │   │   │                   # AudioStream (PCM от producer-потока), Resampler,
-│   │   │                   # Music, SoundFont (SF2), MidiTrack (MIDI),
+│   │   │                   # SoundFont (SF2/SF3), MidiTrack (MIDI),
 │   │   │                   # Spatializer/ (spatial DSP), AudioHandle.
 │   │   │                   # AudioListener/AudioSource-компонент - в Scene/.
 │   │   │                   # Полный spatial: docs/AudioSpatial.md
@@ -1277,8 +1277,9 @@ add_executable(DemoMyDemo src/Main.cpp)
 target_link_libraries(DemoMyDemo PRIVATE Fire2D::Engine)
 
 # Один scan-call закрывает все стандартные cookers (.shader, .font, .manifest,
-# .spriteatlas, .sprite, .png/.jpg/.tga/.bmp). Unknown extensions (.ogg/.wav/etc) —
-# auto-raw copy в library/. Per-file overrides через `<file>.meta` (см. ниже).
+# .spriteatlas, .sprite, .png/.jpg/.tga/.bmp, .wav/.ogg/.flac/.mp3 → .fsnd).
+# Unknown extensions (.sf2/.mid/.json/etc) — auto-raw copy в library/.
+# Per-file overrides через `<file>.meta` (см. ниже).
 fire2d_add_assets(TARGET     DemoMyDemo
                   SOURCE_DIR assets
                   [EXCLUDE   <regex>])   # relative-path regex skip
@@ -1294,6 +1295,10 @@ srgb     true
 
 // assets/Raw/Config.shader.meta — keep shader source as-is in bundle
 pack     raw       // cook (default) | raw (copy as-is) | skip (don't pack)
+
+// assets/Music/Stage1.ogg.meta — звук (полный список ключей - секция .fsnd)
+load       stream
+loop_start 12.48
 ```
 
 Файлы с `pack skip` полностью игнорируются. С `pack raw` копируются в `library/`
@@ -1337,7 +1342,8 @@ Explicit регистрирует свой input в `FIRE2D_REGISTERED_ASSETS`, 
 `SOURCES` принимает несколько папок - мерж по relative path. Дубликаты
 overlay'ятся (последний выигрывает) - позволяет cooked'у перекрывать source.
 
-**STRIP_EXT** в `fire2d_add_pack` по умолчанию = `.fnt .ftex` - cooked
+**STRIP_EXT** в `fire2d_add_pack` по умолчанию = `.fnt .ftex .fam .fsa .fgs
+.fspr .fsnd` - cooked
 artefacts хранятся в `.fres` БЕЗ расширения (Unity-style). Это значит:
 `assets/Sprites/Player.png` → `cooked/Sprites/Player.ftex` → entry в
 `.fres` = `Sprites/Player`, runtime пишет `Assets::LoadTexture("fres://Sprites/Player")`.
@@ -1358,7 +1364,7 @@ public:
 // Внутри сцены - URI без расширений (cooked stripped):
 auto tex  = Assets::LoadTexture("fres://Sprites/Player");   // .ftex
 auto font = Assets::LoadFont   ("fres://SegoeUI");          // .fnt
-auto clip = Assets::LoadAudioClip("fres://Audio/laser.ogg"); // .ogg (raw)
+auto clip = Assets::LoadAudioClip("fres://Audio/Laser");     // .fsnd
 ```
 
 ### Формат
@@ -1758,6 +1764,66 @@ Fire2DSpritec --input <file.sprite>
               [--verbose]
 ```
 
+### `.fsnd` - запечённый звук (Fire2DSoundc)
+
+Исходники `.wav/.ogg/.flac/.mp3` из `assets/` `fire2d_add_assets` автоматически
+пекёт в `.fsnd`: тул один раз декодирует, обрабатывает, кодирует и кладёт рядом
+всё, что рантайму нужно заранее (частота, каналы, длина, петля, способ загрузки).
+Runtime-URI без расширения: `assets/Sfx/Laser.wav` → `fres://Sfx/Laser`.
+
+```
+// assets/Sfx/Laser.wav.meta - все ключи опциональны
+codec       qoa        // pcm16 | qoa | vorbis   (default: vorbis для .ogg, иначе qoa)
+load        decompress // decompress | compressed | stream (default: <10с / <60с / длиннее)
+mono        true       // свести в моно (половина памяти; 3D-звук всё равно моно)
+sample_rate 22050      // ресемплинг (sinc движка)
+trim        true       // срезать тишину по краям (порог trim_db, default -60 dBFS)
+normalize   -1         // пик после обработки, dBFS
+loop_start  12.48      // петля в секундах; без них - из WAV smpl / Ogg LOOPSTART+LOOPLENGTH
+loop_end    40.0
+no_loop     true       // игнорировать петлю исходника
+```
+
+**Кодеки** (`IO::SoundCodec`): `pcm16` (1:1, UI-клики), `qoa` (Quite OK Audio,
+~5:1, 3.2 бит/сэмпл, декод копеечный, seek по кадрам - дефолт), `vorbis` (~10:1,
+stb_vorbis; v1 - только `.ogg`-исходник **как есть**, без перекодирования и потери
+поколения; обработка mono/trim/rate/normalize с vorbis - ошибка, бери qoa).
+
+**Способ загрузки** (`AudioClipLoadType`, Unity AudioClipLoadType):
+
+| load | В RAM | CPU при игре |
+|---|---|---|
+| `decompress` (DecompressOnLoad) | PCM16, в частоте микса | ноль |
+| `compressed` (CompressedInMemory) | сжатый .fsnd | декод на голос (родная частота + ресемплинг голосом) |
+| `stream` (Streaming) | v1 = как compressed | то же; чтение с диска кусками - позже, без перекука |
+
+**Петля**: интро + зацикленная часть (`AudioClip::loopStart/loopEnd`, кадры).
+Зацикленный голос с loopEnd прыгает на loopStart; без loop клип играет целиком.
+Тул читает петлю из WAV-чанка `smpl` и Ogg-тегов `LOOPSTART`/`LOOPLENGTH`/`LOOPEND`
+(RPG Maker), `.meta` перекрывает. Обрезка тишины сдвигает петлю, ресемплинг масштабирует.
+
+Обработка (порядок): mono → trim → sample_rate → normalize. CMake low-level:
+```cmake
+fire2d_add_sound (TARGET DemoX ASSET assets/Music/Stage1.ogg LOAD stream LOOP_START 12.48)
+fire2d_add_sounds(TARGET DemoX SOURCE_DIR assets/Sfx CODEC qoa MONO)   # опции ко всем
+# Опции: CODEC LOAD SAMPLE_RATE NORMALIZE TRIM_DB LOOP_START LOOP_END + флаги MONO TRIM NO_LOOP
+```
+
+Формат: `FsndHeader` (64 B, magic `F2SN`) + payload кодека в родном виде (PCM16
+LE / полный `.qoa` / полный `.ogg`). `Fire2D/IO/Sound/{Fsnd.h, FsndHeader.h,
+SoundCodec.h, SoundLoadType.h, SoundFlags.h}`, `IO::ParseFsnd` валидирует.
+Кодеки - vendored `Fire2DSoundCodec` (QOA + stb_vorbis; общий для движка и тула).
+Исходник без запекания (`Assets::LoadAudioClip("assets/x.wav")` с диска) тоже
+грузится - dev-итерация, всегда DecompressOnLoad, без петли.
+
+```
+Fire2DSoundc --input <file> --output <out.fsnd>
+             [--codec pcm16|qoa|vorbis] [--load decompress|compressed|stream]
+             [--mono] [--sample-rate <Hz>] [--trim] [--trim-db <dBFS>]
+             [--normalize <dBFS>] [--loop-start <sec>] [--loop-end <sec>] [--no-loop]
+             [--verbose]                  # размеры, сжатие, SNR QOA
+```
+
 ### Sprite Animation (code-only в v1)
 
 `Graphics::SpriteAnimation` - список frame'ов (sprite-имя + duration) +
@@ -1923,9 +1989,11 @@ UI (RectTransform):
   читабельнее и не ломает layout-математику родителя.
 
 Audio:
-- `Volume(shared_ptr<AudioVoice>, target, dur)` - per-source volume fade.
-  Hold weak_ptr внутри → если source умер до конца, apply no-op. Идиомы:
-  fade-in BGM, ducking под диалог, crossfade двух треков.
+- `Volume(AudioHandle, target, dur)` - громкость конкретного звука (handle от
+  `Audio::Play/PlayOneShot/PlayClipAtPoint`). Доигравший голос → apply no-op.
+  Идиомы: fade-in BGM, ducking под диалог, crossfade двух треков (см. Tween.h).
+- `Volume(shared_ptr<AudioVoice>, target, dur)` - то же для своих голосов
+  (SoundFont, AudioStream); держит weak_ptr.
 - `MasterVolume(target, dur)` - global через `Audio::Current()->SetMasterVolume`.
   Pause-menu fade-to-silence / game-over.
 
@@ -2601,9 +2669,14 @@ color-grab; multi-target порядок = instantiate (portals-of-portals = 1-к
 
 ## Audio - miniaudio + TinySoundFont (SF2 synth)
 
-Движок звука построен на двух single-header библиотеках:
-- **miniaudio** - audio device (WASAPI/WebAudio/ALSA/CoreAudio), декодеры MP3/OGG/WAV/FLAC
-- **TinySoundFont (tsf.h)** + **TinyMidiLoader (tml.h)** - SF2 synth + MIDI parser
+Движок звука построен на single-header библиотеках:
+- **miniaudio** - audio device (WASAPI/WebAudio/ALSA/CoreAudio), декодеры MP3/WAV/FLAC
+  (+ OGG через stb_vorbis) - для исходников без запекания
+- **QOA** + **stb_vorbis** (`Fire2DSoundCodec`) - кодеки запечённого `.fsnd`
+- **TinySoundFont (tsf.h)** + **TinyMidiLoader (tml.h)** - SF2/SF3 synth + MIDI parser
+
+Звук-ассеты пекутся в `.fsnd` (см. "Asset bundles → .fsnd"): кодек, способ
+загрузки, петля, частота решаются при сборке, рантайм только читает.
 
 Цель - **маленький размер билда**: вместо MP3/OGG файлов (мегабайты), игра грузит SF2 soundbank (1-5 МБ один на всю игру) + MIDI-треки (десятки КБ на трек).
 
@@ -2614,10 +2687,16 @@ color-grab; multi-target порядок = instantiate (portals-of-portals = 1-к
 auto beep = AudioClip::MakeSineBeep(440.0f /*Hz*/, 0.2f /*sec*/);
 Audio::PlayOneShot(beep);
 
-// Файл - WAV/OGG/MP3/FLAC (декодируется в память). Все loaders идут через
-// AssetManager::ReadAssetBytes - поддержка fres://-URI и disk fallback.
-auto laser = Assets::LoadAudioClip("fres://Audio/laser.ogg");
+// Запечённый .fsnd (URI без расширения) либо исходник с диска (dev). Через
+// AssetManager::ReadAssetBytes - fres://-URI и disk fallback; кэш по path.
+auto laser = Assets::LoadAudioClip("fres://Sfx/Laser");
 Audio::PlayOneShot(laser, 0.7f /*volume*/);
+
+// AudioClip (Unity AudioClip): frames/sampleRate/channels (моно остаётся моно),
+// loopStart/loopEnd (интро + петля), loadType. DecompressOnLoad - PCM16 в RAM;
+// CompressedInMemory/Streaming - в RAM сжатый .fsnd, каждый голос декодирует
+// сам (сколько угодно голосов на клип). Любой клип играет AudioSource,
+// PlayOneShot, PlayClipAtPoint и спатиализуется.
 
 // SoundFont live synth - тоже через VFS.
 auto sf = Assets::LoadSoundFont("fres://piano.sf2");
@@ -2634,23 +2713,17 @@ auto midi = sf->PlayMidi("fres://song.mid", /*loop=*/true);
 Audio::Current()->AddSource(midi);
 midi->Stop();
 
-// Streaming music - длинные треки (3+ минуты) БЕЗ полного decode в RAM.
-// AudioClip декодит в память (~30 МБ для 5-минутного 48kHz stereo), Music
-// держит закодированные bytes и декодит по chunk'ам в audio callback.
-auto music = Assets::LoadMusic("fres://Music/track1.ogg");
-Audio::Current()->AddSource(music);
-music->SetLoop(true);
-music->Play();
-
-// Position query - sample-accurate (для синхронизации с rhythm-нотами,
-// субтитрами, beat-визуализациями).
-double t  = music->CurrentTime();      // секунды от начала текущего playthrough
-double dur = music->Duration();        // секунды (0 если streaming codec не знает)
-
-music->Pause();      // silence в Render, decoder не двигается
-music->Play();       // resume
-music->Seek(60.0);   // прыжок на 1:00
-music->Stop();       // финал - engine удалит source со следующим callback
+// Музыка - тот же AudioClip (.fsnd с `load stream`: 5 минут Vorbis ~5 МБ вместо
+// ~110 МБ PCM). Класса Music больше нет (HARD BREAK): трек без GameObject'а -
+// через AudioHandle, на объекте - AudioSource-компонент.
+auto track = Assets::LoadAudioClip("fres://Music/Stage1");
+AudioHandle bgm = Audio::Play(track, "Music");   // шина "Music"
+bgm.SetLoop(true);                               // петля клипа: интро один раз
+float t = bgm.Time();                            // позиция, секунды (rhythm/субтитры)
+bgm.SetTime(60.0f);                              // перемотка на 1:00
+bgm.Pause(); bgm.UnPause();
+Tween::Volume(bgm, 0.0f, 1.5f).OnComplete([bgm]() mutable { bgm.Stop(); });   // fade-out
+float len = track->Length();                     // длина, секунды
 ```
 
 ### Управление через Application
@@ -2744,8 +2817,8 @@ uint32_t made = rs.Process(in, inFrames, used, out, outCapacity);  // used вх�
   ```
   `weak_ptr` -> не держит голос, не dangling'ует (доигравший -> тихий no-op),
   утечек/ручной очистки нет (владелец - движок, авто-cleanup на `IsFinished`).
-- **Phase-2** (warn-once при != дефолт): `pitch`/`dopplerLevel`/`spread`, HRTF,
-  spatial streaming (диегетическое радио).
+- **Phase-2** (warn-once при != дефолт): `pitch`/`dopplerLevel`/`spread`, HRTF.
+  Музыка/радио в мире - обычный AudioClip (`load stream`) на AudioSource.
 
 ### Threading
 
@@ -2760,13 +2833,16 @@ uint32_t made = rs.Process(in, inFrames, used, out, outCapacity);  // used вх�
 ### Ограничения
 
 - MIDI events фаерятся в начале audio-блока, не sample-accurate (на буфере ~10мс незаметно)
-- **Спатиализуется только in-RAM clip** (`OneShotVoice`/`AudioSource`); `Music`
-  (стрим, лочит decoder в Render) - на legacy non-spatial ветке (эмбиент-лупы =
-  короткие in-RAM клипы -> спатиализуемы; диегетический стрим - Phase-2)
-- НЕ сделано: `pitch` != 1 / доплер / spread (ресемплер есть - `Resampler`, в голоса
-  не встроен), HRTF/surround, DSP-эффекты (reverb/filter), spatial streaming
-- Есть: streaming music (Music), mixer-шины (AudioBus), 2D/3D-spatial, AudioHandle,
-  AudioStream (PCM от другого потока в любой частоте), Resampler
+- Спатиализуется любой AudioClip (голос lock-free: распакованный PCM16 либо свой
+  декодер у сжатого) - диегетическая музыка через AudioSource работает
+- `Streaming` v1 = сжатый .fsnd в RAM (декод голосом на audio-thread'е); чтение
+  с диска кусками + декод на рабочем потоке - следующий шаг (без перекука ассетов)
+- НЕ сделано: `pitch` != 1 / доплер / spread (ресемплер уже в голосе - частота
+  клипа != микса), HRTF/surround, DSP-эффекты (reverb/filter), Vorbis-энкодер в
+  туле (сейчас vorbis = только .ogg как есть), SF2→SF3-запекание, .soundcue
+- Есть: .fsnd (PCM16/QOA/Vorbis, load types, петля), mixer-шины (AudioBus),
+  2D/3D-spatial, AudioHandle (loop/seek/time), AudioStream (PCM от другого потока
+  в любой частоте), Resampler
 
 ---
 
@@ -3403,7 +3479,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Math**: Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, **Mathf**, **Vec2 Unity-API**
 - **AssetManager**: weak-ref кэш текстур/AudioClip/SoundFont, Assets:: глобальный доступ
 - **Физика**: Collider/CircleCollider/BoxCollider, PhysicsWorld (uniform-grid broadphase, auto cell size), `OnTrigger*`, `Raycast/RaycastAll`, `Raycast<T>/RaycastAll<T>`, `OverlapCircle/Box`, `RaycastHit::As<T>()`, `RaycastWhere` (с предикатом)
-- **Audio**: AudioEngine на miniaudio, AudioClip (WAV/OGG/MP3/FLAC/procedural), OneShotVoice (transport loop/pause/seek), SoundFont на TinySoundFont (live NoteOn/NoteOff), MidiTrack на TinyMidiLoader, Music (streaming), AudioBus (шины). **Spatial audio** (docs/AudioSpatial.md): AudioListener + AudioSource-компонент (Unity-parity) + 2D/3D-спатиализация (equal-power пан + затухание + mono-downmix + gain-ramp, ISpatializer-seam под HRTF) + PlayClipAtPoint/StopAll + AudioHandle (управление конкретным one-shot'ом - выше Unity)
+- **Audio**: AudioEngine на miniaudio, AudioClip (Unity-style: PCM16/моно, петля, load types DecompressOnLoad/CompressedInMemory/Streaming; .fsnd или WAV/OGG/MP3/FLAC/procedural), OneShotVoice (transport loop/pause/seek, декодер сжатого клипа на голос, sinc-ресемплинг частоты клипа), SoundFont на TinySoundFont (live NoteOn/NoteOff, SF3), MidiTrack на TinyMidiLoader, AudioBus (шины). **Запечённый звук `.fsnd`** (Fire2DSoundc: PCM16/QOA/Vorbis-как-есть, mono/trim/resample/normalize, петля из WAV smpl / Ogg LOOPSTART; fire2d_add_assets + `.meta`). **Spatial audio** (docs/AudioSpatial.md): AudioListener + AudioSource-компонент (Unity-parity) + 2D/3D-спатиализация (equal-power пан + затухание + mono-downmix + gain-ramp, ISpatializer-seam под HRTF) + PlayClipAtPoint/StopAll + AudioHandle (управление конкретным one-shot'ом - выше Unity)
 - **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` - kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** - представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`). **Floor normal + maxFloorAngle**: `GetFloorNormal()/GetFloorAngle()` (настоящая нормаль опоры), `maxFloorAngle` (Godot floor_max_angle - круче лимита тело сползает). **Grid-DDA Raycast**: `Tilemap::RaycastGrid` (Amanatides-Woo, box + slope-клинья) - тайлы видны Physics::Raycast/RaycastAll через ICompositeCollider::RaycastNearest. **Ceiling/steep тайлы**: своды пещер (solid выше кромки, скольжение головой, верх свода - пол) + 63.4° slide-зоны (solid-интервалы граней через TileShape_EdgeSolidInterval - все фильтры швов category-aware). **Rigidbody2D vs tilemap**: Step narrowphase собирает пары динамических тел с composite (Circle через capsule-путь, Box/Polygon через `CollectConvexContacts` - per-tile SAT manifold с фильтром швов) - мячи катятся по склонам, ящики лежат/скользят, OnCollision* фаерятся. **One-way (jump-through) платформы**: `TileDef::oneWay` - solid только сверху (приземление/стояние авто по `oneWayRefBottom`, проход снизу/с боков, прозрачны для рейкастов); drop-through через `KinematicBody2D::DropThroughOneWay()` (таймер) + ручной `ignoreOneWay`
 - **CapsuleCollider + SweepCapsule**: vertical pill для platformer-персонажей - corner-climb, стабильное стояние на краю уступа (floor-вертикализация), sub-stepping против tunneling'а, jam-detection, ground probe (Unity isGrounded parity). KinematicBody2D авто-dispatch'ит shape → SweepCapsule/SweepAABB, единый PhysicsWorld путь (tilemap поле удалено)
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnDestroy / OnTrigger*. Рендер - **только** через Renderer-subclass и AddComponent (legacy `OnRender`/`OnPreRender` УДАЛЕНЫ из GameObject).
@@ -3428,6 +3504,6 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - Частицы как компонент (ParticleSystem)
 - `Scene::LoadFromFile` - парсер JSON/binary (сейчас заглушка)
 - Box2D (когда нужна полная физика)
-- Audio (Phase-2): `pitch` != 1 / доплер / spread (`Resampler` есть, в голоса не встроен), HRTF/surround, DSP-эффекты (reverb/filter), spatial streaming (диегетическое радио), sample-accurate MIDI dispatch. (streaming music, 2D/3D-spatial, шины/ducking, AudioHandle, AudioStream + Resampler - СДЕЛАНО)
+- Audio (Phase-2): `pitch` != 1 / доплер / spread (ресемплер в голосе уже есть), HRTF/surround, DSP-эффекты (reverb/filter), Streaming с диска (сейчас - сжатый .fsnd в RAM), Vorbis-энкодер в Fire2DSoundc, SF2→SF3-запекание, .soundcue (вариации), sample-accurate MIDI dispatch. (.fsnd, 2D/3D-spatial любых клипов, шины/ducking, AudioHandle, AudioStream + Resampler - СДЕЛАНО)
 - Tilemap: произвольные углы склонов / steep-ceiling (floor 45/22.5/63.4 и ceiling 45/22.5 есть), rotated/animated tiles, Tiled JSON loader
 - Шейдеры (мелочи): SubShader fallback по device caps, Material parameter blocks (для inspector'а), shader compile cache по hash, `.hlsli` deps в CMake build dependency graph

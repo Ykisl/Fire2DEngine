@@ -17,7 +17,7 @@ struct RolloffCurve;
 //
 // spatializeEnabled = false (дефолт) -> voice идёт по legacy scalar-пути в
 // миксе. Только AudioSource-компонент над in-RAM AudioClip (lock-free Render)
-// ставит true; Music/MidiTrack/SoundFont и fire-and-forget 2D one-shot'ы
+// ставит true; MidiTrack/SoundFont/AudioStream и fire-and-forget 2D one-shot'ы
 // остаются false (байт-идентичны прежнему миксу).
 struct VoiceSpatial {
     bool spatializeEnabled = false;

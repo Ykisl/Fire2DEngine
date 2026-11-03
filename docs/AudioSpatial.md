@@ -16,7 +16,7 @@ Component'а - в `Scene/` (могут включать `Audio/`, не наоб�
 | Файл | Что |
 |---|---|
 | `Audio/AudioVoice.h` | базовый render-node (бывш. `AudioSource`); + `VoiceSpatial spatial` / `VoiceRampState ramp` |
-| `Audio/OneShotVoice.{h,cpp}` | voice поверх in-RAM `AudioClip`; transport через atomics; lock-free Render -> спатиализуем |
+| `Audio/OneShotVoice.{h,cpp}` | voice поверх `AudioClip` (PCM16 или свой декодер сжатого); transport через atomics; lock-free Render -> спатиализуем |
 | `Audio/VoiceSpatial.h` | per-voice spatial-параметры (game пишет, audio читает) |
 | `Audio/VoiceRampState.h` | audio-thread-private gain-ramp (анти-щелчок) |
 | `Audio/ListenerState.h` | снимок "ушей" (POD: position/right/forward/up/velocity/valid) |
@@ -31,8 +31,10 @@ Component'а - в `Scene/` (могут включать `Audio/`, не наоб�
 ### Ренейм (HARD BREAK, без shim)
 Низкоуровневый render-node `Fire2D::AudioSource` -> **`Fire2D::AudioVoice`**,
 чтобы освободить имя `AudioSource` под Unity-компонент. `OneShotSource` ->
-`OneShotVoice` (вынесен в свой файл). Наследники (`Music`/`MidiTrack`/
-`SoundFont`-voices) и `AudioEngine::AddSource`/`RemoveSource` мигрированы.
+`OneShotVoice` (вынесен в свой файл). Наследники (`MidiTrack`/`SoundFont`-
+voices) и `AudioEngine::AddSource`/`RemoveSource` мигрированы. (`Music` позже
+удалён целиком: музыка - тот же `AudioClip` с `load stream`, см. CLAUDE.md
+"Asset bundles → .fsnd".)
 Downstream (submodule) - правит исходники при бампе.
 
 ---
@@ -59,7 +61,7 @@ camGo->AddComponent<AudioListener>();   // "уши" в позиции этого
 
 ## AudioSource (компонент)
 
-Unity-parity эмиттер. Играет `AudioClip` (in-RAM) с 2D/3D-пространственностью.
+Unity-parity эмиттер. Играет `AudioClip` (любой load type) с 2D/3D-пространственностью.
 Привязан к GameObject -> глохнет со сценой (`OnDisable` детачит все голоса).
 
 ```cpp
@@ -78,7 +80,7 @@ sr->outputBus    = Audio::GetBus("SFX");
 
 | Поле | Дефолт | Что |
 |---|---|---|
-| `clip` | null | `AudioClip` (in-RAM) |
+| `clip` | null | `AudioClip` |
 | `playOnAwake` | true | `Play()` в `OnStart` если есть clip |
 | `loop` / `mute` | false | |
 | `volume` | 1 | 0..1 |
@@ -182,11 +184,11 @@ if (cancelled) h.Stop();    // оборвать ИМЕННО его
 - **Ownership**: компонент со-владеет своими голосами (shared_ptr) + детачит на
   `OnDisable`; engine - единственный владелец fire-and-forget. Снятие под
   `m_Mutex` (OnData его держит) -> голос не рушится во время Render.
-- **Только trivial-Render voice спатиализуется**: `OneShotVoice` (in-RAM,
-  lock-free memcpy). `Music` берёт decoder-lock в Render -> остаётся на legacy
-  non-spatial ветке (байт-идентично). Эмбиент-лупы = короткие in-RAM клипы ->
-  спатиализуемы. Стрим + позиция (диегетическое радио) = Phase-2 (decode-ahead
-  ring buffer сделает Music lock-free).
+- **Спатиализуется любой AudioClip**: `OneShotVoice` lock-free - распакованный
+  PCM16 читает напрямую, у сжатого клипа (CompressedInMemory/Streaming) свой
+  декодер без локов. Музыка/радио на `AudioSource` - позиционные, как любой
+  клип. Остальные голоса (`MidiTrack`/`SoundFont`/`AudioStream`) - legacy
+  non-spatial ветка.
 
 ---
 
@@ -198,7 +200,8 @@ if (cancelled) h.Stop();    // оборвать ИМЕННО его
 | Log/Linear/Custom rolloff | `dopplerLevel` (relative-velocity pitch) |
 | mono-downmix + gain-ramp | `spread` стерео-конус |
 | AudioListener + AudioSource + транспорт | HRTF-спатилайзер (тот же seam) |
-| PlayClipAtPoint / StopAll / AudioHandle | spatial streaming (Music lock-free) |
+| PlayClipAtPoint / StopAll / AudioHandle | стрим с диска + декод на рабочем потоке |
+| спатиализация любого AudioClip (в т.ч. музыки) | |
 
 Phase-2-инертные поля (`pitch`/`dopplerLevel`/`spread`) при != дефолт ->
 **warn-once** (no silent footgun).

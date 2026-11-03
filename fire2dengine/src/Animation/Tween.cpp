@@ -6,6 +6,7 @@
 #include "Fire2D/Animation/TweenManager.h"
 #include "Fire2D/Audio/AudioBus.h"
 #include "Fire2D/Audio/AudioEngine.h"
+#include "Fire2D/Audio/AudioHandle.h"
 #include "Fire2D/Audio/AudioVoice.h"
 #include "Fire2D/Scene/GameObject.h"
 #include "Fire2D/Scene/SpriteRenderer.h"
@@ -187,6 +188,21 @@ TweenHandle Volume(std::shared_ptr<AudioVoice> src, float target, float duration
             lazy->captured = true;
         }
         s->volume = lazy->value + (target - lazy->value) * t;
+    };
+    return TweenManager::Instance().Submit(std::move(impl));
+}
+
+TweenHandle Volume(const AudioHandle& sound, float target, float duration) {
+    // AudioHandle сам weak: доигравший голос -> IsValid() false -> no-op.
+    auto impl = MakeImpl(duration, nullptr);
+    auto lazy = MakeLazy<float>(*impl);
+    impl->apply = [h = AudioHandle(sound), lazy, target](float t) mutable {
+        if (!h.IsValid()) return;
+        if (!lazy->captured) {
+            lazy->value    = h.Volume();
+            lazy->captured = true;
+        }
+        h.SetVolume(lazy->value + (target - lazy->value) * t);
     };
     return TweenManager::Instance().Submit(std::move(impl));
 }

@@ -1,9 +1,13 @@
 // AudioListenerDemo - живой ear-check spatial-audio (AudioListener + AudioSource).
 //
 // Сцена: ortho-камера в центре с AudioListener ("уши" в origin). Оранжевый
-// источник (AudioSource, зацикленный тон) движется по сцене вокруг центра -
+// источник (AudioSource, зацикленный гул) движется по сцене вокруг центра -
 // слышно, как он панорамируется лево<->право и громче у центра (затухание по
 // дистанции). Бирюзовый маркер = listener.
+//
+// Звуки - запечённые .fsnd из assets/Sfx (Fire2DSoundc, см. CMakeLists + .meta):
+//   Hum  - .ogg, load compressed: Vorbis в RAM как есть, голос декодирует сам;
+//   Ping - .wav -> QOA, распакован при загрузке, тишина в начале срезана.
 //
 // Управление:
 //   1 - spatialBlend 1.0 (3D: пан+затухание) <-> 0.0 (2D: центр, без позиции)
@@ -32,7 +36,7 @@ public:
         sr->color   = { 1.0f, 0.55f, 0.2f, 1.0f };
 
         m_Audio = AddComponent<AudioSource>();
-        m_Audio->clip         = AudioClip::MakeSineBeep(330.0f, 0.5f);
+        m_Audio->clip         = Assets::LoadAudioClip("fres://Sfx/Hum");
         m_Audio->loop         = true;
         m_Audio->playOnAwake  = true;
         m_Audio->volume       = 0.6f;
@@ -40,6 +44,10 @@ public:
         m_Audio->minDistance  = 1.0f;
         m_Audio->maxDistance  = 12.0f;
         m_Audio->rolloffMode  = AudioRolloffMode::Linear;  // для демо нагляднее
+    }
+
+    void OnStart() override {
+        m_Ping = Assets::LoadAudioClip("fres://Sfx/Ping");   // держим: кэш ассетов - weak
     }
 
     void OnUpdate(float dt) override {
@@ -56,8 +64,7 @@ public:
                         + (m_3D ? "1.0 (3D - пан + затухание)" : "0.0 (2D - центр)"));
         }
         if (Input::IsKeyPressed(Input::Key::Num2)) {
-            Audio::PlayClipAtPoint(AudioClip::MakeSineBeep(880.0f, 0.18f),
-                                   transform.position(), 0.9f);
+            Audio::PlayClipAtPoint(m_Ping, transform.position(), 0.9f);
             FIRE2D_INFO("PlayClipAtPoint - позиционный one-shot (переживает эмиттер)");
         }
         if (Input::IsKeyPressed(Input::Key::Num3)) {
@@ -73,6 +80,7 @@ public:
 
 private:
     AudioSource* m_Audio = nullptr;
+    std::shared_ptr<AudioClip> m_Ping;
     float m_T  = 0.0f;
     bool  m_3D = true;
 };
@@ -109,7 +117,10 @@ public:
     AudioListenerDemo()
         : Application(WindowDesc{ "Fire2D - AudioListenerDemo (spatial audio)", 1024, 768 }) {}
 
-    void OnInit() override { LoadScene(std::make_unique<DemoScene>()); }
+    void OnInit() override {
+        Assets::MountFres("AudioListenerDemo.fres");
+        LoadScene(std::make_unique<DemoScene>());
+    }
 };
 
 } // namespace

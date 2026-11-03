@@ -10,6 +10,7 @@
 
 namespace Fire2D {
 class AudioBus;
+class AudioHandle;
 class AudioVoice;
 class GameObject;
 class Image;
@@ -52,26 +53,30 @@ FIRE2D_EXPORT TweenHandle ValueTo (float& value, float target, float duration);
 
 // --- Audio ---
 //
-// Volume: per-source volume tween. Берёт shared_ptr - внутри hold'ит weak_ptr,
-// если source умер до конца tween'а, apply просто no-op (tween естественно
-// завершится по duration). Default targetVolume - стандартный 0..1.
+// Volume: громкость конкретного звука. AudioHandle (от Audio::Play /
+// PlayOneShot / PlayClipAtPoint) - не держит голос; доигравший/остановленный
+// голос -> apply no-op, tween естественно завершится по duration. Перегрузка
+// с shared_ptr<AudioVoice> - для своих голосов (SoundFont, AudioStream, ...).
 //
-// Идиомы:
+// Идиомы (bgm = Audio::Play(track, "Music"); bgm.SetLoop(true);):
 //   // Fade-in новой музыки:
-//   Tween::Volume(music, 1.0f, 2.0f).SetEase(Easing::InOutSine);
+//   bgm.SetVolume(0.0f);
+//   Tween::Volume(bgm, 1.0f, 2.0f).SetEase(Easing::InOutSine);
 //
 //   // Fade-out перед сменой сцены:
-//   Tween::Volume(music, 0.0f, 1.0f).OnComplete([music]{ music->Stop(); });
+//   Tween::Volume(bgm, 0.0f, 1.0f).OnComplete([bgm]() mutable { bgm.Stop(); });
 //
 //   // Ducking - приглушить BGM на время диалога:
-//   Tween::Volume(music, 0.3f, 0.4f);    // duck
+//   Tween::Volume(bgm, 0.3f, 0.4f);    // duck
 //   // ... диалог ...
-//   Tween::Volume(music, 1.0f, 0.4f);    // restore
+//   Tween::Volume(bgm, 1.0f, 0.4f);    // restore
 //
 //   // Crossfade двух треков:
-//   Tween::Volume(oldMusic, 0.0f, 1.5f).OnComplete([oldMusic]{ oldMusic->Stop(); });
-//   newMusic->volume = 0; newMusic->Play();
-//   Tween::Volume(newMusic, 1.0f, 1.5f);
+//   Tween::Volume(oldBgm, 0.0f, 1.5f).OnComplete([oldBgm]() mutable { oldBgm.Stop(); });
+//   AudioHandle newBgm = Audio::Play(next, "Music", 0.0f);
+//   Tween::Volume(newBgm, 1.0f, 1.5f);
+FIRE2D_EXPORT TweenHandle Volume(const AudioHandle& sound,
+                                  float targetVolume, float duration);
 FIRE2D_EXPORT TweenHandle Volume(std::shared_ptr<AudioVoice> src,
                                   float targetVolume, float duration);
 

@@ -15,10 +15,13 @@
 #include <string_view>
 #include <vector>
 
+namespace Fire2D { class AudioClip; }
+
 namespace Fire2D::IO {
 
 // Асинхронная preload-обёртка над .manifest. Worker'ы читают bytes из VFS
-// + decode'ят Texture entries (stb_image - самое дорогое). Main thread в
+// + decode'ят Texture и Audio entries (stb_image / распаковка .fsnd - самое
+// дорогое). Main thread в
 // Tick() забирает готовые items, делает GL upload и install в AssetManager
 // cache. Прогресс-callback вызывается из Tick() (на main thread → UI-safe).
 //
@@ -78,7 +81,10 @@ private:
         // Для Texture entries - pre-decoded на worker'е (mip levels).
         Graphics::Texture::DecodedTexture textureDecoded;
 
-        // Для Font/Audio/Shader/Raw - raw bytes, install идёт на main через
+        // Для Audio - клип, распакованный на worker'е (main только кладёт в кэш).
+        std::shared_ptr<AudioClip> clip;
+
+        // Для Font/Shader/Raw - raw bytes, install идёт на main через
         // соответствующий FromMemory.
         std::vector<uint8_t> rawBytes;
     };

@@ -40,7 +40,7 @@ public:
 
     // Пространственные параметры. Пишет AudioSource-компонент из game-thread'а,
     // читает спатилайзер в OnData (audio-thread). spatial.spatializeEnabled =
-    // false (дефолт) -> legacy scalar-путь: Music/MidiTrack/SoundFont и
+    // false (дефолт) -> legacy scalar-путь: MidiTrack/SoundFont/AudioStream и
     // fire-and-forget one-shot'ы НЕ затронуты (байт-идентичны прежнему миксу).
     VoiceSpatial spatial;
 

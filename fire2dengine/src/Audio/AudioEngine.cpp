@@ -121,7 +121,7 @@ std::size_t AudioEngine::SourceCount() const {
 AudioHandle AudioEngine::PlayClipAtPoint(std::shared_ptr<AudioClip> clip, Math::Vec3 worldPos,
                                          float volume, AudioBus* bus) {
     if (!clip) return {};
-    auto v = std::make_shared<OneShotVoice>(std::move(clip), volume);
+    auto v = std::make_shared<OneShotVoice>(std::move(clip), volume, m_SampleRate);
     v->bus = bus;
     auto& sp = v->spatial;
     sp.spatializeEnabled = true;
@@ -148,7 +148,7 @@ void AudioEngine::StopAll(AudioBus* bus) {
 
 AudioHandle AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, float volume) {
     if (!clip) return {};
-    auto src = std::make_shared<OneShotVoice>(std::move(clip), volume);
+    auto src = std::make_shared<OneShotVoice>(std::move(clip), volume, m_SampleRate);
     std::weak_ptr<OneShotVoice> w = src;
     AddSource(std::move(src));
     return AudioHandle(w);
@@ -156,7 +156,7 @@ AudioHandle AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, float volu
 
 AudioHandle AudioEngine::PlayOneShot(std::shared_ptr<AudioClip> clip, AudioBus* bus, float volume) {
     if (!clip) return {};
-    auto src = std::make_shared<OneShotVoice>(std::move(clip), volume);
+    auto src = std::make_shared<OneShotVoice>(std::move(clip), volume, m_SampleRate);
     src->bus = bus;
     std::weak_ptr<OneShotVoice> w = src;
     AddSource(std::move(src));

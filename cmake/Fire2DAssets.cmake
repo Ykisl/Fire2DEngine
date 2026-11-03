@@ -19,6 +19,7 @@
 #             .spriteatlas   → fire2d_add_spriteatlas (single-file vis dispatch)
 #             .sprite        → fire2d_add_sprite
 #             .png/.jpg/.jpeg/.tga/.bmp → fire2d_add_texture (per-file, с meta options)
+#             .wav/.ogg/.flac/.mp3      → fire2d_add_sound (per-file, с meta options)
 #             unknown ext    → auto-raw (copy to library/)
 #          (.spriteatlas обрабатывается inline Fire2DAtlasc'ом - single-file
 #          dispatch, fire2d_add_spriteatlases - bulk-only.)
@@ -39,6 +40,18 @@
 #                         # форсит этот фильтр независимо от TextureOptions caller'а
 #                         # (pixel-art: filter nearest; default - sentinel "Default" -
 #                         # уважает opts.minFilter/magFilter, обратная совместимость)
+#
+#   Аудио (wav/ogg/flac/mp3 → .fsnd, см. Fire2DSounds.cmake):
+#   codec       qoa       # pcm16 | qoa | vorbis (default: vorbis для .ogg, иначе qoa)
+#   load        stream    # decompress | compressed | stream (default: по длительности)
+#   mono        true
+#   sample_rate 22050
+#   normalize   -1        # пик, dBFS
+#   trim        true      # срезать тишину по краям (порог trim_db, default -60)
+#   trim_db     -50
+#   loop_start  12.48     # секунды; без них - петля из WAV smpl / Ogg LOOPSTART
+#   loop_end    40.0
+#   no_loop     true      # игнорировать петлю исходника
 #
 # Этот же файл будет расширяться under demand: per-cooker options для
 # других форматов (font pixel_size override, etc).
@@ -264,9 +277,40 @@ function(fire2d_add_assets)
             else()
                 fire2d_add_texture(TARGET ${FAA_TARGET} ASSET "${_file}" ${_opts})
             endif()
+        elseif(_ext MATCHES "^\\.(wav|ogg|flac|mp3)$")
+            # Аудио → .fsnd. Per-file опции из meta (см. шапку файла).
+            set(_opts)
+            foreach(_pair codec:CODEC load:LOAD sample_rate:SAMPLE_RATE
+                          normalize:NORMALIZE trim_db:TRIM_DB
+                          loop_start:LOOP_START loop_end:LOOP_END)
+                string(REPLACE ":" ";" _kv "${_pair}")
+                list(GET _kv 0 _key)
+                list(GET _kv 1 _arg)
+                _fire2d_read_meta(_val "${_meta_path}" "${_key}")
+                if(NOT "${_val}" STREQUAL "")
+                    list(APPEND _opts ${_arg} "${_val}")
+                endif()
+            endforeach()
+            foreach(_pair mono:MONO trim:TRIM no_loop:NO_LOOP)
+                string(REPLACE ":" ";" _kv "${_pair}")
+                list(GET _kv 0 _key)
+                list(GET _kv 1 _arg)
+                _fire2d_read_meta(_val "${_meta_path}" "${_key}")
+                string(TOLOWER "${_val}" _val)
+                if(_val STREQUAL "true")
+                    list(APPEND _opts ${_arg})
+                endif()
+            endforeach()
+            get_filename_component(_rel_dir "${_rel}" DIRECTORY)
+            if(_rel_dir)
+                fire2d_add_sound(TARGET ${FAA_TARGET} ASSET "${_file}"
+                                 REL_DIR "${_rel_dir}" ${_opts})
+            else()
+                fire2d_add_sound(TARGET ${FAA_TARGET} ASSET "${_file}" ${_opts})
+            endif()
         else()
-            # Unknown extension → auto-raw (copy to library/). Покрывает .ogg,
-            # .wav, .mp3, .json и т.п. - всё что не Fire2D source-формат.
+            # Unknown extension → auto-raw (copy to library/). Покрывает .sf2,
+            # .mid, .json и т.п. - всё что не Fire2D source-формат.
             get_filename_component(_rel_dir "${_rel}" DIRECTORY)
             get_filename_component(_name    "${_rel}" NAME)
             if(_rel_dir)

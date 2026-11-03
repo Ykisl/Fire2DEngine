@@ -37,6 +37,8 @@ option(FIRE2D_BUILD_TOOLS "Build host tools (Fire2DShaderc, ...)" ON)
 
 # Vendored static deps used by Engine и host-tools (lz4 для .fpck compression).
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DLz4.cmake)
+# Аудио-кодеки (QOA + stb_vorbis): .fsnd-декод в Engine и энкод в Fire2DSoundc.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSoundCodec.cmake)
 
 if(FIRE2D_BUILD_TOOLS AND NOT EMSCRIPTEN)
     add_subdirectory(tools/Fire2DShaderc)
@@ -48,6 +50,7 @@ if(FIRE2D_BUILD_TOOLS AND NOT EMSCRIPTEN)
     add_subdirectory(tools/Fire2DSpritec)
     add_subdirectory(tools/Fire2DIconc)
     add_subdirectory(tools/Fire2DSettingsc)
+    add_subdirectory(tools/Fire2DSoundc)
 endif()
 
 # RC-язык (windres) нужен fire2d_add_icon для линковки иконки в .exe на Windows.
@@ -71,6 +74,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DManifest.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSpriteAtlases.cmake)
 # fire2d_add_sprite() / fire2d_add_sprites() - bake .sprite → .ftex + .fspr.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSprites.cmake)
+# fire2d_add_sound() / fire2d_add_sounds() - bake wav/ogg/flac/mp3 → .fsnd.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSounds.cmake)
 # fire2d_add_assets() - umbrella scanner + auto-cook dispatcher (.meta-aware).
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DAssets.cmake)
 # fire2d_add_icon() - иконка приложения (Fire2DIconc → .ico/.rc/.fico/favicon).

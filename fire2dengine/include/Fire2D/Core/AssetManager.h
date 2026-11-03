@@ -2,7 +2,6 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Audio/AudioClip.h"
-#include "Fire2D/Audio/Music.h"
 #include "Fire2D/Audio/SoundFont.h"
 #include "Fire2D/Graphics/AtlasSprite.h"
 #include "Fire2D/Graphics/Text/Font.h"
@@ -100,14 +99,12 @@ public:
         const RHI::VertexLayout&  overrideLayout = {});
 
     // --- Audio ---------------------------------------------------------------
+    // .fsnd (запечённый Fire2DSoundc; URI без расширения - "fres://Sfx/Laser")
+    // либо исходный wav/ogg/mp3/flac (dev). Способ загрузки - из .fsnd:
+    // DecompressOnLoad распаковывается в частоту AudioEngine'а, сжатые
+    // (CompressedInMemory/Streaming - музыка) держат .fsnd и декодируются
+    // голосами. Кэш по path: один клип - сколько угодно голосов.
     std::shared_ptr<AudioClip> LoadAudioClip(const std::string& path);
-
-    // Streaming music (для длинных треков 3+ минут). В отличие от
-    // LoadAudioClip, который декодит файл целиком в RAM, Music хранит
-    // bytes и декодит по chunk'ам прямо в audio callback. Каждый вызов
-    // LoadMusic создаёт **отдельный** инстанс (нет кэша) - типично один
-    // music-source активен в моменте, а game-code держит shared_ptr сам.
-    std::shared_ptr<Music> LoadMusic(const std::string& path);
 
     // SoundFont (.sf2) - sampleRate берётся из текущего AudioEngine через
     // Audio::Current(), поэтому Init движка должен быть до загрузки.
@@ -234,7 +231,6 @@ FIRE2D_EXPORT std::shared_ptr<Graphics::Shader> LoadShader(
     const RHI::VertexLayout&  overrideLayout = {});
 
 FIRE2D_EXPORT std::shared_ptr<AudioClip> LoadAudioClip(const std::string& path);
-FIRE2D_EXPORT std::shared_ptr<Music>     LoadMusic    (const std::string& path);
 FIRE2D_EXPORT std::shared_ptr<SoundFont> LoadSoundFont(const std::string& path);
 
 FIRE2D_EXPORT std::shared_ptr<Graphics::Font> LoadFont(const std::string& path,

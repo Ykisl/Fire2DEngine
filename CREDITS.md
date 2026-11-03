@@ -35,6 +35,8 @@ Third-party libraries used in Fire2D (all permissively licensed, bundled in `fir
 - **glad** - OpenGL loader
 - **stb_image / stb_truetype / stb_rect_pack** (Sean Barrett) - image decode, font rasterization, atlas packing
 - **miniaudio** (David Reid) - audio device + decoders
+- **stb_vorbis** (Sean Barrett) - Ogg Vorbis decoder
+- **QOA** (Dominic Szablewski) - "Quite OK Audio" codec for baked `.fsnd` sounds
 - **TinySoundFont** (tsf.h) - SF2 synthesizer
 - **TinyMidiLoader** (tml.h) - MIDI parser
 - **LZ4** - asset compression

@@ -57,6 +57,14 @@ public:
     uint32_t Channels() const { return m_Channels; }
     Quality  GetQuality() const { return m_Quality; }
 
+    // Ресемплировать буфер целиком (загрузка клипа, запекание .fsnd). Выход -
+    // round(frames * outRate / inRate) кадров, хвост ядра дочищается тишиной;
+    // первый выходной кадр совпадает по времени с первым входным. Равные
+    // частоты - копия. Пусто при неверных аргументах.
+    static std::vector<float> Convert(const float* in, uint32_t frames, uint32_t channels,
+                                      double inRate, double outRate,
+                                      Quality quality = Quality::Sinc);
+
 private:
     void BuildKernel(double cutoff);
 

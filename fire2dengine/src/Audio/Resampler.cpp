@@ -169,4 +169,41 @@ uint32_t Resampler::Process(const float* in, uint32_t inFrames, uint32_t& inUsed
     return produced;
 }
 
+std::vector<float> Resampler::Convert(const float* in, uint32_t frames, uint32_t channels,
+                                      double inRate, double outRate, Quality quality) {
+    std::vector<float> out;
+    if (!in || frames == 0 || channels == 0 || channels > kMaxChannels ||
+        !(inRate > 0.0) || !(outRate > 0.0))
+        return out;
+    if (inRate == outRate) {
+        out.assign(in, in + static_cast<std::size_t>(frames) * channels);
+        return out;
+    }
+
+    const uint64_t want = std::max<uint64_t>(1, static_cast<uint64_t>(std::llround(frames * outRate / inRate)));
+    out.resize(static_cast<std::size_t>(want) * channels);
+
+    Resampler rs(channels, quality);
+    rs.SetRates(inRate, outRate);
+
+    // После входа - тишина, пока ядро не отдаст последние кадры.
+    constexpr uint32_t kTail = 256;
+    std::vector<float> zeros(static_cast<std::size_t>(kTail) * channels, 0.0f);
+    uint64_t made = 0;
+    uint32_t fed  = 0;
+    while (made < want) {
+        const bool     tail  = fed >= frames;
+        const float*   src   = tail ? zeros.data() : in + static_cast<std::size_t>(fed) * channels;
+        const uint32_t avail = tail ? kTail : frames - fed;
+        const uint32_t room  = static_cast<uint32_t>(std::min<uint64_t>(want - made, 1u << 20));
+        uint32_t used = 0;
+        const uint32_t n = rs.Process(src, avail, used, out.data() + static_cast<std::size_t>(made) * channels, room);
+        made += n;
+        if (!tail) fed += used;
+        if (n == 0 && used == 0) break;   // нет прогресса - защита от зацикливания
+    }
+    out.resize(static_cast<std::size_t>(made) * channels);
+    return out;
+}
+
 } // namespace Fire2D

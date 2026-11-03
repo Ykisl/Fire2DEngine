@@ -17,7 +17,7 @@ void AudioSource::OnStart() {
 
 void AudioSource::FillSpatial(OneShotVoice& v) const {
     auto& sp = v.spatial;
-    sp.spatializeEnabled = true;   // компонентный clip = in-RAM, lock-free Render
+    sp.spatializeEnabled = true;   // OneShotVoice lock-free (PCM16 или свой декодер)
     sp.spatialBlend = spatialBlend;
     sp.panStereo    = panStereo;
     sp.minDistance  = minDistance;
@@ -32,6 +32,12 @@ void AudioSource::Play() {
     if (!eng || !clip) return;
     WarnUnsupportedOnce();
 
+    if (m_Voice && m_Voice->Clip() != clip.get()) {
+        // Клип сменили после прошлого Play -> старый голос снимаем, ниже новый.
+        m_Voice->Stop();
+        eng->RemoveSource(m_Voice.get());
+        m_Voice.reset();
+    }
     if (m_Voice) {
         // Уже есть голос -> рестарт (Unity Play() перезапускает с начала).
         m_Voice->Restart();
@@ -43,7 +49,7 @@ void AudioSource::Play() {
         return;
     }
 
-    m_Voice = std::make_shared<OneShotVoice>(clip, mute ? 0.0f : volume);
+    m_Voice = std::make_shared<OneShotVoice>(clip, mute ? 0.0f : volume, eng->SampleRate());
     m_Voice->SetLoop(loop);
     m_Voice->bus = outputBus;
     FillSpatial(*m_Voice);
@@ -66,7 +72,8 @@ AudioHandle AudioSource::PlayOneShot(std::shared_ptr<AudioClip> c, float volumeS
     auto* eng = Audio::Current();
     if (!eng || !c) return {};
     WarnUnsupportedOnce();
-    auto v = std::make_shared<OneShotVoice>(std::move(c), (mute ? 0.0f : volume) * volumeScale);
+    auto v = std::make_shared<OneShotVoice>(std::move(c), (mute ? 0.0f : volume) * volumeScale,
+                                            eng->SampleRate());
     v->bus = outputBus;
     FillSpatial(*v);                 // снимок текущей позы source'а
     std::weak_ptr<OneShotVoice> w = v;

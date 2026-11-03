@@ -16,7 +16,7 @@
 # гарантируя что cooked-артефакты будут готовы ДО Pack'а (ninja-ordering).
 #
 # По умолчанию STRIP_EXT включает все Fire2D cooked-форматы (`.fnt`,
-# `.ftex`, `.fam`, `.fsa`, `.fgs`, `.fspr`) - они попадают в .fres как
+# `.ftex`, `.fam`, `.fsa`, `.fgs`, `.fspr`, `.fsnd`) - они попадают в .fres как
 # extension-less имена (Unity-style). В runtime код пишет `fres://SegoeUI`,
 # не `fres://SegoeUI.fnt`. Пользователь может расширить через STRIP_EXT.
 #
@@ -39,7 +39,7 @@ function(fire2d_add_pack)
 
     # Default strip-ext: cooked artefacts хранятся в .fres без расширения.
     # Пользователь может расширить через STRIP_EXT.
-    list(APPEND FP_STRIP_EXT .fnt .ftex .fam .fsa .fgs .fspr)
+    list(APPEND FP_STRIP_EXT .fnt .ftex .fam .fsa .fgs .fspr .fsnd)
     list(REMOVE_DUPLICATES FP_STRIP_EXT)
 
     # Default exclude-ext: Fire2D source-форматы НИКОГДА не должны попадать в
@@ -62,7 +62,8 @@ function(fire2d_add_pack)
     if(NOT "${_assets_handled}" STREQUAL "ON")
         list(APPEND FP_EXCLUDE_EXT
             .shader .font .spriteatlas .sprite .manifest .projectsettings .meta
-            .png .jpg .jpeg .tga .bmp)
+            .png .jpg .jpeg .tga .bmp
+            .wav .ogg .flac .mp3)
     endif()
     list(REMOVE_DUPLICATES FP_EXCLUDE_EXT)
     # Default SOURCES = per-target library/. fire2d_add_<X> по умолчанию

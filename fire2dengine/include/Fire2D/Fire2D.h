@@ -59,7 +59,6 @@
 #include "Fire2D/Audio/AudioVoice.h"
 #include "Fire2D/Audio/AudioClip.h"
 #include "Fire2D/Particles/ParticleSystem.h"
-#include "Fire2D/Audio/Music.h"
 #include "Fire2D/Audio/SoundFont.h"
 #include "Fire2D/Audio/MidiTrack.h"
 #include "Fire2D/Audio/Resampler.h"

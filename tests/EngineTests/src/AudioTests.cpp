@@ -23,12 +23,9 @@ using namespace Fire2D;
 namespace {
 
 std::shared_ptr<AudioClip> MakeConstClip(uint32_t frames, float l, float r) {
-    auto c = std::make_shared<AudioClip>();
-    c->sampleRate = 48000;
-    c->frames     = frames;
-    c->samples.resize(static_cast<std::size_t>(frames) * 2);
-    for (uint32_t i = 0; i < frames; ++i) { c->samples[i * 2] = l; c->samples[i * 2 + 1] = r; }
-    return c;
+    std::vector<float> pcm(static_cast<std::size_t>(frames) * 2);
+    for (uint32_t i = 0; i < frames; ++i) { pcm[i * 2] = l; pcm[i * 2 + 1] = r; }
+    return AudioClip::FromPCM(pcm, 48000, 2);
 }
 
 ListenerState OriginListener() {

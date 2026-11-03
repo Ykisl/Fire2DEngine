@@ -11,6 +11,11 @@
 #pragma GCC diagnostic ignored "-Wunused-but-set-variable"
 #endif
 
+// Декларации stb_vorbis до tsf.h включают SF3 (сэмплы саундфонта сжаты Vorbis).
+// Реализация stb_vorbis - в Fire2DSoundCodec.
+#define STB_VORBIS_HEADER_ONLY
+#include "stb_vorbis.c"
+
 #define TSF_IMPLEMENTATION
 #include "tsf.h"
 

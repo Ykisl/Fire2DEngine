@@ -70,11 +70,13 @@ bool AsyncManifestLoader::Begin(const std::string& manifestUri,
     m_Total = static_cast<uint32_t>(pending.size());
 
     // Submits decode-job per entry. Worker reads bytes from VFS; для Texture
-    // дополнительно делает stb_image / F2DT decode в CPU pixels.
+    // дополнительно делает stb_image / F2DT decode в CPU pixels, для Audio -
+    // распаковку клипа в частоту микса (снята здесь, на main).
     auto state = m_State;
+    const uint32_t sampleRate = Audio::Current() ? Audio::Current()->SampleRate() : 0;
     for (auto& pe : pending) {
         m_State->submitted.fetch_add(1);
-        m_Pool->Submit([state, e = std::move(pe)] () mutable {
+        m_Pool->Submit([state, sampleRate, e = std::move(pe)] () mutable {
             if (state->cancelled.load()) {
                 state->workerDone.fetch_add(1);
                 return;
@@ -91,6 +93,10 @@ bool AsyncManifestLoader::Begin(const std::string& manifestUri,
                         item.rawBytes.data(), item.rawBytes.size(),
                         Graphics::TextureOptions{});
                     item.decodeOk = item.textureDecoded.ok;
+                } else if (e.type == ManifestAssetType::Audio) {
+                    item.clip = AudioClip::FromBytes(std::move(item.rawBytes), sampleRate);
+                    item.decodeOk = item.clip != nullptr;
+                    item.rawBytes = {};
                 } else {
                     // Для не-Texture: install будет на main через FromMemory.
                     item.decodeOk = true;
@@ -164,13 +170,11 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
             }
             break;
         }
-        case ManifestAssetType::Audio: {
-            const uint32_t sr = Audio::Current() ? Audio::Current()->SampleRate() : 0;
-            auto clip = AudioClip::FromMemory(item.rawBytes.data(),
-                                               item.rawBytes.size(), sr);
-            if (clip) { mgr->CacheAudioClip(item.path, clip); ok = true; }
+        case ManifestAssetType::Audio:
+            // Распакован на worker'е - здесь только в кэш.
+            mgr->CacheAudioClip(item.path, item.clip);
+            ok = true;
             break;
-        }
         case ManifestAssetType::Shader: {
             auto asset = Shading::ParseShaderBinary(item.rawBytes.data(),
                                                       item.rawBytes.size());

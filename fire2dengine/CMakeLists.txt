@@ -41,9 +41,9 @@ set(FIRE2D_SOURCES
     src/ThirdParty/tsf_impl.cpp
     src/Audio/AudioEngine.cpp
     src/Audio/AudioClip.cpp
+    src/Audio/SoundDecoder.cpp
     src/Audio/OneShotVoice.cpp
     src/Audio/AudioHandle.cpp
-    src/Audio/Music.cpp
     src/Audio/SoundFont.cpp
     src/Audio/MidiTrack.cpp
     src/Audio/Resampler.cpp
@@ -239,6 +239,11 @@ set(FIRE2D_HEADERS
     include/Fire2D/IO/AsyncManifestLoader.h
     include/Fire2D/IO/ThreadPool.h
     include/Fire2D/IO/SpriteAtlas/Fsa.h
+    include/Fire2D/IO/Sound/Fsnd.h
+    include/Fire2D/IO/Sound/FsndHeader.h
+    include/Fire2D/IO/Sound/SoundCodec.h
+    include/Fire2D/IO/Sound/SoundFlags.h
+    include/Fire2D/IO/Sound/SoundLoadType.h
     include/Fire2D/IO/SpriteAtlas/FsaHeader.h
     include/Fire2D/IO/SpriteAtlas/FsaSpriteEntry.h
     include/Fire2D/Graphics/AtlasSprite.h
@@ -401,6 +406,10 @@ endif()
 # Vendored lz4 (см. cmake/Fire2DLz4.cmake) - линкуется и в Engine, и в
 # Fire2DPackc/Manifestc tools.
 target_link_libraries(Fire2DEngine PUBLIC Fire2DLz4)
+
+# Vendored аудио-кодеки (см. cmake/Fire2DSoundCodec.cmake): QOA + stb_vorbis -
+# декод .fsnd, Vorbis-бэкенд miniaudio, SF3 у TinySoundFont.
+target_link_libraries(Fire2DEngine PRIVATE Fire2DSoundCodec)
 
 # DWM API (Windows only) - DwmGetCompositionTimingInfo используется GLES3Device
 # для VBLANK-anchored timing (см. GLES3Device::GetTime). Закрывает gap

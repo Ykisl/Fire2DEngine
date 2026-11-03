@@ -20,9 +20,15 @@ class OneShotVoice;
 //   - Доигравший/снятый голос -> lock() == null -> все методы no-op (нет
 //     dangling). Бросить handle безопасно - чистить нечего.
 //
-// Thread-safe: дёргает уже-atomic transport (Stop/Pause) и no-tear поля
-// (volume/position) голоса. SetPosition действует только на spatial-голоса
+// Thread-safe: дёргает уже-atomic transport (Stop/Pause/Loop/Seek) и no-tear
+// поля (volume/position) голоса. SetPosition действует только на spatial-голоса
 // (PlayClipAtPoint, spatializeEnabled=true); у 2D PlayOneShot позиции нет (no-op).
+//
+// Музыка без GameObject'а (бывший Music) - тоже через handle:
+//   auto track = Assets::LoadAudioClip("fres://Music/Stage1");   // .fsnd, load stream
+//   AudioHandle bgm = Audio::Play(track, "Music");
+//   bgm.SetLoop(true);                                           // петля клипа (интро один раз)
+//   Tween::Volume(bgm, 0.0f, 1.5f).OnComplete([bgm]() mutable { bgm.Stop(); });
 class FIRE2D_EXPORT AudioHandle {
 public:
     AudioHandle() = default;
@@ -34,8 +40,14 @@ public:
     void Stop();
     void Pause();
     void UnPause();
-    void SetVolume(float volume);             // громкость этого звука (fade/ducking)
-    void SetPosition(Math::Vec3 worldPos);    // двигать позиционный звук
+    void  SetVolume(float volume);            // громкость этого звука (fade/ducking)
+    float Volume() const;                     // 0, если голоса уже нет
+    void  SetPosition(Math::Vec3 worldPos);   // двигать позиционный звук
+
+    void  SetLoop(bool loop);                 // зациклить (уважает петлю клипа)
+    bool  IsLoop() const;
+    void  SetTime(float seconds);             // перемотка (позиция в клипе)
+    float Time() const;                       // текущая позиция, секунды
 
 private:
     std::weak_ptr<OneShotVoice> m_Voice;
