@@ -150,8 +150,8 @@ void Scene::Render() {
                        == Graphics::BaseCamera::ProjectionType::Perspective)
                ? TSM::Perspective : TSM::Orthographic;
     }
-    const Vec3 camPos = cam ? cam->position3D : Vec3{ 0.0f, 0.0f, 0.0f };
-    const Vec3 fwd    = cam ? cam->forward    : Vec3{ 0.0f, 0.0f, -1.0f };
+    const Vec3 camPos = cam ? cam->Position() : Vec3{ 0.0f, 0.0f, 0.0f };
+    const Vec3 fwd    = cam ? cam->Forward()  : Vec3{ 0.0f, 0.0f, -1.0f };
 
     // depthKey по ЦЕНТРУ рендерера в world (camera-relative, как в Unity - НЕ
     // сырой position.z). Знак: БЛИЖЕ к камере = БОЛЬШЕ key = рисуется ПОЗЖЕ

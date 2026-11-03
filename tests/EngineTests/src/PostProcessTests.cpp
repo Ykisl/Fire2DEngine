@@ -63,8 +63,7 @@ void RunPostProcessTests() {
     {
         Graphics::BaseCamera cam(6.0f);
         cam.SetViewport(800, 600);
-        cam.position = { 5.0f, -3.0f };
-        cam.rotation = 0.4f;
+        cam.SetPosition(Vec2{ 5.0f, -3.0f }).SetRotation2D(0.4f);
         cam.zoom     = 1.5f;
         CheckRoundTrip(cam, { 5.0f, -3.0f });   // == camera center
         CheckRoundTrip(cam, { 9.0f, 1.0f });
@@ -73,8 +72,7 @@ void RunPostProcessTests() {
     {
         Graphics::BaseCamera cam(20.0f);
         cam.SetViewport(1920, 1080);
-        cam.position = { -12.0f, 7.0f };
-        cam.rotation = -1.1f;
+        cam.SetPosition(Vec2{ -12.0f, 7.0f }).SetRotation2D(-1.1f);
         cam.zoom     = 0.75f;
         CheckRoundTrip(cam, { -12.0f, 7.0f });
         CheckRoundTrip(cam, { 0.0f, 0.0f });
@@ -85,8 +83,7 @@ void RunPostProcessTests() {
     {
         Graphics::BaseCamera cam(12.0f);
         cam.SetViewport(1600, 900);
-        cam.position = { 2.0f, 8.0f };
-        cam.rotation = 0.7f;
+        cam.SetPosition(Vec2{ 2.0f, 8.0f }).SetRotation2D(0.7f);
         cam.zoom     = 1.25f;
         const Mat4 prod = cam.ViewProjection() * cam.InverseViewProjection();
         for (int c = 0; c < 4; ++c)
@@ -98,8 +95,7 @@ void RunPostProcessTests() {
     {
         Graphics::BaseCamera cam(8.0f);
         cam.SetViewport(1280, 720);
-        cam.position = { 4.0f, -1.0f };
-        cam.rotation = 0.3f;
+        cam.SetPosition(Vec2{ 4.0f, -1.0f }).SetRotation2D(0.3f);
         cam.zoom     = 1.1f;
         const Mat4 ivp = cam.InverseViewProjection();
         const float scr[][2] = { { 0, 0 }, { 1280, 720 }, { 640, 360 }, { 200, 500 } };

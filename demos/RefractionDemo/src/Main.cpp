@@ -97,9 +97,8 @@ private:
 class RefractionScene : public Scene {
 public:
     void OnLoad() override {
-        auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(10.0f);
+        auto* cam = Camera::CreateOrthographic(*this, 10.0f);
         cam->backgroundColor = { 0.05f, 0.07f, 0.10f, 1.0f };
-        cam->MakeMain();
 
         // Opaque sprite material (reef + rock): пишет depth, сидит в opaque-бакете.
         if (auto sh = Assets::LoadShader("fres://OpaqueSprite")) {

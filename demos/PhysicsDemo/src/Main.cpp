@@ -294,9 +294,8 @@ public:
         // FixedStep 1/120 даёт устойчивее resolve на быстрых шариках.
         GetApplication()->SetFixedStep(1.0f / 120.0f);
 
-        auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(kWorldHalfH * 2.0f);
+        auto* cam = Camera::CreateOrthographic(*this, kWorldHalfH * 2.0f);
         cam->backgroundColor = { 0.05f, 0.07f, 0.12f, 1.0f };
-        cam->MakeMain();
 
         // Стенки - пол, потолок, лево, право.
         const Color wallC = { 0.25f, 0.32f, 0.45f, 1.0f };

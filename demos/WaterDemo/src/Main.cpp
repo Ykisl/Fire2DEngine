@@ -197,9 +197,8 @@ private:
 class WaterScene : public Scene {
 public:
     void OnLoad() override {
-        auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(10.0f);
+        auto* cam = Camera::CreateOrthographic(*this, 10.0f);
         cam->backgroundColor = { 0.45f, 0.72f, 0.92f, 1.0f };   // небо (верх кадра)
-        cam->MakeMain();
 
         // --- Надводное (верх) ---
         SpawnQuad(this, { -5.0f, 4.2f }, { 2.4f, 0.9f }, Color{ 1, 1, 1, 0.9f });        // облако

@@ -36,14 +36,10 @@ public:
 class InstancingRoot : public GameObject {
 public:
     void OnStart() override {
-        // Перспективная камера, смотрит на origin (default forward = -Z).
-        m_Camera.projectionType = Graphics::BaseCamera::ProjectionType::Perspective;
-        m_Camera.position3D = { 0.0f, 0.0f, 30.0f };
-        m_Camera.forward    = { 0.0f, 0.0f, -1.0f };
-        m_Camera.up         = { 0.0f, 1.0f,  0.0f };
-        m_Camera.nearClipPlane = 0.1f;
-        m_Camera.farClipPlane  = 200.0f;
-        m_Camera.fov   = 60.0f * 3.14159265f / 180.0f;
+        // Перспективная камера в (0, 0, 30), смотрит на origin.
+        m_Camera.SetPerspective(60.0f, 0.1f, 200.0f)
+                .SetPosition({ 0.0f, 0.0f, 30.0f })
+                .LookAt({ 0.0f, 0.0f, 0.0f });
         m_Camera.backgroundColor = { 0.06f, 0.06f, 0.10f, 1.0f };  // фон экрана
         m_Camera.MakeMain();
 

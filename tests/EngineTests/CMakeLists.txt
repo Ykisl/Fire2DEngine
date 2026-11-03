@@ -26,6 +26,7 @@ add_executable(TestEngine
     src/PostFxMaskTests.cpp
     src/SpriteMaterialTests.cpp
     src/InstancingTests.cpp
+    src/CameraHelperTests.cpp
     src/ClipConventionTests.cpp
     src/RenderResolutionTests.cpp
     src/AudioTests.cpp

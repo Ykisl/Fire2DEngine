@@ -60,11 +60,8 @@ std::shared_ptr<Graphics::Texture> MakeCard(Color body) {
 class OrbitCamera : public GameObject {
 public:
     void OnInit() override {
-        m_Cam = AddComponent<Camera>(10.0f);             // viewSize игнор в perspective
-        m_Cam->projectionType = Graphics::BaseCamera::ProjectionType::Perspective;
-        m_Cam->fov   = 55.0f * Deg2Rad;
-        m_Cam->nearClipPlane = 0.1f;
-        m_Cam->farClipPlane  = 200.0f;
+        m_Cam = AddComponent<Camera>();
+        m_Cam->SetPerspective(55.0f, 0.1f, 200.0f);
         m_Cam->backgroundColor = { 0.06f, 0.07f, 0.10f, 1.0f };  // фон экрана
         m_Cam->MakeMain();
         Apply();
@@ -91,14 +88,10 @@ private:
     void Apply() {
         const Vec3  target{ 0.0f, 1.4f, 0.0f };
         const float cp = std::cos(m_Pitch), sp = std::sin(m_Pitch);
-        const Vec3  pos{ target.x + m_Dist * cp * std::sin(m_Yaw),
-                         target.y + m_Dist * sp,
-                         target.z + m_Dist * cp * std::cos(m_Yaw) };
-        Vec3 f{ target.x - pos.x, target.y - pos.y, target.z - pos.z };
-        const float l = std::sqrt(f.x * f.x + f.y * f.y + f.z * f.z);
-        m_Cam->position3D = pos;
-        m_Cam->forward    = { f.x / l, f.y / l, f.z / l };
-        m_Cam->up         = { 0.0f, 1.0f, 0.0f };
+        m_Cam->SetPosition({ target.x + m_Dist * cp * std::sin(m_Yaw),
+                             target.y + m_Dist * sp,
+                             target.z + m_Dist * cp * std::cos(m_Yaw) })
+              .LookAt(target);
     }
 
     Camera* m_Cam   = nullptr;

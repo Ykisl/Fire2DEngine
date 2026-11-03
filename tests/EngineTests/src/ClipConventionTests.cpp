@@ -77,14 +77,17 @@ void RunClipConventionTests() {
 
     // ---------- BaseCamera null-device safety -> GL convention ----------
     // EngineTests is headless (no CurrentDevice). The camera must fall back to
-    // GL [-1,1] - its ortho Projection's Z-row matches the NO (GL) formula.
+    // GL [-1,1] - its ortho Projection's Z-row matches the NO (GL) formula. Ortho
+    // depth is symmetric around the camera: view-Z in [-far, far] (zNear = -far),
+    // so the Z row is (-1/far, 0) - nearClipPlane takes no part.
     {
         BaseCamera cam(10.0f);
         cam.SetViewport(800, 600);
-        Mat4 P = cam.Projection();   // ortho, default fields near=0.1 far=1000
-        CHECK_NEAR(P(2, 2), -2.0f / (cam.farClipPlane - cam.nearClipPlane), 1e-6);
-        CHECK_NEAR(P(3, 2), -(cam.farClipPlane + cam.nearClipPlane)
-                             / (cam.farClipPlane - cam.nearClipPlane), 1e-6);
+        Mat4 P = cam.Projection();   // ortho, default far=1000
+        CHECK_NEAR(P(2, 2), -1.0f / cam.farClipPlane, 1e-6);
+        CHECK_NEAR(P(3, 2), 0.0f, 1e-6);
+        cam.nearClipPlane = 5.0f;    // ignored by ortho
+        CHECK_NEAR(cam.Projection()(2, 2), -1.0f / cam.farClipPlane, 1e-6);
     }
 
     // ---------- projectionOverride (Unity Camera.projectionMatrix) ----------
@@ -100,20 +103,19 @@ void RunClipConventionTests() {
         for (int i = 0; i < 16; ++i) if (P.m[i] != custom.m[i]) same = false;
         CHECK_MSG(same, "projectionOverride must make Projection() return it verbatim");
         cam.projectionOverride.reset();
-        CHECK_NEAR(cam.Projection()(2, 2),
-                   -2.0f / (cam.farClipPlane - cam.nearClipPlane), 1e-6);  // back to ortho build
+        CHECK_NEAR(cam.Projection()(2, 2), -1.0f / cam.farClipPlane, 1e-6);  // back to ortho build
     }
 
     // ---------- Screen<->World Vec3 round-trip (Unity ScreenToWorldPoint /
     //            WorldToScreenPoint): x,y = пиксели, z = дистанция от камеры ----
     {
-        // Ortho: камера на (2,-1), отодвинута на position3D.z=10 вдоль -Z.
+        // Ortho: камера на (2,-1), отодвинута на z=10 (дефолт standalone) вдоль -Z.
         BaseCamera cam(10.0f);
         cam.SetViewport(800, 600);
-        cam.position = { 2.0f, -1.0f };
+        cam.SetPosition(Vec2{ 2.0f, -1.0f });
         const Vec3 P{ 3.0f, 1.5f, 0.0f };
         const Vec3 scr = cam.WorldToScreen(P);
-        CHECK_NEAR(scr.z, cam.position3D.z, 1e-4);   // дистанция = 10 (точка в z=0 плоскости)
+        CHECK_NEAR(scr.z, cam.Position().z, 1e-4);   // дистанция = 10 (точка в z=0 плоскости)
         const Vec3 back = cam.ScreenToWorld(scr);    // round-trip
         CHECK_NEAR(back.x, P.x, 1e-3);
         CHECK_NEAR(back.y, P.y, 1e-3);
@@ -130,9 +132,7 @@ void RunClipConventionTests() {
         cam.fov           = 60.0f * 3.14159265f / 180.0f;
         cam.nearClipPlane = 0.1f;
         cam.farClipPlane  = 1000.0f;
-        cam.position3D    = { 0.0f, 0.0f, 10.0f };
-        cam.forward       = { 0.0f, 0.0f, -1.0f };
-        cam.up            = { 0.0f, 1.0f, 0.0f };
+        cam.SetPosition(Vec3{ 0.0f, 0.0f, 10.0f });   // поворот Identity: вдоль -Z
         cam.SetViewport(800, 600);
         const Vec3 P{ 1.0f, 0.5f, 2.0f };            // world z=2 → 8 ед. перед камерой
         const Vec3 scr = cam.WorldToScreen(P);

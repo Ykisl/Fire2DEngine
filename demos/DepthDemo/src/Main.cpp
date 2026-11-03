@@ -97,17 +97,11 @@ public:
     void OnLoad() override {
         // Перспективная камера - depth осмыслен. depthTextureMode=Depth включает
         // снятие opaque-depth в _CameraDepthTexture.
-        auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(10.0f);
-        cam->projectionType   = Graphics::BaseCamera::ProjectionType::Perspective;
-        cam->fov              = 55.0f * Mathf::Deg2Rad;
-        cam->nearClipPlane    = 0.1f;
-        cam->farClipPlane     = 30.0f;   // умеренный far -> лучше контраст в depth-view (key 2)
-        cam->position3D       = { 0.0f, 0.5f, 9.0f };
-        cam->forward          = { 0.0f, 0.0f, -1.0f };
-        cam->up               = { 0.0f, 1.0f, 0.0f };
+        // Умеренный far (30) -> лучше контраст в depth-view (key 2). Смотрит вдоль -Z.
+        auto* cam = Camera::CreatePerspective(*this, 55.0f, 0.1f, 30.0f);
+        cam->SetPosition({ 0.0f, 0.5f, 9.0f });
         cam->backgroundColor  = { 0.06f, 0.07f, 0.10f, 1.0f };
         cam->depthTextureMode = Graphics::BaseCamera::DepthTextureMode::Depth;
-        cam->MakeMain();
 
         // Непрозрачные кубы (пишут depth), колеблются сквозь плоскость z=0.
         const Color cubeCols[5] = {

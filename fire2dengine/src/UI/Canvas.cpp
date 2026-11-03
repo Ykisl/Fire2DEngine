@@ -144,8 +144,8 @@ void Canvas::RenderCanvas() {
 
     m_UiCamera->SetViewport(screenW, screenH);
     m_UiCamera->SetViewSize(canvasH);
-    m_UiCamera->position = { canvasW * 0.5f, canvasH * 0.5f };
-    m_UiCamera->rotation = 0.0f;
+    m_UiCamera->SetPosition(Math::Vec2{ canvasW * 0.5f, canvasH * 0.5f });
+    m_UiCamera->SetRotation(Math::Quat::Identity());
     m_UiCamera->zoom     = 1.0f;
     m_UiCamera->MakeMain();
 

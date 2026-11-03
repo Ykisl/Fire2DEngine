@@ -302,9 +302,7 @@ void RunSpriteWorldGeometryTest(RHI::IRenderDevice* device) {
     cam.fov        = 60.0f * 3.14159265f / 180.0f;
     cam.nearClipPlane = 0.1f;
     cam.farClipPlane  = 100.0f;
-    cam.position3D = { 0.0f, 0.0f, 5.0f };
-    cam.forward    = { 0.0f, 0.0f, -1.0f };
-    cam.up         = { 0.0f, 1.0f, 0.0f };
+    cam.SetPosition(Math::Vec3{ 0.0f, 0.0f, 5.0f });   // поворот Identity: вдоль -Z, верх +Y
     cam.SetViewport(rtd.width, rtd.height);
     cam.MakeMain();
 
@@ -846,12 +844,14 @@ void RunClipConventionWiringTest(RHI::IRenderDevice* device) {
 
     // Camera (CurrentDevice == this GLES3 device) must produce the GL ortho
     // Z-row, i.e. it read ClipSpaceDepthZeroToOne() == false off the device.
+    // Ortho depth is symmetric around the camera (view-Z in [-far, far]): GL
+    // gives (-1/far, 0), the [0,1] convention would give (-1/(2 far), 0.5).
     BaseCamera cam(10.0f);
     cam.SetViewport(64, 64);
     Math::Mat4 P = cam.Projection();
-    const float n = cam.nearClipPlane, f = cam.farClipPlane;
-    CHECK_NEAR(P(2, 2), -2.0f / (f - n), 1e-6);
-    CHECK_NEAR(P(3, 2), -(f + n) / (f - n), 1e-6);
+    const float f = cam.farClipPlane;
+    CHECK_NEAR(P(2, 2), -1.0f / f, 1e-6);
+    CHECK_NEAR(P(3, 2), 0.0f, 1e-6);
 }
 
 // _CameraDepthTexture RHI-путь: sampleable depth-текстура + BlitDepth (DepthGrab).

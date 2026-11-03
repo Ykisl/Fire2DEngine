@@ -142,9 +142,8 @@ private:
 class AudioScene : public Scene {
 public:
     void OnLoad() override {
-        auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(8.0f);
+        auto* cam = Camera::CreateOrthographic(*this, 8.0f);
         cam->backgroundColor = { 0.07f, 0.07f, 0.1f, 1.0f };
-        cam->MakeMain();
         Instantiate<AudioDemoRoot>();
     }
 };

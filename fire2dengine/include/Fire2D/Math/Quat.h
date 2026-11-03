@@ -52,6 +52,45 @@ struct Quat {
         return FromAxisAngle(axis, angleDeg * Deg2Rad);
     }
 
+    // Unity-parity: Quaternion.LookRotation(forward, upwards) в соглашении движка
+    // (RH, Identity смотрит вдоль -Z, верх +Y - как Transform::forward()): поворот,
+    // при котором -Z уходит в forward, а +Y - в up, выпрямленный перпендикулярно
+    // forward. forward нулевой -> Identity; up вдоль forward -> берётся любой
+    // перпендикулярный (без вырожденного базиса).
+    static Quat LookRotation(Vec3 forward, Vec3 up = Vec3{ 0.0f, 1.0f, 0.0f }) {
+        const float len = Math::Length(forward);   // Quat::Length прячет свободную
+        if (len < 1e-8f) return Identity();
+        const Vec3 f = forward / len;
+        Vec3 u = up - f * Math::Dot(up, f);
+        if (Math::Length(u) < 1e-4f) {
+            const Vec3 other = std::fabs(f.z) < 0.9f ? Vec3{ 0.0f, 0.0f, 1.0f } : Vec3{ 1.0f, 0.0f, 0.0f };
+            u = other - f * Math::Dot(other, f);
+        }
+        u = Math::Normalize(u);
+        const Vec3 r = Math::Cross(u, -f);   // right: базис (r, u, -f) правый
+        const Vec3 b = -f;             // локальная +Z (назад)
+        // Ортонормальная матрица со столбцами r, u, b -> кватернион (Shepperd).
+        const float m00 = r.x, m01 = u.x, m02 = b.x;
+        const float m10 = r.y, m11 = u.y, m12 = b.y;
+        const float m20 = r.z, m21 = u.z, m22 = b.z;
+        const float trace = m00 + m11 + m22;
+        Quat q;
+        if (trace > 0.0f) {
+            const float s = std::sqrt(trace + 1.0f) * 2.0f;
+            q = { (m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, 0.25f * s };
+        } else if (m00 > m11 && m00 > m22) {
+            const float s = std::sqrt(1.0f + m00 - m11 - m22) * 2.0f;
+            q = { 0.25f * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s };
+        } else if (m11 > m22) {
+            const float s = std::sqrt(1.0f + m11 - m00 - m22) * 2.0f;
+            q = { (m01 + m10) / s, 0.25f * s, (m12 + m21) / s, (m02 - m20) / s };
+        } else {
+            const float s = std::sqrt(1.0f + m22 - m00 - m11) * 2.0f;
+            q = { (m02 + m20) / s, (m12 + m21) / s, 0.25f * s, (m10 - m01) / s };
+        }
+        return q.Normalized();
+    }
+
     Quat operator*(const Quat& b) const {
         return {
             w * b.x + x * b.w + y * b.z - z * b.y,

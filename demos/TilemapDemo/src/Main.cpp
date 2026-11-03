@@ -333,10 +333,10 @@ public:
     void OnLateUpdate(float dt) override {
         if (!target || !cam) return;
         Vec2 tgt  = target->transform.position();
-        Vec2 cur  = cam->position;
+        Vec2 cur  = cam->Position();
         cur.x = Mathf::SmoothDamp(cur.x, tgt.x, vel.x, 0.15f, dt);
         cur.y = Mathf::SmoothDamp(cur.y, tgt.y + 2.0f, vel.y, 0.15f, dt);
-        cam->position = cur;
+        cam->SetPosition(cur);
     }
 };
 
@@ -399,7 +399,7 @@ public:
         auto* follow = Instantiate<CameraFollow>();
         follow->target = player;
         follow->cam    = cam;
-        cam->position  = player->transform.position();
+        cam->SetPosition(Vec2(player->transform.position()));
     }
 };
 

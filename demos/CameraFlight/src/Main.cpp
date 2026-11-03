@@ -73,8 +73,8 @@ public:
         }
 
         constexpr float kRotSpeed = Pi;
-        if (IsKeyDown(Key::Q)) m_Cam.rotation += kRotSpeed * dt;
-        if (IsKeyDown(Key::E)) m_Cam.rotation -= kRotSpeed * dt;
+        if (IsKeyDown(Key::Q)) m_Cam.SetRotation2D(m_Cam.Rotation2D() + kRotSpeed * dt);
+        if (IsKeyDown(Key::E)) m_Cam.SetRotation2D(m_Cam.Rotation2D() - kRotSpeed * dt);
 
         const float viewH     = m_Cam.ViewSize() / m_Cam.zoom;
         const float moveSpeed = viewH * 0.6f;
@@ -88,15 +88,16 @@ public:
         if (localDir.x != 0.0f || localDir.y != 0.0f) {
             const float len = std::sqrt(localDir.x * localDir.x + localDir.y * localDir.y);
             localDir = localDir * (1.0f / len);
-            const float c = std::cos(m_Cam.rotation), s = std::sin(m_Cam.rotation);
+            const float rot = m_Cam.Rotation2D();
+            const float c = std::cos(rot), s = std::sin(rot);
             const Vec2 worldDir{ c * localDir.x - s * localDir.y,
                                  s * localDir.x + c * localDir.y };
-            m_Cam.position = m_Cam.position + worldDir * (moveSpeed * dt);
+            m_Cam.SetPosition(Vec2(m_Cam.Position()) + worldDir * (moveSpeed * dt));
         }
 
         if (Input::IsKeyPressed(Key::R)) {
-            m_Cam.position = {};
-            m_Cam.rotation = 0.0f;
+            m_Cam.SetPosition(Vec2{ 0.0f, 0.0f });
+            m_Cam.SetRotation2D(0.0f);
             m_Cam.zoom     = 1.0f;
         }
     }

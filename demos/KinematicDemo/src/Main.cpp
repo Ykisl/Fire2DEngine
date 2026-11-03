@@ -247,7 +247,7 @@ public:
         m_Cam = cam;
         if (m_Player) {
             const Vec2 t = m_Player->transform.position();
-            m_Cam->position = { t.x, t.y + 1.0f };
+            m_Cam->SetPosition(Vec2{ t.x, t.y + 1.0f });
         }
     }
 
@@ -261,10 +261,10 @@ public:
         const float dt    = Time::SmoothDeltaTime();
         const float alpha = Graphics::RenderAlpha();
         const Vec2  tgt   = m_Player->RenderPosition(alpha);
-        Vec2 cur = m_Cam->position;
+        Vec2 cur = m_Cam->Position();
         cur.x = Mathf::SmoothDamp(cur.x, tgt.x,        m_CamVel.x, 0.15f, dt);
         cur.y = Mathf::SmoothDamp(cur.y, tgt.y + 1.0f, m_CamVel.y, 0.15f, dt);
-        m_Cam->position = cur;
+        m_Cam->SetPosition(cur);
     }
 
 private:

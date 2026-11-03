@@ -287,9 +287,8 @@ RHI::Viewport vp = PresentViewport();   // куда лёг кадр (пиксе�
 class GameScene : public Fire2D::Scene {
 public:
     void OnLoad() override {
-        auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(20.0f);
+        auto* cam = Camera::CreateOrthographic(*this, 20.0f);   // 2D-камера, сразу главная
         cam->backgroundColor = { 0.05f, 0.05f, 0.1f, 1.0f };  // фон экрана (Unity Camera.backgroundColor)
-        cam->MakeMain();
 
         auto* player = Instantiate<Player>();
         Instantiate<SpawnManager>(player);
@@ -602,12 +601,32 @@ Tween::Rotation(*go, Quat::Euler(0, 180, 0), 0.4f).SetEase(Easing::OutBack);
 ### Camera
 
 ```cpp
-auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(20.0f);  // view size
-cam->MakeMain();
+// Создание одной строкой (в Scene::OnLoad): новый GameObject + камера + MakeMain.
+auto* cam = Camera::CreateOrthographic(*this, 20.0f);              // 2D: по высоте видно 20 ед.
+auto* cam = Camera::CreatePerspective(*this, 60.0f, 0.1f, 500.0f); // 3D: fov в ГРАДУСАХ, near/far
+// Камера на своём объекте / вторая камера (мини-карта): AddComponent<Camera>()
+// + SetOrthographic/SetPerspective (фабрики делают камеру главной).
 
-cam->position = { 5, 3 };   // это BaseCamera::position, не transform
-cam->zoom     = 2.0f;
-cam->rotation = 0.3f;
+// Поза - ОДНА на оба режима, как у Transform: Vec3 позиция + Quat поворот
+// (Identity смотрит вдоль -Z, верх +Y). Компонент Camera берёт её из transform
+// своего GameObject'а (Unity-parity): двигай объект (transform, Tween, родитель)
+// или методы ниже - они пишут в тот же transform.
+cam->SetPosition({ 5, 3 });                           // xy, z не трогается
+cam->SetPosition({ 0, 5, 10 }).LookAt({ 0, 0, 0 });   // встать и смотреть на точку
+cam->SetRotation2D(0.3f);                             // 2D-поворот вокруг Z (радианы)
+Vec3 p = cam->Position();  Quat q = cam->Rotation();  float a = cam->Rotation2D();
+Vec3 f = cam->Forward();   // + Up(), Right()
+cam->gameObject->SetParent(player);                   // камера следует за игроком
+cam->gameObject->transform.localPosition = { 0, 1, 10 };
+
+// Проекция (методы BaseCamera, цепочкой):
+cam->SetOrthographic(20.0f);                          // 2D-режим + высота обзора
+cam->SetPerspective(60.0f, 0.1f, 500.0f);             // 3D-режим, fov в градусах
+cam->SetFieldOfView(45.0f);                           // fov в градусах; FieldOfView() - чтение
+cam->zoom = 2.0f;                                     // ortho: > 1 - ближе
+// Ortho видит глубину [z камеры - farClipPlane, z камеры + farClipPlane] -
+// симметрично вокруг себя, nearClipPlane не участвует: 2D-камере НЕ нужен
+// отступ по z (AddComponent<Camera>() на объекте в (0,0,0) видит контент на z=0).
 
 // Render-sort tuple #3 (depthKey) per-camera - camera-relative (Unity-parity):
 cam->transparencySortMode = BaseCamera::TransparencySortMode::Default;
@@ -636,23 +655,36 @@ Vec3 wp  = cam->ScreenToWorld(Vec3{mouse.x, mouse.y, 5});  // точка под 
 наследует) поддерживает оба projection-режима. Для real-3D / voxel:
 
 ```cpp
+auto* cam = Camera::CreatePerspective(*this, 60.0f, 0.1f, 1000.0f);  // fov в градусах
+cam->SetPosition({ 0, 5, 10 }).LookAt({ 0, 0, 0 });
+
+// То же полями (так их и пишут помощники):
 cam->projectionType = BaseCamera::ProjectionType::Perspective;
-cam->fov           = 60.0f * Mathf::Deg2Rad;
+cam->fov           = 60.0f * Mathf::Deg2Rad;  // поле - в радианах
 cam->nearClipPlane = 0.1f;                // имена/семантика как в Unity Camera
 cam->farClipPlane  = 1000.0f;
-cam->position3D    = { 0, 0, 10 };        // 3D-позиция (вместо 2D position)
-cam->forward       = { 0, 0, -1 };        // куда смотрим
-cam->up            = { 0, 1, 0 };
+cam->SetPosition({ 0, 0, 10 });           // поза общая с 2D (у компонента - transform)
+cam->SetRotation(Quat::LookRotation({ 0, 0, -1 }));   // = Identity: вдоль -Z
 
 // Picking (3D ray из камеры через mouse) - perspective-aware:
 BaseCamera::Ray r = cam->RayFromScreen(Input::MousePosition());
 // auto hit = Voxel::Raycast(r.origin, r.direction, maxDist);
 ```
 
-`Projection() / View() / InverseViewProjection() / ScreenToWorld()` авто-
-branch'атся по `projectionType`. Ortho-режим - идентичный pre-Phase 1 (default).
-Perspective - `Mat4::Perspective` + `Mat4::LookAt`, `InverseViewProjection`
-через новый `Mat4::Inverse`.
+`Projection() / ScreenToWorld()` ветвятся по `projectionType`; `View()` - одна
+формула для обоих режимов (базис поворота + позиция: для поворота вокруг Z -
+прежняя 2D-матрица, для 3D - `Mat4::LookAt`). Perspective - `Mat4::Perspective`,
+`InverseViewProjection` через `Mat4::Inverse`. `Quat::LookRotation(forward, up)` -
+поворот "смотреть туда" в соглашении движка (Identity = -Z).
+
+**HARD BREAK (2026-11)**: поля `position` (Vec2), `rotation` (float),
+`position3D`, `forward`, `up` УДАЛЕНЫ - были две позиции и две ориентации для
+2D и 3D. Миграция: `cam->position = p` → `cam->SetPosition(p)`, чтение →
+`Vec2(cam->Position())`; `cam->rotation` → `SetRotation2D/Rotation2D`;
+`position3D/forward/up` → `SetPosition/LookAt/SetRotation`, `Forward()/Up()`.
+Компонент Camera теперь двигается своим transform'ом. Ortho-глубина
+симметрична вокруг камеры (Z-строка проекции `-1/far, 0`). Ошибки - громкие
+(компиляция), не тихие.
 
 **Clip-конвенция backend-driven (не GL-хардкод).** NDC-глубину выбирает
 бэкенд через `RHI::IRenderDevice::ClipSpaceDepthZeroToOne()` (зеркало
@@ -2523,7 +2555,7 @@ img->texture = rt->AsTexture();        // живой color attachment, обно�
 // Камера -> RT (Unity Camera.targetTexture). Камера НЕ должна быть MakeMain -
 // движок рисует target-камеры в начале кадра (Render::RenderPipeline), до
 // основного прохода, тем же Scene::Render. shared_ptr: камера со-владеет RT.
-auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(28.0f);
+auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(28.0f);   // не CreateOrthographic: та делает главной
 cam->targetTexture    = rt;
 // Unity Camera.clearFlags + backgroundColor (единая политика screen+target):
 //   SolidColor (дефолт) - clear color+depth в backgroundColor

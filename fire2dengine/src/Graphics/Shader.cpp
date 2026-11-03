@@ -297,7 +297,7 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
         data.u_ViewProj   = cam->ViewProjection();
         data.u_View       = cam->View();
         data.u_Projection = cam->Projection();
-        data.u_CameraPos  = cam->position;
+        data.u_CameraPos  = Math::Vec2(cam->Position());
         data.u_Time       = { t * 0.05f, t, t * 2.0f, t * 3.0f };
         data.u_DeltaTime  = { dt, invDt, sdt, invSdt };
         data.u_Resolution = { vw, vh, invW, invH };
@@ -306,12 +306,13 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
         data.u_CosTime    = { std::cos(t*0.125f), std::cos(t*0.25f),
                               std::cos(t*0.5f),  std::cos(t) };
         data.u_InvViewProj = cam->InverseViewProjection();  // screen→world для post-fx
-        // 3D-camera built-ins (Phase 1 Unity-like pipeline). Под ortho-камерой
-        // forward = по умолчанию -Z (cam->forward), up = +Y, near/far/fov - дефолты
-        // (под ortho-проекцию используются как metadata). Шейдеры, не читающие
-        // эти поля, не затронуты.
-        data.u_CameraForward    = { cam->forward.x, cam->forward.y, cam->forward.z, 0.0f };
-        data.u_CameraUp         = { cam->up.x,      cam->up.y,      cam->up.z,      0.0f };
+        // 3D-camera built-ins (Phase 1 Unity-like pipeline): оси из поворота
+        // камеры (Identity: вперёд -Z, верх +Y); near/far/fov под ortho-проекцией -
+        // metadata. Шейдеры, не читающие эти поля, не затронуты.
+        const Math::Vec3 camFwd = cam->Forward();
+        const Math::Vec3 camUp  = cam->Up();
+        data.u_CameraForward    = { camFwd.x, camFwd.y, camFwd.z, 0.0f };
+        data.u_CameraUp         = { camUp.x,  camUp.y,  camUp.z,  0.0f };
         data.u_NearFarFovAspect = { cam->nearClipPlane, cam->farClipPlane, cam->fov, cam->Aspect() };
         data.u_Model            = ModelMatrix();  // per-draw MODEL (MeshRenderer); identity иначе
         if (auto* ubo = EngineConstantsUbo()) {

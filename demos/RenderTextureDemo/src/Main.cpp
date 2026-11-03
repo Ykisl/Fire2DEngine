@@ -94,9 +94,8 @@ class RtScene : public Scene {
 public:
     void OnLoad() override {
         // Главная камера сцены (приближённый вид).
-        auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(12.0f);
+        auto* cam = Camera::CreateOrthographic(*this, 12.0f);
         cam->backgroundColor = { 0.10f, 0.12f, 0.18f, 1.0f };
-        cam->MakeMain();
 
         // Мир: кольцо цветных маркеров.
         const Color cols[6] = {

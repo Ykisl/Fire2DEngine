@@ -109,7 +109,7 @@ public:
         }
 
         m_Time += dt;
-        m_Camera.rotation = m_Time * 0.2f;
+        m_Camera.SetRotation2D(m_Time * 0.2f);
 
         const Rect bounds = m_Camera.VisibleWorldBounds();
         for (auto& p : m_Particles) {

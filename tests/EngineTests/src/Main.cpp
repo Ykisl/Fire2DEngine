@@ -48,6 +48,7 @@ int main(int, char**) {
     RunPostFxMaskTests();
     RunSpriteMaterialTests();
     RunInstancingTests();
+    RunCameraHelperTests();
     RunClipConventionTests();
     RunRenderResolutionTests();
     RunAudioTests();

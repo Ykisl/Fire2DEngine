@@ -5,26 +5,45 @@
 
 namespace Fire2D {
 
-// Компонент камеры - аналог Camera в Unity.
-// Наследует все поля и методы BaseCamera напрямую:
-//   position, rotation, zoom, SetViewSize(), MakeMain(),
-//   ScreenToWorld(), WorldToScreen(), VisibleWorldBounds() …
+class Scene;
+
+// Компонент камеры - аналог Camera в Unity. Наследует весь API BaseCamera
+// (SetOrthographic/SetPerspective, zoom, MakeMain, ScreenToWorld, ...).
 //
-// Пример:
-//   void OnInit() override {
-//       auto* cam = Instantiate<GameObject>()->AddComponent<Camera>(20.0f);
-//       cam->MakeMain();
-//       cam->position = { 0, 0 };
-//   }
+// Поза камеры - transform её GameObject'а, как в Unity: камеру двигают как
+// любой объект (transform, Tween, родитель - например, игрок), а
+// cam->SetPosition/SetRotation/LookAt пишут в тот же transform. Ортокамере
+// отступ по z не нужен (видит глубину симметрично вокруг себя); фабрики
+// ставят камеру на (0, 0, 10) - так перспективная смотрит на плоскость z=0.
 //
-// Или просто:
-//   auto* cam = Instantiate<GameObject>()->AddComponent<Camera>();
-//   cam->SetViewSize(20.0f);
-//   cam->MakeMain();
+// Пример (в Scene::OnLoad):
+//   auto* cam = Camera::CreateOrthographic(*this, 20.0f);   // 2D, главная камера
+//   cam->backgroundColor = { 0.05f, 0.05f, 0.1f, 1.0f };
+//
+//   auto* cam = Camera::CreatePerspective(*this, 60.0f);     // 3D, главная камера
+//   cam->SetPosition({ 0, 5, 10 }).LookAt({ 0, 0, 0 });
+//
+// Камера следует за игроком - дочерний объект:
+//   cam->gameObject->SetParent(player);
+//   cam->gameObject->transform.localPosition = { 0, 1, 10 };
+//
+// Камера на своём GameObject'е (вторая камера, камера внутри объекта):
+//   auto* mm = AddComponent<Camera>();
+//   mm->SetOrthographic(18.0f);
+//   mm->targetTexture = rt;                                  // мини-карта
 class FIRE2D_EXPORT Camera : public Component, public Graphics::BaseCamera {
 public:
     Camera() = default;
     explicit Camera(float viewSize) : Graphics::BaseCamera(viewSize) {}
+
+    // Новый GameObject в сцене + камера + MakeMain, одной строкой.
+    // Ортографическая (2D): по высоте видно viewSize мировых единиц.
+    static Camera* CreateOrthographic(Scene& scene, float viewSize);
+    // Перспективная (3D): fovDegrees - вертикальный угол обзора в градусах,
+    // nearClip/farClip - дистанции плоскостей клипа. Стоит в (0, 0, 10) и
+    // смотрит вдоль -Z; направить - SetPosition / LookAt.
+    static Camera* CreatePerspective(Scene& scene, float fovDegrees,
+                                     float nearClip = 0.1f, float farClip = 1000.0f);
 
     // При уничтожении объекта - освобождаем слот главной камеры. Из реестра
     // CameraManager камеру снимает Scene::UnregisterComponentsFromManagers
@@ -38,6 +57,13 @@ public:
     // CameraMgr().Active() вместо per-frame скана.
     void OnAttach() override;
     void OnHierarchyActivityChanged(bool nowActive) override;
+
+protected:
+    // Поза = transform GameObject'а (до attach - собственная поза BaseCamera).
+    Math::Vec3 GetPosePosition() const override;
+    Math::Quat GetPoseRotation() const override;
+    void       SetPosePosition(Math::Vec3 world) override;
+    void       SetPoseRotation(Math::Quat world) override;
 
 private:
     void RegisterIntoManager();
