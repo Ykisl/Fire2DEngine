@@ -2,6 +2,9 @@
 #include "Fire2D/Scene/Behaviour.h"
 #include "Fire2D/Scene/Camera.h"
 #include "Fire2D/Scene/Light.h"
+#include "Fire2D/Graphics/BuiltinShaders.h"
+#include "Fire2D/Graphics/Material.h"
+#include "Fire2D/UI/SDFTextBatch.h"
 #include "Fire2D/Graphics/LightConstants.h"
 #include "Fire2D/Scene/IEnabled.h"
 #include "Fire2D/Scene/Renderer.h"
@@ -21,6 +24,7 @@ namespace Fire2D {
 using namespace Math;
 
 Scene::Scene(uint32_t batchSize) : m_Batch(batchSize) {}
+Scene::~Scene() = default;
 
 std::unique_ptr<Scene> Scene::LoadFromFile(const std::string& path) {
     FIRE2D_WARN(("Scene::LoadFromFile - заглушка (path=" + path + "). Возвращена пустая сцена.").c_str());
@@ -230,7 +234,13 @@ void Scene::Render() {
 
     // RenderContext медиирует sprite-батч (m_Batch) и мировой line-батч
     // (m_SceneLineBatch). Debug-overlay (m_LineBatch) - отдельно, флаш последним.
-    Graphics::RenderContext ctx(m_Batch, m_SceneLineBatch, device, cam, renderAlpha);
+    if (!m_SceneTextBatch && device) {
+        if (auto sh = Graphics::BuiltinShaders::SDFText(VertexSDFTextLayout()))
+            m_SceneTextBatch = std::make_unique<SDFTextBatch>(
+                std::make_shared<Graphics::Material>(sh), 2048);
+    }
+    Graphics::RenderContext ctx(m_Batch, m_SceneLineBatch, device, cam, renderAlpha,
+                                m_SceneTextBatch.get());
 
     // --- Pass 1: OPAQUE (ztest + zwrite, front-to-back) ----------------------
     if (device) {

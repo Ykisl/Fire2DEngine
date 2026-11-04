@@ -35,6 +35,7 @@ add_executable(TestEngine
     src/AudioPlayTests.cpp
     src/MeshTests.cpp
     src/AtlasCookTests.cpp
+    src/FontCookTests.cpp
 )
 target_include_directories(TestEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -86,6 +87,28 @@ if(TARGET Fire2DSoundc)
     target_compile_definitions(TestEngine PRIVATE
         FIRE2D_TEST_SOUND_SRC="${_snd_src}"
         FIRE2D_TEST_SOUND_OUT="${_snd_out}")
+endif()
+
+# Шрифты: настоящий Fire2DFontc кукает tests/EngineTests/fonts/*.font (лист,
+# BMFont; TTF - только если в системе есть Arial) через fire2d_add_font (+ depfile).
+if(TARGET Fire2DFontc)
+    set(_font_out "${CMAKE_CURRENT_BINARY_DIR}/fonts")
+    foreach(_f MiniMono MiniColor MiniMonospace MiniBm)
+        fire2d_add_font(TARGET TestEngine ASSET fonts/${_f}.font OUTPUT_DIR "${_font_out}")
+    endforeach()
+    if(EXISTS "C:/Windows/Fonts/arial.ttf")
+        fire2d_add_font(TARGET TestEngine ASSET fonts/ArialPixel.font OUTPUT_DIR "${_font_out}")
+        fire2d_add_font(TARGET TestEngine ASSET fonts/ArialSdf.font   OUTPUT_DIR "${_font_out}")
+        target_compile_definitions(TestEngine PRIVATE FIRE2D_TEST_FONT_TTF=1)
+    endif()
+    # Шрифты поверх атласов спрайтов: атласы MiniSprites / Items (Fire2DAtlasc) +
+    # шрифты рядом, как в паке (шрифт ссылается на атлас относительным путём).
+    if(TARGET Fire2DAtlasc)
+        fire2d_add_spriteatlases(TARGET TestEngine SOURCE_DIR spritefont OUTPUT_DIR "${_font_out}")
+        fire2d_add_font(TARGET TestEngine ASSET spritefont/MiniSprite.font OUTPUT_DIR "${_font_out}")
+        fire2d_add_font(TARGET TestEngine ASSET spritefont/MiniHybrid.font OUTPUT_DIR "${_font_out}")
+    endif()
+    target_compile_definitions(TestEngine PRIVATE FIRE2D_TEST_FONT_OUT="${_font_out}")
 endif()
 
 # Атласы: настоящий Fire2DAtlasc кукает tests/EngineTests/atlases/*.spriteatlas

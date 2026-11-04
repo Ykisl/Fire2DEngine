@@ -1,0 +1,8 @@
+// Тест (если в системе есть Arial): SDF-шрифт для мирового TextRenderer.
+font "ArialSdf" {
+    type       sdf
+    source     "C:/Windows/Fonts/arial.ttf"
+    pixel_size 32
+    padding    4
+    glyphs { range 32 126 }
+}

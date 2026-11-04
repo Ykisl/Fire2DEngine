@@ -1,0 +1,8 @@
+// FontDemo - шрифты: пиксельный из листа глифов, SDF из TTF, мировой текст.
+projectsettings {
+    company     "Fire2D"
+    product     "Fire2D Font Demo"
+    version     "0.1.0"
+    copyright   "(c) Fire2D"
+    description "Pixel-art font from a glyph sheet, SDF text, world-space TextRenderer"
+}

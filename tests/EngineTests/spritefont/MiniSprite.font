@@ -1,0 +1,11 @@
+// Тест: все глифы - из атласа MiniSprites, своего атласа у шрифта нет.
+font "MiniSprite" {
+    type bitmap
+    atlas "MiniSprites.spriteatlas" {
+        grid  4 5  chars "A"               // клетка картинки атласа
+        glyph "B" sprite "letter_1"        // спрайт атласа по имени
+        glyph "●" sprite "coin" advance 6  // цветная иконка
+    }
+    baseline 5
+    kern "AB" -1
+}

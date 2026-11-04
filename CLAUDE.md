@@ -22,7 +22,8 @@ Fire2D/
 │   │   │                   # Model (импорт .fmesh), Primitives, Sprite,
 │   │   │                   # SpriteBatch, Vertex, VertexLit, VertexLayout,
 │   │   │                   # LightConstants, GraphicsContext
-│   │   │   └── Text/       # Font (SDF/раст. атлас), FontBinary (формат .fnt)
+│   │   │   └── Text/       # Font (Sdf/Bitmap, страницы: свой атлас + атласы спрайтов,
+│   │   │                       # кернинг), FontBinary (.fnt v3)
 │   │   ├── Input/          # Input, Keys, Gamepad
 │   │   ├── Math/           # Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, Bounds,
 │   │   │                   # Math.h (Clamp/Lerp/..), Mathf.h (Unity-style)
@@ -30,14 +31,15 @@ Fire2D/
 │   │   │                   # PhysicsWorld (Raycast/RaycastAll/Overlap)
 │   │   ├── Platform/       # Window
 │   │   ├── Scene/          # Component, SpriteRenderer, MeshRenderer, Camera,
-│   │   │                   # Light, RenderSettings,
+│   │   │                   # Light, RenderSettings, TextRenderer (текст в мире),
 │   │   │                   # GameObject (Transform+иерархия), Scene
 │   │   ├── Tilemap/        # TileBehavior, Tileset, Tilemap
 │   │   │                   # (chunked, per-tile properties/logic, MoveAABB)
 │   │   ├── UI/             # Canvas, RectTransform, Graphic (base),
 │   │   │                   # Image, Text, SDFTextBatch, VertexSDFText,
 │   │   │                   # EventSystem, PointerHandler, Selectable, Button
-│   │   │   └── Text/       # RichText (parser StyledChar/Line), Utf8
+│   │   │   └── Text/       # RichText (parser StyledChar/Line), Utf8,
+│   │   │                       # TextLayout (общая вёрстка UI Text + TextRenderer)
 │   │   └── RHI/            # IRenderDevice, IShader, IBuffer, IPipeline,
 │   │                       # ITexture, RHITypes
 │   └── src/                # реализации
@@ -64,7 +66,10 @@ Fire2D/
 │   │                       # (CanvasScaler автоматом подстраивает разрешение)
 │   ├── InstancingDemo/     # GPU instancing: 4913 кубов в 17x17x17 perspective grid,
 │   │                       # один Graphics::DrawMeshInstanced -> 5 draw calls
-│   └── ModelDemo/          # 3D-модели glTF/OBJ/FBX (.fmesh) + Light + SimpleLit
+│   ├── ModelDemo/          # 3D-модели glTF/OBJ/FBX (.fmesh) + Light + SimpleLit
+│   └── FontDemo/           # шрифты: гибридный HUD (цифры+значки из атласа монеток +
+│                           # звезда отдельным файлом), bitmap из листа глифов (цифры
+│                           # урона, имя над героем), sdf из TTF; 1 - pixel snap, 3 - 640x360
 ├── tests/
 │   ├── Common/TestHarness.h # CHECK/CHECK_NEAR/Suite (общий, exit-code==failures)
 │   ├── PhysicsTests/       # headless регрессия kinematic-коллизий (271 check)
@@ -1114,7 +1119,7 @@ flag сбрасываются - pixel-art становится blurry, и т.п.
 ```cpp
 // Через VFS-bundle (типично, shipping):
 auto tex  = Assets::LoadTexture("fres://Sprites/player.png");
-auto font = Assets::LoadFont   ("fres://SegoeUI.fnt");
+auto font = Assets::LoadFont   ("fres://SegoeUI");
 
 // С диска (dev iteration без .fres, fallback):
 auto tex = Assets::LoadTexture("assets/player.png");
@@ -1637,6 +1642,8 @@ spriteatlas "shapes" {
     extrude   0        // edge-bleed N px наружу (pixel-art flicker fix; см. ниже)
     inset     true     // half-texel inset UV (выключай для pixel-art)
     max_size  2048     // max side атласа
+    filter    nearest  // фильтр текстуры атласа, запекается в .ftex (nearest | linear;
+                       // без него решает загрузчик). Пиксельному шрифту поверх атласа - nearest
 
     // Опционально: default pivot для всех sprites (0..1, Y вверх).
     // Без него - 0.5 0.5 (центр). Bottom-center = 0.5 0.0 - типично для
@@ -1694,6 +1701,10 @@ spriteatlas "hero" {
   (любой режим - раньше молча побеждал последний).
 - `fire2d_add_assets` не пакует лист из `image "..."` отдельной текстурой (он уже
   в атласе) - `.meta pack skip` не нужен.
+
+Сборка атласа (разбор, нарезка, упаковка) - библиотека `Fire2DAtlasBuild`
+(`tools/Fire2DAtlasc/src/AtlasBuild.{h,cpp}`): её же линкует Fire2DFontc для
+глифов шрифта из атласа (`atlas { }` - см. "Шрифты и текст").
 
 **Зависимости (depfile)**: Fire2DAtlasc пишет прочитанные картинки и папки `source`
 (рекурсивно) - перерисованный, добавленный или удалённый кадр перекукивает атлас
@@ -3521,34 +3532,188 @@ Scene::Render:
 | 5 | ScaleWithScreenSize + Expand |
 | 6 | ScaleWithScreenSize + Shrink |
 
-### Text (SDF, TMP-style)
+### Шрифты и текст (Fire2DFontc → .fnt, UI Text, мировой TextRenderer)
 
-`Graphics::Font` грузит `.fnt` - формат, который генерит `tools/Fire2DFontc`
-из обычного TTF/OTF offline. Аналог Fire2DShaderc для шрифтов: stb_truetype
-живёт только в инструменте, runtime читает плотный blob.
+Один формат `.font`, два **типа** шрифта - первая строка объявления. `tools/Fire2DFontc`
+пекёт `.font` offline в `.fnt`, runtime только читает blob (stb_truetype живёт в туле).
+Демо: `demos/FontDemo` (гибридный HUD-шрифт, пиксельный шрифт из листа, SDF),
+`demos/UiDemo` (SDF UI).
 
-**Asset pipeline:**
+| `type` | Источники глифов | Рисуется | Для чего |
+|---|---|---|---|
+| `sdf` | TTF/OTF (`source`) → своё поле расстояний (R8) | SDF_Text: любой размер, поворот, `<b>` толщиной | заголовки, UI, подписи в мире |
+| `bitmap` | **в любом сочетании**: TTF (`source`), BMFont (`bmfont`), листы (`sheet { }`), отдельные картинки (`glyph "c" image`) - копируются в свой атлас; атласы спрайтов (`atlas { }`) - **без копии**, их текстурой | как спрайты; пиксельный - целый масштаб + сетка | пиксель-арт шрифты, HUD-цифры и значки |
+
+**Страницы** bitmap-шрифта: страница 0 - свой атлас (всё, что скопировано); 1..N -
+атласы спрайтов (глиф рисуется текстурой атласа - пиксели не дублируются, текст и
+спрайты атласа батчатся вместе). Смена страницы внутри строки = новый draw call
+(значки и цифры из одного атласа - один вызов).
+
 ```
-.font (декларация) → Fire2DFontc → .fnt (header + glyphs + R8 atlas) → Font::FromFile
+assets/Fonts/X.font (+ TTF / листы / BMFont / картинки / .spriteatlas) → Fire2DFontc
+    → library/Fonts/X.fnt → .fres "Fonts/X" → Assets::LoadFont("fres://Fonts/X")
 ```
 
-Декларация `.font` в проекте (синтаксис см. `demos/UiDemo/assets/SegoeUI.font`):
+`fire2d_add_assets` кукает `.font` сам; ключ в `.fres` - путь от `assets/` без
+расширения (`assets/Fonts/X.font` → `fres://Fonts/X`). Файлы-источники (листы, картинки
+`glyph image`, страницы BMFont, TTF внутри assets/) отдельными ассетами НЕ пакуются;
+атласы спрайтов - обычные ассеты (пакуются сами, шрифт на них ссылается). depfile:
+правка любого источника (вкл. атлас и его картинки) перекукивает шрифт. Явно:
+`fire2d_add_font(TARGET T ASSET assets/Fonts/X.font [REL_DIR Fonts] [OUTPUT_DIR dir])`.
+
+Ошибки сборки - с номером строки и подсказкой ("'padding' does not apply to a bitmap
+font - it is for sdf (padding is the SDF spread)", "'grid' goes inside sheet { } or
+atlas { }", "atlas has no sprite \"coin\" (it has: heart)"). HARD BREAK: `.font` без
+`type` первой строкой, `render`, `atlas <число>`, `type sprite` - громкие ошибки с
+подсказкой, чем заменить.
+
+#### `type sdf` - из TTF/OTF
+
 ```
-font "SegoeUI" {
-    source     "C:/Windows/Fonts/segoeui.ttf"   // абс. или отн. от .font
-    pixel_size 64
-    atlas      2048
-    padding    6                                // SDF spread
+font "UI" {
+    type       sdf
+    source     "Inter.ttf"            // от .font или абсолютный путь
+    pixel_size 48                     // базовый размер атласа (= baseSize)
+    padding    6                      // запас поля расстояний вокруг глифа, px
+    max_size   2048                   // МАКС. сторона атласа (берётся наименьший POT, что влезает)
+    kerning    true                   // kern-таблица TTF (дефолт true)
     glyphs {
         range 32 126
-        range 0x0400 0x04FF
-        chars "→←↑↓★"
+        range 0x0400 0x045F           // кириллица + Ё/ё
+        chars "→←★"                   // UTF-8; отсутствующие в шрифте - warning поимённо
     }
 }
 ```
 
-CMake: `fire2d_add_font(TARGET DemoUiDemo ASSET assets/SegoeUI.font)` - пёкёт
-`<basename>.fnt` рядом с .exe. В runtime: `Assets::LoadFont("SegoeUI.fnt")`.
+#### `type bitmap` - растр, источники вперемешку
+
+```
+font "Hud" {
+    type bitmap
+
+    // --- задают метрики строки (одно из двух, не обязательно) ---
+    source "m5x7.ttf"  pixel_size 16  glyphs { range 32 126 }   // TTF (+ kerning, max_size)
+    // bmfont "fancy.fnt"                                        // BMFont / Hiero / Littera
+
+    // --- лист глифов: копируется в свой атлас ---
+    sheet "PixelFont.png" {           // можно несколько sheet { }
+        grid  6 8 [offset X Y] [spacing X Y]   // сетка; за ней chars - по клеткам
+        chars " !\"#$%&'()*+,-./0123456789:;<=>?"   // слева направо, сверху вниз;
+        chars "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"   // chars подряд продолжают друг друга
+        grid  6 8 offset 0 40         // ещё сетка той же картинки (перешагнуть кусок)
+        chars "♥●"
+        baseline 7                    // строка клетки, на которой стоят буквы (0 - верх)
+        glyph "Щ" rect 90 40 7 9      // глиф вне сетки: свой прямоугольник
+    }
+
+    // --- атлас спрайтов: БЕЗ копии, глифы рисуются его текстурой ---
+    atlas "HudSprites.spriteatlas" {  // от папки .font; можно несколько atlas { }
+        grid  6 8  chars "0123456789" // клетки картинки атласа (только атлас "как есть")
+        glyph "●" sprite "coin"       // глиф = спрайт атласа по имени (любой атлас)
+    }
+
+    // --- отдельная картинка на глиф: копируется в свой атлас ---
+    glyph "★" image "star.png" [offset DX DY] [advance N]   // низ картинки - на базовой линии
+
+    // --- общие ---
+    baseline       7                  // дефолт = высота клетки (низ клетки)
+    letter_spacing 1                  // px между буквами (дефолт 1; моноширинный - 0)
+    space_width    3                  // ширина пробела (дефолт - полклетки)
+    line_height    9                  // высота строки (дефолт - клетка + 1)
+    proportional   true               // true (дефолт): ширина буквы = её непрозрачные
+                                      // столбцы; false - моноширинный, буква = клетка
+    case_fallback  true               // нет строчных - рисуются прописными (и наоборот;
+                                      // латиница + кириллица + Ё), кернинг тоже переносится
+    color          auto               // свой атлас: auto | mono | keep (см. ниже)
+    filter         nearest            // свои пиксели: nearest (дефолт) | linear
+    kern  "AV" -1                     // ручной кернинг, px шрифта (перекрывает источник)
+    glyph "1" offset 0 0 advance 6    // подгонка любого глифа: сдвиг и/или advance
+}
+```
+- **Метрики строки**: TTF / BMFont (если есть), иначе сетки листов и атласов; значки
+  (`rect` / `sprite` / `image`) строку не раздувают (только если сеток нет вовсе).
+  `source` + `bmfont` вместе - ошибка (оба задают метрики).
+- **TTF** в bitmap: `filter nearest` (дефолт) - жёсткий порог покрытия + целые метрики
+  (пиксельные TTF: Press Start 2P, m5x7... при `pixel_size` = родной размер);
+  `filter linear` - сглаженный растр, чёткий ровно в `pixel_size`.
+- **BMFont**: метрики/кернинг из файла, страницы рядом; `info smooth=0` → пиксельный.
+- **atlas { }**: атлас собирается внутри Fire2DFontc той же функцией, что и
+  Fire2DAtlasc (`Fire2DAtlasBuild`) - прямоугольники и размер текстуры совпадают с
+  настоящим атласом. `grid` / `glyph rect` - пиксели картинки атласа: только атлас
+  "как есть" (`repack false`, дефолт для `image`); перепакованный атлас - только
+  `glyph "c" sprite "name"`. Путь атласа хранится от папки шрифта (`"HudSprites"`,
+  `"../Sprites/Hud"`) - в паке папки assets/ повторяются. Два блока одного атласа -
+  одна страница. Фильтр - у атласа (`filter nearest` в `.spriteatlas`): пиксельному
+  шрифту с не-Nearest атласом - warning.
+- **Цвет своего атласа** (листы / BMFont / картинки): **mono** - R8 (только alpha),
+  текст **тонируется** `color`. **keep** - RGBA, свои цвета (`color` их УМНОЖАЕТ: белый -
+  как есть; `<color=#FFFFFF40>♥</color>` - затемнить). **auto** (дефолт) - R8, если весь
+  рисунок одного серого тона (белый / чёрный / серый шрифт), иначе RGBA (цветная
+  картинка, даже одноцветная - золотая звезда - сохраняет цвет). Глифы из атласов
+  спрайтов - всегда своими цветами.
+- Пустая клетка в `chars` (кроме пробела) - warning "drawn as a space"; нехватка
+  клеток, `chars` без `grid`, дубль символа (между любыми источниками), `kern`/`glyph`
+  для символа вне шрифта, неизвестное имя спрайта - ошибка с номером строки.
+
+#### Формат `.fnt` v3
+
+`FontBinaryHeader` (64 B: ascent/descent/lineGap/pixelSize, `type` `kFontType_Sdf/Bitmap`,
+flags `kFontFlag_RGBA | kFontFlag_Pixel`, kerningCount, atlasRefCount, stringPoolSize)
++ `FontBinaryGlyph[]` (44 B: UV top-down в текстуре своей страницы + `page`)
++ `FontBinaryKerning[]` (12 B) + `FontBinaryAtlasRef[]` (16 B: размер текстуры + путь
+атласа в пуле) + пул строк + свой атлас (R8 или RGBA8, top-down; 0x0 - нет).
+Старый `.fnt` → ошибка "re-cook the font" (HARD BREAK v2→v3).
+
+#### Runtime
+
+```cpp
+auto font = Assets::LoadFont("fres://Fonts/Pixel");   // атласы спрайтов шрифта грузятся сами
+font->Type();                                   // FontType::Sdf | Bitmap
+font->BaseSize(); font->Ascent(); font->Descent(); font->LineHeight();
+font->IsPixel(); font->IsColored();             // Nearest+сетка / цветные глифы
+font->Kerning('A', 'V');                        // px шрифта, 0 если пары нет
+font->PageTexture(glyph->page);                 // 0 - свой атлас, 1..N - атласы спрайтов
+font->AtlasCount(); font->AtlasReference(i); font->BoundAtlas(i); font->IsReady();
+
+// UI (внутри Canvas):
+auto* t = go->AddComponent<Text>();             // + RectTransform
+t->font = font; t->text = "♥♥♥ ●042"; t->fontSize = 48;   // canvas-px на baseSize
+t->alignH = TextAlign::Left; t->alignV = VertAlign::Top;
+t->richText = true; t->pixelSnap = true;        // pixelSnap - дефолт
+
+// Мир (Unity TextMeshPro/TextMesh): цифры урона, имена, таблички.
+auto* w = Instantiate<GameObject>()->AddComponent<TextRenderer>();
+w->font = font; w->text = "-12"; w->fontSize = 0.5f;   // мировые единицы на baseSize
+w->color = Color::Red();                        // Center/Middle вокруг позиции объекта
+// Renderer: sortingLayer/sortingOrder/renderLayer, позиция/поворот/масштаб объекта.
+```
+- `Assets::LoadFont` загружает атласы спрайтов шрифта (`LoadSpriteAtlas`, путь от папки
+  шрифта) и привязывает их (`Font::BindAtlas`); их спрайты сразу в реестре
+  (`GetSprite("HudSprites/coin")`). Атласа нет в паке / размер текстуры не тот, под
+  который шрифт пёкся - `LoadFont` возвращает nullptr + ошибка в логе. Preload манифеста
+  делает то же. `Font::FromFile` атласы не грузит (`BindAtlas` вручную).
+- **Пиксельный шрифт чёткий при любом масштабе экрана** (`pixelSnap`, дефолт true):
+  масштаб глифа округляется до ЦЕЛОГО числа пикселей экрана на пиксель шрифта
+  (fontSize 8/16/24 у шрифта с baseSize 8 - точно; остальные - к ближайшему чёткому,
+  минимум 1:1), глифы встают на пиксельную сетку - буквы не "плывут" при движении
+  объекта/камеры на доли пикселя. UI - по масштабу Canvas (дробный CanvasScaler ок);
+  мир - по ортокамере (TextRenderer без поворота, камера без поворота, равномерный
+  масштаб; иначе - без привязки). `SetRenderResolution` (640x360 и т.п.) - сетка
+  внутреннего разрешения. Пиксельный = `IsPixel()`: свои пиксели с `filter nearest`
+  (без своих - все атласы с `filter nearest`).
+- Кернинг применяется всегда (масштабируется с размером). Нет глифа - символ
+  пропускается, кернинговая пара рвётся.
+- `<b>` у bitmap - глиф повторяется со сдвигом на 1 пиксель шрифта (+1 к advance);
+  у SDF - SDF-weight.
+- Вёрстка общая: `UI::LayoutText(font, lines, settings, quads)` (`UI/Text/TextLayout.h`) -
+  выравнивание (Middle центрирует видимый блок: строки без интервала после
+  последней), кернинг, bold, привязка (`unitsPerPixel` + `pixelOrigin`), `page` квада.
+- TextRenderer v1: SDF-текст в мире лежит в плоскости z = 0 и поворачивается только
+  вокруг Z (bitmap - полный поворот объекта). Рисуется в общем отсортированном
+  проходе (RenderContext медиирует sprite/line/SDF-text батчи - painter-порядок со
+  спрайтами сохраняется).
+- Dynamic-шрифт (TTF растеризуется в игре по мере надобности - чат, имена игроков,
+  иероглифы) - пока НЕТ: все глифы запекаются заранее.
 
 **SDF в шейдере** (`SDF_Text.shader`, EMBED в движок): атлас хранит signed
 distance, `0.5` = кромка. Фрагмент: `alpha = smoothstep(edge - w, edge + w, d)`
@@ -3562,13 +3727,19 @@ bold-fontа, корректная толщина пропорциональна 
 **`<i>` через CPU-shear top vertices:** `SDFTextBatch::Draw` сдвигает верхние
 вершины quad'а на `italicSkew` (≈ tan(15°) × height). Цена - никакой.
 
+```
+Fire2DFontc --asset <file.font> --output <out.fnt> [--depfile <path>] [--verbose]
+# печатает: [sdf|bitmap: TTF + 1 sheet + 2 atlases + 1 image] N glyphs, K kerning pairs,
+#           own atlas WxH R8|RGBA + atlas <путь> WxH (shared) ..., pixel, base B px
+```
+
 ### Rich-text теги (включается флагом `Text::richText`)
 
 | Тег | Эффект |
 |---|---|
 | `<color=#RGB>` / `</color>` | 3/6/8 hex, LIFO-стек |
 | `<size=N>` / `<size=+N>` / `</size>` | абсолютный / относительный pixel size |
-| `<b>` / `</b>` | per-vertex SDF-weight (только SDF фонт) |
+| `<b>` / `</b>` | SDF: per-vertex SDF-weight; bitmap: глиф + сдвиг на 1 px шрифта |
 | `<i>` / `</i>` | shear top vertices |
 | `<br>` | перевод строки |
 
@@ -3644,7 +3815,8 @@ UiDemo есть кнопка "Reset scaler" - пример полного цик
   (рендер всех Canvas'ов в порядке Instantiate)
 - Нет sprite атласа для UI
 - Нет CanvasScaler в режиме `Constant Physical Size` (DPI-based, для mobile)
-- Text: нет word-wrap, нет underline/strikethrough, нет inline `<sprite>`
+- Text: нет word-wrap, нет underline/strikethrough, нет inline `<sprite>` (иконки -
+  цветными глифами листа шрифта, см. "Шрифты и текст")
 - EventSystem обрабатывает только мышь (touch + gamepad - TBD)
 
 ---
@@ -3778,7 +3950,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) - `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_View/u_Projection/u_InvViewProj/u_CameraPos/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы. **Binary v9** (`kShaderBinaryVersion`): добавление `u_InvViewProj` (EngineConstants 288→352)
 - **Post-processing (game-level fullscreen)**: `Graphics::PostProcessStack` (ping-pong RT A/B + temp-пул + scheduling) + `Application::AddPostEffect(mat)` → `MaterialEffect*` / `PostProcess()` / `ClearPostEffects()`. `PostEffect` база (multi-pass через `PostProcessContext::AcquireTemp/Blit`, `source()/sceneColor()/destination()`). Активные эффекты форсят scene→RT независимо от linear-toggle; интермедиаты RGBA16F (linear, нет banding) / RGBA8_SRGB fallback (device probe `SupportsColorRenderableFloat`) / RGBA8 (gamma); единый OETF на present (из `isLinear`). Built-in `u_InvViewProj` (screen→world) + `BaseCamera::InverseViewProjection()`. Пост-шейдеры: passthrough VS + `PostFx.hlsli` (`PostUvToWorld`). Auto-clear стека при смене сцены. **Occluder mask**: per-draw флаг (`SpriteRenderer/Sprite::excludeFromPostFx`, `Material::SetPostFxOccluder`, low-level `Graphics::OccluderStencilWrite()`) исключает помеченные draw'ы из эффекта - пишут stencil-бит в scene-проходе (fixed-function, любой шейдер/layout без правок), движок резолвит в R8 (`PostFxMask`, shared depth-stencil RB) и биндит пост-шейдерам как `_PostFxMask` (дефолт "black" = эффект везде; bind по имени - no-op для шейдеров без него; ABI не менялся). Решает "вода поверх блоков" + рефракцию-фона + тинт игрока одной фичей. Демо: WaterDemo (headline; M = A/B mask), PostFxDemo (мигрирован). См. секцию "Post-processing" выше
 - **UI**: `Canvas` (GameObject + CanvasScaler: ConstantPixelSize, ScaleWithScreenSize × {MatchWidthOrHeight log-blend, Expand, Shrink}), `RectTransform` (Unity-style anchors/pivot/sizeDelta/anchoredPosition), `Math::ITransform` интерфейс. `Graphic` базовый Component + `GraphicContext` (Canvas не знает про конкретные UI-элементы). `Image` (texture + color + uvRect). `Text` (UTF-8, multi-line, rich-text парсер). Resize-aware каждый кадр. Демо `demos/UiDemo/`
-- **SDF Text (TMP-style)**: offline `.font` declarative asset → `tools/Fire2DFontc` → `.fnt` (header + glyphs + R8 atlas, формат v2). `Graphics::Font` runtime читает blob, заливает atlas. `SDF_Text.shader` (EMBED) - `smoothstep` по distance + per-vertex `weight` для **настоящего** bold через сдвиг SDF порога (без bold-fontа). `<b>/<i>/<color>/<size>/<br>` rich-text теги. `SDFTextBatch` с `VertexSDFText` (pos+uv+color+weight) - отдельный batch для текста. CMake `fire2d_add_font()`. ASCII + Latin-1 supp + Cyrillic + явные chars по умолчанию
+- **Шрифты и текст**: offline `.font` → `tools/Fire2DFontc` → `.fnt` v3. Два типа (первая строка `type`): **sdf** (TTF/OTF, поле расстояний) и **bitmap** - источники в любом сочетании: TTF, BMFont, **листы глифов** (пиксель-арт шрифт из спрайтов: несколько grid на лист, chars, baseline, glyph rect, пропорциональный/моноширинный), отдельные картинки (`glyph "c" image`) - копируются в свой атлас; **атласы спрайтов** (`atlas "x.spriteatlas" { grid / glyph sprite }`) - без копии пикселей: глифы рисуются текстурой атласа (страницы шрифта: 0 - свой атлас, 1..N - атласы; батчинг со спрайтами; атлас собирается в туле общей библиотекой `Fire2DAtlasBuild`). Проверка директив по типу с подсказками, кернинг (TTF/BMFont/ручной `kern`), `case_fallback` (+кернинг алиасов), авто mono (серый рисунок - R8, тонируемый) / keep (цветной - RGBA), атлас по размеру, depfile, ошибки с номером строки. Runtime: `Font::Type()` / IsPixel / IsColored / Kerning / `PageTexture(page)` / `BindAtlas` (AssetManager::LoadFont сам грузит атласы шрифта), пиксельные шрифты - Nearest + целый масштаб + привязка к пиксельной сетке (UI Canvas и ортокамера; `pixelSnap`), растровый bold. Общая вёрстка `UI::LayoutText` для UI `Text` и мирового **`TextRenderer`** (Renderer: цифры урона/имена; SDF через RenderContext text-батч). SDF_Text.shader - per-vertex `weight` (bold) + shear (italic). Rich-text `<b>/<i>/<color>/<size>/<br>`. `.spriteatlas` `filter nearest|linear`. Демо FontDemo/UiDemo; тесты FontCook (EngineTests) + Text/* (RenderTests, вкл. Text/AtlasFont - гибрид из трёх страниц)
 - **UI EventSystem + Button (Unity-style)**: `IPointerHandler` интерфейс (Enter/Exit/Down/Up/Click), `EventSystem` GameObject опрашивает мышь и диспатчит через `Canvas::HitTest` + `Canvas::ScreenToCanvas` (инверсия CanvasScaler). `Selectable` базовый Component с state-machine (Normal/Selected/Hover/Pressed/Disabled) и автоматическим color-tint на targetGraphic. `Button : Selectable` + `std::function<void()> onClick`. EventSystem держит exclusive **Selected** state - последний кликнутый Selectable. `Scene::FindObjectsOfType<T>()` и `GetRootGameObjects()`. `Component::OnUpdate/OnLateUpdate` lifecycle hooks
 - **UI Toggle/Slider/Scrollbar**: `Toggle` (checkbox + checkmark Graphic + onValueChanged), `Slider` (min/max/value + handle + drag через Component::OnUpdate, horizontal/vertical), `Scrollbar` (value/size 0..1 + auto-sized handle thumb, drag-grab-offset). Все базируются на Selectable
 - **UI Layout Groups + ContentSizeFitter**: `HorizontalLayoutGroup`/`VerticalLayoutGroup`/`GridLayoutGroup` (GameObject'ы, раскладывают детей в OnLateUpdate, hash-based dirty tracking). `ILayoutElement` интерфейс (PreferredSize). `ContentSizeFitter` Component сам подсасывает к lifecycle через Component::OnLateUpdate, читает ILayoutElement, пишет в RectTransform.sizeDelta. **LayoutGroup НИЧЕГО НЕ ЗНАЕТ про ContentSizeFitter** - чистая инверсия зависимости

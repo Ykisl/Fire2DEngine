@@ -1,0 +1,8 @@
+// Тест: атлас "как есть" (картинка = текстура), Nearest - под sprite-шрифт MiniSprite.
+spriteatlas "MiniSprites" {
+    image  "MiniAtlas.png"
+    inset  false
+    filter nearest
+    grid   "letter" 4 5 count 2       // letter_0 = A, letter_1 = B
+    sprite "coin" rect 8 0 5 5
+}

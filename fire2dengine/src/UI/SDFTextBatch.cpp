@@ -115,10 +115,11 @@ void SDFTextBatch::Draw(const SDFTextQuad& q) {
 
     // Italic: верхние вершины (tr, tl) сдвигаем вправо на italicSkew.
     // Это не геометрический shear (как в matrix), а cheap CPU-приближение.
+    const float c = q.rotation != 0.0f ? std::cos(q.rotation) : 1.0f;
+    const float s = q.rotation != 0.0f ? std::sin(q.rotation) : 0.0f;
     auto pos = [&](Math::Vec2 p, bool top) {
         if (top) p.x += q.italicSkew;
-        // Без rotation для glyph quad'ов - Text не вращается.
-        return Math::Vec2{ p.x + q.position.x, p.y + q.position.y };
+        return Math::Vec2{ p.x * c - p.y * s + q.position.x, p.x * s + p.y * c + q.position.y };
     };
 
     // uvRect в top-down V convention (engine-wide). m_NeedsVFlip компенсирует

@@ -105,7 +105,14 @@ function(fire2d_add_spriteatlases)
     endforeach()
 
     if(_all_outputs)
+        # Повторный вызов для того же target'а (другая папка атласов) - своя
+        # helper-цель со свободным именем.
         set(_helper "${FA_TARGET}_SpriteAtlases")
+        set(_n 2)
+        while(TARGET ${_helper})
+            set(_helper "${FA_TARGET}_SpriteAtlases${_n}")
+            math(EXPR _n "${_n} + 1")
+        endwhile()
         add_custom_target(${_helper} DEPENDS ${_all_outputs})
         add_dependencies(${FA_TARGET} ${_helper})
         set_property(TARGET ${FA_TARGET} APPEND

@@ -163,6 +163,9 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
             const float pixelSize = item.fontPixelSize > 0 ? item.fontPixelSize : 64.0f;
             auto font = Graphics::Font::FromMemory(item.rawBytes.data(),
                                                     item.rawBytes.size(), pixelSize);
+            // Глифы из атласов спрайтов: атласы грузятся тут же (main thread) - текстуры общие.
+            if (font && !mgr->BindFontAtlases(*font, item.path))
+                font.reset();
             if (font) {
                 const std::string key = item.path + "@" + std::to_string((int)pixelSize);
                 mgr->CacheFont(key, font);

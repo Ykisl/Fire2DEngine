@@ -165,10 +165,11 @@ std::shared_ptr<Graphics::Mesh> AssetManager::LoadMesh(const std::string& path) 
 
 namespace {
 
+// Путь относительно папки ассета (текстура модели, атлас спрайтов шрифта):
 // "fres://Models/Ship" + "../Tex/hull.png" -> "fres://Tex/hull.png".
-std::string ResolveRelativeToModel(const std::string& modelUri, std::string_view rel) {
+std::string ResolveRelativeUri(const std::string& assetUri, std::string_view rel) {
     constexpr std::string_view kFres = "fres://";
-    std::string prefix, path = modelUri;
+    std::string prefix, path = assetUri;
     if (path.compare(0, kFres.size(), kFres) == 0) {
         prefix = std::string(kFres);
         path.erase(0, kFres.size());
@@ -228,7 +229,7 @@ std::shared_ptr<Graphics::Model> AssetManager::LoadModel(const std::string& path
             });
         }
         // Внешний файл: запечённый ключ без расширения, затем как есть.
-        const std::string full = ResolveRelativeToModel(path, view.TexturePath(t));
+        const std::string full = ResolveRelativeUri(path, view.TexturePath(t));
         std::string stem = full;
         if (const auto dot = stem.find_last_of('.');
             dot != std::string::npos && stem.find('/', dot) == std::string::npos)
@@ -597,9 +598,24 @@ std::shared_ptr<Graphics::Font> AssetManager::LoadFont(const std::string& path,
     }
     auto font = Graphics::Font::FromMemory(bytes.data(), bytes.size(), pixelSize);
     if (!font) return nullptr;
+    if (!BindFontAtlases(*font, path)) return nullptr;
     m_Fonts[key] = font;
     m_FrameKeepAlive.push_back(font);
     return font;
+}
+
+bool AssetManager::BindFontAtlases(Graphics::Font& font, const std::string& fontPath) {
+    for (std::size_t i = 0; i < font.AtlasCount(); ++i) {
+        const std::string uri = ResolveRelativeUri(fontPath, font.AtlasReference(i));
+        auto atlas = LoadSpriteAtlas(uri);
+        if (!atlas) {
+            FIRE2D_ERROR(("AssetManager::LoadFont: font " + fontPath + " takes glyphs from atlas " + uri +
+                          " - is the .spriteatlas packed next to the font?").c_str());
+            return false;
+        }
+        if (!font.BindAtlas(i, std::move(atlas))) return false;
+    }
+    return true;
 }
 
 // --- Глобальный доступ ------------------------------------------------------

@@ -1,0 +1,14 @@
+// Тест: одноцветный лист -> R8 (тонируемый), пиксельный, кернинг, case_fallback.
+font "MiniMono" {
+    type bitmap
+    sheet "MiniMono.png" {
+        grid 4 5
+        chars "AB."
+    }
+    baseline       5
+    letter_spacing 1
+    space_width    2
+    case_fallback  true
+    kern "AB" -1
+    glyph "." advance 3
+}

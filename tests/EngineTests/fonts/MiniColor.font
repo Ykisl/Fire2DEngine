@@ -1,0 +1,7 @@
+// Тест: цветной глиф -> RGBA; filter linear -> не пиксельный.
+font "MiniColor" {
+    type bitmap
+    sheet "MiniColor.png" { grid 4 5  chars "AB." }
+    baseline 5
+    filter   linear
+}

@@ -155,6 +155,7 @@ void Canvas::RenderCanvas() {
     GraphicContext ctx;
     ctx.spriteBatch  = m_Batch.get();
     ctx.sdfTextBatch = m_TextBatch.get();
+    ctx.pixelsPerUnit = scale;   // canvas (0,0) = пиксель экрана (0,0)
 
     m_Batch->Begin();
     if (m_TextBatch) m_TextBatch->Begin();

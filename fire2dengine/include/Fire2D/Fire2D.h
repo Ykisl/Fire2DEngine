@@ -42,6 +42,7 @@
 #include "Fire2D/Scene/LineRenderer.h"
 #include "Fire2D/Scene/MeshRenderer.h"
 #include "Fire2D/Scene/Light.h"
+#include "Fire2D/Scene/TextRenderer.h"
 #include "Fire2D/Scene/RenderSettings.h"
 #include "Fire2D/Scene/ShapeRenderer.h"
 #include "Fire2D/Scene/Camera.h"

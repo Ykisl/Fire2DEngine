@@ -29,6 +29,7 @@ struct SDFTextQuad {
     Math::Rect uvRect     = { 0.0f, 0.0f, 1.0f, 1.0f };
     float      weight     = 0.0f;
     float      italicSkew = 0.0f; // top.x += italicSkew (в pixel'ах)
+    float      rotation   = 0.0f; // поворот вокруг Z, радианы (мировой TextRenderer)
 };
 
 // SDF-text batcher. Аналог SpriteBatch'а, но с per-vertex weight для

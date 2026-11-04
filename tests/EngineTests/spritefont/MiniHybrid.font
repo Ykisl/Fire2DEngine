@@ -1,0 +1,13 @@
+// Тест: гибрид - два атласа спрайтов (без копии) + лист и отдельная картинка
+// (в свой атлас, страница 0).
+font "MiniHybrid" {
+    type bitmap
+    atlas "MiniSprites.spriteatlas" {
+        grid  4 5  chars "A"
+        glyph "●" sprite "coin"
+    }
+    atlas "Items.spriteatlas" { glyph "♥" sprite "heart" }
+    sheet "../fonts/MiniMono.png" { grid 4 5 offset 4 0  chars "B." }   // клетки 1-2 листа
+    glyph "★" image "Star.png"
+    baseline 5
+}

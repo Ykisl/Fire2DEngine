@@ -8,23 +8,31 @@
 
 // .fnt - формат, который генерит tools/Fire2DFontc и грузит Font::FromFile.
 //
-// Аналог Fire2DShaderc + .fgs для шейдеров: TTF/OTF никогда не
-// загружается в рантайме, шрифт пеким offline один раз - на диске лежит
-// плотный массив (header + glyph table + raw R8 atlas pixels).
+// Аналог Fire2DShaderc + .fgs для шейдеров: TTF/OTF, листы глифов и BMFont
+// никогда не разбираются в рантайме - шрифт пекётся offline один раз, на
+// диске лежит плотный массив.
 //
 // Layout (little-endian, packed):
 //
-//   FontBinaryHeader header;
-//   FontBinaryGlyph  glyphs[glyphCount];
-//   uint8_t          atlasR8[atlasWidth * atlasHeight];
+//   FontBinaryHeader   header;                      (64 байта)
+//   FontBinaryGlyph    glyphs[glyphCount];          (44 байта: + page)
+//   FontBinaryKerning  kerning[kerningCount];
+//   FontBinaryAtlasRef atlases[atlasRefCount];      (заимствованные страницы 1..N)
+//   char               strings[stringPoolSize];     (пути атласов)
+//   uint8_t            atlas[atlasWidth * atlasHeight * bpp];   свой атлас
+//                      (страница 0; bpp = 4 при kFontFlag_RGBA, иначе 1 - R8;
+//                      0 x 0 - все глифы из заимствованных атласов)
 //
-// SDF атлас (kFontFlag_SDF) хранит signed distance; 0.5 = кромка глифа.
-// Runtime раскладывает R8 → RGBA8 (1,1,1,distance) и UI слой выбирает
-// SDF_Text шейдер для smoothstep'а.
+// Страницы: глиф рисуется текстурой своей страницы - собственного атласа
+// шрифта (TTF / листы / BMFont / отдельные картинки, пиксели скопированы при
+// куке) или атласа спрайтов (пиксели не копируются, текстура общая со
+// спрайтами этого атласа). Атлас top-down (строка 0 - верх). SDF-атлас
+// (kFontType_Sdf) хранит signed distance; 0.5 = кромка глифа. R8 runtime
+// раскладывает в RGBA8 (1,1,1,a).
 
 namespace Fire2D::Graphics {
 
 inline constexpr char     kFontBinaryMagic[8] = { 'F','2','D','F','N','T','_','_' };
-inline constexpr uint32_t kFontBinaryVersion  = 2;
+inline constexpr uint32_t kFontBinaryVersion  = 3;
 
 } // namespace Fire2D::Graphics

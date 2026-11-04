@@ -69,6 +69,7 @@ set(FIRE2D_SOURCES
     src/Scene/LineRenderer.cpp
     src/Scene/MeshRenderer.cpp
     src/Scene/Light.cpp
+    src/Scene/TextRenderer.cpp
     src/Scene/Animator.cpp
     src/Scene/KinematicBody2D.cpp
     src/Scene/ShapeRenderer.cpp
@@ -87,6 +88,7 @@ set(FIRE2D_SOURCES
     src/UI/Layout/VerticalLayoutGroup.cpp
     src/UI/Layout/GridLayoutGroup.cpp
     src/UI/Text/Text.cpp
+    src/UI/Text/TextLayout.cpp
     src/UI/Text/RichText.cpp
     src/Physics/PhysicsWorld.cpp
     src/Physics/Integrator.cpp

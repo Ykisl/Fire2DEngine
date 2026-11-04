@@ -1,12 +1,13 @@
 // Declarative font asset для Fire2DFontc.
-// Запекается при билде в bin/SegoeUI.fnt; UiDemo грузит его как обычный ассет.
+// Запекается при билде в SegoeUI.fnt (UiDemo.fres); UiDemo грузит его как обычный ассет.
 
 font "SegoeUI" {
+    type       sdf    // поле расстояний: чёткий при любом размере
     // Source может быть относительным (от этого файла) или абсолютным.
     source     "C:/Windows/Fonts/segoeui.ttf"
 
     pixel_size 64     // baseSize атласа
-    atlas      2048   // сторона квадратного атласа
+    max_size   2048   // макс. сторона атласа (берётся наименьшая, куда влезают глифы)
 
     glyphs {
         range 32     126     // ASCII printable
@@ -14,6 +15,6 @@ font "SegoeUI" {
         range 0x0400 0x04FF  // Cyrillic basic
 
         // Дополнительные явные глифы (UTF-8):
-        chars "→←↑↓★"
+        chars "→←↑↓"
     }
 }

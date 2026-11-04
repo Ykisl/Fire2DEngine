@@ -1,0 +1,7 @@
+// Тест (если в системе есть Arial): TTF как bitmap (пиксельный порог) + кернинг из TTF.
+font "ArialPixel" {
+    type       bitmap
+    source     "C:/Windows/Fonts/arial.ttf"
+    pixel_size 16
+    glyphs { range 32 126 }
+}

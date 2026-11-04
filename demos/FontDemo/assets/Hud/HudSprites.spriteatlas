@@ -1,0 +1,10 @@
+// Атлас HUD поверх Hud.png как есть: монетка и сердце - спрайты (монетки в
+// мире рисуются отсюда). Цифры той же картинки берёт sprite-шрифт HudFont.font -
+// одна текстура на значки и цифры, без копий пикселей.
+spriteatlas "HudSprites" {
+    image  "Hud.png"
+    inset  false
+    filter nearest                  // пиксель-арт: шрифт поверх атласа тоже чёткий
+    sprite "coin"  rect 0 8 8 8
+    sprite "heart" rect 8 8 8 8
+}

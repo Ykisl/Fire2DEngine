@@ -1,6 +1,7 @@
 add_executable(TestRender
     src/Main.cpp
     src/LightingTests.cpp
+    src/TextTests.cpp
 )
 target_include_directories(TestRender PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -8,6 +9,29 @@ target_include_directories(TestRender PRIVATE
 )
 target_link_libraries(TestRender PRIVATE Fire2D::Engine)
 set_target_properties(TestRender PROPERTIES OUTPUT_NAME "RenderTests")
+
+# Шрифты для TextTests - фикстуры EngineTests, кукаются настоящим Fire2DFontc
+# (TTF - только если в системе есть Arial).
+if(TARGET Fire2DFontc)
+    set(_font_src "${CMAKE_CURRENT_SOURCE_DIR}/../EngineTests/fonts")
+    set(_font_out "${CMAKE_CURRENT_BINARY_DIR}/fonts")
+    foreach(_f MiniMono MiniColor MiniBm)
+        fire2d_add_font(TARGET TestRender ASSET "${_font_src}/${_f}.font" OUTPUT_DIR "${_font_out}")
+    endforeach()
+    # Sprite-шрифт поверх атласа (рядом, как в паке).
+    if(TARGET Fire2DAtlasc)
+        set(_sf_src "${CMAKE_CURRENT_SOURCE_DIR}/../EngineTests/spritefont")
+        fire2d_add_spriteatlases(TARGET TestRender SOURCE_DIR "${_sf_src}" OUTPUT_DIR "${_font_out}")
+        fire2d_add_font(TARGET TestRender ASSET "${_sf_src}/MiniSprite.font" OUTPUT_DIR "${_font_out}")
+        fire2d_add_font(TARGET TestRender ASSET "${_sf_src}/MiniHybrid.font" OUTPUT_DIR "${_font_out}")
+        target_compile_definitions(TestRender PRIVATE FIRE2D_TEST_SPRITE_FONT=1)
+    endif()
+    if(EXISTS "C:/Windows/Fonts/arial.ttf")
+        fire2d_add_font(TARGET TestRender ASSET "${_font_src}/ArialSdf.font" OUTPUT_DIR "${_font_out}")
+        target_compile_definitions(TestRender PRIVATE FIRE2D_TEST_FONT_TTF=1)
+    endif()
+    target_compile_definitions(TestRender PRIVATE FIRE2D_TEST_FONT_OUT="${_font_out}")
+endif()
 
 # Модель с текстурой для LightingTests: Cube.obj (фикстура EngineTests) -
 # вариант со вшитой текстурой и вариант со ссылкой "Tex/checker.png" (картинка

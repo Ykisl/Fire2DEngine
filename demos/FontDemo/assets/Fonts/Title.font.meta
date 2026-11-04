@@ -1,0 +1,3 @@
+// Title.font ссылается на C:/Windows/Fonts/segoeui.ttf - кукается явным
+// fire2d_add_font под WIN32; на остальных платформах шрифт не собирается.
+pack skip

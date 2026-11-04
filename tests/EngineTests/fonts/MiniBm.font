@@ -1,0 +1,2 @@
+// Тест: импорт BMFont (text).
+font "MiniBm" { type bitmap  bmfont "MiniBm.fnt" }

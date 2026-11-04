@@ -115,11 +115,15 @@ public:
     std::shared_ptr<SoundFont> LoadSoundFont(const std::string& path);
 
     // --- Fonts ---------------------------------------------------------------
-    // .ttf / .ttc через stb_truetype. Кэш-ключ = path + "@" + pixelSize, так
-    // что один и тот же шрифт можно держать в нескольких атласах разного
-    // baseSize одновременно.
+    // Запечённый .fnt (Fire2DFontc). Шрифт с глифами из атласов спрайтов заодно
+    // грузит эти атласы (пути из шрифта - от его папки) и рисуется их
+    // текстурами; нет атласа - nullptr + ошибка в логе. Кэш-ключ = path + "@" + pixelSize.
     std::shared_ptr<Graphics::Font> LoadFont(const std::string& path,
                                               float pixelSize = 64.0f);
+    // Загрузить и привязать атласы спрайтов шрифта из fontPath (LoadFont и
+    // preload манифеста делают это сами). false (+ лог) - атлас не найден /
+    // не того размера.
+    bool BindFontAtlases(Graphics::Font& font, const std::string& fontPath);
 
     // --- Sprite atlases ------------------------------------------------------
     // Грузит .fsa blob через VFS; внутри atlas сам подтянет свою attached

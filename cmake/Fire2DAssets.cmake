@@ -14,7 +14,9 @@
 #      - По pack-mode из meta (default: cook):
 #         * cook → dispatch на нужный low-level cooker по расширению:
 #             .shader        → fire2d_add_shader (MODE EXTERNAL)
-#             .font          → fire2d_add_font
+#             .font          → fire2d_add_font (REL_DIR = папка от SOURCE_DIR:
+#                              assets/Fonts/X.font → fres://Fonts/X); его источники
+#                              (лист PNG, TTF, BMFont + страницы) не пакуются
 #             .manifest      → fire2d_add_manifest
 #             .spriteatlas   → fire2d_add_spriteatlas (single-file vis dispatch)
 #             .sprite        → fire2d_add_sprite
@@ -174,6 +176,38 @@ function(fire2d_add_assets)
             list(APPEND _fire2d_atlas_sheets "${_sheet_abs}")
         endforeach()
     endforeach()
+    # То же для шрифтов: листы, отдельные картинки глифов (glyph "c" image),
+    # TTF и BMFont (+ его страницы) читает Fire2DFontc - в бандл попадает только
+    # .fnt. Атласы спрайтов (atlas "x.spriteatlas" { }) - обычные ассеты, пакуются.
+    foreach(_file IN LISTS _files)
+        if(NOT _file MATCHES "\\.font$")
+            continue()
+        endif()
+        file(READ "${_file}" _decl_text)
+        string(REGEX MATCHALL "(^|[\r\n])[ \t]*(sheet|bmfont|source)[ \t]+\"[^\"]+\"" _font_refs "${_decl_text}")
+        string(REGEX MATCHALL "image[ \t]+\"[^\"]+\"" _font_images "${_decl_text}")
+        list(APPEND _font_refs ${_font_images})
+        get_filename_component(_decl_dir "${_file}" DIRECTORY)
+        foreach(_ref IN LISTS _font_refs)
+            string(REGEX REPLACE ".*(sheet|bmfont|source|image)[ \t]+\"([^\"]+)\".*" "\\2" _src "${_ref}")
+            if(IS_ABSOLUTE "${_src}")
+                set(_src_abs "${_src}")
+            else()
+                get_filename_component(_src_abs "${_decl_dir}/${_src}" ABSOLUTE)
+            endif()
+            list(APPEND _fire2d_atlas_sheets "${_src_abs}")
+            if(_ref MATCHES "bmfont" AND EXISTS "${_src_abs}")
+                file(READ "${_src_abs}" _bm_text)
+                string(REGEX MATCHALL "file=\"[^\"]+\"" _pages "${_bm_text}")
+                get_filename_component(_bm_dir "${_src_abs}" DIRECTORY)
+                foreach(_pg IN LISTS _pages)
+                    string(REGEX REPLACE "file=\"([^\"]+)\"" "\\1" _pg_file "${_pg}")
+                    get_filename_component(_pg_abs "${_bm_dir}/${_pg_file}" ABSOLUTE)
+                    list(APPEND _fire2d_atlas_sheets "${_pg_abs}")
+                endforeach()
+            endif()
+        endforeach()
+    endforeach()
 
     foreach(_file IN LISTS _files)
         # Skip .meta companion files (читаются on-demand).
@@ -239,7 +273,12 @@ function(fire2d_add_assets)
         if(_ext STREQUAL ".shader")
             fire2d_add_shader(TARGET ${FAA_TARGET} SHADER "${_file}" MODE EXTERNAL)
         elseif(_ext STREQUAL ".font")
-            fire2d_add_font(TARGET ${FAA_TARGET} ASSET "${_file}")
+            get_filename_component(_rel_dir "${_rel}" DIRECTORY)
+            if(_rel_dir)
+                fire2d_add_font(TARGET ${FAA_TARGET} ASSET "${_file}" REL_DIR "${_rel_dir}")
+            else()
+                fire2d_add_font(TARGET ${FAA_TARGET} ASSET "${_file}")
+            endif()
         elseif(_ext STREQUAL ".manifest")
             fire2d_add_manifest(TARGET ${FAA_TARGET} ASSET "${_file}")
         elseif(_ext STREQUAL ".sprite")

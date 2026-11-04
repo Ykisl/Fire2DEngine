@@ -25,6 +25,7 @@
 namespace Fire2D {
 
 class Application; // forward declaration
+class SDFTextBatch;
 namespace Render { class RenderPipeline; } // ставит m_OnAfterOpaque (friend)
 
 // Scene - полиморфная сущность. Наследуйся и переопредели OnLoad() чтобы
@@ -45,7 +46,7 @@ namespace Render { class RenderPipeline; } // ставит m_OnAfterOpaque (frie
 class FIRE2D_EXPORT Scene {
 public:
     explicit Scene(uint32_t batchSize = 4096);
-    virtual ~Scene() = default;
+    virtual ~Scene();   // в .cpp: unique_ptr<SDFTextBatch> с неполным типом
 
     Scene(const Scene&)            = delete;
     Scene& operator=(const Scene&) = delete;
@@ -179,6 +180,9 @@ private:
     PhysicsWorld          m_Physics;
     Graphics::SpriteBatch m_Batch;
     Graphics::LineBatch   m_SceneLineBatch; // мировые LineRenderer/ShapeRenderer (sorted-проход, ctx.Lines())
+    // SDF-текст в мире (TextRenderer, ctx.Text()). Создаётся при первом
+    // рендере с устройством (нужен шейдер SDF_Text).
+    std::unique_ptr<SDFTextBatch> m_SceneTextBatch;
     Graphics::LineBatch   m_LineBatch;      // Debug:: immediate overlay (флашится ПОСЛЕДНИМ, поверх всего)
     Application*          m_App = nullptr;
 

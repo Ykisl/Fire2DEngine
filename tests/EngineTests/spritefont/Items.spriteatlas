@@ -1,0 +1,7 @@
+// Тест: второй атлас для гибридного шрифта MiniHybrid.
+spriteatlas "Items" {
+    image  "Items.png"
+    inset  false
+    filter nearest
+    sprite "heart" rect 1 1 5 5
+}

@@ -15,6 +15,9 @@ class SDFTextBatch;
 struct GraphicContext {
     Graphics::SpriteBatch* spriteBatch  = nullptr; // обычные текстуры (Image и т.п.)
     SDFTextBatch*          sdfTextBatch = nullptr; // SDF-text (per-vertex weight)
+    // Пикселей экрана на единицу канваса (CanvasScaler scale). Пиксельные
+    // шрифты по нему встают на пиксельную сетку. 0 - неизвестно.
+    float                  pixelsPerUnit = 0.0f;
 };
 
 // Базовый Component для всего, что Canvas умеет рисовать (Image, Text, и

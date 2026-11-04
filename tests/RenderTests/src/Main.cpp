@@ -56,6 +56,8 @@ int g_Checks   = 0;
 
 // LightingTests.cpp - SimpleLit + Light + .fmesh-модели.
 void RunLightingTests(Fire2D::RHI::IRenderDevice* device);
+// TextTests.cpp - шрифты .fnt v3, вёрстка, мировой TextRenderer, UI Text.
+void RunTextTests(Fire2D::RHI::IRenderDevice* device);
 
 using namespace Fire2D;
 
@@ -1037,6 +1039,7 @@ int main(int, char**) {
     RunRenderQueueTest(device.get());
     RunSharpPresentTest(device.get());
     RunLightingTests(device.get());
+    RunTextTests(device.get());
 
     // Teardown: GPU-ресурсы (rt/mesh/material) уже умерли в RunDepthClearTest
     // пока контекст жив; теперь снимаем device-current, гасим device, потом окно.

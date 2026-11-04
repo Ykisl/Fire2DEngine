@@ -1,0 +1,15 @@
+// SDF-шрифт из системного TTF: заголовки и rich-text. Пиксель-арт шрифт демо -
+// PixelFont.font (лист глифов). Windows-only путь: кукается явным
+// fire2d_add_font под WIN32 (CMakeLists), Title.font.meta { pack skip } не даёт
+// fire2d_add_assets упасть на других платформах (там демо берёт PixelFont).
+font "Title" {
+    type       sdf
+    source     "C:/Windows/Fonts/segoeui.ttf"
+    pixel_size 48          // базовый размер атласа (SDF масштабируется свободно)
+    padding    6           // запас SDF вокруг глифа, px
+    glyphs {
+        range 32 126
+        range 0x0400 0x045F    // кириллица (+ Ё/ё)
+        chars "♥●→"
+    }
+}

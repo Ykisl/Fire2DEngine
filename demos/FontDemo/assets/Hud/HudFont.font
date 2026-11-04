@@ -1,0 +1,17 @@
+// Гибридный bitmap-шрифт HUD: цифры, монетка и сердце - из атласа HudSprites
+// (пиксели не копируются, текстура общая с монетками-спрайтами в мире), звезда -
+// отдельная картинка Star.png (копируется в свой атлас шрифта).
+// Runtime: Assets::LoadFont("fres://Hud/HudFont") - атлас грузится вместе с ним,
+// спрайты "HudSprites/coin" / "HudSprites/heart" сразу доступны.
+font "HudFont" {
+    type bitmap
+    atlas "HudSprites.spriteatlas" {
+        grid  6 8  chars "0123456789"     // верхний ряд картинки атласа
+        glyph "●" sprite "coin"  advance 9
+        glyph "♥" sprite "heart" advance 9
+    }
+    glyph "★" image "Star.png" advance 9   // отдельный файл - в свой атлас
+    baseline     7
+    proportional false                    // счётчик: все цифры одной ширины
+    space_width  4
+}
