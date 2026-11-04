@@ -93,7 +93,15 @@ FIRE2D_EXPORT const Math::Mat4& ModelMatrix();
 // сцен). Используется MainCamera (через EngineConstants UBO как обычно) -
 // caller должен убедиться что main camera установлена и в нужном режиме
 // (Orthographic/Perspective).
+//
+// Шейдер с `#pragma multi_compile _ INSTANCING_ON` (built-in SimpleLit) рисуется
+// вариантом INSTANCING_ON автоматически - один и тот же материал годится и для
+// MeshRenderer (u_Model), и для instancing'а (Unity multi_compile_instancing).
 FIRE2D_EXPORT void DrawMeshInstanced(Mesh& mesh, Material& material,
+                                      std::span<const Math::Mat4> instances);
+
+// Один сабмеш (Unity Graphics.DrawMeshInstanced(mesh, submeshIndex, ...)).
+FIRE2D_EXPORT void DrawMeshInstanced(Mesh& mesh, uint32_t subMeshIndex, Material& material,
                                       std::span<const Math::Mat4> instances);
 
 } // namespace Fire2D::Graphics

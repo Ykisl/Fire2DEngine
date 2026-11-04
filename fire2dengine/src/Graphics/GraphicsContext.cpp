@@ -53,6 +53,12 @@ const Math::Mat4& ModelMatrix()                       { return s_ModelMatrix; }
 
 void DrawMeshInstanced(Mesh& mesh, Material& material,
                        std::span<const Math::Mat4> instances) {
+    // Весь индекс-буфер, независимо от разбиения на сабмеши.
+    DrawMeshInstanced(mesh, UINT32_MAX, material, instances);
+}
+
+void DrawMeshInstanced(Mesh& mesh, uint32_t subMeshIndex, Material& material,
+                       std::span<const Math::Mat4> instances) {
     if (instances.empty()) return;
 
     auto* device = CurrentDevice();
@@ -64,6 +70,18 @@ void DrawMeshInstanced(Mesh& mesh, Material& material,
 
     auto* instUbo = InstanceConstantsUbo();
     if (!instUbo) return;     // device без UBO-поддержки - silent skip
+
+    // UINT32_MAX - весь меш; иначе диапазон сабмеша.
+    uint32_t firstIndex = 0, indexCount = mesh.IndexCount();
+    if (subMeshIndex != UINT32_MAX) {
+        const SubMesh sm = mesh.GetSubMesh(subMeshIndex);
+        firstIndex = sm.indexStart;
+        indexCount = sm.indexCount;
+        if (indexCount == 0) return;
+    }
+    // Вариант INSTANCING_ON (если шейдер его объявляет; иначе бит = 0).
+    const uint64_t instancingBit = material.GetShader()
+        ? material.GetShader()->KeywordBit("INSTANCING_ON") : 0;
 
     const std::size_t total = instances.size();
     const std::size_t kChunk = (std::size_t)kMaxInstancesPerBatch;
@@ -90,13 +108,13 @@ void DrawMeshInstanced(Mesh& mesh, Material& material,
         // конфликта нет. Но binding=2 (instance) надо переставить ПОСЛЕ
         // ApplyPass (на случай, если backend сбросил при BindPipeline).
         for (uint32_t p = 0; p < passes; ++p) {
-            material.ApplyPass(p);
+            material.ApplyPass(p, instancingBit);
             device->BindUniformBuffer(kInstanceConstantsBinding, instUbo);
 
             device->BindVertexBuffer(vb);
             device->BindIndexBuffer(ib, mesh.IndexFormat());
-            device->DrawIndexedInstanced(mesh.IndexCount(), (uint32_t)count,
-                                          /*firstIndex=*/0, /*baseInstance=*/0);
+            device->DrawIndexedInstanced(indexCount, (uint32_t)count,
+                                          firstIndex, /*baseInstance=*/0);
         }
     }
 }

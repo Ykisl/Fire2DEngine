@@ -1,6 +1,7 @@
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Graphics/BaseCamera.h"
 #include "Fire2D/Graphics/EngineConstants.h"
+#include "Fire2D/Graphics/LightConstants.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Core/Log.h"
 
@@ -297,7 +298,7 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
         data.u_ViewProj   = cam->ViewProjection();
         data.u_View       = cam->View();
         data.u_Projection = cam->Projection();
-        data.u_CameraPos  = Math::Vec2(cam->Position());
+        data.u_CameraPos  = cam->Position();
         data.u_Time       = { t * 0.05f, t, t * 2.0f, t * 3.0f };
         data.u_DeltaTime  = { dt, invDt, sdt, invSdt };
         data.u_Resolution = { vw, vh, invW, invH };
@@ -319,6 +320,9 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
             ubo->Update(&data, sizeof(data), 0);
             d->BindUniformBuffer(kEngineConstantsBinding, ubo);
         }
+        // LightConstants (b3) существует и привязан до любого draw'а - даже
+        // вне Scene::Render (освещаемый шейдер не читает непривязанный блок).
+        (void)LightConstantsUbo();
     }
 }
 

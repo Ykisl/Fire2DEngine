@@ -29,7 +29,7 @@ This file exists to keep the attribution honest and visible without cluttering g
 
 ## Vendored Dependencies
 
-Third-party libraries used in Fire2D (all permissively licensed, bundled in `fire2dengine/src/ThirdParty/` and `fire2dengine/external/`):
+Third-party libraries used in Fire2D (all permissively licensed, bundled in `fire2dengine/src/ThirdParty/`, `fire2dengine/external/` and `tools/*/external/`):
 
 - **GLFW** - window/input
 - **glad** - OpenGL loader
@@ -40,6 +40,8 @@ Third-party libraries used in Fire2D (all permissively licensed, bundled in `fir
 - **TinySoundFont** (tsf.h) - SF2 synthesizer
 - **TinyMidiLoader** (tml.h) - MIDI parser
 - **LZ4** - asset compression
+- **cgltf** (Johannes Kuhlmann) - glTF 2.0 reader in the Fire2DMeshc tool
+- **ufbx** (Samuli Raivio) - FBX and OBJ reader in the Fire2DMeshc tool
 - **glslang + SPIRV-Cross** - shader compilation pipeline
 
 Their respective licenses ship in `fire2dengine/external/<lib>/LICENSE` or alongside the source headers.

@@ -3,6 +3,7 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Math/Mat4.h"
 #include "Fire2D/Math/Vec2.h"
+#include "Fire2D/Math/Vec3.h"
 #include "Fire2D/Math/Vec4.h"
 #include "Fire2D/RHI/IBuffer.h"
 
@@ -13,6 +14,7 @@ namespace Fire2D::Graphics {
 
 using Math::Mat4;
 using Math::Vec2;
+using Math::Vec3;
 using Math::Vec4;
 
 // std140 layout движкового UBO. Поля и их offset'ы фиксированы и должны
@@ -22,8 +24,8 @@ using Math::Vec4;
 //       float4x4 u_ViewProj;
 //       float4x4 u_View;
 //       float4x4 u_Projection;
-//       float2   u_CameraPos;
-//       float2   _engine_pad0;
+//       float3   u_CameraPos;   // мировая позиция камеры (Unity _WorldSpaceCameraPos)
+//       float    _engine_pad0;
 //       float4   u_Time;        // (t/20, t, t*2, t*3)        Unity _Time
 //       float4   u_DeltaTime;   // (dt, 1/dt, smoothDt, 1/smoothDt)
 //       float4   u_Resolution;  // (w, h, 1/w, 1/h)
@@ -42,8 +44,8 @@ struct EngineConstantsLayout {
     Mat4 u_ViewProj           {};   // offset 0   (64 bytes)
     Mat4 u_View               {};   // offset 64  (64 bytes)
     Mat4 u_Projection         {};   // offset 128 (64 bytes)
-    Vec2 u_CameraPos          {};   // offset 192 (8 bytes)
-    Vec2 _engine_pad0         {};   // offset 200 (8 bytes)
+    Vec3  u_CameraPos         {};   // offset 192 (12 bytes) - мировая позиция камеры
+    float _engine_pad0        = 0;  // offset 204 (4 bytes)
     Vec4 u_Time               {};   // offset 208 (16 bytes)
     Vec4 u_DeltaTime          {};   // offset 224 (16 bytes)
     Vec4 u_Resolution         {};   // offset 240 (16 bytes)

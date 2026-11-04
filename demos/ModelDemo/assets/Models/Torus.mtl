@@ -1,0 +1,5 @@
+newmtl Striped
+Kd 1 1 1
+Ks 0.5 0.5 0.5
+Ns 90
+map_Kd Textures/Stripes.png

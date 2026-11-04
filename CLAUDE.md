@@ -19,16 +19,18 @@ Fire2D/
 │   │   │                   # Полный spatial: docs/AudioSpatial.md
 │   │   ├── Core/           # Application, AssetManager, Log
 │   │   ├── Graphics/       # BaseCamera, Texture, Shader, Material, Mesh,
-│   │   │                   # Primitives, Sprite, SpriteBatch, Vertex,
-│   │   │                   # VertexLayout, GraphicsContext
+│   │   │                   # Model (импорт .fmesh), Primitives, Sprite,
+│   │   │                   # SpriteBatch, Vertex, VertexLit, VertexLayout,
+│   │   │                   # LightConstants, GraphicsContext
 │   │   │   └── Text/       # Font (SDF/раст. атлас), FontBinary (формат .fnt)
 │   │   ├── Input/          # Input, Keys, Gamepad
-│   │   ├── Math/           # Vec2/3/4, Mat3/4, Quat, Transform2D, Rect,
+│   │   ├── Math/           # Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, Bounds,
 │   │   │                   # Math.h (Clamp/Lerp/..), Mathf.h (Unity-style)
 │   │   ├── Physics/        # Collider, CircleCollider, BoxCollider,
 │   │   │                   # PhysicsWorld (Raycast/RaycastAll/Overlap)
 │   │   ├── Platform/       # Window
-│   │   ├── Scene/          # Component, SpriteRenderer, Camera,
+│   │   ├── Scene/          # Component, SpriteRenderer, MeshRenderer, Camera,
+│   │   │                   # Light, RenderSettings,
 │   │   │                   # GameObject (Transform+иерархия), Scene
 │   │   ├── Tilemap/        # TileBehavior, Tileset, Tilemap
 │   │   │                   # (chunked, per-tile properties/logic, MoveAABB)
@@ -60,8 +62,9 @@ Fire2D/
 │   │                       # SpriteWave.shader - подводный тинт по world.y + u_Time
 │   ├── UiDemo/             # Canvas/RectTransform/Image - HP-бар, corner icon, центр-logo
 │   │                       # (CanvasScaler автоматом подстраивает разрешение)
-│   └── InstancingDemo/     # GPU instancing: 4913 кубов в 17x17x17 perspective grid,
-│                           # один Graphics::DrawMeshInstanced -> 5 draw calls
+│   ├── InstancingDemo/     # GPU instancing: 4913 кубов в 17x17x17 perspective grid,
+│   │                       # один Graphics::DrawMeshInstanced -> 5 draw calls
+│   └── ModelDemo/          # 3D-модели glTF/OBJ/FBX (.fmesh) + Light + SimpleLit
 ├── tests/
 │   ├── Common/TestHarness.h # CHECK/CHECK_NEAR/Suite (общий, exit-code==failures)
 │   ├── PhysicsTests/       # headless регрессия kinematic-коллизий (271 check)
@@ -1150,7 +1153,7 @@ Assets::Unmount(overlay);
 
 `DirMount`: `fres://<path>` → `<root>/<path>`. Ключи cooked-ассетов в .fres
 БЕЗ расширения (STRIP_EXT pack'а), поэтому при промахе точного пути DirMount
-дописывает расширения по порядку: `.fnt .ftex .fam .fsa .fgs .fspr .fsnd`,
+дописывает расширения по порядку: `.fnt .ftex .fam .fsa .fgs .fspr .fsnd .fmesh`,
 потом `.png .jpg .jpeg .tga .bmp` - `fres://tiles_atlas` найдёт и
 `tiles_atlas.ftex`, и сырой `tiles_atlas.png` (`Texture::FromMemory` декодирует
 оба). `..` за root и абсолютные пути отвергаются; чтение с диска на каждый
@@ -1302,7 +1305,8 @@ add_executable(DemoMyDemo src/Main.cpp)
 target_link_libraries(DemoMyDemo PRIVATE Fire2D::Engine)
 
 # Один scan-call закрывает все стандартные cookers (.shader, .font, .manifest,
-# .spriteatlas, .sprite, .png/.jpg/.tga/.bmp, .wav/.ogg/.flac/.mp3 → .fsnd).
+# .spriteatlas, .sprite, .png/.jpg/.tga/.bmp, .wav/.ogg/.flac/.mp3 → .fsnd,
+# .gltf/.glb/.fbx/.obj → .fmesh).
 # Unknown extensions (.sf2/.mid/.json/etc) — auto-raw copy в library/.
 # Per-file overrides через `<file>.meta` (см. ниже).
 fire2d_add_assets(TARGET     DemoMyDemo
@@ -1324,6 +1328,10 @@ pack     raw       // cook (default) | raw (copy as-is) | skip (don't pack)
 // assets/Music/Stage1.ogg.meta — звук (полный список ключей - секция .fsnd)
 load       stream
 loop_start 12.48
+
+// assets/Models/Ship.fbx.meta — 3D-модель (секция "3D-модели и освещение")
+scale          0.01
+embed_textures true
 ```
 
 Файлы с `pack skip` полностью игнорируются. С `pack raw` копируются в `library/`
@@ -1368,10 +1376,13 @@ Explicit регистрирует свой input в `FIRE2D_REGISTERED_ASSETS`, 
 overlay'ятся (последний выигрывает) - позволяет cooked'у перекрывать source.
 
 **STRIP_EXT** в `fire2d_add_pack` по умолчанию = `.fnt .ftex .fam .fsa .fgs
-.fspr .fsnd` - cooked
+.fspr .fsnd .fmesh` - cooked
 artefacts хранятся в `.fres` БЕЗ расширения (Unity-style). Это значит:
 `assets/Sprites/Player.png` → `cooked/Sprites/Player.ftex` → entry в
 `.fres` = `Sprites/Player`, runtime пишет `Assets::LoadTexture("fres://Sprites/Player")`.
+Два ассета с одним stem'ом в одной папке (`Ship.fbx` + `Ship.png` -> `Ship.fmesh` +
+`Ship.ftex` -> оба `Models/Ship`) - **ошибка сборки** Fire2DPackc (раньше один молча
+затирал другой): переименуй исходник (`Ship_albedo.png`).
 
 ### Runtime
 
@@ -1531,7 +1542,8 @@ texture "Sprites/Enemy"    group=gameplay
 font    "SegoeUI"          pixel_size=64 group=ui priority=20
 audio   "Audio/laser"      group=sfx
 shader  "Sprite"
-// Types: texture | font | audio | shader | raw
+model   "Models/Ship"      group=gameplay        // Assets::LoadModel
+// Types: texture | font | audio | shader | raw | spriteatlas | sprite | model
 // Options: priority=<int>, group=<ident>, pixel_size=<float>
 ```
 
@@ -2280,7 +2292,9 @@ mesh->Draw();
 namespace P = Fire2D::Graphics::Primitives;
 auto tri  = P::Triangle(a, ca, b, cb, c, cc);              // z=0
 auto quad = P::Quad(Rect{-0.5f, -0.5f, 1, 1}, {1, 1, 1, 1}); // z=0, единый Quad
-auto cube = P::Cube({0.5f, 0.5f, 0.5f}, {1, 1, 0, 1});     // 3D, для instancing
+auto cube = P::Cube({0.5f, 0.5f, 0.5f}, {1, 1, 0, 1});     // 3D, для instancing (unlit Vertex)
+// Освещаемые (VertexLit, + нормаль): P::LitCube / P::LitSphere / P::LitPlane -
+// см. "3D-модели и освещение".
 ```
 
 ### SpriteBatch (низкоуровневый, ручной)
@@ -2327,7 +2341,7 @@ void main() { o_Color = texture(u_MainTex, v_UV) * v_Color * u_Tint; }
 - `mat4 u_ViewProj`, `u_View`, `u_Projection`
 - `mat4 u_InvViewProj` - inverse(ViewProj), clip(NDC)→world. Для post-fx screen→world
   (вода и т.п.): `float2 world = mul(u_InvViewProj, float4(uv*2-1, 0, 1)).xy`
-- `vec2 u_CameraPos`
+- `vec3 u_CameraPos` - мировая позиция камеры (Unity `_WorldSpaceCameraPos`)
 - `vec3 u_CameraForward`, `vec3 u_CameraUp` (perspective billboarding / skybox)
 - `vec2 u_NearFar` + fov/aspect в `u_NearFarFovAspect` (depth recovery в шейдерах)
 - `mat4 u_Model` - per-draw MODEL (Unity UNITY_MATRIX_M). MeshRenderer ставит TRS
@@ -2496,6 +2510,168 @@ Standard (GPU instancing) - отдельный путь через `u_InstanceMo
 
 **No shader binary version bump** (Phase 2 не трогает EngineConstants UBO -
 `InstanceConstants` отдельный binding=2, opt-in). v10 (Phase 1) остаётся.
+
+## 3D-модели и освещение (Fire2DMeshc + Light + SimpleLit)
+
+Модели из **glTF/GLB, FBX и OBJ** пекутся offline в `.fmesh`, рантайм только
+копирует вершины в GPU. Освещение - forward: компоненты `Light` + ambient сцены,
+built-in шейдер `SimpleLit`.
+
+### Быстрый старт
+
+```cpp
+// assets/Models/Ship.fbx (+ текстуры рядом) - fire2d_add_assets сам запечёт в .fmesh.
+auto model = Assets::LoadModel("fres://Models/Ship");   // меш + материалы SimpleLit + текстуры
+auto* ship = Instantiate<GameObject>();
+ship->AddComponent<MeshRenderer>()->SetModel(*model);   // materials[i] рисует сабмеш i
+
+auto* cam = Camera::CreatePerspective(*this, 55.0f);
+cam->SetPosition({ 0, 3, 8 }).LookAt({ 0, 1, 0 });
+
+Light::CreateDirectional(*this, Quat::Euler(-50, -30, 0), Color::Hex(0xFFE8C8FF), 1.1f);  // солнце
+Light::CreatePoint(*this, { 2, 1, 0 }, /*range*/ 6.0f, Color::Red(), /*intensity*/ 3.0f);
+renderSettings.ambientSkyColor = Color::Hex(0x5A6E8CFF);   // Scene::renderSettings (Unity RenderSettings)
+```
+
+### Импорт - Fire2DMeshc → `.fmesh`
+
+| Исходник | Библиотека (только в туле) | Перевод |
+|---|---|---|
+| `.gltf` (+`.bin`) / `.glb` | cgltf | без перевода осей (glTF = движок); linear-факторы → sRGB |
+| `.fbx` (binary + ASCII) | ufbx | любые оси/единицы → Y-up + метры (UnitScaleFactor, UpAxis) |
+| `.obj` (+`.mtl`) | ufbx | Y-up как есть; Kd/Ks/Ns/map_Kd → материал |
+
+Что делает тул: запекает иерархию узлов в одну геометрию пространства модели
+(зеркальные узлы - разворот обхода), триангулирует n-угольники, достраивает
+нормали (glTF без NORMAL - плоские по спеке, FBX/OBJ - ufbx), переводит UV в
+top-down движка (FBX/OBJ: `v = 1 - v`), группирует треугольники по материалу в
+**сабмеши**, сваривает вершины, считает bounds, u16-индексы если <= 65536 вершин.
+
+Текстуры base color: **встроенные** в исходник (GLB, data-URI, FBX embedded) -
+вшиваются в `.fmesh`; **внешние** - ССЫЛКОЙ (путь от папки модели), картинка
+пекётся своим `.ftex` рядом (`fire2d_add_assets`). Файл вне `ASSET_ROOT` или
+`embed_textures true` - вшивается. Под linear-пайплайном внешним текстурам нужен
+`srgb true` в `.meta` (вшитые ставятся sRGB сами).
+
+```cmake
+fire2d_add_assets(TARGET MyGame SOURCE_DIR assets)   # .gltf/.glb/.fbx/.obj -> .fmesh
+# .mtl и .bin рядом с .gltf - сайдкары (не пакуются). Low-level:
+fire2d_add_mesh  (TARGET MyGame ASSET assets/Ship.fbx [SCALE 0.01] [EMBED_TEXTURES] [ASSET_ROOT assets])
+fire2d_add_meshes(TARGET MyGame SOURCE_DIR assets/Models)
+```
+`.meta`: `scale 0.01` (поверх перевода единиц), `embed_textures true`.
+**depfile**: тул пишет зависимости (`.bin`, `.mtl`, файлы текстур) - правка
+любой перекукит модель (Ninja/Make, `DEPFILE` в add_custom_command).
+
+```
+Fire2DMeshc --input <model.gltf|glb|fbx|obj> --output <out.fmesh>
+            [--scale <f>] [--embed-textures] [--asset-root <dir>]
+            [--depfile <path>] [--verbose]
+```
+
+Формат (`Fire2D/IO/Mesh/{Fmesh.h, FmeshHeader.h}`, header-only, общий с тулом):
+`FmeshHeader` (96 B, magic `F2MS`) + `FmeshVertex[]` (= `VertexLit`, 48 B) +
+индексы u16/u32 + `FmeshSubMesh[]` + `FmeshMaterial[]` (60 B: имя, baseColor,
+emission, smoothness, metallic, specular, alphaCutoff, alphaMode, doubleSided,
+индекс текстуры) + `FmeshTexture[]` + пул строк + встроенные картинки.
+`IO::ParseFmesh` валидирует ВСЁ (секции, индексы < vertexCount, сабмеши, ссылки).
+Структуры формата - на голых `float[]`, не `Color`/`Vec3`: раскладка файла
+заморожена независимо от рантайм-типов (как у остальных форматов IO).
+
+### Рантайм: Mesh / Model / MeshRenderer
+
+```cpp
+auto mesh  = Assets::LoadMesh ("fres://Models/Ship");   // только геометрия (Graphics::Mesh)
+auto model = Assets::LoadModel("fres://Models/Ship");   // + materials (по сабмешам) + importedMaterials
+model->importedMaterials[0].baseColor;                  // описание из файла (Graphics::ImportedMaterial)
+auto mat = Graphics::Model::CreateLitMaterial(info);    // свой SimpleLit по описанию
+
+mesh->SubMeshCount(); mesh->GetSubMesh(i);              // Unity SubMeshDescriptor
+mesh->GetBounds();                                      // Math::Bounds (AABB пространства меша)
+mesh->DrawSubMesh(i, *material);
+
+auto* mr = AddComponent<MeshRenderer>();
+mr->mesh      = mesh;
+mr->materials = { matA, matB };   // Unity sharedMaterials; null/пусто -> общий mr->material
+mr->Bounds();                     // мировой AABB (Unity Renderer.bounds)
+```
+- `LoadModel` и `LoadMesh` по одному пути делят меш; материалы модели **общие** для
+  всех, кто взял её из кэша - для своего цвета скопируй материал.
+- Внешняя текстура модели: `"fres://Models/Ship"` + `"Tex/hull.png"` →
+  `fres://Models/Tex/hull`, затем `.../hull.png` (dev с диска).
+- UV `.fmesh` top-down → на бэкенде с `IsYFlipped()` переворот при загрузке
+  (как SpriteBatch); цвета вершин - `ColorPipeline::ToRender`.
+- `Math::Bounds` (Unity Bounds): `FromMinMax`, `Encapsulate`, `Contains`,
+  `Intersects`, `Transformed(Mat4)` (Arvo).
+- Manifest: `model "Models/Ship"` → `LoadModel` (sync и async preload).
+
+### Свет и ambient
+
+```cpp
+auto* l = go->AddComponent<Light>();
+l->type           = LightType::Spot;   // Directional | Point | Spot
+l->color          = Color::Hex(0xFFB060FF);   // author-цвет (sRGB), как везде
+l->intensity      = 8.0f;
+l->range          = 6.0f;              // point/spot
+l->spotAngle      = 40.0f;             // полный угол конуса, градусы
+l->innerSpotAngle = 25.0f;             // без спада
+l->SetEnabled(false);                  // + SetActive объекта - как у Renderer
+```
+- Направление Directional/Spot - **forward transform'а** (Identity = -Z, как у
+  камеры): `Quat::Euler(-90, 0, 0)` - светит вниз.
+- Затухание point/spot - **физическое 1/d^2** (как URP) со сглаживанием к нулю
+  на `range`: intensity 1 = полная яркость на 1 м. Spot - плавный конус.
+- До **16** источников на кадр: directional первыми, затем ближайшие к камере
+  (`BuildLightConstants`); больше - warn-once. Поза render-интерполирована.
+- `Scene::renderSettings` (Unity RenderSettings, у каждой сцены свои):
+  `ambientMode` (Trilight - небо/горизонт/земля по нормали | Flat - `ambientSkyColor`),
+  `ambientSkyColor/EquatorColor/GroundColor`, `ambientIntensity`.
+- UBO `LightConstants` (binding 3, 1088 B, `Graphics/LightConstants.h`) заливает
+  `Scene::Render` перед проходами каждой камеры. `Shader::Bind` гарантирует, что
+  блок создан и привязан даже вне сцены (WebGL2 не терпит непривязанный блок).
+
+### SimpleLit (`BuiltinShaders::SimpleLit()`)
+
+Vertex layout = `VertexLit` (pos + normal + uv + color, 48 B). Properties:
+`_MainTex`, `_Tint`, `_Metallic`, `_Smoothness`, `_Specular` (0.5 = F0 4%,
+конвенция Blender; 0 - матовый Lambert), `_EmissionColor`, `_Cutoff` (+ keyword
+`ALPHA_TEST`). Модель: `albedo*(1-metallic)*(ambient + Σ Lambert) + Σ F0*нормированный
+Blinn-Phong + emission`, `F0 = lerp(0.08*_Specular, albedo, _Metallic)`,
+блеск `exp2(10*smoothness+1)` (как URP). Opaque, ZWrite, Cull Back.
+- **`INSTANCING_ON`**: `Graphics::DrawMeshInstanced` включает вариант сам (Unity
+  `multi_compile_instancing`) - ОДИН материал для MeshRenderer и instancing'а.
+  Шейдер без этого keyword'а (Standard) рисуется как раньше. Есть перегрузка
+  `DrawMeshInstanced(mesh, subMeshIndex, mat, matrices)`.
+- Свой освещаемый шейдер: `GetLight`/`SampleAmbient`/`LightingLambert`/
+  `LightingSpecular`/`ObjectToWorldNormal`/`GetWorldSpaceViewDir` инжектит
+  Fire2DShaderc по ссылке - см. docs/Shaders.md "Освещение и 3D-хелперы".
+- `ObjectToWorldNormal(model, n)` корректен при неравномерном масштабе (для
+  TRS: `M3 * n / (длины столбцов)^2`) - отдельная normal-матрица не нужна.
+
+### Освещаемые примитивы (Unity CreatePrimitive)
+
+```cpp
+P::LitCube({ 0.5f, 0.5f, 0.5f }, color);   // 24 вершины, нормаль на грань
+P::LitSphere(0.5f, 32, 16, color);          // UV-сфера
+P::LitPlane({ 10, 10 }, color, { 5, 5 });   // XZ, нормаль +Y, tiles - повтор UV
+```
+Как `.fmesh`: UV top-down (+переворот на GL), цвет в render-space, bounds выставлены.
+Старые `Cube/Quad/Triangle` - unlit `Vertex` (без нормали), не тронуты.
+
+### Ограничения v1
+
+- Нет теней, normal-map/тангентов, скелетной анимации и морфов (glTF skins
+  игнорируются - меш в bind-позе), Draco/meshopt (тул отказывается).
+- Материал: только base color texture (+факторы); `Blend` рисуется как Opaque,
+  `doubleSided` игнорируется (SimpleLit - Cull Back).
+- Иерархия модели запекается в один меш (нет префаба с узлами).
+- Свет: один набор на кадр (не per-object), без cullingMask/теней; 16 источников.
+- MeshRenderer: очередь рендера - по первому материалу (смесь opaque/transparent
+  сабмешей в одном рендерере сортируется как opaque); frustum-culling - этап 2.
+
+**Демо**: `demos/ModelDemo` - колонна (ASCII FBX, Z-up/см), тор (OBJ + текстура
+по ссылке), кристаллы (glTF + .bin, иерархия, эмиссия), солнце + три цветных
+point-огня, кольцо instanced-сфер. ЛКМ - орбита, колесо - зум, 1-4 - свет/ambient/кольцо.
 
 ---
 
@@ -3565,9 +3741,11 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **UI EventSystem + Button (Unity-style)**: `IPointerHandler` интерфейс (Enter/Exit/Down/Up/Click), `EventSystem` GameObject опрашивает мышь и диспатчит через `Canvas::HitTest` + `Canvas::ScreenToCanvas` (инверсия CanvasScaler). `Selectable` базовый Component с state-machine (Normal/Selected/Hover/Pressed/Disabled) и автоматическим color-tint на targetGraphic. `Button : Selectable` + `std::function<void()> onClick`. EventSystem держит exclusive **Selected** state - последний кликнутый Selectable. `Scene::FindObjectsOfType<T>()` и `GetRootGameObjects()`. `Component::OnUpdate/OnLateUpdate` lifecycle hooks
 - **UI Toggle/Slider/Scrollbar**: `Toggle` (checkbox + checkmark Graphic + onValueChanged), `Slider` (min/max/value + handle + drag через Component::OnUpdate, horizontal/vertical), `Scrollbar` (value/size 0..1 + auto-sized handle thumb, drag-grab-offset). Все базируются на Selectable
 - **UI Layout Groups + ContentSizeFitter**: `HorizontalLayoutGroup`/`VerticalLayoutGroup`/`GridLayoutGroup` (GameObject'ы, раскладывают детей в OnLateUpdate, hash-based dirty tracking). `ILayoutElement` интерфейс (PreferredSize). `ContentSizeFitter` Component сам подсасывает к lifecycle через Component::OnLateUpdate, читает ILayoutElement, пишет в RectTransform.sizeDelta. **LayoutGroup НИЧЕГО НЕ ЗНАЕТ про ContentSizeFitter** - чистая инверсия зависимости
+- **3D-модели + освещение (этап 1 3D)**: тул Fire2DMeshc (glTF/GLB через cgltf, FBX + OBJ через ufbx → `.fmesh`: запечённая иерархия, оси/единицы → Y-up/метры, сабмеши по материалам, нормали, UV top-down, текстуры вшитые/ссылкой, depfile) + `fire2d_add_mesh(es)`/`fire2d_add_assets`; `VertexLit`, `Mesh` сабмеши + `Math::Bounds`, `Assets::LoadMesh/LoadModel` (`Graphics::Model` + `ImportedMaterial`), `MeshRenderer.materials` (sharedMaterials) + `SetModel`/`Bounds`; `Light` (Directional/Point/Spot, 1/d^2 + range, конус) + `Scene::renderSettings` (ambient Trilight/Flat) → UBO `LightConstants` (b3); built-in `SimpleLit` (metallic/smoothness/specular, нормированный Blinn-Phong, ALPHA_TEST, авто-`INSTANCING_ON` в DrawMeshInstanced); инжект GetLight/SampleAmbient/Lighting*/ObjectToWorldNormal/GetWorldSpaceViewDir; `u_CameraPos` стал float3 (layout тот же); `Primitives::LitCube/LitSphere/LitPlane`; manifest `model`. Демо `demos/ModelDemo`
 
 ### Не реализовано
 
+- 3D (этапы 2-3): frustum-culling + 3D bounds в контракте Renderer, автобатчинг MeshRenderer'ов (Phase X), skybox (hook в clearFlags), тени (directional shadow map), normal-map/тангенты, PBR, скелетная анимация, 3D-физика, воксели (Phase 3)
 - **Rigidbody + collision response** (пока только триггеры, нет физ-отклика)
 - Layer masks / collision matrix
 - Raycast broadphase для ОБЫЧНЫХ колайдеров - Raycast/RaycastAll по ним всё ещё O(N) (тайлы уже grid-DDA)

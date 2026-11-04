@@ -1,39 +1,54 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Math/Bounds.h"
 #include "Fire2D/Scene/Renderer.h"
 
 #include <memory>
+#include <vector>
 
 namespace Fire2D::Graphics {
 class Mesh;
+class Model;
 }
 
 namespace Fire2D {
 
 // Generic mesh-renderer (Unity MeshRenderer-parity). Не-батчируемый: на Render
 // сперва FlushBatches() (дренит спрайты/линии, накопленные ДО его sort-позиции),
-// затем рисует свой Mesh через inherited material (или mesh-baked material, если
-// в Material::sharedMaterial-стиле).
+// затем рисует свой Mesh с u_Model = TRS объекта.
 //
 // Использование:
 //   auto* mr     = AddComponent<MeshRenderer>();
-//   mr->mesh     = Graphics::Primitives::Quad(...);
-//   mr->material = std::make_shared<Graphics::Material>(myShader);
-//   // sortingLayer/sortingOrder/material->renderQueue - как у любого Renderer'а.
+//   mr->mesh     = Graphics::Primitives::LitSphere(0.5f);
+//   mr->material = std::make_shared<Graphics::Material>(Graphics::BuiltinShaders::SimpleLit());
 //
-// Заменяет legacy GameObject::OnRender путь "храню Mesh+Material, рисую в
-// OnRender()": в новой модели рендер - это Renderer-компонент с собственной
-// сорт-позицией в общем sorted-проходе Scene::Render.
+// Импортированная модель (.fmesh) - меш + материалы по сабмешам одной строкой:
+//   mr->SetModel(*Assets::LoadModel("fres://Models/Ship"));
+//
+// Материалы (Unity sharedMaterials): сабмеш i рисуется materials[i]; если
+// materials пуст или materials[i] == null - общим `material`. Без материала
+// сабмеш не рисуется. sortingLayer/sortingOrder/renderQueue - как у любого
+// Renderer'а; очередь (opaque/transparent) - по первому материалу.
 class FIRE2D_EXPORT MeshRenderer : public Renderer {
 public:
     std::shared_ptr<Graphics::Mesh> mesh;
-    // material - наследуется от Renderer (shared_ptr<Material>).
+    std::vector<std::shared_ptr<Graphics::Material>> materials;   // по сабмешам
+    // material - наследуется от Renderer: fallback для всех сабмешей.
 
-    // Пустой мировой AABB - hint culling'у "не cull'ить, не знаю границ".
-    // Конкретные использования (voxel chunks, single-mesh props) могут override.
-    Math::Rect WorldBounds() const override { return Math::Rect{}; }
+    // mesh + materials из импортированной модели (материалы - общие с кэшем).
+    void SetModel(const Graphics::Model& model);
 
+    // Материал сабмеша i (materials[i], иначе material). Может быть null.
+    Graphics::Material* MaterialFor(uint32_t subMeshIndex) const;
+
+    // Мировой AABB: bounds меша, преобразованные TRS объекта (Unity
+    // Renderer.bounds). Пустой меш - нулевой бокс в позиции объекта.
+    Math::Bounds Bounds() const;
+    // Проекция Bounds() на XY - контракт Renderer::WorldBounds.
+    Math::Rect WorldBounds() const override;
+
+    int  RenderQueue() const override;
     void Render(Graphics::RenderContext& ctx) override;
 };
 

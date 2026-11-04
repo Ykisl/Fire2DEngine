@@ -14,6 +14,7 @@
 4. [Pass и render state](#pass-и-render-state)
 5. [HLSL-программа](#hlsl-программа)
 6. [Built-in переменные](#built-in-переменные)
+   - [Освещение и 3D-хелперы](#освещение-и-3d-хелперы)
 7. [Multi-compile variants](#multi-compile-variants)
 8. [Multi-pass](#multi-pass)
 9. [`#include`](#include)
@@ -291,8 +292,8 @@ cbuffer EngineConstants : register(b0) {
     float4x4 u_ViewProj;       // главная камера
     float4x4 u_View;
     float4x4 u_Projection;
-    float2   u_CameraPos;      // world position
-    float2   _engine_pad0;
+    float3   u_CameraPos;      // мировая позиция камеры (Unity _WorldSpaceCameraPos)
+    float    _engine_pad0;
     float4   u_Time;           // (t/20, t, 2t, 3t)      Unity-style _Time
     float4   u_DeltaTime;      // (dt, 1/dt, smoothDt, 1/smoothDt)
     float4   u_Resolution;     // (w, h, 1/w, 1/h)        viewport size
@@ -308,6 +309,69 @@ cbuffer EngineConstants : register(b0) {
 | `u_DeltaTime.x` | dt последнего кадра | motion-blur, fade |
 | `u_Resolution.zw` | `(1/w, 1/h)` | screen-space эффекты (vignette, scanlines) |
 | `u_SinTime.y` | `sin(t/4)` | дешёвая периодическая анимация |
+| `u_CameraPos` | мировая позиция камеры (xyz) | `normalize(u_CameraPos - positionWS)` |
+
+Полный список (u_InvViewProj, u_CameraForward/Up, u_NearFarFovAspect, u_Model) -
+в CLAUDE.md, секция "Engine built-in uniforms".
+
+### Освещение и 3D-хелперы
+
+Как и `LinearEyeDepth`, Fire2DShaderc инжектит эти функции **только если pass
+на них ссылается** - шейдеру без освещения они ничего не стоят.
+
+3D-хелперы (только EngineConstants):
+
+```hlsl
+float3 ObjectToWorldNormal(float4x4 model, float3 normalOS); // верно и при неравномерном масштабе
+float3 GetWorldSpaceViewDir(float3 positionWS);              // к камере; у ортокамеры = -forward
+```
+
+Освещение сцены - `cbuffer LightConstants : register(b3)`, заливается движком в
+`Scene::Render` из компонентов `Light` и `Scene::renderSettings` (ambient):
+
+```hlsl
+struct Light {
+    float3 direction;            // от поверхности НА свет, единичный
+    float3 color;                // color * intensity (render-space)
+    float  distanceAttenuation;  // point/spot: 1/d^2 с гашением к range; spot - конус; directional = 1
+};
+int    GetLightCount();                          // до 16 (directional первыми, затем ближайшие к камере)
+Light  GetLight(int i, float3 positionWS);
+float3 SampleAmbient(float3 normalWS);           // градиент небо/горизонт/земля
+float3 LightingLambert(float3 lightColor, float3 lightDir, float3 normal);
+float3 LightingSpecular(float3 lightColor, float3 lightDir, float3 normal,
+                        float3 viewDir, float3 specular, float smoothness);  // нормированный Blinn-Phong
+```
+
+Свой освещаемый шейдер (вход - `VertexLit`: pos/normal/uv/color):
+
+```hlsl
+struct VsIn  { float3 pos : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; };
+struct VsOut { float4 pos : SV_POSITION; float3 positionWS : TEXCOORD1; float3 normalWS : TEXCOORD2; };
+
+VsOut vert(VsIn i) {
+    float4 p = mul(u_Model, float4(i.pos, 1.0));
+    VsOut o;
+    o.pos        = mul(u_ViewProj, p);
+    o.positionWS = p.xyz;
+    o.normalWS   = ObjectToWorldNormal(u_Model, i.normal);
+    return o;
+}
+float4 frag(VsOut i) : SV_TARGET {
+    float3 n = normalize(i.normalWS);
+    float3 c = SampleAmbient(n);
+    for (int k = 0; k < GetLightCount(); ++k) {
+        Light l = GetLight(k, i.positionWS);
+        c += LightingLambert(l.color * l.distanceAttenuation, l.direction, n);
+    }
+    return float4(_Tint.rgb * c, 1.0);
+}
+```
+
+Built-in `SimpleLit` (`BuiltinShaders::SimpleLit()`) - готовый вариант:
+albedo/metallic/smoothness/specular/emission, `ALPHA_TEST`, и `INSTANCING_ON`
+(`#pragma multi_compile _ INSTANCING_ON` - `Graphics::DrawMeshInstanced` включает
+вариант сам, тот же материал годится и для MeshRenderer).
 
 ---
 
@@ -685,6 +749,8 @@ auto shader = Assets::LoadShader("Path.fgs");        // кэширован че�
 ```
 binding=0  → EngineConstants UBO
 binding=1  → MaterialConstants UBO
+binding=2  → InstanceConstants UBO   (если pass ссылается на u_InstanceModels)
+binding=3  → LightConstants UBO      (если pass ссылается на GetLight/SampleAmbient/...)
 unit=2..N  → samplers (по порядку Texture2D-properties)
 ```
 

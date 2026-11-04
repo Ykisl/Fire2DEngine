@@ -1,7 +1,14 @@
 #include "Fire2D/Graphics/Mesh.h"
+#include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/OccluderStencil.h"
+#include "Fire2D/Graphics/VertexLit.h"
+#include "Fire2D/IO/Mesh/Fmesh.h"
 #include "Fire2D/Core/Log.h"
+
+#include <cstddef>
+#include <cstring>
+#include <string>
 
 namespace Fire2D::Graphics {
 
@@ -79,24 +86,24 @@ namespace {
 
 // Один draw call: предполагает что Material::ApplyPass уже привязал нужный
 // pipeline + UBO + текстуры. VBO/IBO связываются здесь, потом draw.
-void IssueDraw(const Mesh& m, RHI::IRenderDevice& dev,
+// first/count - индексы у индексного меша, вершины у не-индексного.
+void IssueDraw(RHI::IRenderDevice& dev,
                RHI::IBuffer* vb, RHI::IBuffer* ib,
-               uint32_t indexCount, uint32_t vertexCount,
+               uint32_t first, uint32_t count,
                RHI::IndexFormat indexFormat)
 {
     dev.BindVertexBuffer(vb);
     if (ib) {
         dev.BindIndexBuffer(ib, indexFormat);
-        dev.DrawIndexed(indexCount);
+        dev.DrawIndexed(count, first);
     } else {
-        dev.Draw(vertexCount);
+        dev.Draw(count, first);
     }
-    (void)m;
 }
 
-void DrawMultiPass(const Mesh& mesh, Material& material,
+void DrawMultiPass(Material& material,
                    RHI::IBuffer* vb, RHI::IBuffer* ib,
-                   uint32_t indexCount, uint32_t vertexCount,
+                   uint32_t first, uint32_t count,
                    RHI::IndexFormat indexFormat)
 {
     auto* device = CurrentDevice();
@@ -114,7 +121,7 @@ void DrawMultiPass(const Mesh& mesh, Material& material,
     for (uint32_t p = 0; p < passes; ++p) {
         material.ApplyPass(p);
         if (occluder) device->SetStencilState(OccluderStencilWrite());
-        IssueDraw(mesh, *device, vb, ib, indexCount, vertexCount, indexFormat);
+        IssueDraw(*device, vb, ib, first, count, indexFormat);
         if (occluder) device->SetStencilState(StencilDisabled());
     }
 }
@@ -123,13 +130,94 @@ void DrawMultiPass(const Mesh& mesh, Material& material,
 
 void Mesh::Draw() const {
     if (!m_Material) return;
-    DrawMultiPass(*this, *m_Material, m_VB.get(), m_IB.get(),
-                  m_IndexCount, m_VertexCount, m_IndexFormat);
+    Draw(*m_Material);
 }
 
 void Mesh::Draw(Material& material) const {
-    DrawMultiPass(*this, material, m_VB.get(), m_IB.get(),
-                  m_IndexCount, m_VertexCount, m_IndexFormat);
+    DrawMultiPass(material, m_VB.get(), m_IB.get(),
+                  0, m_IB ? m_IndexCount : m_VertexCount, m_IndexFormat);
+}
+
+void Mesh::DrawSubMesh(uint32_t index, Material& material) const {
+    const SubMesh sm = GetSubMesh(index);
+    if (sm.indexCount == 0) return;
+    DrawMultiPass(material, m_VB.get(), m_IB.get(), sm.indexStart, sm.indexCount, m_IndexFormat);
+}
+
+SubMesh Mesh::GetSubMesh(uint32_t index) const {
+    if (m_SubMeshes.empty()) {
+        if (index != 0) return {};
+        return { 0, m_IB ? m_IndexCount : m_VertexCount };
+    }
+    return index < m_SubMeshes.size() ? m_SubMeshes[index] : SubMesh{};
+}
+
+void Mesh::SetSubMeshes(std::vector<SubMesh> subMeshes) {
+    const uint32_t total = m_IB ? m_IndexCount : m_VertexCount;
+    for (auto& sm : subMeshes) {
+        if (sm.indexStart > total) sm.indexStart = total;
+        if (sm.indexCount > total - sm.indexStart) sm.indexCount = total - sm.indexStart;
+    }
+    m_SubMeshes = std::move(subMeshes);
+}
+
+// --- .fmesh ---------------------------------------------------------------
+
+static_assert(sizeof(VertexLit) == sizeof(IO::FmeshVertex), "VertexLit must mirror FmeshVertex");
+static_assert(offsetof(VertexLit, normal) == offsetof(IO::FmeshVertex, normal), "normal offset");
+static_assert(offsetof(VertexLit, uv)     == offsetof(IO::FmeshVertex, uv),     "uv offset");
+static_assert(offsetof(VertexLit, color)  == offsetof(IO::FmeshVertex, color),  "color offset");
+
+std::unique_ptr<Mesh> Mesh::FromMemory(const void* data, size_t size, std::string_view debugName) {
+    IO::FmeshView view;
+    const char* why = nullptr;
+    if (!IO::ParseFmesh(data, size, view, &why)) {
+        FIRE2D_ERROR(("Mesh::FromMemory: " + std::string(why ? why : "invalid .fmesh") +
+                      (debugName.empty() ? "" : " (" + std::string(debugName) + ")")).c_str());
+        return nullptr;
+    }
+    return FromFmesh(view, debugName);
+}
+
+std::unique_ptr<Mesh> Mesh::FromFmesh(const IO::FmeshView& view, std::string_view debugName) {
+    auto* device = CurrentDevice();
+    if (!device) {
+        FIRE2D_ERROR("Mesh::FromFmesh: no active render device");
+        return nullptr;
+    }
+    const IO::FmeshHeader& h = view.header;
+
+    // UV в файле top-down (конвенция движка) - на GL-бэкенде (flip-on-upload)
+    // переворачиваем, ровно как SpriteBatch для спрайтов. Цвет вершин -
+    // author-значения: в render-space на границе записи в GPU.
+    std::vector<VertexLit> vertices(h.vertexCount);
+    std::memcpy(vertices.data(), view.vertices, vertices.size() * sizeof(VertexLit));
+    const bool flipV  = device->IsYFlipped();
+    const bool linear = ColorPipeline::LinearEnabled();
+    if (flipV || linear) {
+        for (auto& v : vertices) {
+            if (flipV)  v.uv.y  = 1.0f - v.uv.y;
+            if (linear) v.color = ColorPipeline::ToRender(v.color);
+        }
+    }
+
+    const RHI::IndexFormat fmt = view.IndexU32() ? RHI::IndexFormat::UInt32
+                                                 : RHI::IndexFormat::UInt16;
+    auto mesh = CreateIndexedRaw(vertices.data(), vertices.size() * sizeof(VertexLit), h.vertexCount,
+                                 view.indices, size_t(h.indexCount) * view.IndexBytes(), h.indexCount,
+                                 fmt, RHI::BufferAccess::Static, debugName);
+    if (!mesh) return nullptr;
+
+    std::vector<SubMesh> subs(h.subMeshCount);
+    for (uint32_t i = 0; i < h.subMeshCount; ++i) {
+        const IO::FmeshSubMesh s = view.SubMesh(i);
+        subs[i] = { s.indexStart, s.indexCount };
+    }
+    mesh->SetSubMeshes(std::move(subs));
+    mesh->SetBounds(Math::Bounds::FromMinMax(
+        { h.boundsMin[0], h.boundsMin[1], h.boundsMin[2] },
+        { h.boundsMax[0], h.boundsMax[1], h.boundsMax[2] }));
+    return mesh;
 }
 
 } // namespace Fire2D::Graphics

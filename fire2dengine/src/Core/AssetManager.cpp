@@ -4,6 +4,8 @@
 #include "Fire2D/IO/DirMount.h"
 #include "Fire2D/IO/FileSystem.h"
 #include "Fire2D/IO/ManifestLoader.h"
+#include "Fire2D/IO/Mesh/Fmesh.h"
+#include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/IO/Sprite/Fspr.h"
 #include "Fire2D/IO/Sprite/FsprHeader.h"
 #include "Fire2D/Shading/ShaderAsset.h"
@@ -47,6 +49,12 @@ bool AssetManager::ReadAssetBytes(const std::string& uriOrPath,
 std::shared_ptr<Graphics::Texture> AssetManager::LoadTexture(
     const std::string& path, const Graphics::TextureOptions& opts)
 {
+    return LoadTextureImpl(path, opts, /*warnIfMissing=*/true);
+}
+
+std::shared_ptr<Graphics::Texture> AssetManager::LoadTextureImpl(
+    const std::string& path, const Graphics::TextureOptions& opts, bool warnIfMissing)
+{
     auto it = m_Textures.find(path);
     if (it != m_Textures.end()) {
         if (auto existing = it->second.lock()) return existing;
@@ -54,7 +62,8 @@ std::shared_ptr<Graphics::Texture> AssetManager::LoadTexture(
     }
     std::vector<uint8_t> bytes;
     if (!ReadAssetBytes(path, bytes)) {
-        FIRE2D_WARN(("AssetManager::LoadTexture: cannot read " + path).c_str());
+        if (warnIfMissing)
+            FIRE2D_WARN(("AssetManager::LoadTexture: cannot read " + path).c_str());
         return nullptr;
     }
     auto tex = Graphics::Texture::FromMemory(bytes.data(), bytes.size(), opts);
@@ -134,8 +143,114 @@ void AssetManager::UnloadUnused() {
     }
 }
 
+// =========================================================================
+// 3D-модели (.fmesh)
+// =========================================================================
+
+std::shared_ptr<Graphics::Mesh> AssetManager::LoadMesh(const std::string& path) {
+    if (auto it = m_Meshes.find(path); it != m_Meshes.end())
+        if (auto existing = it->second.lock()) return existing;
+
+    std::vector<uint8_t> bytes;
+    if (!ReadAssetBytes(path, bytes)) {
+        FIRE2D_WARN(("AssetManager::LoadMesh: cannot read " + path).c_str());
+        return nullptr;
+    }
+    std::shared_ptr<Graphics::Mesh> mesh = Graphics::Mesh::FromMemory(bytes.data(), bytes.size(), path);
+    if (!mesh) return nullptr;
+    m_Meshes[path] = mesh;
+    m_FrameKeepAlive.push_back(mesh);
+    return mesh;
+}
+
+namespace {
+
+// "fres://Models/Ship" + "../Tex/hull.png" -> "fres://Tex/hull.png".
+std::string ResolveRelativeToModel(const std::string& modelUri, std::string_view rel) {
+    constexpr std::string_view kFres = "fres://";
+    std::string prefix, path = modelUri;
+    if (path.compare(0, kFres.size(), kFres) == 0) {
+        prefix = std::string(kFres);
+        path.erase(0, kFres.size());
+    }
+    const fs::path joined = (fs::path(path).parent_path() / fs::path(std::string(rel))).lexically_normal();
+    return prefix + joined.generic_string();
+}
+
+} // namespace
+
+std::shared_ptr<Graphics::Model> AssetManager::LoadModel(const std::string& path) {
+    if (auto it = m_Models.find(path); it != m_Models.end())
+        if (auto existing = it->second.lock()) return existing;
+
+    std::vector<uint8_t> bytes;
+    if (!ReadAssetBytes(path, bytes)) {
+        FIRE2D_WARN(("AssetManager::LoadModel: cannot read " + path).c_str());
+        return nullptr;
+    }
+    IO::FmeshView view;
+    const char* why = nullptr;
+    if (!IO::ParseFmesh(bytes.data(), bytes.size(), view, &why)) {
+        FIRE2D_WARN(("AssetManager::LoadModel: " + path + ": " + (why ? why : "invalid .fmesh")).c_str());
+        return nullptr;
+    }
+
+    std::shared_ptr<Graphics::Mesh> mesh;
+    if (auto it = m_Meshes.find(path); it != m_Meshes.end()) mesh = it->second.lock();
+    if (!mesh) {
+        mesh = Graphics::Mesh::FromFmesh(view, path);
+        if (!mesh) return nullptr;
+        m_Meshes[path] = mesh;
+        m_FrameKeepAlive.push_back(mesh);
+    }
+
+    // Текстуры моделей: мипы + повтор (UV моделей выходят за [0,1]).
+    Graphics::TextureOptions opts;
+    opts.wrapU   = RHI::TextureWrap::Repeat;
+    opts.wrapV   = RHI::TextureWrap::Repeat;
+    opts.mipmaps = true;
+
+    auto resolve = [&](uint32_t index) -> std::shared_ptr<Graphics::Texture> {
+        const IO::FmeshTexture t = view.Texture(index);
+        if (t.dataSize > 0) {
+            const std::string key = path + "#tex" + std::to_string(index);
+            return GetOrCreateTexture(key, [&]() -> std::shared_ptr<Graphics::Texture> {
+                auto dec = Graphics::Texture::DecodeFromMemory(view.TextureData(t), t.dataSize, opts);
+                if (!dec.ok) {
+                    FIRE2D_WARN(("AssetManager::LoadModel: cannot decode embedded texture of " + path).c_str());
+                    return nullptr;
+                }
+                // Цвет материала - sRGB-картинка: под linear-пайплайном GPU
+                // линеаризует на сэмпле (как .ftex с флагом SRgb).
+                if (dec.format == RHI::PixelFormat::RGBA8 && Graphics::ColorPipeline::LinearEnabled())
+                    dec.format = RHI::PixelFormat::RGBA8_SRGB;
+                return Graphics::Texture::CreateFromDecoded(dec, opts);
+            });
+        }
+        // Внешний файл: запечённый ключ без расширения, затем как есть.
+        const std::string full = ResolveRelativeToModel(path, view.TexturePath(t));
+        std::string stem = full;
+        if (const auto dot = stem.find_last_of('.');
+            dot != std::string::npos && stem.find('/', dot) == std::string::npos)
+            stem.erase(dot);
+        if (auto tex = LoadTextureImpl(stem, opts, false)) return tex;
+        if (auto tex = LoadTextureImpl(full, opts, false)) return tex;
+        FIRE2D_WARN(("AssetManager::LoadModel: texture '" + std::string(view.TexturePath(t)) +
+                     "' of " + path + " not found (" + stem + ")").c_str());
+        return nullptr;
+    };
+
+    auto model = Graphics::Model::FromFmesh(view, mesh, resolve);
+    if (!model) return nullptr;
+    m_Models[path] = model;
+    m_FrameKeepAlive.push_back(model);
+    return model;
+}
+
 void AssetManager::Clear() {
     m_Textures.clear();
+    m_Meshes.clear();
+    m_Models.clear();
     m_Shaders.clear();
     m_AudioClips.clear();
     m_SoundFonts.clear();
@@ -549,6 +664,16 @@ std::shared_ptr<Graphics::SpriteAtlas> LoadSpriteAtlas(const std::string& path) 
 const Graphics::AtlasSprite* LoadSprite(const std::string& path) {
     if (!s_Current) { FIRE2D_ERROR("Assets::LoadSprite: no current AssetManager"); return nullptr; }
     return s_Current->LoadSprite(path);
+}
+
+std::shared_ptr<Graphics::Mesh> LoadMesh(const std::string& path) {
+    if (!s_Current) { FIRE2D_ERROR("Assets::LoadMesh: no current AssetManager"); return nullptr; }
+    return s_Current->LoadMesh(path);
+}
+
+std::shared_ptr<Graphics::Model> LoadModel(const std::string& path) {
+    if (!s_Current) { FIRE2D_ERROR("Assets::LoadModel: no current AssetManager"); return nullptr; }
+    return s_Current->LoadModel(path);
 }
 
 const Graphics::AtlasSprite* GetSprite(std::string_view name) {

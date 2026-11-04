@@ -602,6 +602,7 @@ std::unique_ptr<IPipeline> GLES3Device::CreatePipeline(const PipelineDesc& desc)
     //   EngineConstants   → binding 0
     //   MaterialConstants → binding 1
     //   InstanceConstants → binding 2 (GPU instancing - Phase 2)
+    //   LightConstants    → binding 3 (освещение сцены - Light/RenderSettings)
     // Для шейдеров без какого-то из блоков (например VS, не читающий
     // MaterialConstants) индекс будет GL_INVALID_INDEX - вызов пропускается, no-op.
     {
@@ -616,6 +617,10 @@ std::unique_ptr<IPipeline> GLES3Device::CreatePipeline(const PipelineDesc& desc)
         GLuint instIdx = glGetUniformBlockIndex(program, "InstanceConstants");
         if (instIdx != GL_INVALID_INDEX) {
             glUniformBlockBinding(program, instIdx, 2);
+        }
+        GLuint lightIdx = glGetUniformBlockIndex(program, "LightConstants");
+        if (lightIdx != GL_INVALID_INDEX) {
+            glUniformBlockBinding(program, lightIdx, 3);
         }
     }
 

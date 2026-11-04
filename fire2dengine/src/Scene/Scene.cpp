@@ -1,6 +1,8 @@
 #include "Fire2D/Scene/Scene.h"
 #include "Fire2D/Scene/Behaviour.h"
 #include "Fire2D/Scene/Camera.h"
+#include "Fire2D/Scene/Light.h"
+#include "Fire2D/Graphics/LightConstants.h"
 #include "Fire2D/Scene/IEnabled.h"
 #include "Fire2D/Scene/Renderer.h"
 #include "Fire2D/Graphics/BaseCamera.h"
@@ -153,6 +155,14 @@ void Scene::Render() {
     const Vec3 camPos = cam ? cam->Position() : Vec3{ 0.0f, 0.0f, 0.0f };
     const Vec3 fwd    = cam ? cam->Forward()  : Vec3{ 0.0f, 0.0f, -1.0f };
 
+    // Освещение кадра: Light-компоненты + ambient -> LightConstants (b3) для
+    // освещаемых шейдеров. Пустая сцена - только ambient. Без device - no-op.
+    m_LightMgr.Compact();
+    if (device) {
+        Graphics::UploadLightConstants(
+            BuildLightConstants(m_LightMgr.Active(), renderSettings, camPos, renderAlpha));
+    }
+
     // depthKey по ЦЕНТРУ рендерера в world (camera-relative, как в Unity - НЕ
     // сырой position.z). Знак: БЛИЖЕ к камере = БОЛЬШЕ key = рисуется ПОЗЖЕ
     // (поверх), painter back-to-front. Для дефолтной ortho-камеры (forward=-Z)
@@ -298,6 +308,7 @@ void Scene::Clear() {
     m_LateBehaviourMgr.Clear();
     m_RendererMgr.Clear();
     m_CameraMgr.Clear();
+    m_LightMgr.Clear();
 }
 
 void Scene::FlushPending() {
@@ -325,6 +336,8 @@ void Scene::UnregisterComponentsFromManagers(GameObject* go) {
             m_RendererMgr.Unregister(r);
         } else if (auto* cam = dynamic_cast<Camera*>(&c)) {
             m_CameraMgr.Unregister(cam);   // камера - не Behaviour/Renderer, нет OnDisable
+        } else if (auto* light = dynamic_cast<Light*>(&c)) {
+            m_LightMgr.Unregister(light);
         }
     });
 }

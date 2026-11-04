@@ -204,6 +204,12 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
             // делаем main-thread LoadSprite. Bytes уже прогреты воркером.
             ok = mgr->LoadSprite(item.path) != nullptr;
             break;
+        case ManifestAssetType::Model:
+            // Буферы меша, материалы и встроенные текстуры создаются на main
+            // (GL); bytes уже прогреты воркером. Внешние текстуры модели
+            // ускоряются своими texture-entries манифеста (кэш по пути).
+            ok = static_cast<bool>(mgr->LoadModel(item.path));
+            break;
         default:
             FIRE2D_WARN(std::string("AsyncManifestLoader: unknown type for ") + item.path);
             break;

@@ -1,0 +1,158 @@
+#include "Fire2D/Scene/Light.h"
+
+#include "Fire2D/Core/Log.h"
+#include "Fire2D/Graphics/ColorPipeline.h"
+#include "Fire2D/Math/Constants.h"
+#include "Fire2D/Scene/GameObject.h"
+#include "Fire2D/Scene/LightManager.h"
+#include "Fire2D/Scene/Scene.h"
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace Fire2D {
+
+Light* Light::CreateDirectional(Scene& scene, const Math::Quat& rotation, Color color, float intensity) {
+    auto* go = scene.Instantiate<GameObject>();
+    go->name = "Directional Light";
+    go->transform.SetRotation(rotation);
+    auto* l = go->AddComponent<Light>();
+    l->type      = LightType::Directional;
+    l->color     = color;
+    l->intensity = intensity;
+    return l;
+}
+
+Light* Light::CreatePoint(Scene& scene, Math::Vec3 position, float range, Color color, float intensity) {
+    auto* go = scene.Instantiate<GameObject>();
+    go->name = "Point Light";
+    go->transform.SetPosition(position);
+    auto* l = go->AddComponent<Light>();
+    l->type      = LightType::Point;
+    l->range     = range;
+    l->color     = color;
+    l->intensity = intensity;
+    return l;
+}
+
+bool Light::IsActiveAndEnabled() const {
+    return m_Enabled && gameObject && gameObject->IsActiveInHierarchy();
+}
+
+void Light::OnAttach() {
+    Component::OnAttach();
+    if (m_Enabled && gameObject && gameObject->IsActiveInHierarchy()) RegisterIntoManager();
+}
+
+void Light::SetEnabled(bool v) {
+    if (v == m_Enabled) return;
+    m_Enabled = v;
+    if (!gameObject || !gameObject->IsActiveInHierarchy()) return;   // подождёт SetActive(true)
+    if (v) RegisterIntoManager();
+    else   UnregisterFromManager();
+}
+
+void Light::OnHierarchyActivityChanged(bool nowActive) {
+    if (!m_Enabled) return;
+    if (nowActive) RegisterIntoManager();
+    else           UnregisterFromManager();
+}
+
+void Light::RegisterIntoManager() {
+    if (m_Registered) return;
+    Scene* sc = gameObject ? gameObject->GetScene() : nullptr;
+    if (!sc) return;
+    sc->LightMgr().Register(this);
+    m_Registered = true;
+}
+
+void Light::UnregisterFromManager() {
+    if (!m_Registered) return;
+    Scene* sc = gameObject ? gameObject->GetScene() : nullptr;
+    if (sc) sc->LightMgr().Unregister(this);
+    m_Registered = false;
+}
+
+// --- Упаковка в LightConstants ----------------------------------------------
+
+namespace {
+
+Math::Vec4 ToVec4(Math::Vec3 v, float w) { return { v.x, v.y, v.z, w }; }
+
+Math::Vec4 RenderColor(Color c, float scale) {
+    const Color r = Graphics::ColorPipeline::ToRender(c);
+    return { r.r * scale, r.g * scale, r.b * scale, 1.0f };
+}
+
+} // namespace
+
+Graphics::LightConstantsLayout BuildLightConstants(std::span<Light* const> lights,
+                                                   const RenderSettings& settings,
+                                                   Math::Vec3 cameraPos, float renderAlpha) {
+    Graphics::LightConstantsLayout out{};
+
+    const float amb = std::max(settings.ambientIntensity, 0.0f);
+    out.u_AmbientSky = RenderColor(settings.ambientSkyColor, amb);
+    if (settings.ambientMode == AmbientMode::Flat) {
+        out.u_AmbientEquator = out.u_AmbientSky;
+        out.u_AmbientGround  = out.u_AmbientSky;
+    } else {
+        out.u_AmbientEquator = RenderColor(settings.ambientEquatorColor, amb);
+        out.u_AmbientGround  = RenderColor(settings.ambientGroundColor,  amb);
+    }
+
+    struct Item { const Light* light; Math::Vec3 pos; Math::Vec3 fwd; float key; };
+    std::vector<Item> items;
+    items.reserve(lights.size());
+    for (const Light* l : lights) {
+        if (!l || !l->IsActiveAndEnabled() || !l->gameObject->IsAlive()) continue;
+        if (l->intensity <= 0.0f) continue;
+        const Math::Vec3 pos = l->gameObject->RenderPosition(renderAlpha);
+        const Math::Vec3 fwd = Math::Normalize(l->gameObject->RenderRotation(renderAlpha)
+                                               * Math::Vec3{ 0.0f, 0.0f, -1.0f });
+        // Направленные - всегда первыми (ключ -1), остальные - по близости к камере.
+        const float key = l->type == LightType::Directional
+                        ? -1.0f : Math::LengthSq(pos - cameraPos);
+        items.push_back({ l, pos, fwd, key });
+    }
+    std::stable_sort(items.begin(), items.end(),
+                     [](const Item& a, const Item& b) { return a.key < b.key; });
+    if (items.size() > size_t(Graphics::kMaxLights)) {
+        static bool warned = false;
+        if (!warned) {
+            warned = true;
+            FIRE2D_WARN("Light: more than 16 active lights - the farthest from the camera are skipped");
+        }
+        items.resize(size_t(Graphics::kMaxLights));
+    }
+
+    int n = 0;
+    for (const Item& it : items) {
+        const Light& l = *it.light;
+        out.u_LightColor[n] = RenderColor(l.color, l.intensity);
+        if (l.type == LightType::Directional) {
+            out.u_LightPosition[n]    = ToVec4(-it.fwd, 0.0f);   // направление НА свет
+            out.u_LightAttenuation[n] = { 0.0f, 0.0f, 1.0f, 0.0f };
+        } else {
+            const float range = std::max(l.range, 1e-4f);
+            out.u_LightPosition[n] = ToVec4(it.pos, 1.0f);
+            float spotScale = 0.0f, spotOffset = 1.0f;
+            if (l.type == LightType::Spot) {
+                const float outer = std::clamp(l.spotAngle, 1.0f, 179.0f) * 0.5f * Math::Deg2Rad;
+                const float inner = std::clamp(l.innerSpotAngle, 0.0f, l.spotAngle) * 0.5f * Math::Deg2Rad;
+                const float cosOuter = std::cos(outer);
+                const float cosInner = std::cos(inner);
+                spotScale  = 1.0f / std::max(cosInner - cosOuter, 1e-4f);
+                spotOffset = -cosOuter * spotScale;
+                out.u_LightSpotDir[n] = ToVec4(-it.fwd, 0.0f);
+            }
+            out.u_LightAttenuation[n] = { 1.0f / (range * range), spotScale, spotOffset, 0.0f };
+        }
+        ++n;
+    }
+    out.u_LightCount = { float(n), 0.0f, 0.0f, 0.0f };
+    return out;
+}
+
+} // namespace Fire2D

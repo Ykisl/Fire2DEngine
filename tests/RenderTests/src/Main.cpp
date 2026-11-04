@@ -54,6 +54,9 @@ int g_Failures = 0;
 int g_Checks   = 0;
 }
 
+// LightingTests.cpp - SimpleLit + Light + .fmesh-модели.
+void RunLightingTests(Fire2D::RHI::IRenderDevice* device);
+
 using namespace Fire2D;
 
 namespace {
@@ -1033,6 +1036,7 @@ int main(int, char**) {
     RunDepthTextureTest(device.get());
     RunRenderQueueTest(device.get());
     RunSharpPresentTest(device.get());
+    RunLightingTests(device.get());
 
     // Teardown: GPU-ресурсы (rt/mesh/material) уже умерли в RunDepthClearTest
     // пока контекст жив; теперь снимаем device-current, гасим device, потом окно.

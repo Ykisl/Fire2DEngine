@@ -33,6 +33,7 @@
 #include <fstream>
 #include <iostream>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -124,6 +125,7 @@ bool ParseCli(int argc, char** argv, CliArgs& out) {
 // Asset на диске: относительный путь от input/, raw bytes.
 struct AssetFile {
     std::string          relPath;   // forward-slash normalized: "Sprites/Player.png"
+    std::string          sourcePath; // относительный путь ДО strip'а (для сообщений)
     std::vector<uint8_t> rawData;
 };
 
@@ -214,11 +216,25 @@ std::vector<AssetFile> ScanFolders(const std::vector<fs::path>& roots,
     std::vector<AssetFile> out;
     out.reserve(map.size());
     for (auto& [_, a] : map) {
+        a.sourcePath = a.relPath;
         a.relPath = MaybeStripExt(a.relPath, stripExts);
         out.push_back(std::move(a));
     }
     std::sort(out.begin(), out.end(),
               [](const AssetFile& a, const AssetFile& b) { return a.relPath < b.relPath; });
+
+    // После strip'а два ассета могут получить один ключ (Ship.fmesh + Ship.ftex
+    // из Ship.fbx + Ship.png -> "Ship"): рантайм увидел бы только один из них.
+    // Не пакуем молча - громкая ошибка с подсказкой.
+    bool clash = false;
+    for (size_t i = 1; i < out.size(); ++i) {
+        if (out[i].relPath != out[i - 1].relPath) continue;
+        std::cerr << "error: assets '" << out[i - 1].sourcePath << "' and '"
+                  << out[i].sourcePath << "' map to the same key '" << out[i].relPath
+                  << "' (extensions are stripped) - rename one of the source files\n";
+        clash = true;
+    }
+    if (clash) throw std::runtime_error("duplicate asset keys after extension strip");
     return out;
 }
 

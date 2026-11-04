@@ -4,6 +4,8 @@
 #include "Fire2D/Audio/AudioClip.h"
 #include "Fire2D/Audio/SoundFont.h"
 #include "Fire2D/Graphics/AtlasSprite.h"
+#include "Fire2D/Graphics/Mesh.h"
+#include "Fire2D/Graphics/Model.h"
 #include "Fire2D/Graphics/Text/Font.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Graphics/SpriteAtlas.h"
@@ -145,12 +147,24 @@ public:
     // LoadSpriteAtlas / LoadSprite. nullptr если не найден.
     const Graphics::AtlasSprite* GetSprite(std::string_view name) const;
 
+    // 3D-геометрия из .fmesh (Fire2DMeshc: glTF/GLB, FBX, OBJ) - только меш
+    // (VertexLit + сабмеши + bounds), материалы ставит вызывающий.
+    std::shared_ptr<Graphics::Mesh> LoadMesh(const std::string& path);
+
+    // Модель целиком: меш (общий с LoadMesh по тому же пути) + материалы
+    // SimpleLit по описанию из файла + их текстуры. Встроенные в модель
+    // картинки декодируются (sRGB под linear-пайплайном); внешние берутся
+    // через LoadTexture по пути относительно модели ("fres://Models/Ship" +
+    // "Tex/hull.png" -> "fres://Models/Tex/hull", затем ".../hull.png").
+    std::shared_ptr<Graphics::Model> LoadModel(const std::string& path);
+
     // Ручная регистрация sprite (редко нужно - атлас делает это сам).
     void RegisterSprite(const std::string& name, const Graphics::AtlasSprite& sprite);
 
     std::size_t CachedCount() const {
         return m_Textures.size() + m_AudioClips.size() + m_SoundFonts.size()
-             + m_Shaders.size()  + m_Fonts.size()      + m_SpriteAtlases.size();
+             + m_Shaders.size()  + m_Fonts.size()      + m_SpriteAtlases.size()
+             + m_Meshes.size()   + m_Models.size();
     }
 
     // Низкоуровневая чтение байт ассета. Пробует FileSystem (VFS - .fres
@@ -178,6 +192,8 @@ private:
     std::unordered_map<std::string, std::weak_ptr<SoundFont>>             m_SoundFonts;
     std::unordered_map<std::string, std::weak_ptr<Graphics::Font>>        m_Fonts;
     std::unordered_map<std::string, std::weak_ptr<Graphics::SpriteAtlas>> m_SpriteAtlases;
+    std::unordered_map<std::string, std::weak_ptr<Graphics::Mesh>>        m_Meshes;
+    std::unordered_map<std::string, std::weak_ptr<Graphics::Model>>       m_Models;
 
     // Global sprite registry. Заполняется auto-register'ом при LoadSpriteAtlas.
     // Sprite держит shared_ptr<Texture> → texture не выгружается пока хотя бы
@@ -204,6 +220,9 @@ private:
     bool                                  m_ShadercMissingLogged = false;
 
     // Helpers
+    std::shared_ptr<Graphics::Texture> LoadTextureImpl(const std::string& path,
+                                                       const Graphics::TextureOptions& opts,
+                                                       bool warnIfMissing);
     std::string FindShadercExecutable();
     bool        TryHotReload(WatchedShader& w);
     void        TrackShaderForHotReload(const std::string& binPath,
@@ -243,6 +262,10 @@ FIRE2D_EXPORT std::shared_ptr<Graphics::SpriteAtlas> LoadSpriteAtlas(
 
 // Standalone sprite (.fspr) - см. AssetManager::LoadSprite.
 FIRE2D_EXPORT const Graphics::AtlasSprite* LoadSprite(const std::string& path);
+
+// 3D-модели (.fmesh) - см. AssetManager::LoadMesh / LoadModel.
+FIRE2D_EXPORT std::shared_ptr<Graphics::Mesh>  LoadMesh (const std::string& path);
+FIRE2D_EXPORT std::shared_ptr<Graphics::Model> LoadModel(const std::string& path);
 
 // Global sprite lookup. Sprite автоматически попадает в registry при загрузке
 // его атласа через LoadSpriteAtlas (или PreloadManifest со spriteatlas entry).

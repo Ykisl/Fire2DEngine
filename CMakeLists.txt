@@ -51,6 +51,7 @@ if(FIRE2D_BUILD_TOOLS AND NOT EMSCRIPTEN)
     add_subdirectory(tools/Fire2DIconc)
     add_subdirectory(tools/Fire2DSettingsc)
     add_subdirectory(tools/Fire2DSoundc)
+    add_subdirectory(tools/Fire2DMeshc)
 endif()
 
 # RC-язык (windres) нужен fire2d_add_icon для линковки иконки в .exe на Windows.
@@ -76,6 +77,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSpriteAtlases.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSprites.cmake)
 # fire2d_add_sound() / fire2d_add_sounds() - bake wav/ogg/flac/mp3 → .fsnd.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSounds.cmake)
+# fire2d_add_mesh() / fire2d_add_meshes() - bake gltf/glb/fbx/obj → .fmesh.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DMeshes.cmake)
 # fire2d_add_assets() - umbrella scanner + auto-cook dispatcher (.meta-aware).
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DAssets.cmake)
 # fire2d_add_icon() - иконка приложения (Fire2DIconc → .ico/.rc/.fico/favicon).
@@ -125,6 +128,7 @@ if(FIRE2D_BUILD_DEMOS)
     add_subdirectory(demos/SrgbDemo)
     add_subdirectory(demos/PremulDemo)
     add_subdirectory(demos/InstancingDemo)
+    add_subdirectory(demos/ModelDemo)
     add_subdirectory(demos/RefractionDemo)
     add_subdirectory(demos/PerspectiveSpritesDemo)
     add_subdirectory(demos/RenderTextureDemo)

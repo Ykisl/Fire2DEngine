@@ -11,6 +11,8 @@
 #include "Fire2D/Scene/FixedBehaviourManager.h"
 #include "Fire2D/Scene/GameObject.h"
 #include "Fire2D/Scene/LateBehaviourManager.h"
+#include "Fire2D/Scene/LightManager.h"
+#include "Fire2D/Scene/RenderSettings.h"
 #include "Fire2D/Scene/RendererManager.h"
 
 #include <functional>
@@ -58,6 +60,10 @@ public:
     // MainCamera->backgroundColor (Camera.backgroundColor + clearFlags),
     // ровно как target-камеры. См. Graphics::BaseCamera::backgroundColor.
 
+    // Освещение сцены (Unity RenderSettings): ambient для освещаемых
+    // материалов. Источники света - компоненты Light.
+    RenderSettings renderSettings;
+
     // --- Создание объектов --------------------------------------------------
     template<typename T = GameObject, typename... Args>
     T* Instantiate(Args&&... args) {
@@ -99,6 +105,7 @@ public:
     LateBehaviourManager&  LateBehaviourMgr()  { return m_LateBehaviourMgr; }
     RendererManager&       RendererMgr()       { return m_RendererMgr; }
     CameraManager&         CameraMgr()         { return m_CameraMgr; }
+    LightManager&          LightMgr()          { return m_LightMgr; }
 
     // --- Информация ---------------------------------------------------------
     std::size_t ObjectCount() const { return m_Objects.size(); }
@@ -163,6 +170,7 @@ private:
     LateBehaviourManager  m_LateBehaviourMgr;
     RendererManager       m_RendererMgr;
     CameraManager         m_CameraMgr;
+    LightManager          m_LightMgr;
 
     // ВАЖНО: m_Physics объявлен ПЕРЕД m_Objects. Деструкторы C++ идут в обратном
     // порядке объявления, значит сначала уничтожатся объекты (и их колайдеры,

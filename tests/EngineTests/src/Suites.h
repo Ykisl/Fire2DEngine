@@ -37,4 +37,5 @@ void RunRenderResolutionTests(); // ComputePresentViewport: Integer/Fit/Stretch 
 void RunAudioTests();       // Spatial audio DSP: PanSpatializer pan/attenuation + offline-render (InitHeadless) blend/mono-downmix + OneShotVoice transport + RolloffCurve
 void RunAudioStreamTests(); // Resampler (DC/frequency/anti-aliasing/frame count) + AudioStream (priming, underrun, overflow, drift)
 void RunAudioPlayTests();   // pitch (voice/bus/live), Resampler kernel cache, AudioPlayParams (random/delay/scheduled/start/fades/limits/cooldown), audible Time, Tween::Pitch
+void RunMeshTests();        // .fmesh parse + Fire2DMeshc fixtures (glTF/OBJ/FBX) + Bounds + Light/LightConstants + MeshRenderer materials + SimpleLit reflection
 void RunSoundAssetTests();  // .fsnd: ParseFsnd + AudioClip decode (PCM16/QOA/Vorbis, rate at load, loop) + voice resample + Fire2DSoundc fixtures

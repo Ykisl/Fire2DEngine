@@ -33,6 +33,7 @@ add_executable(TestEngine
     src/AudioStreamTests.cpp
     src/SoundAssetTests.cpp
     src/AudioPlayTests.cpp
+    src/MeshTests.cpp
 )
 target_include_directories(TestEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -84,4 +85,41 @@ if(TARGET Fire2DSoundc)
     target_compile_definitions(TestEngine PRIVATE
         FIRE2D_TEST_SOUND_SRC="${_snd_src}"
         FIRE2D_TEST_SOUND_OUT="${_snd_out}")
+endif()
+
+# 3D-модели: настоящий Fire2DMeshc кукает glTF / OBJ / FBX-фикстуры, MeshTests
+# читает .fmesh из FIRE2D_TEST_MESH_OUT. Базовые - через fire2d_add_mesh
+# (покрывает CMake-хелпер и depfile), вариации - прямыми командами.
+if(TARGET Fire2DMeshc)
+    set(_mesh_src "${CMAKE_CURRENT_SOURCE_DIR}/meshes")
+    set(_mesh_out "${CMAKE_CURRENT_BINARY_DIR}/meshes")
+    fire2d_add_mesh(TARGET TestEngine ASSET meshes/Hierarchy.gltf      OUTPUT_DIR "${_mesh_out}")
+    fire2d_add_mesh(TARGET TestEngine ASSET meshes/Cube.obj            OUTPUT_DIR "${_mesh_out}")
+    fire2d_add_mesh(TARGET TestEngine ASSET meshes/ZUpCentimeters.fbx  OUTPUT_DIR "${_mesh_out}")
+
+    set(_mesh_variants
+        "Cube.obj|Cube_embed.fmesh|--embed-textures"
+        "ZUpCentimeters.fbx|ZUpCentimeters_x2.fmesh|--scale 2")
+    set(_mesh_variant_outs)
+    foreach(_v IN LISTS _mesh_variants)
+        string(REPLACE "|" ";" _parts "${_v}")
+        list(GET _parts 0 _in)
+        list(GET _parts 1 _outName)
+        list(GET _parts 2 _argline)
+        separate_arguments(_args UNIX_COMMAND "${_argline}")
+        add_custom_command(
+            OUTPUT  "${_mesh_out}/${_outName}"
+            COMMAND $<TARGET_FILE:Fire2DMeshc> --input "${_mesh_src}/${_in}"
+                    --output "${_mesh_out}/${_outName}" ${_args}
+            DEPENDS "${_mesh_src}/${_in}" Fire2DMeshc
+            COMMENT "Fire2DMeshc: ${_outName} (test fixture)"
+            VERBATIM)
+        list(APPEND _mesh_variant_outs "${_mesh_out}/${_outName}")
+    endforeach()
+    add_custom_target(TestEngine_MeshVariants DEPENDS ${_mesh_variant_outs})
+    add_dependencies(TestEngine TestEngine_MeshVariants)
+
+    target_compile_definitions(TestEngine PRIVATE
+        FIRE2D_TEST_MESH_SRC="${_mesh_src}"
+        FIRE2D_TEST_MESH_OUT="${_mesh_out}")
 endif()

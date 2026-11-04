@@ -63,5 +63,15 @@ FIRE2D_EXPORT std::shared_ptr<Shader> Mesh();
 // сам. Vertex layout = StandardVertexLayout (как Sprite). Вода/стекло/heat-haze.
 FIRE2D_EXPORT std::shared_ptr<Shader> Refraction();
 
+// Освещаемый 3D-шейдер: Light-компоненты + ambient сцены (Scene::renderSettings),
+// metallic/smoothness (Unity Standard), нормированный Blinn-Phong. Vertex
+// layout = VertexLitLayout (pos + normal + uv + color) - модели .fmesh
+// (Assets::LoadModel ставит его сам) и Primitives::LitCube/LitSphere/LitPlane.
+// Работает и с MeshRenderer (u_Model), и с Graphics::DrawMeshInstanced
+// (вариант INSTANCING_ON включается автоматически). Opaque; keyword ALPHA_TEST.
+// Properties: _MainTex, _Tint, _Metallic, _Smoothness, _Specular,
+// _EmissionColor, _Cutoff.
+FIRE2D_EXPORT std::shared_ptr<Shader> SimpleLit();
+
 } // namespace BuiltinShaders
 } // namespace Fire2D::Graphics

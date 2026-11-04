@@ -40,4 +40,28 @@ FIRE2D_EXPORT std::shared_ptr<Mesh> Cube(
     Vec3 halfSize = { 0.5f, 0.5f, 0.5f },
     Fire2D::Color color = Fire2D::Color::White());
 
+// --- Освещаемые примитивы (VertexLit: + нормаль) -------------------------
+// Для SimpleLit и своих освещаемых шейдеров (Unity CreatePrimitive). В отличие
+// от raw-примитивов выше - как модели .fmesh: UV top-down (переворот на
+// бэкенде с IsYFlipped), цвет в render-space, bounds выставлены, CCW снаружи.
+
+// Куб: 24 вершины (своя нормаль на грань) + 36 индексов, UV [0,1] на грань.
+FIRE2D_EXPORT std::shared_ptr<Mesh> LitCube(
+    Vec3 halfSize = { 0.5f, 0.5f, 0.5f },
+    Fire2D::Color color = Fire2D::Color::White());
+
+// UV-сфера: segments по долготе, rings по широте. UV: u - долгота, v - от
+// северного полюса (0) к южному (1).
+FIRE2D_EXPORT std::shared_ptr<Mesh> LitSphere(
+    float radius = 0.5f, uint32_t segments = 32, uint32_t rings = 16,
+    Fire2D::Color color = Fire2D::Color::White());
+
+// Плоскость XZ нормалью вверх (+Y), центр в начале координат (Unity Plane).
+// tiles - сколько раз UV повторяется по стороне (для повторяющейся текстуры
+// с wrap Repeat).
+FIRE2D_EXPORT std::shared_ptr<Mesh> LitPlane(
+    Vec2 size = { 10.0f, 10.0f },
+    Fire2D::Color color = Fire2D::Color::White(),
+    Vec2 tiles = { 1.0f, 1.0f });
+
 } // namespace Fire2D::Graphics::Primitives

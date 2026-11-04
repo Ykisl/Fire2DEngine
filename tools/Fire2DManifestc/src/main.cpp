@@ -17,7 +17,7 @@
 //   audio   "Audio/laser"         group=sfx
 //   shader  "Sprite"
 //
-// Types: texture | font | audio | shader | raw
+// Types: texture | font | audio | shader | raw | spriteatlas | sprite | model
 // Options: priority=<int>, group=<ident>, pixel_size=<float>
 //
 // Usage:
@@ -140,6 +140,7 @@ ManifestAssetType ParseType(std::string_view s) {
     if (s == "raw")         return ManifestAssetType::Raw;
     if (s == "spriteatlas") return ManifestAssetType::SpriteAtlas;
     if (s == "sprite")      return ManifestAssetType::Sprite;
+    if (s == "model")       return ManifestAssetType::Model;
     return ManifestAssetType::Unknown;
 }
 
@@ -152,6 +153,7 @@ const char* TypeName(ManifestAssetType t) {
         case ManifestAssetType::Raw:         return "raw";
         case ManifestAssetType::SpriteAtlas: return "spriteatlas";
         case ManifestAssetType::Sprite:      return "sprite";
+        case ManifestAssetType::Model:       return "model";
         default:                              return "unknown";
     }
 }

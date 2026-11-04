@@ -3,14 +3,25 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Math/Bounds.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 #include <cstdint>
 #include <memory>
 #include <span>
 #include <string_view>
 #include <type_traits>
+#include <vector>
+
+namespace Fire2D::IO { struct FmeshView; }
 
 namespace Fire2D::Graphics {
+
+// Диапазон индексов, рисуемый своим материалом (Unity SubMeshDescriptor).
+// MeshRenderer рисует сабмеш i материалом materials[i].
+struct SubMesh {
+    uint32_t indexStart = 0;
+    uint32_t indexCount = 0;
+};
 
 // std::dynamic_extent = SIZE_MAX по стандарту; используем свою константу,
 // чтобы старые IntelliSense не ругались.
@@ -67,6 +78,16 @@ public:
             fmt, access, debugName);
     }
 
+    // --- Из запечённой модели (.fmesh, Fire2DMeshc) -----------------------
+    // Вершины - VertexLit; сабмеши и bounds - из файла. UV файла top-down -
+    // на бэкендах с IsYFlipped() v переворачивается при загрузке; цвета
+    // вершин переводятся в render-space (ColorPipeline::ToRender).
+    // nullptr - не .fmesh / битый blob / нет устройства (причина в логе).
+    static std::unique_ptr<Mesh> FromMemory(const void* data, size_t size,
+                                            std::string_view debugName = {});
+    static std::unique_ptr<Mesh> FromFmesh(const IO::FmeshView& view,
+                                           std::string_view debugName = {});
+
     // --- Обновление (для Dynamic/Stream буферов) -------------------------
     template<typename Vertex, std::size_t Extent = kDynamicExtent>
     void UpdateVertices(std::span<Vertex, Extent> data, size_t elementOffset = 0) {
@@ -91,6 +112,22 @@ public:
     void Draw() const;
     // Явно указать материал для этого вызова (переопределяет m_Material).
     void Draw(Material& material) const;
+    // Один сабмеш (индекс-диапазон) материалом material.
+    void DrawSubMesh(uint32_t index, Material& material) const;
+
+    // --- Сабмеши (Unity Mesh.subMeshCount / GetSubMesh) -------------------
+    // Пустой список = один неявный сабмеш на весь меш: SubMeshCount() == 1,
+    // GetSubMesh(0) - все индексы (или все вершины у не-индексного меша).
+    uint32_t SubMeshCount() const { return m_SubMeshes.empty() ? 1u : uint32_t(m_SubMeshes.size()); }
+    SubMesh  GetSubMesh(uint32_t index) const;
+    // Диапазоны обрезаются по IndexCount(); у не-индексного меша игнорируются.
+    void     SetSubMeshes(std::vector<SubMesh> subMeshes);
+
+    // --- Границы (Unity Mesh.bounds) - AABB в пространстве меша ----------
+    // .fmesh/примитивы ставят сами; для Create() - SetBounds/RecalculateBounds-
+    // аналог на стороне вызывающего (у Mesh нет CPU-копии вершин).
+    const Math::Bounds& GetBounds() const          { return m_Bounds; }
+    void                SetBounds(const Math::Bounds& b) { m_Bounds = b; }
 
     // --- Информация -------------------------------------------------------
     uint32_t VertexCount() const { return m_VertexCount; }
@@ -119,6 +156,8 @@ private:
     std::unique_ptr<RHI::IBuffer> m_VB;
     std::unique_ptr<RHI::IBuffer> m_IB;
     std::shared_ptr<Material>     m_Material;
+    std::vector<SubMesh>          m_SubMeshes;
+    Math::Bounds                  m_Bounds;
     uint32_t         m_VertexCount = 0;
     uint32_t         m_IndexCount  = 0;
     RHI::IndexFormat m_IndexFormat = RHI::IndexFormat::UInt16;

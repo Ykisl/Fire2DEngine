@@ -1,0 +1,5 @@
+newmtl Side
+Kd 1 1 1
+map_Kd Tex/checker.png
+newmtl Cap
+Kd 0 0 1

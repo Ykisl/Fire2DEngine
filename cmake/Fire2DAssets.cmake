@@ -20,6 +20,8 @@
 #             .sprite        → fire2d_add_sprite
 #             .png/.jpg/.jpeg/.tga/.bmp → fire2d_add_texture (per-file, с meta options)
 #             .wav/.ogg/.flac/.mp3      → fire2d_add_sound (per-file, с meta options)
+#             .gltf/.glb/.fbx/.obj      → fire2d_add_mesh (per-file, с meta options);
+#                                         .mtl и .bin рядом с .gltf - сайдкары, не пакуются
 #             unknown ext    → auto-raw (copy to library/)
 #          (.spriteatlas обрабатывается inline Fire2DAtlasc'ом - single-file
 #          dispatch, fire2d_add_spriteatlases - bulk-only.)
@@ -52,6 +54,10 @@
 #   loop_start  12.48     # секунды; без них - петля из WAV smpl / Ogg LOOPSTART
 #   loop_end    40.0
 #   no_loop     true      # игнорировать петлю исходника
+#
+#   3D-модели (gltf/glb/fbx/obj → .fmesh, см. Fire2DMeshes.cmake):
+#   scale          0.01   # множитель поверх перевода единиц исходника в метры
+#   embed_textures true   # вшить и внешние текстуры (по умолчанию - ссылки)
 #
 # Этот же файл будет расширяться under demand: per-cooker options для
 # других форматов (font pixel_size override, etc).
@@ -141,6 +147,15 @@ function(fire2d_add_assets)
     file(GLOB_RECURSE _files LIST_DIRECTORIES FALSE "${FAA_SOURCE_DIR}/*")
     list(SORT _files)
 
+    # Папки с .gltf: лежащие там .bin - буферы моделей (не raw-ассеты).
+    set(_fire2d_gltf_dirs)
+    foreach(_file IN LISTS _files)
+        if(_file MATCHES "\\.[gG][lL][tT][fF]$")
+            get_filename_component(_d "${_file}" DIRECTORY)
+            list(APPEND _fire2d_gltf_dirs "${_d}")
+        endif()
+    endforeach()
+
     foreach(_file IN LISTS _files)
         # Skip .meta companion files (читаются on-demand).
         if(_file MATCHES "\\.meta$")
@@ -183,6 +198,7 @@ function(fire2d_add_assets)
 
         get_filename_component(_ext "${_file}" EXT)
         string(TOLOWER "${_ext}" _ext)
+        get_filename_component(_file_dir "${_file}" DIRECTORY)
 
         if(_pack_mode STREQUAL "raw")
             # Copy в library/ as-is. Pack подхватит автоматом (он pack'ает library/
@@ -308,6 +324,30 @@ function(fire2d_add_assets)
             else()
                 fire2d_add_sound(TARGET ${FAA_TARGET} ASSET "${_file}" ${_opts})
             endif()
+        elseif(_ext MATCHES "^\\.(gltf|glb|fbx|obj)$")
+            # 3D-модель → .fmesh. Текстуры внутри SOURCE_DIR - ссылками.
+            set(_opts ASSET_ROOT "${FAA_SOURCE_DIR}")
+            _fire2d_read_meta(_val "${_meta_path}" "scale")
+            if(NOT "${_val}" STREQUAL "")
+                list(APPEND _opts SCALE "${_val}")
+            endif()
+            _fire2d_read_meta(_val "${_meta_path}" "embed_textures")
+            string(TOLOWER "${_val}" _val)
+            if(_val STREQUAL "true")
+                list(APPEND _opts EMBED_TEXTURES)
+            endif()
+            get_filename_component(_rel_dir "${_rel}" DIRECTORY)
+            if(_rel_dir)
+                fire2d_add_mesh(TARGET ${FAA_TARGET} ASSET "${_file}"
+                                REL_DIR "${_rel_dir}" ${_opts})
+            else()
+                fire2d_add_mesh(TARGET ${FAA_TARGET} ASSET "${_file}" ${_opts})
+            endif()
+        elseif(_ext STREQUAL ".mtl")
+            # Сайдкар OBJ - читается Fire2DMeshc, в бандле не нужен.
+        elseif(_ext STREQUAL ".bin" AND _fire2d_gltf_dirs
+               AND _file_dir IN_LIST _fire2d_gltf_dirs)
+            # Буфер glTF (.gltf + .bin) - запекается в .fmesh, в бандле не нужен.
         else()
             # Unknown extension → auto-raw (copy to library/). Покрывает .sf2,
             # .mid, .json и т.п. - всё что не Fire2D source-формат.

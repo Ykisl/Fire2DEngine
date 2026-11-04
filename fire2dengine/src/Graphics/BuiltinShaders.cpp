@@ -15,6 +15,7 @@ namespace Fire2D::Shading {
     extern const std::uint8_t kShader_Standard[];    extern const std::size_t kShader_Standard_Size;
     extern const std::uint8_t kShader_Mesh[];          extern const std::size_t kShader_Mesh_Size;
     extern const std::uint8_t kShader_Refraction[];    extern const std::size_t kShader_Refraction_Size;
+    extern const std::uint8_t kShader_SimpleLit[];     extern const std::size_t kShader_SimpleLit_Size;
 }
 
 namespace Fire2D::Graphics::BuiltinShaders {
@@ -71,6 +72,11 @@ std::shared_ptr<Shader> Mesh() {
 std::shared_ptr<Shader> Refraction() {
     static std::weak_ptr<Shader> cache;
     return Cached(cache, Shading::kShader_Refraction, Shading::kShader_Refraction_Size);
+}
+
+std::shared_ptr<Shader> SimpleLit() {
+    static std::weak_ptr<Shader> cache;
+    return Cached(cache, Shading::kShader_SimpleLit, Shading::kShader_SimpleLit_Size);
 }
 
 } // namespace Fire2D::Graphics::BuiltinShaders

@@ -103,6 +103,9 @@ public:
     // built-ins + material UBO + текстуры. Между двумя ApplyPass'ами должен
     // идти draw-call (иначе предыдущий pass перетирается).
     void ApplyPass(uint32_t passIdx);
+    // То же + дополнительные keyword-биты поверх своих (движковые варианты на
+    // один draw: DrawMeshInstanced включает INSTANCING_ON, не трогая материал).
+    void ApplyPass(uint32_t passIdx, uint64_t extraKeywordMask);
 
     // Shortcut: один pass (idx=0). Для multi-pass нужно явно вызывать
     // ApplyPass(i) с draw между ними - обычно это делает Mesh::Draw сам.

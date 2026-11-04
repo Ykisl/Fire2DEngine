@@ -171,8 +171,12 @@ uint32_t Material::PassCount() const {
 }
 
 void Material::ApplyPass(uint32_t passIdx) {
+    ApplyPass(passIdx, 0);
+}
+
+void Material::ApplyPass(uint32_t passIdx, uint64_t extraKeywordMask) {
     if (!m_Shader) return;
-    m_Shader->Bind(passIdx, m_KeywordMask); // pipeline + engine UBO
+    m_Shader->Bind(passIdx, m_KeywordMask | extraKeywordMask); // pipeline + engine UBO
 
     auto* dev = CurrentDevice();
     if (!dev) return;

@@ -14,6 +14,8 @@ set(FIRE2D_SOURCES
     src/Graphics/GraphicsContext.cpp
     src/Graphics/Material.cpp
     src/Graphics/Mesh.cpp
+    src/Graphics/Model.cpp
+    src/Graphics/LightConstants.cpp
     src/Graphics/OccluderStencil.cpp
     src/Graphics/Primitives.cpp
     src/Graphics/RenderContext.cpp
@@ -66,6 +68,7 @@ set(FIRE2D_SOURCES
     src/Scene/SpriteRenderer.cpp
     src/Scene/LineRenderer.cpp
     src/Scene/MeshRenderer.cpp
+    src/Scene/Light.cpp
     src/Scene/Animator.cpp
     src/Scene/KinematicBody2D.cpp
     src/Scene/ShapeRenderer.cpp
@@ -465,6 +468,7 @@ if(TARGET Fire2DShaderc)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Standard.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Mesh.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Refraction.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/SimpleLit.shader)
 endif()
 
 # -----------------------------------------------------------------------------
