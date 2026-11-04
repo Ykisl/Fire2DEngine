@@ -1,0 +1,10 @@
+// Тест-фикстура: нарезка листа + отдельный файл, перепаковка с extrude.
+spriteatlas "sheet_repack" {
+    image   "Sheet.png"
+    repack  true
+    padding 1
+    extrude 1
+    inset   false
+    grid "cell" 16 16 count 8 pivot 0.5 0.5
+    sprite "single" "Single.png"
+}

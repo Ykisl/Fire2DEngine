@@ -52,7 +52,7 @@ public:
     Vec2  size    = { 1.0f, 1.0f };  // базовый размер в мировых единицах
     Vec2  origin  = { 0.5f, 0.5f };  // pivot: (0,0)=bottom-left, (0.5,0.5)=center
     Color color   = Color::White();
-    Rect  uvRect  = { 0.0f, 0.0f, 1.0f, 1.0f }; // sub-region в текстуре
+    Rect  uvRect  = { 0.0f, 0.0f, 1.0f, 1.0f }; // sub-region в текстуре, top-down, как PNG: (0,0) - левый ВЕРХНИЙ угол картинки
 
     // Runtime mirror (Unity-style SpriteRenderer.flipX/flipY). Свапает UV
     // при отрисовке - texture не модифицируется, никаких side-effects на

@@ -19,7 +19,9 @@ public:
     std::shared_ptr<Graphics::Texture> texture;
     Color      color  = Color::White();
     // Подобласть текстуры (UV в нормализованных координатах). По умолчанию -
-    // вся текстура. Y-вверх.
+    // вся текстура. Отсчёт top-down, как в PNG: x,y - левый ВЕРХНИЙ угол
+    // подобласти (y = 0 - верх картинки), h - вниз. Переворот под бэкенд
+    // (GL) делает батч - см. CLAUDE.md "UV convention".
     Math::Rect uvRect = { 0.0f, 0.0f, 1.0f, 1.0f };
     // Runtime mirror (Unity-style). Свапает UV при отрисовке.
     bool       flipX  = false;

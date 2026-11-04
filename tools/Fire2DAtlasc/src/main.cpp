@@ -25,6 +25,25 @@
 //       pivot "Logo" 0.5 0.5
 //   }
 //
+// Готовый атлас (одна картинка, спрайты описаны прямоугольниками - Unity
+// Sprite Mode: Multiple). Координаты - ПИКСЕЛИ картинки, (0,0) = левый
+// ВЕРХНИЙ угол, как в PNG / Aseprite / TexturePacker:
+//
+//   spriteatlas "hero" {
+//       image "hero_sheet.png"                    // путь от .spriteatlas
+//       sprite "idle" rect 0 0 32 32              // x y w h
+//       sprite "hit"  rect 32 0 32 32 pivot 0.5 0.0
+//       // Нарезка сеткой (Unity Grid By Cell Size): клетки слева направо,
+//       // сверху вниз, имена <prefix>_<номер клетки> (с 0). Полностью
+//       // прозрачные клетки пропускаются (номер за ними не сдвигается).
+//       grid "run" 32 32  offset 0 32  spacing 0 0  count 6  pivot 0.5 0.0
+//       //                [keep_empty] - не пропускать пустые клетки
+//       repack false     // default: картинка идёт в атлас как есть (UV по
+//                        // прямоугольникам). true - нарезанные спрайты
+//                        // перепаковываются (padding/extrude работают, можно
+//                        // смешивать с sprite "n" "file.png" и source).
+//   }
+//
 // Output:
 //   <out_dir>/<name>.fsa             - F2DA blob (sprite info + texture ref)
 //   <out_dir>/<name>_atlas.ftex   - F2DT blob (атласная картинка RGBA8)
@@ -34,6 +53,7 @@
 //                --output-fsa     <name.fsa>
 //                --output-texture <name_atlas.ftex>
 //                --texture-uri    <stem-в-.fres-после-strip-ext, default basename>
+//                [--depfile <path>]   Make-style: прочитанные картинки + папки source
 //                [--verbose]
 
 #include "Fire2D/IO/SpriteAtlas/Fsa.h"
@@ -75,6 +95,7 @@ struct CliArgs {
     fs::path    outFsa;
     fs::path    outTexture;
     std::string textureUri;          // что записать в .fsa как texture path
+    fs::path    depfile;             // optional: Make-style зависимости для CMake DEPFILE
     bool        verbose = false;
 };
 
@@ -86,6 +107,7 @@ void PrintUsage() {
         "               --output-fsa     <out.fsa>\n"
         "               --output-texture <out.ftex>\n"
         "               [--texture-uri <stem>]   default = stem of --output-texture\n"
+        "               [--depfile <path>]\n"
         "               [--verbose]\n";
 }
 
@@ -100,6 +122,7 @@ bool ParseCli(int argc, char** argv, CliArgs& out) {
         else if (a == "--output-fsa")      { auto v = next(a.data()); if (!v) return false; out.outFsa     = v; }
         else if (a == "--output-texture")  { auto v = next(a.data()); if (!v) return false; out.outTexture = v; }
         else if (a == "--texture-uri")     { auto v = next(a.data()); if (!v) return false; out.textureUri = v; }
+        else if (a == "--depfile")         { auto v = next(a.data()); if (!v) return false; out.depfile    = v; }
         else if (a == "--verbose" || a == "-v") { out.verbose = true; }
         else if (a == "--help"    || a == "-h") { PrintUsage(); return false; }
         else { std::cerr << "Unknown arg: " << a << "\n"; PrintUsage(); return false; }
@@ -149,6 +172,28 @@ struct ParsedDecl {
     std::string          sourceDir;      // optional auto-scan
     // pivot "name" X Y → override по имени (для source-scanned и explicit).
     std::unordered_map<std::string, std::pair<float, float>> pivotOverrides;
+
+    // --- Готовый атлас: image + прямоугольники / сетка ---------------------
+    struct RectSprite {
+        std::string name;
+        int         x = 0, y = 0, w = 0, h = 0;   // пиксели, (0,0) = верх-лево
+        float       pivotX = std::numeric_limits<float>::quiet_NaN();
+        float       pivotY = std::numeric_limits<float>::quiet_NaN();
+    };
+    struct Grid {
+        std::string prefix;
+        int         cellW = 0, cellH = 0;
+        int         offsetX = 0, offsetY = 0;
+        int         spacingX = 0, spacingY = 0;
+        int         count = -1;                   // -1 = все клетки
+        bool        keepEmpty = false;
+        float       pivotX = std::numeric_limits<float>::quiet_NaN();   // на все клетки
+        float       pivotY = std::numeric_limits<float>::quiet_NaN();
+    };
+    std::string             imagePath;   // пусто - обычный режим (пакуем файлы)
+    bool                    repack = false;
+    std::vector<RectSprite> rects;
+    std::vector<Grid>       grids;
 };
 
 std::vector<std::string> TokenizeLine(std::string_view line) {
@@ -241,6 +286,61 @@ bool ParseDecl(const std::string& src, ParsedDecl& out, std::string& err) {
             const float py = std::stof(tokens[i + 3]);
             out.pivotOverrides[nm] = { px, py };
             i += 4;
+        } else if (key == "image") {
+            if (i + 1 >= tokens.size() || tokens[i + 1].front() != '"') {
+                err = "image needs \"path\""; return false;
+            }
+            out.imagePath = StripQuotes(tokens[i + 1]);
+            i += 2;
+        } else if (key == "repack") {
+            if (i + 1 >= tokens.size()) { err = "repack needs true/false"; return false; }
+            out.repack = (tokens[i + 1] != "false" && tokens[i + 1] != "0");
+            i += 2;
+        } else if (key == "grid") {
+            // grid "prefix" W H [offset X Y] [spacing X Y] [count N] [keep_empty] [pivot X Y]
+            if (i + 3 >= tokens.size() || tokens[i + 1].front() != '"') {
+                err = "grid needs \"prefix\" cellW cellH"; return false;
+            }
+            ParsedDecl::Grid g;
+            g.prefix = StripQuotes(tokens[i + 1]);
+            g.cellW  = std::stoi(tokens[i + 2]);
+            g.cellH  = std::stoi(tokens[i + 3]);
+            i += 4;
+            while (i < tokens.size()) {
+                const std::string& opt = tokens[i];
+                if (opt == "offset" && i + 2 < tokens.size()) {
+                    g.offsetX = std::stoi(tokens[i + 1]); g.offsetY = std::stoi(tokens[i + 2]); i += 3;
+                } else if (opt == "spacing" && i + 2 < tokens.size()) {
+                    g.spacingX = std::stoi(tokens[i + 1]); g.spacingY = std::stoi(tokens[i + 2]); i += 3;
+                } else if (opt == "count" && i + 1 < tokens.size()) {
+                    g.count = std::stoi(tokens[i + 1]); i += 2;
+                } else if (opt == "keep_empty") {
+                    g.keepEmpty = true; i += 1;
+                } else if (opt == "pivot" && i + 2 < tokens.size() &&
+                           !tokens[i + 1].empty() && tokens[i + 1].front() != '"') {
+                    g.pivotX = std::stof(tokens[i + 1]); g.pivotY = std::stof(tokens[i + 2]); i += 3;
+                } else {
+                    break;
+                }
+            }
+            out.grids.push_back(std::move(g));
+        } else if (key == "sprite" && i + 2 < tokens.size() && tokens[i + 2] == "rect") {
+            // sprite "name" rect X Y W H [pivot X Y] - прямоугольник в image.
+            if (i + 6 >= tokens.size() || tokens[i + 1].front() != '"') {
+                err = "sprite rect needs \"name\" rect X Y W H"; return false;
+            }
+            ParsedDecl::RectSprite r;
+            r.name = StripQuotes(tokens[i + 1]);
+            r.x = std::stoi(tokens[i + 3]); r.y = std::stoi(tokens[i + 4]);
+            r.w = std::stoi(tokens[i + 5]); r.h = std::stoi(tokens[i + 6]);
+            i += 7;
+            if (i + 2 < tokens.size() && tokens[i] == "pivot" &&
+                !tokens[i + 1].empty() && tokens[i + 1].front() != '"') {
+                r.pivotX = std::stof(tokens[i + 1]);
+                r.pivotY = std::stof(tokens[i + 2]);
+                i += 3;
+            }
+            out.rects.push_back(std::move(r));
         } else if (key == "sprite") {
             if (i + 2 >= tokens.size()) { err = "sprite needs name and path"; return false; }
             ParsedDecl::Sprite s;
@@ -522,13 +622,20 @@ int main(int argc, char** argv) {
 
     ParsedDecl decl;
     std::string err;
-    if (!ParseDecl(src, decl, err)) {
-        std::cerr << "Parse error: " << err << "\n";
+    bool parsed = false;
+    try {
+        parsed = ParseDecl(src, decl, err);
+    } catch (const std::exception&) {
+        err = "bad number";   // stoi/stof на не-числе
+    }
+    if (!parsed) {
+        std::cerr << "Fire2DAtlasc: parse error in " << args.input.string() << ": " << err << "\n";
         return 1;
     }
 
     // Resolve sprite list: либо явный, либо из source_dir.
     std::vector<SourceImage> images;
+    std::vector<fs::path>    deps;   // прочитанные файлы/папки - для depfile
     const fs::path baseDir = args.input.parent_path();
 
     // Резолв pivot для одного sprite'а по приоритету:
@@ -548,6 +655,104 @@ int main(int argc, char** argv) {
         }
         outX = decl.defaultPivotX; outY = decl.defaultPivotY;
     };
+    auto fail = [&](const std::string& why) {
+        std::cerr << "Fire2DAtlasc: " << args.input.filename().string() << ": " << why << "\n";
+        return 1;
+    };
+
+    // --- Готовый атлас: image + прямоугольники / сетка ----------------------
+    PackedAtlas atlas;
+    bool        needsPacking = true;
+    const bool  sheetMode    = !decl.imagePath.empty();
+    if (!sheetMode && (!decl.rects.empty() || !decl.grids.empty()))
+        return fail("'sprite ... rect' and 'grid' need an 'image \"sheet.png\"'");
+    if (sheetMode && !decl.repack) {
+        if (!decl.sprites.empty() || !decl.sourceDir.empty())
+            return fail("'image' used as-is cannot be mixed with sprite files / source - "
+                        "add 'repack true' to pack everything into one atlas");
+        if (decl.extrude > 0)
+            return fail("'extrude' needs re-packing: add 'repack true' "
+                        "(an image used as-is has no gutter to bleed into)");
+    }
+    if (sheetMode) {
+        SourceImage sheet;
+        const fs::path sheetPath = baseDir / decl.imagePath;
+        if (!LoadSourceImage(sheetPath, "", sheet, err)) return fail(err);
+        deps.push_back(sheetPath);
+
+        std::vector<PackedAtlas::Placement> slices;
+        auto inSheet = [&](int x, int y, int w, int h) {
+            return x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= sheet.w && y + h <= sheet.h;
+        };
+        for (const auto& r : decl.rects) {
+            if (!inSheet(r.x, r.y, r.w, r.h))
+                return fail("sprite \"" + r.name + "\" rect " + std::to_string(r.x) + " " +
+                            std::to_string(r.y) + " " + std::to_string(r.w) + " " +
+                            std::to_string(r.h) + " is outside the " + std::to_string(sheet.w) +
+                            "x" + std::to_string(sheet.h) + " image");
+            PackedAtlas::Placement p{ r.x, r.y, r.w, r.h, r.name, 0.5f, 0.5f };
+            resolvePivot(r.name, r.pivotX, r.pivotY, p.pivotX, p.pivotY);
+            slices.push_back(std::move(p));
+        }
+        auto isEmpty = [&](int x0, int y0, int w, int h) {
+            for (int y = y0; y < y0 + h; ++y)
+                for (int x = x0; x < x0 + w; ++x)
+                    if (sheet.pixels[(size_t(y) * sheet.w + x) * 4 + 3] != 0) return false;
+            return true;
+        };
+        for (const auto& g : decl.grids) {
+            if (g.cellW <= 0 || g.cellH <= 0 || g.offsetX < 0 || g.offsetY < 0 ||
+                g.spacingX < 0 || g.spacingY < 0)
+                return fail("grid \"" + g.prefix + "\": cell size must be > 0, offset/spacing >= 0");
+            const int availW = sheet.w - g.offsetX, availH = sheet.h - g.offsetY;
+            const int cols = availW >= g.cellW ? (availW + g.spacingX) / (g.cellW + g.spacingX) : 0;
+            const int rows = availH >= g.cellH ? (availH + g.spacingY) / (g.cellH + g.spacingY) : 0;
+            if (cols * rows == 0)
+                return fail("grid \"" + g.prefix + "\": no " + std::to_string(g.cellW) + "x" +
+                            std::to_string(g.cellH) + " cell fits the image");
+            const int total = g.count >= 0 ? std::min(g.count, cols * rows) : cols * rows;
+            int kept = 0;
+            for (int idx = 0; idx < total; ++idx) {
+                const int x = g.offsetX + (idx % cols) * (g.cellW + g.spacingX);
+                const int y = g.offsetY + (idx / cols) * (g.cellH + g.spacingY);
+                if (!g.keepEmpty && isEmpty(x, y, g.cellW, g.cellH)) continue;
+                const std::string name = g.prefix + "_" + std::to_string(idx);
+                PackedAtlas::Placement p{ x, y, g.cellW, g.cellH, name, 0.5f, 0.5f };
+                // Приоритет: pivot "name" > pivot сетки > default_pivot.
+                if (decl.pivotOverrides.count(name) || std::isnan(g.pivotX))
+                    resolvePivot(name, std::numeric_limits<float>::quiet_NaN(),
+                                 std::numeric_limits<float>::quiet_NaN(), p.pivotX, p.pivotY);
+                else { p.pivotX = g.pivotX; p.pivotY = g.pivotY; }
+                slices.push_back(std::move(p));
+                ++kept;
+            }
+            if (kept == 0)
+                return fail("grid \"" + g.prefix + "\": all cells are empty (transparent)");
+        }
+        if (slices.empty()) return fail("'image' given but no 'sprite ... rect' / 'grid' defined");
+
+        if (decl.repack) {
+            // Нарезанные куски - как отдельные картинки: дальше обычная упаковка.
+            for (const auto& s : slices) {
+                SourceImage img;
+                img.name = s.name; img.w = s.w; img.h = s.h;
+                img.pivotX = s.pivotX; img.pivotY = s.pivotY;
+                img.pixels.resize(size_t(s.w) * s.h * 4);
+                for (int y = 0; y < s.h; ++y)
+                    std::memcpy(img.pixels.data() + size_t(y) * s.w * 4,
+                                sheet.pixels.data() + ((size_t(s.y + y) * sheet.w) + s.x) * 4,
+                                size_t(s.w) * 4);
+                images.push_back(std::move(img));
+            }
+        } else {
+            // Картинка как есть: атлас = image, UV - по прямоугольникам.
+            needsPacking = false;
+            atlas.width      = sheet.w;
+            atlas.height     = sheet.h;
+            atlas.pixels     = std::move(sheet.pixels);
+            atlas.placements = std::move(slices);
+        }
+    }
 
     if (!decl.sprites.empty()) {
         for (const auto& s : decl.sprites) {
@@ -556,6 +761,7 @@ int main(int argc, char** argv) {
             if (!LoadSourceImage(p, s.name, img, err)) {
                 std::cerr << "Fire2DAtlasc: " << err << "\n"; return 1;
             }
+            deps.push_back(p);
             resolvePivot(s.name, s.pivotX, s.pivotY, img.pivotX, img.pivotY);
             images.push_back(std::move(img));
         }
@@ -565,7 +771,10 @@ int main(int argc, char** argv) {
         if (!fs::exists(dir) || !fs::is_directory(dir)) {
             std::cerr << "source dir doesn't exist: " << dir << "\n"; return 1;
         }
+        // Папки - тоже зависимости: добавление/удаление кадра меняет mtime папки.
+        deps.push_back(dir);
         for (const auto& entry : fs::recursive_directory_iterator(dir)) {
+            if (entry.is_directory()) { deps.push_back(entry.path()); continue; }
             if (!entry.is_regular_file()) continue;
             const auto ext = entry.path().extension().string();
             if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" &&
@@ -575,6 +784,7 @@ int main(int argc, char** argv) {
             if (!LoadSourceImage(entry.path(), nm, img, err)) {
                 std::cerr << "Fire2DAtlasc: " << err << "\n"; return 1;
             }
+            deps.push_back(entry.path());
             // Source-scanned не имеет inline pivot → только override/default.
             resolvePivot(nm,
                 std::numeric_limits<float>::quiet_NaN(),
@@ -583,19 +793,51 @@ int main(int argc, char** argv) {
             images.push_back(std::move(img));
         }
     }
-    if (images.empty()) {
-        std::cerr << "Fire2DAtlasc: no source sprites in " << args.input << "\n";
-        return 1;
+    if (needsPacking) {
+        if (images.empty()) {
+            std::cerr << "Fire2DAtlasc: no source sprites in " << args.input << "\n";
+            return 1;
+        }
+
+        // Stable sort - diff-friendly between builds.
+        std::sort(images.begin(), images.end(),
+                  [](const SourceImage& a, const SourceImage& b) { return a.name < b.name; });
+
+        if (!PackImages(std::move(images), decl.padding, decl.extrude,
+                        decl.maxSize, atlas, err)) {
+            std::cerr << "Fire2DAtlasc: pack failed: " << err << "\n"; return 1;
+        }
     }
 
-    // Stable sort - diff-friendly between builds.
-    std::sort(images.begin(), images.end(),
-              [](const SourceImage& a, const SourceImage& b) { return a.name < b.name; });
+    // Имя спрайта - ключ (GetSprite): два спрайта с одним именем в атласе -
+    // ошибка, а не молчаливое "последний победил".
+    {
+        std::unordered_map<std::string, int> seen;
+        std::string dups;
+        for (const auto& p : atlas.placements)
+            if (++seen[p.name] == 2) dups += (dups.empty() ? "" : ", ") + ("\"" + p.name + "\"");
+        if (!dups.empty()) return fail("duplicate sprite names: " + dups);
+    }
 
-    PackedAtlas atlas;
-    if (!PackImages(std::move(images), decl.padding, decl.extrude,
-                    decl.maxSize, atlas, err)) {
-        std::cerr << "Fire2DAtlasc: pack failed: " << err << "\n"; return 1;
+    if (!args.depfile.empty()) {
+        auto depPath = [](const fs::path& p) {
+            std::error_code ec;
+            const fs::path abs = fs::absolute(p, ec);
+            std::string s = (ec ? p : abs).lexically_normal().generic_string(), r;
+            for (char c : s) { if (c == ' ') r += '\\'; r += c; }
+            return r;
+        };
+        std::sort(deps.begin(), deps.end());
+        deps.erase(std::unique(deps.begin(), deps.end()), deps.end());
+        if (args.depfile.has_parent_path()) {
+            std::error_code ec;
+            fs::create_directories(args.depfile.parent_path(), ec);
+        }
+        std::ofstream d(args.depfile);
+        d << depPath(args.outFsa) << ": \\\n  " << depPath(args.input);
+        for (const auto& p : deps) d << " \\\n  " << depPath(p);
+        d << "\n";
+        if (!d) return fail("cannot write depfile " + args.depfile.string());
     }
 
     const auto texBlob = SerializeTextureBlob(atlas.width, atlas.height, atlas.pixels);

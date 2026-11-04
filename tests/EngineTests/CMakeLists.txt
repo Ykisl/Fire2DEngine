@@ -34,6 +34,7 @@ add_executable(TestEngine
     src/SoundAssetTests.cpp
     src/AudioPlayTests.cpp
     src/MeshTests.cpp
+    src/AtlasCookTests.cpp
 )
 target_include_directories(TestEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -85,6 +86,14 @@ if(TARGET Fire2DSoundc)
     target_compile_definitions(TestEngine PRIVATE
         FIRE2D_TEST_SOUND_SRC="${_snd_src}"
         FIRE2D_TEST_SOUND_OUT="${_snd_out}")
+endif()
+
+# Атласы: настоящий Fire2DAtlasc кукает tests/EngineTests/atlases/*.spriteatlas
+# (готовый лист как есть + перепаковка) через fire2d_add_spriteatlases (+ depfile).
+if(TARGET Fire2DAtlasc)
+    set(_atlas_out "${CMAKE_CURRENT_BINARY_DIR}/atlases")
+    fire2d_add_spriteatlases(TARGET TestEngine SOURCE_DIR atlases OUTPUT_DIR "${_atlas_out}")
+    target_compile_definitions(TestEngine PRIVATE FIRE2D_TEST_ATLAS_OUT="${_atlas_out}")
 endif()
 
 # 3D-модели: настоящий Fire2DMeshc кукает glTF / OBJ / FBX-фикстуры, MeshTests

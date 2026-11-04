@@ -1660,6 +1660,46 @@ spriteatlas "shapes" {
 **Priority при resolve pivot'а**: inline (`sprite "n" "p" pivot X Y`) →
 named override (`pivot "n" X Y`) → `default_pivot` → встроенный 0.5 0.5.
 
+#### Готовый атлас: одна картинка + описание спрайтов (Unity Sprite Mode: Multiple)
+
+Когда спрайты уже лежат на одном листе (itch.io-паки, экспорт Aseprite/
+TexturePacker), лист не режут на файлы - описывают прямоугольники в `.spriteatlas`.
+Координаты - **пиксели листа, (0,0) = левый ВЕРХНИЙ угол** (как в PNG/Aseprite):
+```
+spriteatlas "hero" {
+    image "hero_sheet.png"                       // путь от .spriteatlas
+    inset false                                  // pixel-art
+    default_pivot 0.5 0.0
+    sprite "idle" rect 0 0 32 32                 // x y w h
+    sprite "hit"  rect 32 0 32 32 pivot 0.5 0.1
+    // Нарезка сеткой (Unity Grid By Cell Size): клетки слева направо, сверху
+    // вниз, имена <prefix>_<номер клетки> с 0. Полностью прозрачные клетки
+    // пропускаются, номер остальных не сдвигается (run_5 - всегда 6-я клетка).
+    grid "run" 32 32  offset 0 32  spacing 0 0  count 6  pivot 0.5 0.0
+    //               [keep_empty] - оставить и пустые клетки
+    pivot "run_3" 0.5 0.2                        // точечный override (сильнее pivot сетки)
+}
+```
+- **`repack false` (дефолт)** - лист идёт в атлас КАК ЕСТЬ (`<name>_atlas.ftex` =
+  картинка, UV по прямоугольникам). Нельзя смешивать с `sprite "n" "file.png"`/
+  `source` и нельзя `extrude` (у готового листа нет зазора) - громкая ошибка с
+  подсказкой.
+- **`repack true`** - нарезанные куски упаковываются заново как отдельные
+  картинки: работают `padding`/`extrude`, можно добавить `sprite "n" "file.png"` и
+  `source` - всё в один атлас. Для Linear-фильтра/скейла без щелей - `repack true` +
+  `extrude 1`.
+- Runtime тот же: `Assets::LoadSpriteAtlas("fres://hero")`, `GetSprite("hero/run_2")`.
+- Ошибки сборки: прямоугольник за границей листа, сетка без единой клетки, сетка
+  из пустых клеток, `rect`/`grid` без `image`, **дубль имени спрайта** в атласе
+  (любой режим - раньше молча побеждал последний).
+- `fire2d_add_assets` не пакует лист из `image "..."` отдельной текстурой (он уже
+  в атласе) - `.meta pack skip` не нужен.
+
+**Зависимости (depfile)**: Fire2DAtlasc пишет прочитанные картинки и папки `source`
+(рекурсивно) - перерисованный, добавленный или удалённый кадр перекукивает атлас
+(раньше кук зависел только от самого `.spriteatlas`, и правка кадра оставляла
+старый атлас до ручного ребилда).
+
 Pivot читает `AtlasSprite::pivot`. `SpriteRenderer::SetSprite(atlasSprite)`
 автоматически выставит `origin = sprite.pivot` - SpriteBatch использует его
 как привязку quad'а к `transform.position`. UI Image (`Image::SetSprite`)
@@ -1735,6 +1775,7 @@ Fire2DAtlasc --input <file.spriteatlas>
              --output-fsa     <out.fsa>
              --output-texture <out_atlas.ftex>
              [--texture-uri <stem>]   default = stem of --output-texture
+             [--depfile <path>]       Make-style зависимости (CMake DEPFILE)
              [--verbose]
 ```
 

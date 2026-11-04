@@ -58,7 +58,7 @@ struct Sprite {
     Quat  rotation = Quat::Identity();
 
     Fire2D::Color color = Fire2D::Color::White();
-    Rect          uvRect = { 0.0f, 0.0f, 1.0f, 1.0f }; // sub-region в текстуре
+    Rect          uvRect = { 0.0f, 0.0f, 1.0f, 1.0f }; // sub-region в текстуре, top-down, как PNG: (0,0) - левый ВЕРХНИЙ угол картинки
 
     // Runtime mirror (Unity-style). НЕ трогает texture/uvRect - просто свапает
     // U/V границы при сборке quad'а. Удобно для "герой смотрит влево/вправо":

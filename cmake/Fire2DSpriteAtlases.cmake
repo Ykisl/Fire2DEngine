@@ -80,6 +80,10 @@ function(fire2d_add_spriteatlases)
 
         set(_outFsa "${_subdir}/${_stem}.fsa")
         set(_outTex "${_subdir}/${_stem}_atlas.ftex")
+        # depfile: картинки (sprite-файлы, source-кадры, image-лист) и папки
+        # source - перерисованный/добавленный кадр перекукивает атлас.
+        string(MAKE_C_IDENTIFIER "${_rel}" _depId)
+        set(_dep "${CMAKE_CURRENT_BINARY_DIR}/fire2d_depfiles/${FA_TARGET}_Atlas_${_depId}.d")
 
         add_custom_command(
             OUTPUT  "${_outFsa}" "${_outTex}"
@@ -88,7 +92,9 @@ function(fire2d_add_spriteatlases)
                     --output-fsa     "${_outFsa}"
                     --output-texture "${_outTex}"
                     --texture-uri    "${_uri_stem}"
+                    --depfile        "${_dep}"
             DEPENDS "${_decl}" Fire2DAtlasc
+            DEPFILE "${_dep}"
             COMMENT "Fire2DAtlasc: ${_rel} → ${_stem}.fsa + ${_stem}_atlas.ftex"
             VERBATIM
         )

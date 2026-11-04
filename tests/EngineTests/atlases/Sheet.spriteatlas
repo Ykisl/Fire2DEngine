@@ -1,0 +1,9 @@
+// Тест-фикстура: готовый атлас как есть (без перепаковки).
+spriteatlas "sheet" {
+    image "Sheet.png"
+    inset false
+    default_pivot 0.5 0.0
+    sprite "wide" rect 0 32 32 16 pivot 0.25 0.5
+    grid "cell" 16 16 count 8
+    pivot "cell_6" 1 1
+}

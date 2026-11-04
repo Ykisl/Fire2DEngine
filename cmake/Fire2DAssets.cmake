@@ -23,6 +23,8 @@
 #             .gltf/.glb/.fbx/.obj      → fire2d_add_mesh (per-file, с meta options);
 #                                         .mtl и .bin рядом с .gltf - сайдкары, не пакуются
 #             unknown ext    → auto-raw (copy to library/)
+#          (лист готового атласа - `image "sheet.png"` в .spriteatlas - уже в
+#          атласе: отдельной текстурой не пакуется.)
 #          (.spriteatlas обрабатывается inline Fire2DAtlasc'ом - single-file
 #          dispatch, fire2d_add_spriteatlases - bulk-only.)
 #         * raw → copy file to library/ as-is (entry в bundle с original name)
@@ -156,6 +158,23 @@ function(fire2d_add_assets)
         endif()
     endforeach()
 
+    # Листы готовых атласов (`image "sheet.png"` в .spriteatlas) уже входят в
+    # атлас - отдельной текстурой их не пакуем (иначе картинка в .fres дважды).
+    set(_fire2d_atlas_sheets)
+    foreach(_file IN LISTS _files)
+        if(NOT _file MATCHES "\\.spriteatlas$")
+            continue()
+        endif()
+        file(READ "${_file}" _decl_text)
+        string(REGEX MATCHALL "(^|[\r\n])[ \t]*image[ \t]+\"[^\"]+\"" _sheet_refs "${_decl_text}")
+        get_filename_component(_decl_dir "${_file}" DIRECTORY)
+        foreach(_ref IN LISTS _sheet_refs)
+            string(REGEX REPLACE ".*image[ \t]+\"([^\"]+)\".*" "\\1" _sheet "${_ref}")
+            get_filename_component(_sheet_abs "${_decl_dir}/${_sheet}" ABSOLUTE)
+            list(APPEND _fire2d_atlas_sheets "${_sheet_abs}")
+        endforeach()
+    endforeach()
+
     foreach(_file IN LISTS _files)
         # Skip .meta companion files (читаются on-demand).
         if(_file MATCHES "\\.meta$")
@@ -168,8 +187,8 @@ function(fire2d_add_assets)
             continue()
         endif()
 
-        # Skip если файл уже cook'нут explicit'ом.
-        if(_file IN_LIST _registered)
+        # Skip если файл уже cook'нут explicit'ом или это лист готового атласа.
+        if(_file IN_LIST _registered OR _file IN_LIST _fire2d_atlas_sheets)
             continue()
         endif()
 
@@ -240,6 +259,9 @@ function(fire2d_add_assets)
             endif()
             set(_outFsa "${_subdir}/${_stem}.fsa")
             set(_outTex "${_subdir}/${_stem}_atlas.ftex")
+            # depfile: перерисованный/добавленный кадр перекукивает атлас.
+            string(MAKE_C_IDENTIFIER "${_rel}" _depId)
+            set(_dep "${CMAKE_CURRENT_BINARY_DIR}/fire2d_depfiles/${FAA_TARGET}_Atlas_${_depId}.d")
             add_custom_command(
                 OUTPUT  "${_outFsa}" "${_outTex}"
                 COMMAND $<TARGET_FILE:Fire2DAtlasc>
@@ -247,7 +269,9 @@ function(fire2d_add_assets)
                         --output-fsa     "${_outFsa}"
                         --output-texture "${_outTex}"
                         --texture-uri    "${_uri}"
+                        --depfile        "${_dep}"
                 DEPENDS "${_file}" Fire2DAtlasc
+                DEPFILE "${_dep}"
                 COMMENT "Fire2DAtlasc: ${_rel} → ${_stem}.fsa + ${_stem}_atlas.ftex"
                 VERBATIM)
             set(_helper "${FAA_TARGET}_AssetsAtlas_${_stem}")

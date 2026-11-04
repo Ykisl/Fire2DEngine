@@ -22,7 +22,7 @@ namespace Fire2D::Graphics {
 //   sr->uvRect  = spr->uvRect;
 struct AtlasSprite {
     std::shared_ptr<Texture> texture;  // shared с atlas → keep texture alive
-    Math::Rect               uvRect    { 0.0f, 0.0f, 1.0f, 1.0f }; // 0..1 normalized
+    Math::Rect               uvRect    { 0.0f, 0.0f, 1.0f, 1.0f }; // 0..1, top-down, как PNG: (0,0) - левый ВЕРХНИЙ угол картинки
     Math::Vec2               pixelSize { 1.0f, 1.0f };             // ширина/высота в pixels
     Math::Vec2               pivot     { 0.5f, 0.5f };             // 0..1 normalized
 };
