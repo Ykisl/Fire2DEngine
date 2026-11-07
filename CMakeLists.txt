@@ -87,6 +87,9 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DProjectSettings.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DProject.cmake)
 # fire2d_setup_target() - per-target output dir (bin/<name>/) + WIN32_EXECUTABLE.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTarget.cmake)
+# FIRE2D_RHI_BACKENDS + fire2d_add_render_runtime() - выбор GLES-провайдера
+# (родной / ANGLE) и копирование его DLL рядом с exe.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DRenderBackends.cmake)
 
 add_subdirectory(fire2dengine)
 

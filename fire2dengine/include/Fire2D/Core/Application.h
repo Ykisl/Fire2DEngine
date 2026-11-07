@@ -50,7 +50,11 @@ public:
     Application(const Application&)            = delete;
     Application& operator=(const Application&) = delete;
 
-    void Run();
+    // true = окно/RHI/аудио созданы и главный цикл прошёл штатно.
+    // false = инфраструктура не поднялась (нет GLES-контекста: драйвер без
+    // WGL_ARB_create_context_es2_profile / RDP / нет ANGLE DLL). В этом случае
+    // OnInit не вызывается - приложение может выйти с ненулевым кодом.
+    bool Run();
 
     // Завершить приложение, как закрытием окна: текущий кадр доигрывается,
     // затем Run() возвращается (перед этим - OnShutdown). Для пункта меню
@@ -190,7 +194,7 @@ private:
 
     // Инициализация инфраструктуры (Window/RHI/Audio/Scene). Вызывается
     // из Run() после OnPreInit'а - это позволяет hook'у поменять WindowDesc.
-    void InitInfrastructure();
+    bool InitInfrastructure();
 
     WindowDesc                          m_PendingDesc;  // переданный в constructor + OnPreInit
     bool                                m_InfraReady = false;

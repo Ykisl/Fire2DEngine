@@ -8,7 +8,9 @@
     #include "Fire2D/Platform/IconDefault.h"
 #endif
 
+#include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -46,6 +48,92 @@ static void GlfwErrorCallback(int code, const char* desc) {
     FIRE2D_ERROR(desc ? desc : "unknown glfw error");
 }
 
+// Хинты GLES-контекста для конкретного провайдера. GLFW читает
+// GLFW_CONTEXT_CREATION_API в glfwInit(), поэтому смена провайдера требует
+// полного terminate+init (см. Window ctor).
+static void ApplyGLContextHints(bool useEGL) {
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_ES_API);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+#if defined(_WIN32) && defined(FIRE2D_HAS_GL_ANGLE)
+    if (useEGL) {
+        glfwWindowHint(GLFW_CONTEXT_CREATION_API, GLFW_EGL_CONTEXT_API);
+    }
+#else
+    (void)useEGL;
+#endif
+}
+
+// FIRE2D_GL_PROVIDER=native[,angle] - форсировать порядок провайдеров
+// (диагностика и тесты). Пусто/неизвестно = штатный порядок из сборки.
+// Формат: список через запятую, например "angle" (только ANGLE),
+// "angle,native" (сначала ANGLE, при неудаче - родной драйвер).
+static std::vector<int> ForcedGLProviders() {
+    std::vector<int> out;
+    const char* env = std::getenv("FIRE2D_GL_PROVIDER");
+    if (!env || !*env) return out;
+
+    std::string list(env);
+    std::size_t start = 0;
+    while (start <= list.size()) {
+        const std::size_t comma = list.find(',', start);
+        std::string item = list.substr(start, comma == std::string::npos
+                                                  ? std::string::npos
+                                                  : comma - start);
+        start = (comma == std::string::npos) ? list.size() + 1 : comma + 1;
+        // trim
+        const auto b = item.find_first_not_of(" \t");
+        const auto e = item.find_last_not_of(" \t");
+        if (b == std::string::npos) continue;
+        item = item.substr(b, e - b + 1);
+        if (item == "native")      out.push_back(0);
+        else if (item == "angle")  out.push_back(1);
+        else if (item == "egl")    out.push_back(1);
+        else {
+            FIRE2D_WARN(std::string("FIRE2D_GL_PROVIDER: unknown provider '") +
+                        item + "' (expected native|angle)");
+        }
+    }
+    return out;
+}
+
+const char* Window::ContextApiName(GLContextApi api) {
+    switch (api) {
+        case GLContextApi::Native: return "native";
+        case GLContextApi::EGL:    return "angle";
+        case GLContextApi::None:   return "none";
+    }
+    return "none";
+}
+
+// Загрузка ANGLE строго из папки exe. Без этого GLFW грузит 'libEGL.dll' по
+// имени, и Windows может подхватить ЧУЖУЮ копию из PATH (например
+// G:\Oculus\Support\...\libEGL.dll) - версия/поведение не наши. Загруженный
+// модуль с тем же базовым именем потом возвращается и GLFW'у.
+// Возвращает true если обе наши DLL найдены и загружены.
+static bool PinLocalAngleDlls() {
+#ifdef _WIN32
+    wchar_t exePath[MAX_PATH] = {};
+    if (GetModuleFileNameW(nullptr, exePath, MAX_PATH) == 0) return false;
+    std::wstring dir(exePath);
+    const std::size_t slash = dir.find_last_of(L"\\/");
+    if (slash == std::wstring::npos) return false;
+    dir.resize(slash);
+
+    const wchar_t* kDlls[] = { L"libEGL.dll", L"libGLESv2.dll" };
+    bool allLoaded = true;
+    for (const wchar_t* dll : kDlls) {
+        const std::wstring path = dir + L"\\" + dll;
+        if (!LoadLibraryW(path.c_str())) {
+            allLoaded = false;
+        }
+    }
+    return allLoaded;
+#else
+    return false;
+#endif
+}
+
 Window::Window(const WindowDesc& desc)
     : m_Width(desc.width), m_Height(desc.height),
       m_Fullscreen(desc.fullscreen),
@@ -62,20 +150,21 @@ Window::Window(const WindowDesc& desc)
     }
     ++s_GlfwInitRefCount;
 
-    glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_ES_API);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
-    glfwWindowHint(GLFW_RESIZABLE, desc.resizable ? GLFW_TRUE : GLFW_FALSE);
-    glfwWindowHint(GLFW_VISIBLE, desc.visible ? GLFW_TRUE : GLFW_FALSE);
-    glfwWindowHint(GLFW_FOCUSED, desc.visible ? GLFW_TRUE : GLFW_FALSE);
-    glfwWindowHint(GLFW_FOCUS_ON_SHOW, desc.visible ? GLFW_TRUE : GLFW_FALSE);
+    // --- Общие (не зависящие от провайдера) хинты --------------------------
+    auto applyCommonHints = [&desc]() {
+        glfwWindowHint(GLFW_RESIZABLE,      desc.resizable ? GLFW_TRUE : GLFW_FALSE);
+        glfwWindowHint(GLFW_VISIBLE,        desc.visible   ? GLFW_TRUE : GLFW_FALSE);
+        glfwWindowHint(GLFW_FOCUSED,        desc.visible   ? GLFW_TRUE : GLFW_FALSE);
+        glfwWindowHint(GLFW_FOCUS_ON_SHOW,  desc.visible   ? GLFW_TRUE : GLFW_FALSE);
+    };
 
     GLFWmonitor* monitor = nullptr;
     int          createW = (int)desc.width;
     int          createH = (int)desc.height;
-    if (desc.fullscreen) {
-        // Borderless fullscreen: берём video mode primary monitor'а, окно
-        // создаётся в его разрешении без декораций.
+    // Borderless fullscreen: берём video mode primary monitor'а, окно
+    // создаётся в его разрешении без декораций.
+    auto applyFullscreenHints = [&]() {
+        if (!desc.fullscreen) return;
         monitor = glfwGetPrimaryMonitor();
         if (monitor) {
             if (const GLFWvidmode* mode = glfwGetVideoMode(monitor)) {
@@ -87,14 +176,81 @@ Window::Window(const WindowDesc& desc)
                 glfwWindowHint(GLFW_REFRESH_RATE, mode->refreshRate);
             }
         }
+    };
+
+    // --- Провайдеры контекста: порядок = приоритет -------------------------
+    // native (WGL/GLX драйвера) → ANGLE (EGL поверх D3D11, Windows).
+    // Какие из них вообще собраны, решает FIRE2D_RHI_BACKENDS в CMake.
+    std::vector<int> providers;   // 0 = native, 1 = EGL/ANGLE
+#if !defined(_WIN32) || defined(FIRE2D_HAS_GL_NATIVE)
+    providers.push_back(0);
+#endif
+#if defined(_WIN32) && defined(FIRE2D_HAS_GL_ANGLE)
+    // ANGLE в авто-порядок попадает только если НАШИ DLL лежат рядом с exe:
+    // иначе можно незаметно подхватить чужой libEGL.dll из PATH.
+    if (PinLocalAngleDlls()) {
+        providers.push_back(1);
+    } else {
+        FIRE2D_WARN("ANGLE DLLs (libEGL.dll/libGLESv2.dll) not found next to "
+                    "the exe - EGL provider skipped (force it with "
+                    "FIRE2D_GL_PROVIDER=angle).");
+    }
+#endif
+    if (providers.empty()) {
+        providers.push_back(0);   // safety: хотя бы родной путь
     }
 
-    m_Handle = glfwCreateWindow(createW, createH, desc.title.c_str(), monitor, nullptr);
+    const std::vector<int> forced = ForcedGLProviders();
+    if (!forced.empty()) {
+        FIRE2D_INFO("FIRE2D_GL_PROVIDER override: using explicit provider list");
+        providers = forced;
+        // Явный запрос: наши DLL грузим, если есть, но PATH не запрещаем.
+        if (std::find(providers.begin(), providers.end(), 1) != providers.end()) {
+            PinLocalAngleDlls();
+        }
+    }
+
+    for (std::size_t i = 0; i < providers.size() && !m_Handle; ++i) {
+        const bool useEGL = providers[i] != 0;
+        if (i > 0) {
+            // Смена провайдера: hint читается в glfwInit(), поэтому полный
+            // ре-инит. Refcount сбрасываем (мы единственные держим init).
+            glfwTerminate();
+            s_GlfwInitRefCount = 0;
+            glfwSetErrorCallback(&GlfwErrorCallback);
+            if (!glfwInit()) {
+                FIRE2D_ERROR("glfwInit failed on context-provider fallback");
+                break;
+            }
+            ++s_GlfwInitRefCount;
+            FIRE2D_WARN(std::string("GL context: retrying via ") +
+                        (useEGL ? "ANGLE/EGL (D3D11)" : "native driver"));
+        }
+
+        applyCommonHints();
+        applyFullscreenHints();
+        ApplyGLContextHints(useEGL);
+
+        m_Handle = glfwCreateWindow(createW, createH, desc.title.c_str(),
+                                    monitor, nullptr);
+        if (m_Handle) {
+            m_ContextApi = useEGL ? GLContextApi::EGL : GLContextApi::Native;
+        }
+    }
 
     if (!m_Handle) {
-        FIRE2D_ERROR("glfwCreateWindow failed");
+        // Внятный текст вместо assert'а GLFW ниже по стеку.
+        FIRE2D_ERROR(
+            "Window creation failed: no usable OpenGL ES context provider. "
+            "Windows: update the GPU driver (it must expose "
+            "WGL_ARB_create_context_es2_profile), do not run over RDP, or put "
+            "ANGLE (libEGL.dll + libGLESv2.dll) next to the exe. "
+            "Diagnostics: FIRE2D_GL_PROVIDER=native|angle.");
         return;
     }
+
+    FIRE2D_INFO(std::string("GL context provider: ") +
+                ContextApiName(m_ContextApi));
 
     // Window-иконка: override проекта (desc.iconBlob) или дефолт движка
     // (kIcon_Default). F2DI-блоб → GLFWimage[] → glfwSetWindowIcon. Пиксели

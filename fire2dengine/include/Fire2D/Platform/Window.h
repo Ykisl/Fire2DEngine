@@ -68,11 +68,26 @@ struct WindowDesc {
 
 class FIRE2D_EXPORT Window {
 public:
+    // Откуда взят GLES-контекст. Порядок попыток задаётся при сборке
+    // (FIRE2D_RHI_BACKENDS, см. cmake/Fire2DRenderBackends.cmake):
+    //   Native - родной драйвер (WGL/GLX/Cocoa); на Windows требует
+    //            WGL_ARB_create_context_es2_profile.
+    //   EGL    - ANGLE: EGL поверх D3D11 (Windows). Нужны libEGL.dll +
+    //            libGLESv2.dll рядом с exe (fire2d_add_render_runtime).
+    // Если провайдеры не сработали - окна нет, IsValid() == false.
+    enum class GLContextApi { None, Native, EGL };
+
     explicit Window(const WindowDesc& desc);
     ~Window();
 
     Window(const Window&)            = delete;
     Window& operator=(const Window&) = delete;
+
+    // false = окно/контекст не создались (нет GLES-поддержки, RDP, ANGLE DLL
+    // отсутствуют). Дальше Application не инициализируется.
+    bool IsValid() const { return m_Handle != nullptr; }
+    GLContextApi ContextApi() const { return m_ContextApi; }
+    static const char* ContextApiName(GLContextApi api);
 
     void SwapBuffers();
     bool PollEvents(); // returns false on quit
@@ -123,6 +138,7 @@ public:
 
 private:
     GLFWwindow*    m_Handle      = nullptr;
+    GLContextApi   m_ContextApi  = GLContextApi::None;
     uint32_t       m_Width       = 0;
     uint32_t       m_Height      = 0;
     bool           m_Fullscreen  = false;

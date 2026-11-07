@@ -349,6 +349,10 @@ endif()
 
 add_library(Fire2D::Engine ALIAS Fire2DEngine)
 
+# Какие GLES-провайдеры собраны (родной / ANGLE). Порядок выбора - в рантайме,
+# задаётся FIRE2D_RHI_BACKENDS (см. cmake/Fire2DRenderBackends.cmake).
+fire2d_apply_render_backends(Fire2DEngine)
+
 generate_export_header(Fire2DEngine
     BASE_NAME FIRE2D
     EXPORT_FILE_NAME ${CMAKE_CURRENT_BINARY_DIR}/include/Fire2D/Fire2DExport.h

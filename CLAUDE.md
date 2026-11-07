@@ -115,6 +115,30 @@ Toolchain: MSYS2 UCRT64 GCC 15.2 в `C:\msys64\ucrt64\bin` + Ninja.
 1. Создать `demos/MyDemo/src/Main.cpp` и `demos/MyDemo/CMakeLists.txt` (скопировать из `demos/SceneDemo/`).
 2. Добавить `add_subdirectory(demos/MyDemo)` в корневой `CMakeLists.txt`.
 
+### GL context provider (native / ANGLE)
+
+`FIRE2D_RHI_BACKENDS` - упорядоченный список провайдеров GLES-контекста:
+`gles3` (родной WGL/GLX) и `angle` (Windows: EGL → D3D11). Дефолт
+`gles3;angle`: сначала родной драйвер, при неудаче - ANGLE.
+
+```cmake
+fire2d_setup_target(MyGame)
+fire2d_add_render_runtime(TARGET MyGame)   # копирует ANGLE DLL в папку exe
+```
+
+- Копируются только DLL включённых провайдеров (native их не имеет).
+- ANGLE DLL лежат в `fire2dengine/external/angle/win64/` (README + BSD-3
+  LICENSE там же): `libEGL.dll`, `libGLESv2.dll`, `d3dcompiler_47.dll`.
+- Рантайм: `Window` пробует провайдеры по порядку (смена = terminate+init
+  GLFW: `GLFW_CONTEXT_CREATION_API` читается в `glfwInit`). В лог пишется
+  `GL context provider: native|angle` + `GL_VENDOR/GL_RENDERER/GL_VERSION`.
+- Override для тестов и диагностики: `FIRE2D_GL_PROVIDER=native|angle|angle,native`.
+- Нет контекста вообще → `Application::Run()` возвращает `false` (без
+  assert'а GLFW), в логе - actionable-текст с причиной.
+
+Детали, таблица провайдеров и разбор кейса «редактор не запускается у
+дизайнера»: `docs/RendererBackends.md`.
+
 ---
 
 ## Архитектура (слои снизу вверх)

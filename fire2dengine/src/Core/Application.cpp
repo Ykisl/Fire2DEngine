@@ -42,8 +42,8 @@ Application::Application(const WindowDesc& desc)
     // создаются позже в Run() → InitInfrastructure().
 }
 
-void Application::InitInfrastructure() {
-    if (m_InfraReady) return;
+bool Application::InitInfrastructure() {
+    if (m_InfraReady) return true;
 
     // App identity для persistentDataPath берётся из запечённых ProjectSettings
     // (company/product; дефолты DefaultCompany/App если проект их не подключил).
@@ -59,11 +59,19 @@ void Application::InitInfrastructure() {
     Platform::InitTiming();
 
     m_Window = std::make_unique<Window>(m_PendingDesc);
+    if (!m_Window->IsValid()) {
+        // Окно/контекст не создались (нет GLES-провайдера, RDP, нет ANGLE DLL).
+        // Дальше идти нельзя: любая glfw-функция с NULL-окном = assert/crash.
+        FIRE2D_ERROR("Application init aborted: window/GL context creation failed");
+        return false;
+    }
+
     m_Device = RHI::CreateDevice();
     m_Scene  = std::make_unique<Scene>();
 
     if (!m_Device->Initialize(Window::GLProcLoader())) {
-        FIRE2D_ERROR("Render device initialization failed");
+        FIRE2D_ERROR("Application init aborted: render device initialization failed");
+        return false;
     }
 
     Graphics::SetCurrentDevice(m_Device.get());
@@ -121,6 +129,7 @@ void Application::InitInfrastructure() {
     }
 
     m_InfraReady = true;
+    return true;
 }
 
 void Application::UpdateTargetInterval() {
@@ -646,13 +655,18 @@ void Application::Quit() {
 #endif
 }
 
-void Application::Run() {
+bool Application::Run() {
     // 1. Пользовательский pre-init hook видит дефолтный WindowDesc и может
     //    его переписать (settings.ini / fullscreen toggle / etc).
     OnPreInit(m_PendingDesc);
 
-    // 2. Создаём Window + RHI + Audio с финальным desc.
-    InitInfrastructure();
+    // 2. Создаём Window + RHI + Audio с финальным desc. Провал = нет GLES-
+    //    контекста/девайса: дальше Frame() работать не может, выходим чисто
+    //    (вместо assert'а GLFW на NULL-окне).
+    if (!InitInfrastructure()) {
+        FIRE2D_ERROR("Application::Run aborted (infrastructure init failed)");
+        return false;
+    }
 
     // 3. Сценовый init.
     OnInit();
@@ -676,6 +690,7 @@ void Application::Run() {
         OnShutdown();
     }
 #endif
+    return true;
 }
 
 } // namespace Fire2D

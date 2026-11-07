@@ -249,6 +249,17 @@ bool GLES3Device::Initialize(ProcLoaderFn loader) {
     }
 
     m_Initialized = true;
+    // Диагностика «чьим драйвером рисуем»: с ANGLE-фоллбэком vendor/renderer
+    // отличаются от родного драйвера, и это первое, что нужно в багрепорте.
+    {
+        auto glStr = [](GLenum name) -> std::string {
+            const auto* s = reinterpret_cast<const char*>(glGetString(name));
+            return s ? s : "";
+        };
+        FIRE2D_INFO(std::string("GL_VENDOR='")     + glStr(GL_VENDOR) +
+                    "' GL_RENDERER='"              + glStr(GL_RENDERER) +
+                    "' GL_VERSION='"               + glStr(GL_VERSION) + "'");
+    }
     FIRE2D_INFO(std::string("GLES3Device initialized (maxTexture=")
                 + std::to_string(m_MaxTextureSize)
                 + ", maxAnisotropy=" + std::to_string(m_MaxAnisotropy)
