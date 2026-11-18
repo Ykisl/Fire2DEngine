@@ -67,6 +67,7 @@ set(FIRE2D_SOURCES
     src/Audio/MidiTrack.cpp
     src/Audio/Resampler.cpp
     src/Audio/AudioStream.cpp
+    src/IO/Sound/SoundCook.cpp
     src/Audio/Spatializer/PanSpatializer.cpp
     src/Tilemap/Tileset.cpp
     src/Tilemap/Tilemap.cpp
@@ -284,6 +285,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/IO/Sound/SoundCodec.h
     include/Fire2D/IO/Sound/SoundFlags.h
     include/Fire2D/IO/Sound/SoundLoadType.h
+    include/Fire2D/IO/Sound/SoundCook.h
     include/Fire2D/IO/SpriteAtlas/FsaHeader.h
     include/Fire2D/IO/SpriteAtlas/FsaSpriteEntry.h
     include/Fire2D/Graphics/AtlasSprite.h

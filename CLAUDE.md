@@ -1947,6 +1947,21 @@ Fire2DSoundc --input <file> --output <out.fsnd>
              [--verbose]                  # размеры, сжатие, SNR QOA
 ```
 
+**Кук в памяти - `IO::CookSound`** (`Fire2D/IO/Sound/SoundCook.h`, часть движка):
+тот же конвейер без внешнего процесса - для редакторов и тулов, которые пекут сами
+(импорт ассета, экспорт уровня, превью "как в игре"). Fire2DSoundc - CLI поверх
+неё (тул собирает `SoundCook.cpp`, `Resampler.cpp` и реализацию miniaudio движка -
+одна конфигурация miniaudio, без линковки движка).
+```cpp
+IO::SoundCookOptions o;                    // поля = ключи .meta / флаги CLI
+o.load = IO::SoundLoadType::Streaming;
+o.loopStartSec = 12.48;                    // интро, дальше петля до конца
+IO::SoundCookResult r = IO::CookSound(bytes.data(), bytes.size(), o);
+if (r.ok) clip = AudioClip::FromMemory(r.fsnd.data(), r.fsnd.size());   // r.header - частота/петля
+else      FIRE2D_WARN(r.error);
+// Имена для текстовых настроек: SoundCodecName / SoundLoadTypeName, ParseSoundCodec / ParseSoundLoadType
+```
+
 ### Sprite Animation (code-only в v1)
 
 `Graphics::SpriteAnimation` - список frame'ов (sprite-имя + duration) +
@@ -4189,7 +4204,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Math**: Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, **Mathf**, **Vec2 Unity-API**
 - **AssetManager**: weak-ref кэш текстур/AudioClip/SoundFont, Assets:: глобальный доступ
 - **Физика**: Collider/CircleCollider/BoxCollider, PhysicsWorld (uniform-grid broadphase, auto cell size), `OnTrigger*`, `Raycast/RaycastAll`, `Raycast<T>/RaycastAll<T>`, `OverlapCircle/Box`, `RaycastHit::As<T>()`, `RaycastWhere` (с предикатом)
-- **Audio**: AudioEngine на miniaudio, AudioClip (Unity-style: PCM16/моно, петля, load types DecompressOnLoad/CompressedInMemory/Streaming; .fsnd или WAV/OGG/MP3/FLAC/procedural), OneShotVoice (transport loop/pause/seek, pitch, фейды, декодер сжатого клипа на голос, sinc-ресемплинг), AudioPlayParams (разброс pitch/громкости, задержка/PlayScheduled по DspTime, старт со смещения, фейд-ин, лимит экземпляров со вытеснением, кулдаун), pitch шины (slow-mo), SoundFont на TinySoundFont (live NoteOn/NoteOff, SF3), MidiTrack на TinyMidiLoader, AudioBus (шины). **Запечённый звук `.fsnd`** (Fire2DSoundc: PCM16/QOA/Vorbis-как-есть, mono/trim/resample/normalize, петля из WAV smpl / Ogg LOOPSTART; fire2d_add_assets + `.meta`). **Spatial audio** (docs/AudioSpatial.md): AudioListener + AudioSource-компонент (Unity-parity) + 2D/3D-спатиализация (equal-power пан + затухание + mono-downmix + gain-ramp, ISpatializer-seam под HRTF) + PlayClipAtPoint/StopAll + AudioHandle (управление конкретным one-shot'ом - выше Unity)
+- **Audio**: AudioEngine на miniaudio, AudioClip (Unity-style: PCM16/моно, петля, load types DecompressOnLoad/CompressedInMemory/Streaming; .fsnd или WAV/OGG/MP3/FLAC/procedural), OneShotVoice (transport loop/pause/seek, pitch, фейды, декодер сжатого клипа на голос, sinc-ресемплинг), AudioPlayParams (разброс pitch/громкости, задержка/PlayScheduled по DspTime, старт со смещения, фейд-ин, лимит экземпляров со вытеснением, кулдаун), pitch шины (slow-mo), SoundFont на TinySoundFont (live NoteOn/NoteOff, SF3), MidiTrack на TinyMidiLoader, AudioBus (шины). **Запечённый звук `.fsnd`** (Fire2DSoundc: PCM16/QOA/Vorbis-как-есть, mono/trim/resample/normalize, петля из WAV smpl / Ogg LOOPSTART; fire2d_add_assets + `.meta`; кук в памяти `IO::CookSound` - для редакторов). **Spatial audio** (docs/AudioSpatial.md): AudioListener + AudioSource-компонент (Unity-parity) + 2D/3D-спатиализация (equal-power пан + затухание + mono-downmix + gain-ramp, ISpatializer-seam под HRTF) + PlayClipAtPoint/StopAll + AudioHandle (управление конкретным one-shot'ом - выше Unity)
 - **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` - kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** - представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`). **Floor normal + maxFloorAngle**: `GetFloorNormal()/GetFloorAngle()` (настоящая нормаль опоры), `maxFloorAngle` (Godot floor_max_angle - круче лимита тело сползает). **Grid-DDA Raycast**: `Tilemap::RaycastGrid` (Amanatides-Woo, box + slope-клинья) - тайлы видны Physics::Raycast/RaycastAll через ICompositeCollider::RaycastNearest. **Ceiling/steep тайлы**: своды пещер (solid выше кромки, скольжение головой, верх свода - пол) + 63.4° slide-зоны (solid-интервалы граней через TileShape_EdgeSolidInterval - все фильтры швов category-aware). **Rigidbody2D vs tilemap**: Step narrowphase собирает пары динамических тел с composite (Circle через capsule-путь, Box/Polygon через `CollectConvexContacts` - per-tile SAT manifold с фильтром швов) - мячи катятся по склонам, ящики лежат/скользят, OnCollision* фаерятся. **One-way (jump-through) платформы**: `TileDef::oneWay` - solid только сверху (приземление/стояние авто по `oneWayRefBottom`, проход снизу/с боков, прозрачны для рейкастов); drop-through через `KinematicBody2D::DropThroughOneWay()` (таймер) + ручной `ignoreOneWay`
 - **CapsuleCollider + SweepCapsule**: vertical pill для platformer-персонажей - corner-climb, стабильное стояние на краю уступа (floor-вертикализация), sub-stepping против tunneling'а, jam-detection, ground probe (Unity isGrounded parity). KinematicBody2D авто-dispatch'ит shape → SweepCapsule/SweepAABB, единый PhysicsWorld путь (tilemap поле удалено)
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnDestroy / OnTrigger*. Рендер - **только** через Renderer-subclass и AddComponent (legacy `OnRender`/`OnPreRender` УДАЛЕНЫ из GameObject).

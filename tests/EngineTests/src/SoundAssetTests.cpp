@@ -13,6 +13,7 @@
 #include "Fire2D/Audio/OneShotVoice.h"
 #include "Fire2D/Audio/Resampler.h"
 #include "Fire2D/IO/Sound/Fsnd.h"
+#include "Fire2D/IO/Sound/SoundCook.h"
 
 #include <algorithm>
 #include <cmath>
@@ -119,6 +120,32 @@ std::vector<float> RenderAll(OneShotVoice& v, uint32_t block = 256, uint32_t max
         if (n < block) break;
     }
     return out;
+}
+
+// WAV PCM16 в памяти (вход IO::CookSound): каналы interleaved, необязательная
+// тишина по краям и петля в чанке `smpl` (End включительно).
+std::vector<uint8_t> MakeWav(const std::vector<float>& pcm, uint16_t channels, uint32_t rate,
+                             int64_t smplStart = -1, int64_t smplEnd = -1) {
+    std::vector<uint8_t> b;
+    auto u16 = [&](uint16_t v) { b.push_back(uint8_t(v)); b.push_back(uint8_t(v >> 8)); };
+    auto u32 = [&](uint32_t v) { for (int i = 0; i < 4; ++i) b.push_back(uint8_t(v >> (8 * i))); };
+    auto tag = [&](const char* t) { b.insert(b.end(), t, t + 4); };
+    const uint32_t dataBytes = static_cast<uint32_t>(pcm.size() * 2);
+    const bool     smpl      = smplStart >= 0;
+    tag("RIFF"); u32(0); tag("WAVE");
+    tag("fmt "); u32(16); u16(1); u16(channels); u32(rate); u32(rate * channels * 2);
+    u16(static_cast<uint16_t>(channels * 2)); u16(16);
+    if (smpl) {
+        tag("smpl"); u32(36 + 24);
+        for (int i = 0; i < 7; ++i) u32(0);
+        u32(1); u32(0);                                          // 1 петля, без доп. данных
+        u32(0); u32(0); u32(static_cast<uint32_t>(smplStart)); u32(static_cast<uint32_t>(smplEnd)); u32(0); u32(0);
+    }
+    tag("data"); u32(dataBytes);
+    for (float f : pcm) u16(static_cast<uint16_t>(static_cast<int16_t>(std::lrint(std::clamp(f, -1.0f, 1.0f) * 32767.0f))));
+    const uint32_t riff = static_cast<uint32_t>(b.size() - 8);
+    std::memcpy(b.data() + 4, &riff, 4);
+    return b;
 }
 
 } // namespace
@@ -432,6 +459,100 @@ void RunSoundAssetTests() {
             CHECK(ob.size() == 100000 * 2);
             CHECK_MSG(MaxDiff(oa, ob) < 1e-3, "streamed Vorbis == decompressed (PCM16 rounding)");
         }
+    }
+#endif
+
+    // ---- IO::CookSound в памяти (тот же кук, что у Fire2DSoundc) ----
+    {
+        const uint32_t rate = 22050;
+        // Стерео (оба канала - синус 0.5), по краям 0.25 с тишины.
+        const uint32_t pad = rate / 4, body = rate;   // 0.25 c + 1 c + 0.25 c
+        std::vector<float> st;
+        for (uint32_t i = 0; i < pad + body + pad; ++i) {
+            const float v = (i >= pad && i < pad + body)
+                ? 0.5f * static_cast<float>(std::sin(kTwoPi * 440.0 * i / rate)) : 0.0f;
+            st.push_back(v);
+            st.push_back(v);
+        }
+        const auto wav = MakeWav(st, 2, rate);
+
+        // Петля из опций (секунды), моно, pcm16: заголовок и AudioClip.
+        IO::SoundCookOptions o;
+        o.codec        = IO::SoundCodec::Pcm16;
+        o.mono         = true;
+        o.loopStartSec = 0.5;
+        o.loopEndSec   = 1.0;
+        auto r = IO::CookSound(wav.data(), wav.size(), o);
+        CHECK_MSG(r.ok, r.error.c_str());
+        if (r.ok) {
+            IO::FsndView v;
+            CHECK(IO::ParseFsnd(r.fsnd.data(), r.fsnd.size(), v));
+            CHECK(v.header.channels == 1 && v.header.sampleRate == rate);
+            CHECK(v.header.frameCount == pad + body + pad);
+            CHECK(v.HasLoop() && v.header.loopStart == rate / 2 && v.header.loopEnd == rate);
+            CHECK(v.header.loadType == IO::SoundLoadType::DecompressOnLoad);   // < 10 с
+            auto c = AudioClip::FromMemory(r.fsnd.data(), r.fsnd.size());
+            CHECK(c && c->channels == 1 && c->loopStart == rate / 2 && c->loopEnd == rate);
+        }
+
+        // Обрезка тишины сдвигает петлю; нормализация до -6 dBFS; qoa.
+        o = {};
+        o.trim         = true;
+        o.normalizeDb  = -6.0;
+        o.loopStartSec = 0.5;                       // кадр 11025 исходника = 5512 после обрезки
+        r = IO::CookSound(wav.data(), wav.size(), o);
+        CHECK_MSG(r.ok, r.error.c_str());
+        if (r.ok) {
+            CHECK(r.header.codec == IO::SoundCodec::Qoa && r.header.channels == 2);
+            // Начальная тишина срезана; хвост остаётся - петля идёт до конца, а
+            // обрезка в петлю не заходит.
+            CHECK_MSG(r.header.frameCount >= body + pad - 2 && r.header.frameCount <= body + pad,
+                      "trim cut the lead silence, kept the looped tail");
+            CHECK(r.header.loopStart + pad >= rate / 2 - 2 && r.header.loopStart + pad <= rate / 2 + 2);
+            CHECK(r.header.loopEnd == r.header.frameCount);
+            auto c = AudioClip::FromMemory(r.fsnd.data(), r.fsnd.size());
+            CHECK(c != nullptr);
+            if (c) {
+                float peak = 0.0f;
+                for (int16_t x : c->samples) peak = std::max(peak, std::fabs(x / 32767.0f));
+                CHECK_MSG(std::fabs(peak - 0.501f) < 0.02f, "normalized to -6 dBFS peak");
+            }
+        }
+
+        // Петля из чанка smpl исходника; noLoop её игнорирует.
+        const auto looped = MakeWav(st, 2, rate, 1000, 1999);
+        o = {};
+        r = IO::CookSound(looped.data(), looped.size(), o);
+        CHECK(r.ok && (r.header.flags & static_cast<uint16_t>(IO::SoundFlags::HasLoop)));
+        CHECK(r.header.loopStart == 1000 && r.header.loopEnd == 2000);
+        o.noLoop = true;
+        r = IO::CookSound(looped.data(), looped.size(), o);
+        CHECK(r.ok && !(r.header.flags & static_cast<uint16_t>(IO::SoundFlags::HasLoop)));
+
+        // Отказы: vorbis из wav, пустой вход, мусор.
+        o = {};
+        o.codec = IO::SoundCodec::Vorbis;
+        r = IO::CookSound(wav.data(), wav.size(), o);
+        CHECK(!r.ok && !r.error.empty());
+        CHECK(!IO::CookSound(nullptr, 0, {}).ok);
+        const std::vector<uint8_t> junk(64, 7);
+        CHECK(!IO::CookSound(junk.data(), junk.size(), {}).ok);
+
+        // Имена кодеков/загрузки - туда и обратно.
+        CHECK(IO::ParseSoundCodec("QOA") == IO::SoundCodec::Qoa);
+        CHECK(IO::ParseSoundLoadType(IO::SoundLoadTypeName(IO::SoundLoadType::Streaming)) ==
+              IO::SoundLoadType::Streaming);
+        CHECK(!IO::ParseSoundCodec("mp3"));
+    }
+#if FIRE2D_HAS_SOUND_FIXTURES
+    // Ogg как есть: CookSound побайтно = тул (фикстура StereoLoop_stream).
+    {
+        const auto ogg = ReadBytes(Src("StereoLoop.ogg"));
+        IO::SoundCookOptions o;
+        o.load = IO::SoundLoadType::Streaming;
+        const auto r = IO::CookSound(ogg.data(), ogg.size(), o);
+        CHECK_MSG(r.ok, r.error.c_str());
+        CHECK_MSG(r.fsnd == ReadBytes(Out("StereoLoop_stream.fsnd")), "in-process cook == Fire2DSoundc");
     }
 #endif
 }
