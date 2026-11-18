@@ -82,6 +82,7 @@ private:
     uint32_t      m_ReportCount = 0;
     float         m_ReportRate = 0.0f;
     uint32_t      m_BadReports = 0;
+    uint32_t      m_OutputReports = 0, m_OutputErrors = 0;
     Clock::time_point m_RateWindow{};
 };
 

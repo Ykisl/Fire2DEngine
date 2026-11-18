@@ -33,6 +33,10 @@ public:
         if (!interactable) return;
         SetIsOn(!isOn);
     }
+    void OnSubmit() override {
+        if (!interactable) return;
+        SetIsOn(!isOn);
+    }
 
     void SetIsOn(bool value) {
         if (value == isOn) return;

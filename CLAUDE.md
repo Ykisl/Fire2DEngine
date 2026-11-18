@@ -26,7 +26,9 @@ Fire2D/
 │   │   │                       # кернинг), FontBinary (.fnt v3)
 │   │   ├── Input/          # Input, Keys, Gamepad (слот), GamepadTypes, GamepadDb,
 │   │   │                   # GamepadDevice (IGamepadDevice), DualSense (триггеры),
-│   │   │                   # Drivers/DualSenseProtocol. Бэкенды/HID - src/Input/
+│   │   │                   # Drivers/DualSenseProtocol; действия: InputControl,
+│   │   │                   # InputBinding, InputAction, InputActionMap, InputRebind,
+│   │   │                   # InputPrompts. Бэкенды/HID - src/Input/
 │   │   ├── Math/           # Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, Bounds,
 │   │   │                   # Math.h (Clamp/Lerp/..), Mathf.h (Unity-style)
 │   │   ├── Physics/        # Collider, CircleCollider, BoxCollider,
@@ -72,8 +74,10 @@ Fire2D/
 │   ├── FontDemo/           # шрифты: гибридный HUD (цифры+значки из атласа монеток +
 │   │                       # звезда отдельным файлом), bitmap из листа глифов (цифры
 │   │                       # урона, имя над героем), sdf из TTF; 1 - pixel snap, 3 - 640x360
-│   └── InputDemo/          # геймпады: модель/семейство/связь, кнопки с подписями модели,
-│                           # стики, сенсоры, тачпад, hex репорта; LED/вибрация/триггеры
+│   ├── InputDemo/          # геймпады: модель/семейство/связь, кнопки с подписями модели,
+│   │                       # стики, сенсоры, тачпад, hex репорта; LED/вибрация/триггеры
+│   └── ActionsDemo/        # действия: подсказки по устройству, меню паузы с навигацией
+│                           # геймпадом, переназначение с сохранением
 ├── tests/
 │   ├── Common/TestHarness.h # CHECK/CHECK_NEAR/Suite (общий, exit-code==failures)
 │   ├── PhysicsTests/       # headless регрессия kinematic-коллизий (271 check)
@@ -2379,6 +2383,65 @@ Input::RemoveGamepadConnectionListener(id);
   стики/deadzone, тачпад, гироскоп, hex сырого репорта; клавиши 1-8 - вывод, R -
   запись репортов, V - виртуальный геймпад с клавиатуры).
 
+### Действия (Input Actions) - привязки, схемы, переназначение, подсказки
+
+Игра спрашивает **действия**, а не клавиши: одно действие привязано к
+клавиатуре, мыши и любому геймпаду сразу (Unity Input System, code-first).
+
+```cpp
+struct GameActions {                          // член сцены / объекта
+    InputActionMap map{ "Gameplay" };         // движок обновляет живые наборы сам
+    InputAction& move  = map.AddVector2("Move")
+                            .BindVector(Key::W, Key::S, Key::A, Key::D)   // составная: вверх, вниз, влево, вправо
+                            .Bind(GamepadControl::LeftStick);
+    InputAction& jump  = map.AddButton("Jump").Bind(Key::Space).Bind(GamepadButton::South);
+    InputAction& turn  = map.AddAxis("Turn").BindAxis(Key::Q, Key::E).Bind(GamepadAxis::RightX);
+    InputAction& ok    = map.AddButton("Ok").Bind(Key::Enter).Bind(GamepadControl::Confirm);  // East у Nintendo
+};
+
+velocity = actions.move.Vector() * speed;     // длина <= 1 (диагональ WASD нормирована)
+if (actions.jump.IsPressed()) Jump();         // + IsDown / IsReleased / Value / HeldTime
+if (Gamepad* pad = actions.jump.LastGamepad()) pad->SetRumble(0.3f, 0.6f, 0.1f);   // тот, кем нажали
+```
+
+- **Контролы** (`InputControl`, неявно из перечислений): `Key`, `MouseButton`,
+  `MouseControl::Delta/Scroll`, `GamepadButton`, `GamepadAxis`,
+  `GamepadControl::LeftStick/RightStick/DPad/Confirm/Cancel`. Привязки: `Bind(c, scale)`
+  (scale -1 - инверсия, чувствительность), `BindAxis(neg, pos)`, `BindVector(up, down, left, right)`.
+- **Объединение**: кнопка нажата, если нажата любая привязка; ось/вектор - привязка с
+  наибольшей величиной (клавиша сильнее слегка наклонённого стика). Защёлки: тап между
+  кадрами даёт IsPressed+IsReleased. Вторая привязка, нажатая при уже зажатой первой, - не
+  новое нажатие. `pressPoint` (0.5) - порог аналога для IsDown.
+- **Набор** (`InputActionMap`): `Enable/Disable` (выключенный - нейтральные значения; включение
+  при зажатой кнопке не даёт IsPressed), устройства `useKeyboardMouse` + `gamepadSlot`
+  (`kAnyGamepad` / `kNoGamepad` / слот - локальный мультиплеер: у игрока свой набор).
+  `CurrentScheme()` (KeyboardMouse / Gamepad - по последнему вводу, при отключении геймпада -
+  назад к клавиатуре), `CurrentGamepad()`.
+- **Подсказки**: `action.DisplayName()` по текущей схеме ("Space" <-> "Cross" / "A" / "B";
+  составные "W/A/S/D"), `BindingFor(scheme)`. `InputPrompts.h`: `ControlDisplayName(c, pad)`,
+  `KeyName(key)`, `ControlIconId(c, family, model)` - стабильные id для спрайтов иконок:
+  `keyboard/space`, `mouse/left`, `playstation/cross`, `xbox/a`, `nintendo/minus`, `xbox/dpad_up`,
+  `playstation/left_stick` (Unknown-семейство - набор xbox).
+- **Переназначение** (`InputRebind`): ждёт первое НОВОЕ нажатие устройства схемы этой привязки
+  (клавиатурной - клавиатура и мышь, геймпадной - геймпады набора) и подходящего контрола
+  (кнопки - для кнопочных и частей составных; оси/стики/крестовина - для одиночных осей и
+  векторов). `cancelKey` (Escape). Пока ждёт и в кадре поимки **все наборы молчат** (нажатие не
+  срабатывает как действие; удержанная потом кнопка не даёт IsPressed). Колбэк может удалить
+  своё переназначение.
+```cpp
+m_Rebind = std::make_unique<InputRebind>(jump, jump.BindingIndex(InputScheme::Gamepad));
+m_Rebind->onComplete = [this](InputControl c) { std::ofstream(path) << map.SaveOverrides(); };
+```
+- **Сохранение**: `SaveOverrides()` - строки `Action/binding[/part]=Control` только отличий от
+  кода (`Jump/0=Keyboard/J`, `Move/0/left=Keyboard/Left`); `LoadOverrides(text)` (кривые строки
+  пропускает, возвращает число применённых), `ResetOverrides()`. Текст контрола:
+  `Keyboard/Space`, `Mouse/Left`, `Gamepad/South`, `Gamepad/LeftStick` (стик), `Gamepad/LeftStickPress`
+  (нажатие стика), `GamepadAxis/LeftTrigger`. Привязки адресуются индексом - меняешь порядок
+  привязок в коде, старые сохранения применятся не туда.
+- Кадр: `detail::UpdateGamepads` -> `detail::UpdateActions` (переназначения, потом наборы) -> OnUpdate.
+- Демо: `demos/ActionsDemo` (подсказки переключаются с устройством, пауза с навигацией меню,
+  экран переназначения с сохранением в persistentDataPath/controls.cfg).
+
 ---
 
 ## Graphics - низкоуровневое
@@ -3917,6 +3980,27 @@ state-machine (Normal/Hover/Pressed/Disabled) и автоматическим co
 **Button** (UI/Button.h) - `Selectable + std::function<void()> onClick`. В
 UiDemo есть кнопка "Reset scaler" - пример полного цикла.
 
+**Навигация с геймпада и клавиатуры** (Unity StandaloneInputModule). У EventSystem
+свой набор действий "UI" (`es->Actions()`): Navigate (стрелки, крестовина, левый стик),
+Submit (Enter, Confirm), Cancel (Escape, Cancel) - переназначаются как любые действия.
+```cpp
+es->SetSelected(resumeButton);          // что выбрано при открытии меню
+es->firstSelected = resumeButton;       // или: выбрать первым движением / Submit
+es->onCancel = [] { CloseMenu(); };     // "назад"
+es->moveRepeatDelay = 0.4f; es->moveRepeatRate = 0.1f;   // удержание повторяет шаг
+es->Move(MoveDirection::Down); es->Submit(); es->Cancel();  // то же программно
+```
+- Сосед: `Selectable::navigation` (`UI/Navigation.h`): `Automatic` (ближайший по
+  направлению в том же Canvas, оценка Unity dot/dist^2), `Horizontal`/`Vertical`,
+  `Explicit` (`selectOnUp/Down/Left/Right`), `None`. `FindSelectableOnUp()` и т.п.,
+  `Selectable::AllSelectables()`. Неактивные и `interactable=false` пропускаются.
+- События выбранному: `OnSubmit()` (Button - onClick, Toggle - переключить), `OnMove(dir)`
+  (Slider / Scrollbar вдоль своей оси меняют значение на `navigationStep` и съедают
+  шаг, поперёк - выделение уходит), `OnCancel()`.
+- Выделение видно: `selectedColor` по умолчанию = hoverColor (раньше = normal).
+- Ничего не выбрано -> первое движение / Submit выбирает `firstSelected` или верхний
+  левый Selectable сцены.
+
 ### Scene helpers
 
 - `scene.FindObjectsOfType<T>()` - Unity-style, dynamic_cast по всем m_Objects
@@ -3933,7 +4017,7 @@ UiDemo есть кнопка "Reset scaler" - пример полного цик
 - Нет CanvasScaler в режиме `Constant Physical Size` (DPI-based, для mobile)
 - Text: нет word-wrap, нет underline/strikethrough, нет inline `<sprite>` (иконки -
   цветными глифами листа шрифта, см. "Шрифты и текст")
-- EventSystem обрабатывает только мышь (touch + gamepad - TBD)
+- EventSystem: мышь + навигация клавиатурой/геймпадом; touch - TBD
 
 ---
 
@@ -4049,7 +4133,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - GLFW + OpenGL ES 3.0 / WebGL2
 - RHI: Buffer, Texture, Shader, Pipeline (GLES3)
 - Graphics: BaseCamera, Texture, Shader, Material, Mesh, SpriteBatch, Primitives
-- Input: клавиатура, мышь, геймпад (до 4)
+- Input: клавиатура, мышь, геймпады (см. ниже)
 - **Компонентная система**: Component с OnAttach/OnStart/OnFixedUpdate/OnUpdate/OnLateUpdate (per-component lifecycle, как у GameObject), SpriteRenderer, Camera
 - **SpriteRenderer.material (Unity-style кастом-материал на спрайте)**: `sr->material` (shared_ptr<Material>, default null → встроенный Sprite-шейдер, поведение не меняется). SpriteBatch уважает как flush-key (texture + occluder + material) - спрайт с кастом-материалом = отдельный draw call. Стандартный sprite vertex-layout (pos/uv/color), движковые built-in'ы (u_ViewProj/u_Time/...) + текстура спрайта в `_MainTex` (engine-driven каждый кадр); `a_Pos` = world-позиция (батч строит world-space quad'ы, 2D fast-path) - VS прокидывает варьингом для world.y-эффектов. premul-override применяется только к built-in пути (кастом сам рулит blend). Material::SetPostFxOccluder тоже метит спрайт occluder'ом (унифицировано с Mesh). Демо: `demos/SpriteMaterialDemo` (SpriteWave.shader)
 - **Scene как сущность**: OnLoad/OnUnload, `Application::LoadScene(unique_ptr)` (фон экрана - на камере: `Camera::backgroundColor`, не на Scene)
@@ -4064,6 +4148,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий
 - **Input latch**: `IsKeyPressed/Released` через event-latch (не state-diff) - не теряет fast-tap на низком FPS
 - **Геймпады (этапы 1-2)**: слоты `Gamepad` (8, постоянные объекты, возврат в свой слот), позиционные кнопки + подписи по модели, семейство/модель/связь/бэкенд, deadzone, защёлки, гироскоп/акселерометр (+ `GyroDelta` интеграл), тачпад, батарея, вибрация с длительностью, лайтбар, индикатор игрока, события подключения, `ConnectVirtualGamepad`. Бэкенды: свои HID-драйверы (Windows: SetupAPI/hid.dll/CM_Register_Notification; **DualSense/Edge** USB+BT с калибровкой, CRC, адаптивными триггерами, светодиодом Mute), XInput (динамически), GLFW (остальное). Демо InputDemo
+- **Действия (Input Actions)**: `InputActionMap` / `InputAction` (Button / Axis / Vector2), привязки к любым устройствам (одиночные, оси A/D, векторы WASD), объединение по наибольшей величине, защёлки, Enable/Disable, устройства набора (локальный мультиплеер), текущая схема + подсказки (`DisplayName`, `ControlDisplayName`, `ControlIconId`), переназначение `InputRebind` (наборы молчат, пока ждёт), сохранение `Save/LoadOverrides`. Навигация UI с геймпада/клавиатуры: EventSystem (Navigate/Submit/Cancel, повтор при удержании), `Selectable::navigation` + `FindSelectable`, OnSubmit/OnMove/OnCancel (Button, Toggle, Slider, Scrollbar). Демо ActionsDemo
 - **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) - `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_View/u_Projection/u_InvViewProj/u_CameraPos/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы. **Binary v9** (`kShaderBinaryVersion`): добавление `u_InvViewProj` (EngineConstants 288→352)
 - **Post-processing (game-level fullscreen)**: `Graphics::PostProcessStack` (ping-pong RT A/B + temp-пул + scheduling) + `Application::AddPostEffect(mat)` → `MaterialEffect*` / `PostProcess()` / `ClearPostEffects()`. `PostEffect` база (multi-pass через `PostProcessContext::AcquireTemp/Blit`, `source()/sceneColor()/destination()`). Активные эффекты форсят scene→RT независимо от linear-toggle; интермедиаты RGBA16F (linear, нет banding) / RGBA8_SRGB fallback (device probe `SupportsColorRenderableFloat`) / RGBA8 (gamma); единый OETF на present (из `isLinear`). Built-in `u_InvViewProj` (screen→world) + `BaseCamera::InverseViewProjection()`. Пост-шейдеры: passthrough VS + `PostFx.hlsli` (`PostUvToWorld`). Auto-clear стека при смене сцены. **Occluder mask**: per-draw флаг (`SpriteRenderer/Sprite::excludeFromPostFx`, `Material::SetPostFxOccluder`, low-level `Graphics::OccluderStencilWrite()`) исключает помеченные draw'ы из эффекта - пишут stencil-бит в scene-проходе (fixed-function, любой шейдер/layout без правок), движок резолвит в R8 (`PostFxMask`, shared depth-stencil RB) и биндит пост-шейдерам как `_PostFxMask` (дефолт "black" = эффект везде; bind по имени - no-op для шейдеров без него; ABI не менялся). Решает "вода поверх блоков" + рефракцию-фона + тинт игрока одной фичей. Демо: WaterDemo (headline; M = A/B mask), PostFxDemo (мигрирован). См. секцию "Post-processing" выше
 - **UI**: `Canvas` (GameObject + CanvasScaler: ConstantPixelSize, ScaleWithScreenSize × {MatchWidthOrHeight log-blend, Expand, Shrink}), `RectTransform` (Unity-style anchors/pivot/sizeDelta/anchoredPosition), `Math::ITransform` интерфейс. `Graphic` базовый Component + `GraphicContext` (Canvas не знает про конкретные UI-элементы). `Image` (texture + color + uvRect). `Text` (UTF-8, multi-line, rich-text парсер). Resize-aware каждый кадр. Демо `demos/UiDemo/`
@@ -4079,9 +4164,9 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Rigidbody + collision response** (пока только триггеры, нет физ-отклика)
 - Layer masks / collision matrix
 - Raycast broadphase для ОБЫЧНЫХ колайдеров - Raycast/RaycastAll по ним всё ещё O(N) (тайлы уже grid-DDA)
-- UI Phase 4: Layout Groups (Horizontal/Vertical/Grid), Slider/Toggle/Scrollbar/Dropdown, World-Space Canvas, sprite атлас для UI, `Canvas::sortOrder` в рендере, word-wrap, `<u>`/`<s>`/`<sprite>` теги, touch/gamepad input в EventSystem
+- UI Phase 4: Layout Groups (Horizontal/Vertical/Grid), Slider/Toggle/Scrollbar/Dropdown, World-Space Canvas, sprite атлас для UI, `Canvas::sortOrder` в рендере, word-wrap, `<u>`/`<s>`/`<sprite>` теги, touch в EventSystem
 - Tween / Animation
-- Input actions (этап 4: биндинги, схемы, ребинд, иконки подсказок), драйверы DS4 / Switch Pro / Joy-Con (этап 3), Linux hidraw / macOS IOKit / Switch libnx, web Gamepad API (сенсоры/вибрация)
+- Input: драйверы DS4 / Switch Pro / Joy-Con (этап 3), Linux hidraw / macOS IOKit / Switch libnx, web Gamepad API (сенсоры/вибрация), ввод текста / захват курсора, touch в EventSystem
 - Частицы как компонент (ParticleSystem)
 - `Scene::LoadFromFile` - парсер JSON/binary (сейчас заглушка)
 - Box2D (когда нужна полная физика)

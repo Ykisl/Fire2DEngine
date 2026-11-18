@@ -68,7 +68,7 @@ bool HidGamepadDevice::LastRawReport(std::vector<uint8_t>& out) const {
 
 GamepadDeviceStats HidGamepadDevice::Stats() const {
     std::lock_guard lock(m_Mutex);
-    return { m_ReportRate, m_BadReports };
+    return { m_ReportRate, m_BadReports, m_OutputReports, m_OutputErrors };
 }
 
 void HidGamepadDevice::FlushOutput(Device& dev, bool force) {
@@ -83,7 +83,14 @@ void HidGamepadDevice::FlushOutput(Device& dev, bool force) {
     }
     uint8_t report[256];
     const size_t n = m_Driver->BuildOutput(out, report, sizeof report);
-    if (n > 0 && dev.CanWrite()) dev.Write(report, n);
+    if (n > 0 && dev.CanWrite()) {
+        const bool ok = dev.Write(report, n);
+        std::lock_guard lock(m_Mutex);
+        ++m_OutputReports;
+        if (!ok && m_OutputErrors++ == 0)
+            FIRE2D_WARN("Gamepad HID: output report rejected by " + m_Info.name +
+                        " (rumble / lights / triggers may not work)");
+    }
     m_LastWrite = now;
 }
 

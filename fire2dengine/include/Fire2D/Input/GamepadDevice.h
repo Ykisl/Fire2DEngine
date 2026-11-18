@@ -62,6 +62,8 @@ struct GamepadOutput {
 struct GamepadDeviceStats {
     float    reportsPerSecond = 0.0f;   // частота входных репортов (HID)
     uint32_t badReports       = 0;      // отброшенные (CRC и т.п.)
+    uint32_t outputReports    = 0;      // отправленные выходные репорты (вибрация, LED, триггеры)
+    uint32_t outputErrors     = 0;      // из них не принятые устройством
 };
 
 class FIRE2D_EXPORT IGamepadDevice {

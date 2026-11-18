@@ -432,6 +432,7 @@ void Application::Frame() {
     }
     // Геймпады - после событий окна (GLFW узнаёт о подключениях в PollEvents).
     Input::detail::UpdateGamepads(dt);
+    Input::detail::UpdateActions(dt);
 
     // Tween advance - раньше Scene::Update, чтобы tweened-значения
     // (position/color/etc) были актуальны на момент пользовательских OnUpdate.

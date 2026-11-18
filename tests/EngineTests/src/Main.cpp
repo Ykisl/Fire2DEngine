@@ -59,6 +59,7 @@ int main(int, char**) {
     RunAtlasCookTests();
     RunFontCookTests();
     RunGamepadTests();
+    RunInputActionTests();
 
     std::printf("\n%s: %d/%d checks passed, %d failed\n",
                 Test::g_Failures ? "RESULT" : "ALL PASS",

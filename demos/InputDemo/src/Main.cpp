@@ -17,8 +17,8 @@
 //   V - виртуальный геймпад с клавиатуры (WASD, IJKL, Q/E, Z/C, стрелки, Enter, Backspace)
 //   Tab - следующий геймпад     P - скриншот
 //
-// FIRE2D_INPUTDEMO_SHOT=<file.png> - подключить анимированный виртуальный
-// геймпад, снять кадр и выйти (проверка вёрстки без железа).
+// FIRE2D_INPUTDEMO_SHOT=<file.png> - снять кадр и выйти (если за секунду не
+// подключился настоящий геймпад - анимированный виртуальный: вёрстка без железа).
 
 #include <Fire2D/Fire2D.h>
 #include <Fire2D/IO/Image/PngEncode.h>
@@ -252,10 +252,6 @@ public:
             if (m_Log.size() > 5) m_Log.pop_front();
         });
 
-        if (!m_ShotPath.empty()) {
-            m_Virtual = std::make_shared<KeyboardPad>(true);
-            ConnectVirtualGamepad(m_Virtual);
-        }
     }
 
     void OnDestroy() override {
@@ -279,7 +275,16 @@ public:
         DrawPad(*pad);
         UpdatePanels(*pad);
 
-        if (!m_ShotPath.empty() && ++m_Frames == 30) TakeShot(m_ShotPath, true);
+        // Режим скриншота: настоящему геймпаду - время на подключение (HID
+        // инициализируется в своём потоке); нет его - анимированный виртуальный.
+        if (!m_ShotPath.empty()) {
+            ++m_Frames;
+            if (m_Frames == 60 && GamepadCount() == 0) {
+                m_Virtual = std::make_shared<KeyboardPad>(true);
+                ConnectVirtualGamepad(m_Virtual);
+            }
+            if (m_Frames == 120) TakeShot(m_ShotPath, true);
+        }
     }
 
 private:
@@ -484,11 +489,11 @@ private:
         const GamepadDeviceStats st = pad.Stats();
         m_Info->text = Format(
             "%s\nFamily: %s   Model: %s\nConnection: %s   Backend: %s\nVID:PID %04x:%04x   Slot %d\n"
-            "Battery: %s\nReports: %.0f Hz   bad: %u\nConfirm: %s   Cancel: %s",
+            "Battery: %s\nReports: %.0f Hz   bad: %u   out: %u (errors %u)\nConfirm: %s   Cancel: %s",
             in.name.c_str(), GamepadDb::FamilyName(in.family), GamepadDb::ModelName(in.model),
             GamepadDb::ConnectionName(in.connection), GamepadDb::BackendName(in.backend),
             in.vendorId, in.productId, pad.Slot(), BatteryText(pad.Battery()).c_str(),
-            st.reportsPerSecond, st.badReports, pad.ButtonName(pad.ConfirmButton()),
+            st.reportsPerSecond, st.badReports, st.outputReports, st.outputErrors, pad.ButtonName(pad.ConfirmButton()),
             pad.ButtonName(pad.CancelButton()));
         m_Info->text += "\n" + FeatureText(in);
 

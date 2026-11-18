@@ -52,6 +52,23 @@ void Slider::OnAttach() {
     m_LastEmittedValue = value;
 }
 
+// Стрелки / крестовина вдоль слайдера двигают значение, поперёк - выделение.
+bool Slider::OnMove(MoveDirection dir) {
+    if (!interactable) return false;
+    int sign = 0;
+    if (IsHorizontal(direction)) sign = dir == MoveDirection::Right ? 1 : dir == MoveDirection::Left ? -1 : 0;
+    else                         sign = dir == MoveDirection::Up    ? 1 : dir == MoveDirection::Down ? -1 : 0;
+    if (sign == 0) return false;
+    if (IsReversed(direction)) sign = -sign;
+    const float step = navigationStep > 0.0f ? navigationStep
+                     : wholeNumbers ? 1.0f : std::fabs(maxValue - minValue) * 0.1f;
+    float v = value + float(sign) * step;
+    if (wholeNumbers) v = std::round(v);
+    value = ClampValue(v, minValue, maxValue);
+    EmitIfChanged();
+    return true;
+}
+
 void Slider::OnPointerDown() {
     Selectable::OnPointerDown();
     if (!interactable) return;

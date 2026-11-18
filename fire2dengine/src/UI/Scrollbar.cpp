@@ -29,6 +29,18 @@ Math::Vec2 ScreenToCanvasViaAncestor(GameObject* go, Math::Vec2 mouseScreen) {
 
 } // namespace
 
+bool Scrollbar::OnMove(MoveDirection dir) {
+    if (!interactable) return false;
+    int sign = 0;
+    if (IsHorizontal(direction)) sign = dir == MoveDirection::Right ? 1 : dir == MoveDirection::Left ? -1 : 0;
+    else                         sign = dir == MoveDirection::Up    ? 1 : dir == MoveDirection::Down ? -1 : 0;
+    if (sign == 0) return false;
+    if (IsReversed(direction)) sign = -sign;
+    value = Math::Clamp(value + float(sign) * navigationStep, 0.0f, 1.0f);
+    EmitIfChanged();
+    return true;
+}
+
 void Scrollbar::OnAttach() {
     m_LastEmittedValue = value;
 }

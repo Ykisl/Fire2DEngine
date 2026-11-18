@@ -62,6 +62,8 @@ namespace detail {
     FIRE2D_EXPORT void InitGamepads();
     FIRE2D_EXPORT void ShutdownGamepads();
     FIRE2D_EXPORT void UpdateGamepads(float dt);
+    // Наборы действий и переназначения (после геймпадов, до OnUpdate).
+    FIRE2D_EXPORT void UpdateActions(float dt);
 }
 
 } // namespace Fire2D::Input

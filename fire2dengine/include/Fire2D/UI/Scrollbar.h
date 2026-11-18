@@ -27,6 +27,7 @@ public:
 
     Direction      direction = Direction::LeftToRight;
     float          value     = 0.0f; // 0..1
+    float          navigationStep = 0.1f; // шаг стрелками / крестовиной
     float          size      = 0.2f; // 0..1, размер thumb в долях track'а
 
     RectTransform* handleRect = nullptr;
@@ -34,6 +35,7 @@ public:
     std::function<void(float)> onValueChanged;
 
     void OnPointerDown() override;
+    bool OnMove(MoveDirection dir) override;
     void OnUpdate(float dt) override;
     void OnLateUpdate(float dt) override;
     void OnAttach() override;

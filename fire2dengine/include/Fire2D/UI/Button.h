@@ -24,6 +24,10 @@ public:
     void OnPointerClick() override {
         if (interactable && onClick) onClick();
     }
+    // Enter / Confirm на выбранной кнопке - то же, что клик.
+    void OnSubmit() override {
+        if (interactable && onClick) onClick();
+    }
 };
 
 } // namespace Fire2D

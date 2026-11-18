@@ -39,6 +39,13 @@ set(FIRE2D_SOURCES
     src/Input/Gamepad.cpp
     src/Input/GamepadDb.cpp
     src/Input/GamepadManager.cpp
+    src/Input/ActionRegistry.cpp
+    src/Input/ControlReader.cpp
+    src/Input/InputAction.cpp
+    src/Input/InputActionMap.cpp
+    src/Input/InputControl.cpp
+    src/Input/InputPrompts.cpp
+    src/Input/InputRebind.cpp
     src/Input/Drivers/DualSenseProtocol.cpp
     src/Input/Drivers/DualSenseDriver.cpp
     src/Input/Hid/HidGamepadDevice.cpp
@@ -183,6 +190,13 @@ set(FIRE2D_HEADERS
     include/Fire2D/Input/GamepadDevice.h
     include/Fire2D/Input/GamepadTypes.h
     include/Fire2D/Input/Input.h
+    include/Fire2D/Input/InputAction.h
+    include/Fire2D/Input/InputActionMap.h
+    include/Fire2D/Input/InputBinding.h
+    include/Fire2D/Input/InputControl.h
+    include/Fire2D/Input/InputDeviceKind.h
+    include/Fire2D/Input/InputPrompts.h
+    include/Fire2D/Input/InputRebind.h
     include/Fire2D/Input/Keys.h
     include/Fire2D/Math/Math.h
     include/Fire2D/Math/Mathf.h

@@ -40,6 +40,9 @@ public:
     float          maxValue  = 1.0f;
     float          value     = 0.0f;
     bool           wholeNumbers = false; // округлять до int
+    // Шаг при навигации стрелками / крестовиной вдоль слайдера; 0 - 1/10
+    // диапазона (1 при wholeNumbers).
+    float          navigationStep = 0.0f;
 
     RectTransform* handleRect = nullptr; // child RT, его anchoredPosition меняем
 
@@ -50,6 +53,7 @@ public:
     void  SetNormalizedValue(float t);
 
     void OnPointerDown() override;
+    bool OnMove(MoveDirection dir) override;
     void OnUpdate(float dt) override;
     void OnLateUpdate(float dt) override; // обновляет позицию handle'а
     void OnAttach() override;
