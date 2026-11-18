@@ -585,6 +585,33 @@ void TestSlots() {
     const int disc = disconnects;
     Step();
     CHECK(disconnects == disc);                   // слушатель снят
+
+    // Выход из игры: геймпад уходит в вид подключения - игра красила лайтбар,
+    // гасила индикатор, жужжала, зажала триггер, а остаться должно "как было".
+    suite.emplace("Gamepad slots: shutdown releases outputs");
+    auto s = std::make_shared<FakePad>("pad-s", GamepadModel::DualSense);
+    Gamepad* ps = ConnectVirtualGamepad(s);
+    CHECK(ps != nullptr);
+    if (ps) {
+        const int slotS = ps->Slot();
+        GamepadOutput def;
+        def.hasPlayerLeds = true;
+        def.playerLeds = GamepadDb::PlayerLedPattern(GamepadModel::DualSense, slotS);
+        def.hasLight = true;
+        GamepadDb::PlayerLightColor(slotS, def.lightR, def.lightG, def.lightB);
+        CHECK(s->output == def);                  // при подключении - тот же вид
+        ps->SetLightColor(Color{ 1.0f, 0.4f, 0.0f, 1.0f });
+        ps->SetPlayerLeds(0x04);
+        ps->SetRumble(1.0f, 1.0f, 5.0f);
+        if (DualSenseControls* sds = ps->DualSense()) {
+            sds->SetRightTriggerEffect(TriggerEffect::Weapon(3, 6, 8));
+            sds->SetMicLed(MicLed::Pulse);
+        }
+        CHECK(!(s->output == def));
+        detail::ShutdownGamepads();
+        CHECK(s->output == def);                  // цвет и индикатор слота, всё остальное выключено
+        CHECK(!ps->IsConnected());
+    }
 }
 
 } // namespace

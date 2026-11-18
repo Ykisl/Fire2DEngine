@@ -112,6 +112,9 @@ private:
     void Update(float dt);                    // кадр: снимок устройства + защёлки
     void ClearFrameFlags();
     void PushOutput();
+    // Вывод "как при подключении": без вибрации, триггеры свободны, Mute
+    // погашен, индикатор и лайтбар - по номеру слота. Подключение и выход из игры.
+    void ResetOutputToDefaults();
     bool HadActivity() const { return m_Activity; }
 
     int                             m_Slot;

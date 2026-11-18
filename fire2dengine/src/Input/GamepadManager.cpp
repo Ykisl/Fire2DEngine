@@ -45,13 +45,13 @@ void GamepadManager::Init() {
 }
 
 void GamepadManager::Shutdown() {
-    // Отпустить железо в нейтральное состояние: вибрация и эффекты триггеров
-    // переживают выход из игры, если их не сбросить.
+    // Отпустить железо в нейтральное состояние - вид подключения: вибрация,
+    // эффекты триггеров, лайтбар и индикатор игрока переживают выход из игры,
+    // если их не сбросить (DualSense держал цвет игры до выключения). Последний
+    // репорт поток HID отправляет принудительно при остановке.
     for (auto& pad : m_Pads) {
         if (!pad->IsConnected()) continue;
-        pad->m_Output.rumbleLow = pad->m_Output.rumbleHigh = 0.0f;
-        pad->m_Output.leftTrigger = pad->m_Output.rightTrigger = kTriggerEffectOff;
-        pad->m_Output.micLed = MicLed::Off;
+        pad->ResetOutputToDefaults();
         pad->PushOutput();
         pad->Detach();
         pad->m_DisconnectedThisFrame = false;

@@ -224,8 +224,12 @@ void Gamepad::Attach(std::shared_ptr<IGamepadDevice> device) {
     m_GyroDelta = {};
     m_ConnectedThisFrame = true;
 
-    // Новое устройство получает чистый выход: без вибрации, триггеры свободны,
-    // индикатор и лайтбар - по номеру слота (как консоль). Игра перекрывает.
+    // Новое устройство получает чистый выход (как консоль). Игра перекрывает.
+    ResetOutputToDefaults();
+    m_Device->SetOutput(m_Output);
+}
+
+void Gamepad::ResetOutputToDefaults() {
     m_Output = {};
     m_RumbleTimer = 0.0f;
     if (m_Info.Has(GamepadFeature::PlayerLeds)) {
@@ -236,7 +240,6 @@ void Gamepad::Attach(std::shared_ptr<IGamepadDevice> device) {
         m_Output.hasLight = true;
         GamepadDb::PlayerLightColor(m_Slot, m_Output.lightR, m_Output.lightG, m_Output.lightB);
     }
-    m_Device->SetOutput(m_Output);
 }
 
 void Gamepad::Detach() {

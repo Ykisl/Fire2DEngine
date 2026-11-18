@@ -151,7 +151,8 @@ Application::~Application() {
     // Run() уже позвал OnShutdown при выходе из цикла; из деструктора виртуальный
     // вызов дошёл бы только до базового (пустого) OnShutdown.
     if (m_InfraReady && !m_ShutdownCalled) OnShutdown();
-    // Вибрация и эффекты триггеров сбрасываются, потоки устройств останавливаются.
+    // Вывод геймпадов - к виду подключения (вибрация, триггеры, лайтбар,
+    // индикатор), потоки устройств останавливаются.
     if (m_InfraReady) Input::detail::ShutdownGamepads();
     Animation::TweenManager::Instance().KillAll();
     if (m_Scene) m_Scene->Clear();
