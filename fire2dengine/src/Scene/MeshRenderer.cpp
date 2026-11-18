@@ -27,20 +27,22 @@ int MeshRenderer::RenderQueue() const {
     return Renderer::RenderQueue();
 }
 
-Math::Bounds MeshRenderer::Bounds() const {
-    if (!gameObject) return {};
-    const auto& t = gameObject->transform;
-    if (!mesh) return Math::Bounds(t.position(), { 0.0f, 0.0f, 0.0f });
-    const Math::Mat4 model = Math::Mat4::Translation(t.position())
-                           * t.rotation().ToMat4()
-                           * Math::Mat4::Scale(t.scale());
-    return mesh->GetBounds().Transformed(model);
+Math::Mat4 MeshRenderer::ModelMatrix(float alpha) const {
+    // model = T * R * S (column-major: применяется как T*(R*(S*vert))). T/R/S
+    // берутся world-эвалюированными (как в SpriteBatch); для иерархии с parent-
+    // rotation + non-uniform child-scale TRS-декомпозиция не воспроизводит точную
+    // накопленную матрицу - но это существующая конвенция движка, и для root/
+    // props (доминирующий MeshRenderer-кейс) точно.
+    return Math::Mat4::Translation(gameObject->RenderPosition(alpha))
+         * gameObject->RenderRotation(alpha).ToMat4()
+         * Math::Mat4::Scale(gameObject->transform.scale());
 }
 
-Math::Rect MeshRenderer::WorldBounds() const {
-    const Math::Bounds b = Bounds();
-    const Math::Vec3 mn = b.Min(), sz = b.Size();
-    return Math::Rect{ mn.x, mn.y, sz.x, sz.y };
+Math::Bounds MeshRenderer::Bounds() const {
+    if (!gameObject) return {};
+    const float alpha = Graphics::RenderAlpha();
+    if (!mesh) return Math::Bounds(gameObject->RenderPosition(alpha), { 0.0f, 0.0f, 0.0f });
+    return mesh->GetBounds().Transformed(ModelMatrix(alpha));
 }
 
 void MeshRenderer::Render(Graphics::RenderContext& ctx) {
@@ -52,15 +54,7 @@ void MeshRenderer::Render(Graphics::RenderContext& ctx) {
     // Per-draw MODEL matrix (Unity MeshRenderer): TRS объекта. Шейдер меша
     // (built-in Mesh/SimpleLit / кастомный) умножает позицию на u_Model.
     // Сбрасываем в identity после, чтобы не утекло в последующие батчи/меши.
-    // model = T * R * S (column-major: применяется как T*(R*(S*vert))). T/R/S
-    // берутся world-эвалюированными (как в SpriteBatch); для иерархии с parent-
-    // rotation + non-uniform child-scale TRS-декомпозиция не воспроизводит точную
-    // накопленную матрицу - но это существующая конвенция движка, и для root/
-    // props (доминирующий MeshRenderer-кейс) точно.
-    const Math::Mat4 model =
-        Math::Mat4::Translation(gameObject->RenderPosition(ctx.renderAlpha))
-        * gameObject->RenderRotation(ctx.renderAlpha).ToMat4()
-        * Math::Mat4::Scale(gameObject->transform.scale());
+    const Math::Mat4 model = ModelMatrix(ctx.renderAlpha);
     Graphics::SetModelMatrix(model);
 
     const uint32_t subMeshes = mesh->SubMeshCount();

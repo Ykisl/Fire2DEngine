@@ -36,7 +36,7 @@ namespace {
 class SrgbRenderer : public Renderer {
 public:
     SrgbScene* owner = nullptr;
-    Math::Rect WorldBounds() const override { return Math::Rect{}; }
+    std::optional<Math::Bounds> WorldBounds() const override { return std::nullopt; }
     void Render(Graphics::RenderContext& ctx) override;
 };
 } // namespace

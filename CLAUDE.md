@@ -677,6 +677,8 @@ cam->transparencySortAxis = { 0, 1 };     // top-down RPG (CustomAxis): высо
 
 Vec2 world = cam->ScreenToWorld(Input::MousePosition());   // 2D-плоскостная сокращёнка
 Rect bounds = cam->VisibleWorldBounds();
+Math::Frustum f = cam->ViewFrustum();     // пирамида видимости (любая проекция): f.Intersects(bounds)
+cam->frustumCulling = true;               // дефолт: рендереры вне кадра не рисуются (см. Frustum culling)
 
 // Vec3-версии (Unity ScreenToWorldPoint / WorldToScreenPoint) - полный 3D,
 // работают в ortho И perspective; z = ДИСТАНЦИЯ от камеры в мировых единицах
@@ -2235,6 +2237,10 @@ Vec2::Zero()  Vec2::One()  Vec2::Up()  Vec2::Down()  Vec2::Left()  Vec2::Right()
 - `Vec3/4`, `Mat3/4`, `Quat` - как раньше
 - `Transform2D` - структура (position/rotation/scale). Используется низкоуровневыми API; `GameObject` использует обёртку `Transform` с иерархией.
 - `Rect` - (x, y, width, height), Y-вверх. `.Left()/.Right()/.Bottom()/.Top()/.Center()/.Size()/.Contains/.Intersects`
+- `Bounds` (Unity Bounds) - 3D AABB: центр + `extents`, `FromMinMax`, `Encapsulate`, `Contains`, `Intersects`, `Transformed(Mat4)`
+- `Plane` - `Dot(normal, p) + distance`, `SignedDistance`, `Normalized`, `FromPointNormal`
+- `Frustum` - 6 плоскостей внутрь из ViewProjection (`FromMatrix(vp, clipDepthZeroToOne)` -
+  конвенция глубины та же, что у проекции), `Contains(p)`, `Intersects(Bounds)`
 
 ---
 
@@ -2648,7 +2654,7 @@ bucket -> painter-sort + depth-test-on/write-off = прежний визуал.
 ### Renderer / RenderContext (Unity-style базовый рендерер)
 - **`Renderer : Component`** (`Scene/Renderer.h`) - база с `sortingLayer`/
   `sortingOrder`/`enabled`/`material`(sharedMaterial), `RenderQueue()`,
-  `WorldBounds()` (cull-хук отложен в v1), `Render(RenderContext&)`. Наследники:
+  `WorldBounds()` (границы для отсечения, см. ниже), `Render(RenderContext&)`. Наследники:
   `SpriteRenderer`, `LineRenderer`, `MeshRenderer`, `ShapeRenderer`,
   `TilemapRenderer`, + внутренние `CanvasRenderer` (UI overlay q4000) и
   `ParticleSystemRenderer` (auto-добавляется ParticleSystem'ом). **sortingLayer/
@@ -2668,6 +2674,39 @@ bucket -> painter-sort + depth-test-on/write-off = прежний визуал.
   Renderer-subclass + AddComponent. Никакого legacy direct-draw пути.
   `Application::OnRender` - отдельный инфра-оверлей (ImGui/debug HUD на уровне
   приложения), остаётся.
+
+### Frustum culling (отсечение по пирамиде видимости)
+
+`Scene::Render` для каждой камеры не рисует рендереры, чей `WorldBounds()` целиком
+вне `cam->ViewFrustum()`. Работает для ortho и perspective, с поворотом камеры и
+`projectionOverride`; камеры с `targetTexture` отсекают своей пирамидой.
+
+```cpp
+// Контракт Renderer (Unity Renderer.bounds): мировой AABB ТОГО, ЧТО РИСУЕТ Render.
+std::optional<Math::Bounds> WorldBounds() const override;
+//   - поза отрисовки (RenderPosition/RenderRotation при Graphics::RenderAlpha()),
+//     толщина/miter-углы линий - что не в боксе, пропадёт у края экрана;
+//   - плоская геометрия - нулевая толщина по оси; нет геометрии - бокс-точка;
+//   - std::nullopt - границ нет, НЕ отсекается (UI-оверлей, immediate-mode,
+//     геометрия от камеры).
+cam->frustumCulling = false;                 // рисовать всё (A/B, своя проекция); дефолт true
+const RenderStats& st = scene.LastRenderStats();   // st.rendered / st.frustumCulled
+```
+- Встроенные: Sprite - те же углы, что у батча (`Graphics::ComputeSpriteCorners`,
+  2D / 3D / legacy perspectiveStrength); Line/Shape - тесселированные точки +
+  `Graphics::LineStrokeOutset` (miter до miterLimit полутолщин), z = 0; Text - глифы
+  с поворотом и курсивом (SDF в z = 0); Mesh - `Bounds()`; Tilemap - занятые чанки,
+  z = 0. `nullopt`: ParticleSystem, Canvas, TextRenderer с пиксельным шрифтом и
+  `pixelSnap` (его масштаб выбирает камера).
+- Без камеры (headless) или `frustumCulling = false` - рисуется всё. Тест
+  консервативный (бокс у ребра пирамиды может считаться видимым), NaN - видим.
+- **HARD BREAK (2026-11)**: `WorldBounds()` был `Math::Rect` (и не использовался).
+  Свои наследники `Renderer`: `std::optional<Math::Bounds>`; старое `return Rect{}`
+  ("нет границ") → `return std::nullopt;` (НЕ `Bounds{}` - бокс-точка в начале
+  координат отсечётся, когда начало координат уйдёт из кадра).
+- Гарантия - RenderTests FrustumCulling: сцена из всех рендереров шире кадра, три
+  камеры (ortho, повёрнутая, perspective под углом) - кадр с отсечением и без
+  совпадает байт в байт.
 
 Render queue **Unity-parity**: `Material` берёт очередь из `tags { "Queue" = ... }`
 шейдера (Background=1000/Geometry=2000/AlphaTest=2450/Transparent=3000/Overlay=4000
@@ -2903,7 +2942,7 @@ P::LitPlane({ 10, 10 }, color, { 5, 5 });   // XZ, нормаль +Y, tiles - п
 - Иерархия модели запекается в один меш (нет префаба с узлами).
 - Свет: один набор на кадр (не per-object), без cullingMask/теней; 16 источников.
 - MeshRenderer: очередь рендера - по первому материалу (смесь opaque/transparent
-  сабмешей в одном рендерере сортируется как opaque); frustum-culling - этап 2.
+  сабмешей в одном рендерере сортируется как opaque). Отсекается по `Bounds()`.
 
 **Демо**: `demos/ModelDemo` - колонна (ASCII FBX, Z-up/см), тор (OBJ + текстура
 по ссылке), кристаллы (glTF + .bin, иерархия, эмиссия), солнце + три цветных
@@ -4166,10 +4205,11 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **UI Toggle/Slider/Scrollbar**: `Toggle` (checkbox + checkmark Graphic + onValueChanged), `Slider` (min/max/value + handle + drag через Component::OnUpdate, horizontal/vertical), `Scrollbar` (value/size 0..1 + auto-sized handle thumb, drag-grab-offset). Все базируются на Selectable
 - **UI Layout Groups + ContentSizeFitter**: `HorizontalLayoutGroup`/`VerticalLayoutGroup`/`GridLayoutGroup` (GameObject'ы, раскладывают детей в OnLateUpdate, hash-based dirty tracking). `ILayoutElement` интерфейс (PreferredSize). `ContentSizeFitter` Component сам подсасывает к lifecycle через Component::OnLateUpdate, читает ILayoutElement, пишет в RectTransform.sizeDelta. **LayoutGroup НИЧЕГО НЕ ЗНАЕТ про ContentSizeFitter** - чистая инверсия зависимости
 - **3D-модели + освещение (этап 1 3D)**: тул Fire2DMeshc (glTF/GLB через cgltf, FBX + OBJ через ufbx → `.fmesh`: запечённая иерархия, оси/единицы → Y-up/метры, сабмеши по материалам, нормали, UV top-down, текстуры вшитые/ссылкой, depfile) + `fire2d_add_mesh(es)`/`fire2d_add_assets`; `VertexLit`, `Mesh` сабмеши + `Math::Bounds`, `Assets::LoadMesh/LoadModel` (`Graphics::Model` + `ImportedMaterial`), `MeshRenderer.materials` (sharedMaterials) + `SetModel`/`Bounds`; `Light` (Directional/Point/Spot, 1/d^2 + range, конус) + `Scene::renderSettings` (ambient Trilight/Flat) → UBO `LightConstants` (b3); built-in `SimpleLit` (metallic/smoothness/specular, нормированный Blinn-Phong, ALPHA_TEST, авто-`INSTANCING_ON` в DrawMeshInstanced); инжект GetLight/SampleAmbient/Lighting*/ObjectToWorldNormal/GetWorldSpaceViewDir; `u_CameraPos` стал float3 (layout тот же); `Primitives::LitCube/LitSphere/LitPlane`; manifest `model`. Демо `demos/ModelDemo`
+- **Frustum culling**: `Math::Plane` / `Math::Frustum` (из ViewProjection, обе конвенции глубины), `BaseCamera::ViewFrustum()` + `frustumCulling`, контракт `Renderer::WorldBounds()` → `std::optional<Math::Bounds>` (поза отрисовки; nullopt = не отсекать), отсечение в `Scene::Render` для каждой камеры + `Scene::LastRenderStats()`; точные границы всех встроенных рендереров (общие углы спрайта с батчем, miter-вынос линий, тесселированные фигуры, повёрнутый/курсивный текст); карта индексов объектов вместо O(N²) поиска при сортировке
 
 ### Не реализовано
 
-- 3D (этапы 2-3): frustum-culling + 3D bounds в контракте Renderer, автобатчинг MeshRenderer'ов (Phase X), skybox (hook в clearFlags), тени (directional shadow map), normal-map/тангенты, PBR, скелетная анимация, 3D-физика, воксели (Phase 3)
+- 3D (этапы 2-3): автобатчинг MeshRenderer'ов (Phase X), skybox (hook в clearFlags), тени (directional shadow map), normal-map/тангенты, PBR, скелетная анимация, 3D-физика, воксели (Phase 3)
 - **Rigidbody + collision response** (пока только триггеры, нет физ-отклика)
 - Layer masks / collision matrix
 - Raycast broadphase для ОБЫЧНЫХ колайдеров - Raycast/RaycastAll по ним всё ещё O(N) (тайлы уже grid-DDA)

@@ -45,7 +45,7 @@ public:
     Canvas* canvas = nullptr;
 
     int        RenderQueue() const override { return kUiQueue; }
-    Math::Rect WorldBounds() const override { return Math::Rect{}; }
+    std::optional<Math::Bounds> WorldBounds() const override { return std::nullopt; }   // overlay: не отсекается
 
     void Render(Graphics::RenderContext& ctx) override {
         if (!IsEnabled() || !canvas) return;

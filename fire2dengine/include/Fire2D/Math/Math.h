@@ -17,4 +17,7 @@
 #include "Fire2D/Math/Mat4.h"
 #include "Fire2D/Math/Quat.h"
 #include "Fire2D/Math/Rect.h"
+#include "Fire2D/Math/Bounds.h"
+#include "Fire2D/Math/Plane.h"
+#include "Fire2D/Math/Frustum.h"
 #include "Fire2D/Math/Mathf.h"

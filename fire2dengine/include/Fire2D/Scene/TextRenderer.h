@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace Fire2D::Graphics { class Font; }
 
@@ -42,9 +43,14 @@ public:
     bool        richText  = false;
     bool        pixelSnap = true;
 
-    // Рамка текста в мире (по последней отрисовке / текущим полям).
-    Math::Rect WorldBounds() const override;
+    // Мировой AABB глифов в позе отрисовки (поворот, масштаб, курсив). Пиксельный
+    // шрифт с pixelSnap - nullopt: его масштаб и сдвиг выбирает камера.
+    std::optional<Math::Bounds> WorldBounds() const override;
     void Render(Graphics::RenderContext& ctx) override;
+
+private:
+    // Разбор rich-text + вёрстка с полями рендерера поверх settings (привязка).
+    void Layout(const UI::TextLayoutSettings& settings, std::vector<UI::GlyphQuad>& quads) const;
 };
 
 } // namespace Fire2D

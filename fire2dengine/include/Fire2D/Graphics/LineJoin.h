@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 
 namespace Fire2D::Graphics {
@@ -22,5 +23,13 @@ enum class LineJoin : uint8_t {
     Bevel = 1,
     Round = 2,
 };
+
+// Насколько контур штриха может отойти от осевой линии (для границ / отсечения).
+// Bevel/Round и концы - полутолщина; miter-угол выезжает до miterLimit
+// полутолщин (LineBatch клампит ровно так).
+inline float LineStrokeOutset(float thickness, LineJoin join, float miterLimit) {
+    const float half = thickness * 0.5f;
+    return join == LineJoin::Miter ? half * std::max(1.0f, miterLimit) : half;
+}
 
 } // namespace Fire2D::Graphics

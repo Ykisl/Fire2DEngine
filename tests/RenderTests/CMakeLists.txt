@@ -3,6 +3,7 @@ add_executable(TestRender
     src/LightingTests.cpp
     src/TextTests.cpp
     src/DebugDrawTests.cpp
+    src/CullingTests.cpp
 )
 target_include_directories(TestRender PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src

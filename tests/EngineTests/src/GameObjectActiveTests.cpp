@@ -68,7 +68,7 @@ struct CountingGameObject : public GameObject {
 // activeInHierarchy.
 struct CountingRenderer : public Renderer {
     int renderCount = 0;
-    Math::Rect WorldBounds() const override { return Math::Rect{}; }
+    std::optional<Math::Bounds> WorldBounds() const override { return std::nullopt; }
     void Render(Graphics::RenderContext&) override { ++renderCount; }
 };
 

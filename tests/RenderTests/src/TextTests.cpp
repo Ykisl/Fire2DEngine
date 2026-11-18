@@ -36,6 +36,7 @@
 #include <filesystem>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -348,13 +349,31 @@ void RunWorldPixelText(RHI::IRenderDevice* device, const std::string& dir) {
     }
 
     // ---------- WorldBounds ----------
+    // Пиксельный шрифт с привязкой: масштаб выбирает камера - границ нет (не
+    // отсекается). Без привязки - рамка глифов, которая покрывает ВСЕ закрашенные
+    // пиксели (иначе отсечение у края кадра срезало бы видимый текст) и почти не
+    // шире их. Пиксель (px, py) кадра Rig - мир [px-32, px-31] x [31-py, 32-py].
     {
         Rig rig(device);
         auto* t = rig.AddText(font, "AB", 5.0f, { 10.0f, 0.0f, 0.0f });
         t->gameObject->transform.localScale = { 2.0f, 2.0f, 1.0f };
-        const Math::Rect wb = t->WorldBounds();
-        CHECK(Near(wb.width, 14.0f) && Near(wb.x, 3.0f));    // ширина 7 * 2, центр в x = 10
-        CHECK(Near(wb.height, 10.0f) && Near(wb.y, -5.0f));
+        CHECK_MSG(!t->WorldBounds(), "snapped pixel text has no camera-free bounds");
+
+        t->pixelSnap = false;
+        auto covers = [&](const char* what) {
+            const std::optional<Math::Bounds> wb = t->WorldBounds();
+            const Box lit = LitBox(rig.Render());
+            CHECK_MSG(wb && lit.Any(), what);
+            if (!wb || !lit.Any()) return;
+            const float x0 = float(lit.x0 - 32), x1 = float(lit.x1 + 1 - 32);
+            const float y0 = float(31 - lit.y1), y1 = float(32 - lit.y0);
+            const Math::Vec3 mn = wb->Min(), mx = wb->Max();
+            CHECK_MSG(mn.x <= x0 + 0.01f && mx.x >= x1 - 0.01f && mn.y <= y0 + 0.01f && mx.y >= y1 - 0.01f, what);
+            CHECK_MSG(mx.x - mn.x <= float(lit.W()) + 2.0f && mx.y - mn.y <= float(lit.H()) + 2.0f, what);
+        };
+        covers("text bounds cover the drawn glyphs");
+        t->gameObject->transform.SetRotation2D(1.5707963f);
+        covers("rotated text bounds cover the drawn glyphs");
     }
 }
 
@@ -556,6 +575,28 @@ void RunWorldSdfText(RHI::IRenderDevice* device, const std::string& dir) {
         const Box turned = LitBox(rig.Render());
         CHECK(turned.Any());
         CHECK_MSG(flat.W() > flat.H() && turned.H() > turned.W(), "SDF world text follows Z rotation");
+    }
+
+    // ---------- WorldBounds: покрывают даже слабую кромку, курсив и поворот ----------
+    // SDF рисуется в плоскости z = 0 при любом z объекта - бокс там же.
+    {
+        Rig rig(device);
+        // Справа - высокий глиф: наклон его верха выходит за отступ SDF-квада.
+        auto* t = rig.AddText(font, "<i>--H</i>", 16.0f, { 2.0f, -3.0f, 5.0f });
+        t->richText = true;
+        auto covers = [&](const char* what) {
+            const std::optional<Math::Bounds> wb = t->WorldBounds();
+            const Box lit = LitBox(rig.Render(), 8);
+            CHECK_MSG(wb && lit.Any(), what);
+            if (!wb || !lit.Any()) return;
+            const Math::Vec3 mn = wb->Min(), mx = wb->Max();
+            CHECK_MSG(mn.x <= float(lit.x0 - 32) + 0.01f && mx.x >= float(lit.x1 + 1 - 32) - 0.01f &&
+                      mn.y <= float(31 - lit.y1) + 0.01f && mx.y >= float(32 - lit.y0) - 0.01f, what);
+            CHECK_MSG(mn.z == 0.0f && mx.z == 0.0f, "SDF text bounds lie in z = 0");
+        };
+        covers("italic SDF text bounds cover the drawn pixels");
+        t->gameObject->transform.SetRotation2D(0.6f);
+        covers("rotated italic SDF text bounds cover the drawn pixels");
     }
 
     // ---------- painter-порядок: спрайт / SDF-текст / спрайт ----------

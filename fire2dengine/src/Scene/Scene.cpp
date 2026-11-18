@@ -16,8 +16,12 @@
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/RHI/DepthState.h"
 
+#include "Fire2D/Math/Frustum.h"
+
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <unordered_map>
 #include <vector>
 
 namespace Fire2D {
@@ -189,20 +193,27 @@ void Scene::Render() {
         }
     };
 
-    // Индекс владельца в m_Objects - tiebreak (instantiate-порядок). Делаем
-    // O(N) map указатель→индекс один раз; для сцен в десятки тысяч объектов
-    // лучше чем O(N²) std::find в каждом lessR.
+    // Индекс владельца в m_Objects - tiebreak (instantiate-порядок). Карта
+    // указатель→индекс строится один раз за Render: O(N) вместо поиска по
+    // m_Objects на каждый рендерер (O(N²) на сценах в тысячи объектов).
     struct RItem { Renderer* r; int obj; };
     std::vector<RItem> opaqueR, transparentR;
     const std::size_t n = m_Objects.size();
     opaqueR.reserve(n); transparentR.reserve(n);
 
+    std::unordered_map<const GameObject*, int> objIndex;
+    objIndex.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) objIndex.emplace(m_Objects[i].get(), static_cast<int>(i));
     auto indexOf = [&](const GameObject* g) -> int {
-        for (std::size_t i = 0; i < m_Objects.size(); ++i) {
-            if (m_Objects[i].get() == g) return static_cast<int>(i);
-        }
-        return -1;
+        const auto it = objIndex.find(g);
+        return it != objIndex.end() ? it->second : -1;
     };
+
+    // Пирамида видимости рендеримой камеры (BaseCamera::frustumCulling).
+    // Нет камеры (headless) или отсечение выключено - рисуется всё.
+    const bool cull = cam && cam->frustumCulling;
+    const Math::Frustum frustum = cull ? cam->ViewFrustum() : Math::Frustum{};
+    RenderStats stats;
 
     // --- Сбор рендереров: одна проходка по m_RendererMgr.Active() -----------
     // partition'им по RenderQueue (Opaque/Transparent). enabled-checks нет:
@@ -220,6 +231,13 @@ void Scene::Render() {
         // Includes() всегда true -> continue не срабатывает (byte-identical).
         // Includes bounds-guard'ит renderLayer вне [0,31] (мусор -> не виден).
         if (cam && !cam->cullingMask.Includes(r->renderLayer)) continue;
+        // Frustum culling: целиком вне пирамиды - не рисуем. nullopt (UI,
+        // immediate-mode) - границ нет, рисуется всегда.
+        if (cull) {
+            const std::optional<Math::Bounds> b = r->WorldBounds();
+            if (b && !frustum.Intersects(*b)) { ++stats.frustumCulled; continue; }
+        }
+        ++stats.rendered;
         const int q  = r->RenderQueue();
         const int oi = indexOf(r->gameObject);
         (q < kOpaqueCutoff ? opaqueR : transparentR).push_back({ r, oi });
@@ -234,6 +252,7 @@ void Scene::Render() {
     };
     std::stable_sort(opaqueR.begin(),      opaqueR.end(),      lessR);
     std::stable_sort(transparentR.begin(), transparentR.end(), lessR);
+    m_LastRenderStats = stats;
 
     // RenderContext медиирует sprite-батч (m_Batch) и мировой line-батч
     // (m_SceneLineBatch). Debug-overlay (m_LineBatch) - отдельно, флаш последним.

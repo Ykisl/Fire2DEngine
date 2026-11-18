@@ -182,12 +182,15 @@ void TessellateLocal(const Graphics::Shape& s,
 
 } // namespace
 
-void ShapeRenderer::RenderTo(Graphics::LineBatch& batch) const {
-    if (!IsEnabled() || shapes.empty() || !gameObject) return;
+namespace {
 
-    const Vec2  pos   = gameObject->transform.position();
-    const Vec2  scale = gameObject->transform.scale();
-    const float rot   = gameObject->transform.Rotation2D();
+// Каждая фигура - тесселированная полилиния в мире (TRS объекта). Одна точка
+// и для отрисовки, и для границ: отсечение видит ровно те точки, что рисуются.
+template <class Fn>
+void ForEachWorldPolyline(const ShapeRenderer& r, Fn&& fn) {
+    const Vec2  pos   = r.gameObject->transform.position();
+    const Vec2  scale = r.gameObject->transform.scale();
+    const float rot   = r.gameObject->transform.Rotation2D();
     const float cR    = std::cos(rot), sR = std::sin(rot);
 
     auto toWorld = [&](Vec2 local) -> Vec2 {
@@ -200,7 +203,7 @@ void ShapeRenderer::RenderTo(Graphics::LineBatch& batch) const {
     std::vector<Vec2> local;
     std::vector<Vec2> world;
 
-    for (const auto& shape : shapes) {
+    for (const auto& shape : r.shapes) {
         bool closed = false;
         TessellateLocal(shape, local, closed);
         if (local.size() < 2) continue;
@@ -208,10 +211,18 @@ void ShapeRenderer::RenderTo(Graphics::LineBatch& batch) const {
         world.clear();
         world.reserve(local.size());
         for (const Vec2& p : local) world.push_back(toWorld(p));
+        fn(shape, world, closed);
+    }
+}
 
+} // namespace
+
+void ShapeRenderer::RenderTo(Graphics::LineBatch& batch) const {
+    if (!IsEnabled() || shapes.empty() || !gameObject) return;
+    ForEachWorldPolyline(*this, [&](const Graphics::Shape& shape, const std::vector<Vec2>& world, bool closed) {
         // Stroke-overload - поддерживает gradient/texture/material/tileLength.
         batch.AddPolyline(world.data(), world.size(), shape.stroke, closed);
-    }
+    });
 }
 
 void ShapeRenderer::Render(Graphics::RenderContext& ctx) {
@@ -219,26 +230,26 @@ void ShapeRenderer::Render(Graphics::RenderContext& ctx) {
     RenderTo(ctx.Lines());   // мировой line-batch (вперемешку со спрайтами)
 }
 
-Math::Rect ShapeRenderer::WorldBounds() const {
-    // Loose world AABB (v1; cull-хук отложен). Радиус = макс. дистанция контрол-
-    // точки от локального origin × scale + полутолщина штриха; круг вокруг world-
-    // позиции - rotation-safe (вращение вокруг origin сохраняет дистанцию).
-    if (shapes.empty() || !gameObject) return Math::Rect{};
-    float maxR2 = 0.0f, maxThick = 0.0f;
-    auto consider = [&](Vec2 p) { maxR2 = std::max(maxR2, p.x * p.x + p.y * p.y); };
-    for (const auto& s : shapes) {
-        maxThick = std::max(maxThick, s.stroke.thickness);
-        for (const Vec2& p : s.points) consider(p);
-        consider(s.a); consider(s.b); consider(s.c); consider(s.d);
-        const float rr = s.radius + std::max(std::abs(s.halfSize.x), std::abs(s.halfSize.y));
-        consider({ s.center.x + rr, s.center.y + rr });
-        consider({ s.center.x - rr, s.center.y - rr });
+std::optional<Math::Bounds> ShapeRenderer::WorldBounds() const {
+    // Точный AABB по тем же тесселированным точкам, что рисует RenderTo, плюс
+    // вынос контура штриха (miter-углы). LineBatch рисует в плоскости z = 0.
+    if (!gameObject) return std::nullopt;
+    bool any = false;
+    float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f;
+    ForEachWorldPolyline(*this, [&](const Graphics::Shape& shape, const std::vector<Vec2>& world, bool) {
+        const float pad = Graphics::LineStrokeOutset(shape.stroke.thickness, shape.stroke.join,
+                                                     shape.stroke.miterLimit);
+        for (const Vec2& p : world) {
+            if (!any) { minX = maxX = p.x; minY = maxY = p.y; any = true; }
+            minX = std::min(minX, p.x - pad); maxX = std::max(maxX, p.x + pad);
+            minY = std::min(minY, p.y - pad); maxY = std::max(maxY, p.y + pad);
+        }
+    });
+    if (!any) {
+        const Vec3 p = gameObject->transform.position();
+        return Math::Bounds({ p.x, p.y, 0.0f }, { 0.0f, 0.0f, 0.0f });
     }
-    const Vec3 wp = gameObject->transform.position();
-    const Vec2 ws = gameObject->transform.scale();
-    const float sc = std::max(std::abs(ws.x), std::abs(ws.y));
-    const float r  = std::sqrt(maxR2) * sc + maxThick * 0.5f;
-    return Math::Rect{ wp.x - r, wp.y - r, 2.0f * r, 2.0f * r };
+    return Math::Bounds::FromMinMax({ minX, minY, 0.0f }, { maxX, maxY, 0.0f });
 }
 
 } // namespace Fire2D

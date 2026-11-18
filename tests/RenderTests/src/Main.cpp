@@ -59,6 +59,7 @@ void RunLightingTests(Fire2D::RHI::IRenderDevice* device);
 // TextTests.cpp - шрифты .fnt v3, вёрстка, мировой TextRenderer, UI Text.
 void RunTextTests(Fire2D::RHI::IRenderDevice* device);
 void RunDebugDrawTests(Fire2D::RHI::IRenderDevice* device);
+void RunCullingTests(Fire2D::RHI::IRenderDevice* device);
 
 using namespace Fire2D;
 
@@ -1042,6 +1043,7 @@ int main(int, char**) {
     RunLightingTests(device.get());
     RunTextTests(device.get());
     RunDebugDrawTests(device.get());
+    RunCullingTests(device.get());
 
     // Teardown: GPU-ресурсы (rt/mesh/material) уже умерли в RunDepthClearTest
     // пока контекст жив; теперь снимаем device-current, гасим device, потом окно.

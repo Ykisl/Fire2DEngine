@@ -18,6 +18,8 @@ void RunGameObjectActiveTests(); // GameObject.SetActive / activeSelf / activeIn
 void RunManagerTests();     // Unity-like manager-based dispatch: ComponentList + 4 managers + Register/Unregister/OnEnable/OnDisable
 void RunRendererTests();    // Renderer base: name-hiding pin, sort defaults, RenderQueue, polymorphic collect
 void RunSpriteGeometryTests(); // Sprite real world-space geometry: Quat offset->real Z + perspectiveStrength defaults
+void RunFrustumTests();     // Math::Plane / Frustum (ortho, perspective, обе конвенции глубины, AABB) + BaseCamera::ViewFrustum
+void RunCullingTests();     // frustum culling в Scene::Render + RenderStats + WorldBounds встроенных рендереров
 void RunTilemapTests();     // GridToWorld/WorldToGrid, LoadFromGrid Y-flip, chunk storage
 void RunSpriteAnimTests();  // SpriteAnimation + SpriteAnimator advance
 void RunAnimatorTests();    // Animator FSM

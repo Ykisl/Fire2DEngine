@@ -23,7 +23,7 @@ public:
     TilemapRenderer() { sortingLayer = kBackgroundLayer; }
 
     int        RenderQueue() const override;            // material ? q : 1000 (Background)
-    Math::Rect WorldBounds() const override;            // map->ComputeUsedBounds()
+    std::optional<Math::Bounds> WorldBounds() const override;   // занятые чанки, z = 0
     void       Render(Graphics::RenderContext& ctx) override;
 
     // gameObject валиден только ПОСЛЕ конструктора (AddComponent ставит его потом),

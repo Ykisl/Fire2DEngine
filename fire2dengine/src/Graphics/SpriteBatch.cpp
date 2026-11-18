@@ -4,6 +4,7 @@
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/OccluderStencil.h"
 #include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Graphics/SpriteCorners.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/RHI/BlendState.h"
 #include "Fire2D/Core/Log.h"
@@ -256,73 +257,12 @@ void SpriteBatch::Draw(const Sprite& s) {
         m_RunActive   = true;
     }
 
-    // Локальные координаты углов относительно pivot (в мировых единицах).
-    const Vec2 pivot = s.size * s.origin;
-    const Vec2 bl = { -pivot.x,             -pivot.y             };
-    const Vec2 br = {  s.size.x - pivot.x,  -pivot.y             };
-    const Vec2 tr = {  s.size.x - pivot.x,   s.size.y - pivot.y  };
-    const Vec2 tl = { -pivot.x,              s.size.y - pivot.y  };
-
-    // Углы quad'а - Vec3 (per-corner Z). Спрайт - настоящий world-space quad-меш
-    // (Unity-parity): углы строятся в мире, проекцию делает реальная камера
-    // (u_ViewProj в Sprite-шейдере, ortho или perspective).
-    Vec3 cBL, cBR, cTR, cTL;
-
-    const Math::Quat& q   = s.rotation;
-    const float       spZ = s.position.z;
-    // Quat fast-path detection. q.x == q.y == 0 → чистый Z-rotation (либо
-    // identity если ещё и z==0). Доминирующий случай для 2D-сцен.
-    const bool pureZ = (q.x == 0.0f && q.y == 0.0f);
-
-    if (pureZ) {
-        // Pure-Z (включая identity): cos/sin из quat-компонент напрямую через
-        // double-angle: q = (0, 0, sin(θ/2), cos(θ/2)) → cos(θ) = w²-z²,
-        // sin(θ) = 2wz. Никакого std::cos/sin вообще. Identity (z=0, w=1) →
-        // c=1, sn=0 → чистый translate. Z плоский (= spZ) - 2D в XY-плоскости.
-        const float c  = q.w * q.w - q.z * q.z;
-        const float sn = 2.0f * q.w * q.z;
-        auto xform = [&](Vec2 p) -> Vec3 {
-            return { c * p.x - sn * p.y + s.position.x,
-                     sn * p.x + c * p.y + s.position.y,
-                     spZ };
-        };
-        cBL = xform(bl);
-        cBR = xform(br);
-        cTR = xform(tr);
-        cTL = xform(tl);
-    } else if (s.perspectiveStrength > 0.0f) {
-        // LEGACY opt-in (perspectiveStrength > 0): camera-agnostic CPU fake-
-        // perspective divide для дешёвого card-flip/coin-spin под ORTHO-камерой.
-        // Плоский Z (= spZ). Байт-идентично прежнему поведению. Дефолт ps=0 →
-        // этот путь НЕ берётся (см. ветку ниже - настоящая 3D-геометрия).
-        const float ps = s.perspectiveStrength;
-        auto project3D = [&](Vec2 p) -> Vec3 {
-            const Vec3 local{ p.x, p.y, spZ };
-            const Vec3 rot   = q * local;   // Quat::operator*(Vec3) - rotate
-            float denom = 1.0f + rot.z * ps;
-            if (denom < 0.05f) denom = 0.05f;
-            const float f = 1.0f / denom;
-            return { rot.x * f + s.position.x, rot.y * f + s.position.y, spZ };
-        };
-        cBL = project3D(bl);
-        cBR = project3D(br);
-        cTR = project3D(tr);
-        cTL = project3D(tl);
-    } else {
-        // НАСТОЯЩАЯ world-space 3D-геометрия (дефолт, Unity SpriteRenderer):
-        // угол = position + q * localOffset, с реальным per-vertex Z. Камера
-        // (u_ViewProj) сама даёт перспективу/foreshorten под любым ракурсом -
-        // поворот спрайта И поворот камеры складываются корректно. Никакого
-        // CPU-фейка. local offset берётся в плоскости спрайта (z=0).
-        auto world3D = [&](Vec2 p) -> Vec3 {
-            const Vec3 rot = q * Vec3{ p.x, p.y, 0.0f };
-            return { rot.x + s.position.x, rot.y + s.position.y, rot.z + spZ };
-        };
-        cBL = world3D(bl);
-        cBR = world3D(br);
-        cTR = world3D(tr);
-        cTL = world3D(tl);
-    }
+    // Углы quad'а - Vec3 (per-corner Z): спрайт - настоящий world-space quad-меш
+    // (Unity-parity), проекцию делает камера (u_ViewProj). Та же функция даёт
+    // границы SpriteRenderer'а для отсечения - картинка и bounds не расходятся.
+    Vec3 corners[4];
+    ComputeSpriteCorners(s, corners);
+    const Vec3 cBL = corners[0], cBR = corners[1], cTR = corners[2], cTL = corners[3];
 
     // uvRect интерпретируется в **top-down V** convention (engine-wide):
     //   uvRect.y       = top edge of cell (где cellY=0 → top of PNG)

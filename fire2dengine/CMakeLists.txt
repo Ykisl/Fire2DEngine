@@ -21,6 +21,7 @@ set(FIRE2D_SOURCES
     src/Graphics/RenderContext.cpp
     src/Graphics/Shader.cpp
     src/Graphics/SpriteBatch.cpp
+    src/Graphics/SpriteCorners.cpp
     src/Graphics/LineBatch.cpp
     src/Graphics/Texture.cpp
     src/Graphics/RenderTexture.cpp
@@ -167,6 +168,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/Shader.h
     include/Fire2D/Graphics/Sprite.h
     include/Fire2D/Graphics/SpriteBatch.h
+    include/Fire2D/Graphics/SpriteCorners.h
     include/Fire2D/Graphics/LineBatch.h
     include/Fire2D/Graphics/LineJoin.h
     include/Fire2D/Graphics/Stroke.h
@@ -207,6 +209,9 @@ set(FIRE2D_HEADERS
     include/Fire2D/Math/Mat4.h
     include/Fire2D/Math/Quat.h
     include/Fire2D/Math/Rect.h
+    include/Fire2D/Math/Bounds.h
+    include/Fire2D/Math/Plane.h
+    include/Fire2D/Math/Frustum.h
     include/Fire2D/Math/ITransform.h
     include/Fire2D/Platform/Window.h
     include/Fire2D/Platform/PlatformTime.h
@@ -239,6 +244,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Scene/BehaviourManager.h
     include/Fire2D/Scene/Component.h
     include/Fire2D/Scene/ComponentList.h
+    include/Fire2D/Scene/RenderStats.h
     include/Fire2D/Scene/FixedBehaviourManager.h
     include/Fire2D/Scene/IEnabled.h
     include/Fire2D/Scene/LateBehaviourManager.h

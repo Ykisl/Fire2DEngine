@@ -22,7 +22,8 @@ class ParticleSystemRenderer : public Renderer {
 public:
     ParticleSystem* system = nullptr;
 
-    Math::Rect WorldBounds() const override { return Math::Rect{}; }
+    // Границ живых частиц нет (рисует свой батч) - система не отсекается.
+    std::optional<Math::Bounds> WorldBounds() const override { return std::nullopt; }
 
     void Render(Graphics::RenderContext& ctx) override {
         if (!IsEnabled() || !system) return;

@@ -112,7 +112,7 @@ class FlightParticleSystem;
 class ParticlesRenderer : public Renderer {
 public:
     FlightParticleSystem* owner = nullptr;
-    Fire2D::Math::Rect WorldBounds() const override { return Fire2D::Math::Rect{}; }
+    std::optional<Fire2D::Math::Bounds> WorldBounds() const override { return std::nullopt; }
     void Render(Fire2D::Graphics::RenderContext& ctx) override;
 };
 

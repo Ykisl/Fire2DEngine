@@ -13,6 +13,7 @@
 #include "Fire2D/Scene/LateBehaviourManager.h"
 #include "Fire2D/Scene/LightManager.h"
 #include "Fire2D/Scene/RenderSettings.h"
+#include "Fire2D/Scene/RenderStats.h"
 #include "Fire2D/Scene/RendererManager.h"
 
 #include <functional>
@@ -89,6 +90,9 @@ public:
     void FixedUpdate(float dt);
     void Update(float dt);
     void Render();
+
+    // Сколько рендереров нарисовал / отсёк последний Render() (см. RenderStats).
+    const RenderStats& LastRenderStats() const { return m_LastRenderStats; }
 
     // Немедленно уничтожить все объекты (OnDestroy на каждом).
     void Clear();
@@ -170,6 +174,7 @@ private:
     FixedBehaviourManager m_FixedBehaviourMgr;
     LateBehaviourManager  m_LateBehaviourMgr;
     RendererManager       m_RendererMgr;
+    RenderStats           m_LastRenderStats;
     CameraManager         m_CameraMgr;
     LightManager          m_LightMgr;
 

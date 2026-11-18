@@ -9,7 +9,7 @@
 
 #include <memory>
 
-namespace Fire2D::Graphics { class Material; }
+namespace Fire2D::Graphics { class Material; struct Sprite; }
 
 namespace Fire2D {
 using namespace Math;
@@ -103,9 +103,10 @@ public:
     // --- Renderer overrides ---
     // Строит Graphics::Sprite из полей (RenderPosition/RenderRotation для body-
     // интерполяции) и кладёт в ctx.Sprites(). enabled==false / texture==null → skip.
-    void       Render(Graphics::RenderContext& ctx) override;
-    // Консервативный мировой AABB (origin/rotation-safe). null texture → пустой Rect.
-    Math::Rect WorldBounds() const override;
+    void Render(Graphics::RenderContext& ctx) override;
+    // Точный мировой AABB quad'а в позе отрисовки (те же углы, что у батча:
+    // Graphics::ComputeSpriteCorners). Без текстуры - бокс-точка в позиции.
+    std::optional<Math::Bounds> WorldBounds() const override;
 
     // Удобный shortcut для sprite из atlas'а - копирует texture + uvRect
     // и подгоняет origin под pivot спрайта. size остаётся за пользователем
@@ -115,6 +116,11 @@ public:
         uvRect  = s.uvRect;
         origin  = s.pivot;
     }
+
+private:
+    // Graphics::Sprite из полей в позе кадра (RenderPosition/RenderRotation при
+    // alpha) - общий для Render и WorldBounds.
+    Graphics::Sprite MakeSprite(float alpha) const;
 };
 
 } // namespace Fire2D

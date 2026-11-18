@@ -32,6 +32,8 @@ int main(int, char**) {
     RunManagerTests();
     RunRendererTests();
     RunSpriteGeometryTests();
+    RunFrustumTests();
+    RunCullingTests();
     RunTilemapTests();
     RunIoTests();
     RunShaderBinaryTests();

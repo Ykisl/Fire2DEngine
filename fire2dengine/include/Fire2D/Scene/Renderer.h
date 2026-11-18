@@ -1,11 +1,12 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
-#include "Fire2D/Math/Rect.h"
+#include "Fire2D/Math/Bounds.h"
 #include "Fire2D/Scene/Component.h"
 #include "Fire2D/Scene/IEnabled.h"
 
 #include <memory>
+#include <optional>
 
 namespace Fire2D::Graphics {
 class Material;
@@ -18,7 +19,7 @@ namespace Fire2D {
 // sharedMaterial; знает, как нарисовать себя в текущем проходе через Render(ctx).
 //
 // Конкретные наследники: SpriteRenderer, LineRenderer, ShapeRenderer,
-// TilemapRenderer (и будущий MeshRenderer). Scene использует RendererManager
+// MeshRenderer, TextRenderer, TilemapRenderer. Scene использует RendererManager
 // для активных рендереров: enabled-рендерер физически в списке менеджера,
 // disabled - физически НЕ в нём. Scene::Render читает Active() напрямую
 // (без dynamic_cast гейтинга в hot loop).
@@ -72,10 +73,16 @@ public:
     // Наследник может переопределить (напр. фиксированный фон/overlay-queue).
     virtual int RenderQueue() const;
 
-    // Мировой AABB рендерера - для frustum-culling. Сам cull-хук в v1 ОТЛОЖЕН
-    // (Scene его не вызывает), но контракт обязателен, чтобы будущий culling мог
-    // на него опереться. Пустая геометрия → degenerate Rect (см. наследников).
-    virtual Math::Rect WorldBounds() const = 0;
+    // Мировой AABB того, что рисует Render() (Unity Renderer.bounds) - по нему
+    // Scene::Render отсекает рендерер пирамидой видимости каждой камеры
+    // (BaseCamera::frustumCulling). Должен покрывать ВСЮ геометрию в той же позе,
+    // в какой её рисует Render (интерполированная RenderPosition/RenderRotation
+    // при Graphics::RenderAlpha(), толщина линий, miter-углы): что не попало в
+    // бокс, может пропасть у края экрана. Плоская геометрия - нулевая толщина
+    // по своей оси; нет геометрии - бокс-точка в позиции объекта.
+    // std::nullopt - границ нет, рендерер не отсекается никогда: UI-оверлей,
+    // immediate-mode отрисовка, геометрия, зависящая от камеры.
+    virtual std::optional<Math::Bounds> WorldBounds() const = 0;
 
     // Нарисовать себя в текущем проходе. Батчируемые рендереры (спрайт/линия)
     // пишут в ctx.Sprites()/ctx.Lines(); не-батчируемые (tilemap/mesh) сперва

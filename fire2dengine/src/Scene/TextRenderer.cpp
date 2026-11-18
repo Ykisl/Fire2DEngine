@@ -1,6 +1,7 @@
 #include "Fire2D/Scene/TextRenderer.h"
 
 #include "Fire2D/Graphics/BaseCamera.h"
+#include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/RenderContext.h"
 #include "Fire2D/Graphics/Sprite.h"
 #include "Fire2D/Graphics/SpriteBatch.h"
@@ -17,27 +18,60 @@ namespace Fire2D {
 
 namespace {
 
-// Рамка вёрстки (пространство объекта) → мировой AABB по позиции и масштабу.
-Math::Rect ToWorld(const Math::Rect& r, Math::Vec3 pos, float sx, float sy) {
-    float x0 = pos.x + r.x * sx, x1 = pos.x + (r.x + r.width) * sx;
-    float y0 = pos.y + r.y * sy, y1 = pos.y + (r.y + r.height) * sy;
-    if (x1 < x0) std::swap(x0, x1);
-    if (y1 < y0) std::swap(y0, y1);
-    return { x0, y0, x1 - x0, y1 - y0 };
+// Наклон верхних вершин курсивного SDF-глифа (SDFTextBatch: top.x += skew).
+float ItalicSkew(const UI::GlyphQuad& g, float scaleY) {
+    return g.italic ? g.rect.height * scaleY * 0.268f : 0.0f;
 }
 
 } // namespace
 
-Math::Rect TextRenderer::WorldBounds() const {
-    if (!gameObject || !font || text.empty()) return {};
+void TextRenderer::Layout(const UI::TextLayoutSettings& settings, std::vector<UI::GlyphQuad>& quads) const {
     std::vector<UI::StyledLine> lines;
     UI::ParseStyledText(text, color, fontSize, richText, lines);
-    UI::TextLayoutSettings ls;
-    ls.fontSize = fontSize; ls.alignH = alignH; ls.alignV = alignV;
+    UI::TextLayoutSettings ls = settings;
+    ls.fontSize = fontSize;
+    ls.alignH   = alignH;
+    ls.alignV   = alignV;
+    UI::LayoutText(*font, lines, ls, quads);
+}
+
+std::optional<Math::Bounds> TextRenderer::WorldBounds() const {
+    if (!gameObject) return std::nullopt;
+    const float      alpha = Graphics::RenderAlpha();
+    const Math::Vec3 pos   = gameObject->RenderPosition(alpha);
+    if (!font || text.empty() || fontSize <= 0.0f || font->BaseSize() <= 0.0f)
+        return Math::Bounds(pos, { 0.0f, 0.0f, 0.0f });
+    // Пиксельный шрифт с привязкой: масштаб глифов (целое число пикселей экрана
+    // на пиксель шрифта, минимум 1:1) и сдвиг Render выбирает по камере - без
+    // камеры честной рамки нет, такой текст не отсекается.
+    if (pixelSnap && font->IsPixel()) return std::nullopt;
+
     std::vector<UI::GlyphQuad> quads;
-    const auto res = UI::LayoutText(*font, lines, ls, quads);
-    const Math::Vec3 s = gameObject->transform.scale();
-    return ToWorld(res.bounds, gameObject->transform.position(), s.x, s.y);
+    Layout({}, quads);
+    if (quads.empty()) return Math::Bounds(pos, { 0.0f, 0.0f, 0.0f });
+
+    const Math::Quat rot = gameObject->RenderRotation(alpha);
+    const Math::Vec3 scl = gameObject->transform.scale();
+    const bool sdf = font->Type() == Graphics::FontType::Sdf;
+    // SDF лежит в плоскости z = 0 и крутится только вокруг Z (как в Render).
+    const float angle = 2.0f * std::atan2(rot.z, rot.w);
+    const float c = std::cos(angle), sn = std::sin(angle);
+
+    std::optional<Math::Bounds> b;
+    auto add = [&](Math::Vec3 p) {
+        if (b) b->Encapsulate(p); else b = Math::Bounds(p, { 0.0f, 0.0f, 0.0f });
+    };
+    for (const auto& g : quads) {
+        const float x0 = g.rect.x * scl.x, x1 = (g.rect.x + g.rect.width) * scl.x;
+        const float y0 = g.rect.y * scl.y, y1 = (g.rect.y + g.rect.height) * scl.y;
+        const float skew = sdf ? ItalicSkew(g, scl.y) : 0.0f;
+        const Math::Vec2 corners[4] = { { x0, y0 }, { x1, y0 }, { x1 + skew, y1 }, { x0 + skew, y1 } };
+        for (const Math::Vec2& l : corners) {
+            if (sdf) add({ pos.x + l.x * c - l.y * sn, pos.y + l.x * sn + l.y * c, 0.0f });
+            else     add(pos + rot * Math::Vec3{ l.x, l.y, 0.0f });
+        }
+    }
+    return b;
 }
 
 void TextRenderer::Render(Graphics::RenderContext& ctx) {
@@ -48,13 +82,7 @@ void TextRenderer::Render(Graphics::RenderContext& ctx) {
     const Math::Quat rot = gameObject->RenderRotation(ctx.renderAlpha);
     const Math::Vec3 scl = gameObject->transform.scale();
 
-    std::vector<UI::StyledLine> lines;
-    UI::ParseStyledText(text, color, fontSize, richText, lines);
-
     UI::TextLayoutSettings ls;
-    ls.fontSize = fontSize;
-    ls.alignH   = alignH;
-    ls.alignV   = alignV;
 
     // Привязка пиксельного шрифта к пиксельной сетке ортокамеры. Нужна
     // осевая картинка: ни текст, ни камера не повёрнуты, масштаб равномерный.
@@ -71,7 +99,7 @@ void TextRenderer::Render(Graphics::RenderContext& ctx) {
     }
 
     std::vector<UI::GlyphQuad> quads;
-    UI::LayoutText(*font, lines, ls, quads);
+    Layout(ls, quads);
     if (quads.empty()) return;
 
     if (font->Type() != Graphics::FontType::Sdf) {
@@ -109,7 +137,7 @@ void TextRenderer::Render(Graphics::RenderContext& ctx) {
         q.color      = g.color;
         q.uvRect     = g.uv;
         q.weight     = g.bold ? 0.10f : 0.0f;
-        q.italicSkew = g.italic ? g.rect.height * scl.y * 0.268f : 0.0f;
+        q.italicSkew = ItalicSkew(g, scl.y);
         q.rotation   = angle;
         tb->Draw(q);
     }

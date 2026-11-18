@@ -2,6 +2,7 @@
 
 #include "Fire2D/Graphics/LineBatch.h"
 #include "Fire2D/Graphics/RenderContext.h"
+#include "Fire2D/Scene/GameObject.h"
 
 #include <algorithm>
 
@@ -15,17 +16,21 @@ void LineRenderer::Render(Graphics::RenderContext& ctx) {
                             closed, join, miterLimit, roundSegments);
 }
 
-Math::Rect LineRenderer::WorldBounds() const {
-    // points - world-space; AABB + полутолщина штриха. Пусто → degenerate Rect.
-    if (points.empty()) return Math::Rect{};
+std::optional<Math::Bounds> LineRenderer::WorldBounds() const {
+    // points - world-space, LineBatch кладёт их в плоскость z = 0. Пусто - точка
+    // в позиции объекта (нечего рисовать).
+    if (points.empty()) {
+        if (!gameObject) return std::nullopt;
+        const Vec3 p = gameObject->transform.position();
+        return Math::Bounds({ p.x, p.y, 0.0f }, { 0.0f, 0.0f, 0.0f });
+    }
     float minX = points[0].x, minY = points[0].y, maxX = minX, maxY = minY;
     for (const Vec2& p : points) {
         minX = std::min(minX, p.x); minY = std::min(minY, p.y);
         maxX = std::max(maxX, p.x); maxY = std::max(maxY, p.y);
     }
-    const float pad = thickness * 0.5f;
-    return Math::Rect{ minX - pad, minY - pad,
-                       (maxX - minX) + 2.0f * pad, (maxY - minY) + 2.0f * pad };
+    const float pad = Graphics::LineStrokeOutset(thickness, join, miterLimit);
+    return Math::Bounds::FromMinMax({ minX - pad, minY - pad, 0.0f }, { maxX + pad, maxY + pad, 0.0f });
 }
 
 } // namespace Fire2D

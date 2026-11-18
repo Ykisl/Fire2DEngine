@@ -84,8 +84,8 @@ public:
     void RenderTo(Graphics::LineBatch& batch) const;
 
     // --- Renderer overrides ---
-    void       Render(Graphics::RenderContext& ctx) override;  // → RenderTo(ctx.Lines())
-    Math::Rect WorldBounds() const override;                   // loose world AABB (v1; cull deferred)
+    void Render(Graphics::RenderContext& ctx) override;                 // → RenderTo(ctx.Lines())
+    std::optional<Math::Bounds> WorldBounds() const override;            // по тесселированным точкам + штрих, z = 0
 };
 
 } // namespace Fire2D

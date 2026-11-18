@@ -43,7 +43,7 @@ public:
 
     // --- Renderer overrides ---
     void       Render(Graphics::RenderContext& ctx) override; // → ctx.Lines().AddPolyline
-    Math::Rect WorldBounds() const override;                  // world AABB over points + thickness
+    std::optional<Math::Bounds> WorldBounds() const override;  // точки + полутолщина (с miter-углами), z = 0
 
     void SetPoints(std::vector<Vec2> pts) { points = std::move(pts); }
     void AddPoint(Vec2 p)                 { points.push_back(p); }

@@ -42,14 +42,19 @@ public:
     // Материал сабмеша i (materials[i], иначе material). Может быть null.
     Graphics::Material* MaterialFor(uint32_t subMeshIndex) const;
 
-    // Мировой AABB: bounds меша, преобразованные TRS объекта (Unity
-    // Renderer.bounds). Пустой меш - нулевой бокс в позиции объекта.
+    // Мировой AABB: bounds меша, преобразованные TRS объекта в позе отрисовки
+    // (Unity Renderer.bounds). Пустой меш - нулевой бокс в позиции объекта.
     Math::Bounds Bounds() const;
-    // Проекция Bounds() на XY - контракт Renderer::WorldBounds.
-    Math::Rect WorldBounds() const override;
+    // Всегда есть - Bounds() (контракт Renderer, по нему отсекает Scene::Render).
+    std::optional<Math::Bounds> WorldBounds() const override { return Bounds(); }
 
     int  RenderQueue() const override;
     void Render(Graphics::RenderContext& ctx) override;
+
+private:
+    // TRS объекта в позе кадра (RenderPosition/RenderRotation при alpha) -
+    // одна матрица и для u_Model, и для Bounds().
+    Math::Mat4 ModelMatrix(float alpha) const;
 };
 
 } // namespace Fire2D

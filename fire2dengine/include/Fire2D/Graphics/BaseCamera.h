@@ -70,6 +70,12 @@ public:
     //   cam->cullingMask = ~RenderLayerMask::GetMask({ "UI" });   // всё кроме UI
     RenderLayerMask cullingMask = RenderLayerMask::Everything();
 
+    // Отсечение по пирамиде видимости: рендерер, чей WorldBounds() целиком вне
+    // ViewFrustum(), не рисуется этой камерой (Scene::Render). Рендереры без
+    // границ (WorldBounds() == nullopt: UI, immediate-mode) не отсекаются.
+    // false - рисовать всё (A/B для отладки, своя проекция с неточными границами).
+    bool frustumCulling = true;
+
     float zoom = 1.0f; // > 1 - ближе (объекты крупнее) - только Ortho
 
     // --- Projection mode --------------------------------------------------
@@ -248,6 +254,12 @@ public:
     }
 
     Mat4 ViewProjection() const { return Projection() * View(); }
+
+    // Пирамида видимости из ViewProjection (с projectionOverride тоже) в той же
+    // NDC-конвенции глубины, что и Projection().
+    Math::Frustum ViewFrustum() const {
+        return Math::Frustum::FromMatrix(ViewProjection(), ClipDepthZeroToOne());
+    }
 
     // Инверсия ViewProjection: clip-space (NDC, -1..1) → мир. Нужна пост-фх
     // шейдерам (вода и т.п.), чтобы по экранному UV найти мировую позицию
