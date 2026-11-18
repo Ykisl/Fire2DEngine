@@ -36,6 +36,15 @@ set(FIRE2D_SOURCES
     src/Render/RenderPipeline.cpp
     src/Render/RenderResolution.cpp
     src/Input/Input.cpp
+    src/Input/Gamepad.cpp
+    src/Input/GamepadDb.cpp
+    src/Input/GamepadManager.cpp
+    src/Input/Drivers/DualSenseProtocol.cpp
+    src/Input/Drivers/DualSenseDriver.cpp
+    src/Input/Hid/HidGamepadDevice.cpp
+    src/Input/Hid/HidGamepadBackend.cpp
+    src/Input/Backends/XInputBackend.cpp
+    src/Input/Backends/GlfwGamepadBackend.cpp
     src/Platform/Window.cpp
     src/ThirdParty/stb_image.cpp
     src/ThirdParty/stb_image_write.cpp
@@ -167,7 +176,12 @@ set(FIRE2D_HEADERS
     include/Fire2D/Debug/Debug.h
     include/Fire2D/Graphics/Vertex.h
     include/Fire2D/Graphics/VertexLayout.h
+    include/Fire2D/Input/DualSense.h
+    include/Fire2D/Input/Drivers/DualSenseProtocol.h
     include/Fire2D/Input/Gamepad.h
+    include/Fire2D/Input/GamepadDb.h
+    include/Fire2D/Input/GamepadDevice.h
+    include/Fire2D/Input/GamepadTypes.h
     include/Fire2D/Input/Input.h
     include/Fire2D/Input/Keys.h
     include/Fire2D/Math/Math.h
@@ -447,6 +461,17 @@ if(WIN32 AND NOT EMSCRIPTEN)
     target_sources(Fire2DEngine PRIVATE src/Platform/Win32/PlatformPaths_Win32.cpp)
 else()
     target_sources(Fire2DEngine PRIVATE src/Platform/Generic/PlatformPaths_Generic.cpp)
+endif()
+
+# HID-транспорт геймпадов (свои драйверы: DualSense...). Win32 = SetupAPI +
+# hid.dll + CM_Register_Notification (hot-plug); прочие платформы - пустой
+# транспорт (геймпады через GLFW; Linux hidraw / macOS IOKit - позже).
+# XInput грузится динамически (xinput1_4/1_3/9_1_0) - без линковки.
+if(WIN32 AND NOT EMSCRIPTEN)
+    target_sources(Fire2DEngine PRIVATE src/Input/Hid/HidTransport_Win32.cpp)
+    target_link_libraries(Fire2DEngine PRIVATE hid setupapi cfgmgr32)
+else()
+    target_sources(Fire2DEngine PRIVATE src/Input/Hid/HidTransport_Null.cpp)
 endif()
 
 # Платформенный фасад файловых диалогов (Fire2D::Platform::OpenFileDialog).

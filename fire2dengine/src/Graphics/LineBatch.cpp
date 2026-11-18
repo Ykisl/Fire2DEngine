@@ -104,24 +104,34 @@ void LineBatch::Flush() {
     auto* device = CurrentDevice();
     if (!device) return;
 
-    const size_t bytes = size_t(m_LineCount) * 4 * sizeof(Vertex);
-    m_VB->Update(m_VertCPU.data(), bytes, 0);
-
+    // Отложенный батч может накопить больше, чем вмещает GPU-буфер, - кусками.
     const uint32_t passes = m_Material->PassCount();
-    for (uint32_t p = 0; p < passes; ++p) {
-        m_Material->ApplyPass(p);
-        device->BindVertexBuffer(m_VB.get());
-        device->BindIndexBuffer(m_IB.get(), RHI::IndexFormat::UInt16);
-        device->DrawIndexed(m_LineCount * 6);
+    for (uint32_t first = 0; first < m_LineCount; first += m_MaxLines) {
+        const uint32_t n = std::min(m_MaxLines, m_LineCount - first);
+        m_VB->Update(m_VertCPU.data() + size_t(first) * 4, size_t(n) * 4 * sizeof(Vertex), 0);
+        for (uint32_t p = 0; p < passes; ++p) {
+            m_Material->ApplyPass(p);
+            device->BindVertexBuffer(m_VB.get());
+            device->BindIndexBuffer(m_IB.get(), RHI::IndexFormat::UInt16);
+            device->DrawIndexed(n * 6);
+        }
     }
 
     m_LineCount = 0;
 }
 
+void LineBatch::ReserveLine() {
+    if (!m_Deferred) {
+        if (m_LineCount >= m_MaxLines) Flush();
+        return;
+    }
+    if (size_t(m_LineCount + 1) * 4 > m_VertCPU.size()) m_VertCPU.resize(m_VertCPU.size() * 2);
+}
+
 void LineBatch::AddLine(Vec2 a, Vec2 b, Fire2D::Color color, float thickness) {
     if (!m_InBatch) return;
     EnsureInitialized();
-    if (m_LineCount >= m_MaxLines) Flush();
+    ReserveLine();
 
     // Направление и перпендикуляр.
     Vec2 d{ b.x - a.x, b.y - a.y };
@@ -215,19 +225,17 @@ void LineBatch::AddPolyline(const Vec2* pts, size_t count, const Stroke& stroke,
         SetMaterial(stroke.material);
     } else {
         SetMaterial(m_DefaultMaterial);
-        // Каждый AddPolyline rebind'ит texture на default material'е -
-        // защита от cross-shape texture leak'а (несколько rope-systems с
-        // разными текстурами в одном кадре). Flush per-texture-change
-        // встроен через property-set дороже но safe.
+        // Текстура штриха живёт на общем default-материале: накопленное с
+        // другой текстурой сбрасывается ДО перепривязки (несколько верёвок с
+        // разными текстурами в кадре не смешиваются). Та же текстура - без
+        // сброса: Debug::DrawCircle подряд из OnUpdate не должны терять
+        // накопленное (сброс до очистки кадра пропадает).
         auto tex = stroke.texture ? stroke.texture : Texture::White();
-        // Если texture отличается, flush + bind. (Material::SetTexture сама
-        // detects no-op.)
-        if (m_LineCount > 0) {
-            // Conservative: всегда flush перед rebind во избежание UV/texture
-            // mismatch'а в одном draw call'е.
-            Flush();
+        if (tex.get() != m_DefaultTexture) {
+            if (m_LineCount > 0) Flush();
+            m_DefaultMaterial->SetTexture("_MainTex", tex, 0);
+            m_DefaultTexture = tex.get();
         }
-        m_DefaultMaterial->SetTexture("_MainTex", tex, 0);
     }
 
     const size_t segCount = closed ? count : count - 1;
@@ -331,7 +339,7 @@ void LineBatch::AddPolyline(const Vec2* pts, size_t count, const Stroke& stroke,
         const float uA = vertU(arcA);
         const float uB = vertU(arcB);
 
-        if (m_LineCount >= m_MaxLines) Flush();
+        ReserveLine();
         Vertex* v = &m_VertCPU[m_LineCount * 4];
         v[0] = { Vec3{ pa.x - startOff.x, pa.y - startOff.y, 0.0f }, { uA, 0.0f }, cA };
         v[1] = { Vec3{ pa.x + startOff.x, pa.y + startOff.y, 0.0f }, { uA, 1.0f }, cA };
@@ -364,7 +372,7 @@ void LineBatch::AddPolyline(const Vec2* pts, size_t count, const Stroke& stroke,
             const float u = vertU(i);
 
             if (stroke.join == LineJoin::Bevel) {
-                if (m_LineCount >= m_MaxLines) Flush();
+                ReserveLine();
                 Vertex* v = &m_VertCPU[m_LineCount * 4];
                 v[0] = { Vec3{ P.x, P.y, 0.0f }, { u, 0.5f }, cornerC };
                 v[1] = { Vec3{ A.x, A.y, 0.0f }, { u, 1.0f }, cornerC };
@@ -386,7 +394,7 @@ void LineBatch::AddPolyline(const Vec2* pts, size_t count, const Stroke& stroke,
             for (int s = 1; s <= rs; ++s) {
                 const float a = angA + step * static_cast<float>(s);
                 const Vec2 curPt{ P.x + std::cos(a) * halfT, P.y + std::sin(a) * halfT };
-                if (m_LineCount >= m_MaxLines) Flush();
+                ReserveLine();
                 Vertex* v = &m_VertCPU[m_LineCount * 4];
                 v[0] = { Vec3{ P.x,      P.y,      0.0f }, { u, 0.5f }, cornerC };
                 v[1] = { Vec3{ prevPt.x, prevPt.y, 0.0f }, { u, 1.0f }, cornerC };

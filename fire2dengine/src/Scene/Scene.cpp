@@ -23,7 +23,10 @@
 namespace Fire2D {
 using namespace Math;
 
-Scene::Scene(uint32_t batchSize) : m_Batch(batchSize) {}
+Scene::Scene(uint32_t batchSize) : m_Batch(batchSize) {
+    // Debug:: копится из OnUpdate - до очистки кадра: без промежуточных сбросов.
+    m_LineBatch.SetDeferred(true);
+}
 Scene::~Scene() = default;
 
 std::unique_ptr<Scene> Scene::LoadFromFile(const std::string& path) {

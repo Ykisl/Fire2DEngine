@@ -41,3 +41,4 @@ void RunAtlasCookTests();
 void RunFontCookTests();    // Fire2DFontc fixtures: лист (mono/color/monospace), BMFont, TTF pixel/sdf - .fnt v3   // Fire2DAtlasc fixtures: готовый лист (image + rect + grid) как есть и с repack
 void RunMeshTests();        // .fmesh parse + Fire2DMeshc fixtures (glTF/OBJ/FBX) + Bounds + Light/LightConstants + MeshRenderer materials + SimpleLit reflection
 void RunSoundAssetTests();  // .fsnd: ParseFsnd + AudioClip decode (PCM16/QOA/Vorbis, rate at load, loop) + voice resample + Fire2DSoundc fixtures
+void RunGamepadTests();     // GamepadDb (VID/PID, подписи, LED, GUID) + протокол DualSense (вход/калибровка/выход/CRC/эффекты) + слоты (защёлки, deadzone, вибрация, переподключение)

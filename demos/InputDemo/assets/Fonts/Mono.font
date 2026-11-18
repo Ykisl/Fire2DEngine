@@ -1,0 +1,10 @@
+// Моноширинный SDF (Consolas, Windows): сырой репорт в hex, числа.
+font "Mono" {
+    type       sdf
+    source     "C:/Windows/Fonts/consola.ttf"
+    pixel_size 48
+    padding    6
+    glyphs {
+        range 32 126
+    }
+}

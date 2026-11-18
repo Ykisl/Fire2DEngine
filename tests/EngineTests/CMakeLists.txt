@@ -36,6 +36,7 @@ add_executable(TestEngine
     src/MeshTests.cpp
     src/AtlasCookTests.cpp
     src/FontCookTests.cpp
+    src/GamepadTests.cpp
 )
 target_include_directories(TestEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src

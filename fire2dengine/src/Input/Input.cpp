@@ -1,5 +1,7 @@
 #include "Fire2D/Input/Input.h"
 
+#include "GamepadManager.h"
+
 #include <GLFW/glfw3.h>
 #include <array>
 #include <cmath>
@@ -30,15 +32,6 @@ Vec2  g_MousePosPrev{};
 Vec2  g_MouseDelta{};
 float g_ScrollThisFrame = 0.0f;
 float g_ScrollAccum     = 0.0f;
-
-struct PadState {
-    bool        connected = false;
-    std::string name;
-    std::array<bool,  (size_t)GamepadButton::Count> buttonsNow {};
-    std::array<bool,  (size_t)GamepadButton::Count> buttonsPrev{};
-    std::array<float, (size_t)GamepadAxis::Count>   axes       {};
-};
-std::array<PadState, kMaxGamepads> g_Pads{};
 
 // --- GLFW → Fire2D маппинги ----------------------------------------------
 
@@ -88,35 +81,6 @@ Key MapGLFWKey(int k) {
     return Key::Unknown;
 }
 
-// GLFW GAMEPAD_BUTTON → Fire2D GamepadButton
-GamepadButton MapGLFWPadButton(int b) {
-    switch (b) {
-        case GLFW_GAMEPAD_BUTTON_A:            return GamepadButton::A;
-        case GLFW_GAMEPAD_BUTTON_B:            return GamepadButton::B;
-        case GLFW_GAMEPAD_BUTTON_X:            return GamepadButton::X;
-        case GLFW_GAMEPAD_BUTTON_Y:            return GamepadButton::Y;
-        case GLFW_GAMEPAD_BUTTON_LEFT_BUMPER:  return GamepadButton::LB;
-        case GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER: return GamepadButton::RB;
-        case GLFW_GAMEPAD_BUTTON_BACK:         return GamepadButton::Back;
-        case GLFW_GAMEPAD_BUTTON_START:        return GamepadButton::Start;
-        case GLFW_GAMEPAD_BUTTON_GUIDE:        return GamepadButton::Guide;
-        case GLFW_GAMEPAD_BUTTON_LEFT_THUMB:   return GamepadButton::LS;
-        case GLFW_GAMEPAD_BUTTON_RIGHT_THUMB:  return GamepadButton::RS;
-        case GLFW_GAMEPAD_BUTTON_DPAD_UP:      return GamepadButton::DPadUp;
-        case GLFW_GAMEPAD_BUTTON_DPAD_RIGHT:   return GamepadButton::DPadRight;
-        case GLFW_GAMEPAD_BUTTON_DPAD_DOWN:    return GamepadButton::DPadDown;
-        case GLFW_GAMEPAD_BUTTON_DPAD_LEFT:    return GamepadButton::DPadLeft;
-    }
-    return GamepadButton::Count; // invalid
-}
-
-inline Vec2 ApplyDeadzone(Vec2 v, float dz) {
-    const float mag = std::sqrt(v.x * v.x + v.y * v.y);
-    if (mag < dz) return { 0.0f, 0.0f };
-    const float scale = (mag - dz) / (1.0f - dz) / mag;
-    return v * scale;
-}
-
 } // namespace
 
 // =========================================================================
@@ -135,45 +99,19 @@ Vec2  MousePosition() { return g_MousePos;   }
 Vec2  MouseDelta()    { return g_MouseDelta; }
 float MouseWheel()    { return g_ScrollThisFrame; }
 
-bool IsGamepadConnected(int slot) {
-    return slot >= 0 && slot < kMaxGamepads && g_Pads[slot].connected;
+Gamepad* GetGamepad(int slot)  { return GamepadManager::Instance().Get(slot); }
+Gamepad* PrimaryGamepad()      { return GamepadManager::Instance().Primary(); }
+int      GamepadCount()        { return GamepadManager::Instance().Count(); }
+
+int AddGamepadConnectionListener(GamepadConnectionCallback cb) {
+    return GamepadManager::Instance().AddListener(std::move(cb));
 }
-const char* GamepadName(int slot) {
-    return IsGamepadConnected(slot) ? g_Pads[slot].name.c_str() : "";
+void RemoveGamepadConnectionListener(int id) {
+    GamepadManager::Instance().RemoveListener(id);
 }
 
-bool IsGamepadButtonDown(int slot, GamepadButton b) {
-    if (!IsGamepadConnected(slot) || b == GamepadButton::Count) return false;
-    return g_Pads[slot].buttonsNow[(int)b];
-}
-bool IsGamepadButtonPressed(int slot, GamepadButton b) {
-    if (!IsGamepadConnected(slot) || b == GamepadButton::Count) return false;
-    return g_Pads[slot].buttonsNow[(int)b] && !g_Pads[slot].buttonsPrev[(int)b];
-}
-bool IsGamepadButtonReleased(int slot, GamepadButton b) {
-    if (!IsGamepadConnected(slot) || b == GamepadButton::Count) return false;
-    return !g_Pads[slot].buttonsNow[(int)b] && g_Pads[slot].buttonsPrev[(int)b];
-}
-float GetGamepadAxis(int slot, GamepadAxis a) {
-    if (!IsGamepadConnected(slot)) return 0.0f;
-    return g_Pads[slot].axes[(int)a];
-}
-
-Vec2 GetLeftStick(int slot, float dz) {
-    if (!IsGamepadConnected(slot)) return { 0.0f, 0.0f };
-    return ApplyDeadzone({ g_Pads[slot].axes[(int)GamepadAxis::LeftX],
-                           g_Pads[slot].axes[(int)GamepadAxis::LeftY] }, dz);
-}
-Vec2 GetRightStick(int slot, float dz) {
-    if (!IsGamepadConnected(slot)) return { 0.0f, 0.0f };
-    return ApplyDeadzone({ g_Pads[slot].axes[(int)GamepadAxis::RightX],
-                           g_Pads[slot].axes[(int)GamepadAxis::RightY] }, dz);
-}
-float GetLeftTrigger(int slot) {
-    return GetGamepadAxis(slot, GamepadAxis::LeftTrigger);
-}
-float GetRightTrigger(int slot) {
-    return GetGamepadAxis(slot, GamepadAxis::RightTrigger);
+Gamepad* ConnectVirtualGamepad(std::shared_ptr<IGamepadDevice> device) {
+    return GamepadManager::Instance().ConnectVirtual(std::move(device));
 }
 
 // =========================================================================
@@ -190,8 +128,6 @@ void BeginFrame() {
     g_MousePrev = g_MouseNow;
     g_MousePressedLatch.fill(false);
     g_MouseReleasedLatch.fill(false);
-
-    for (auto& p : g_Pads) p.buttonsPrev = p.buttonsNow;
 
     g_MouseDelta = g_MousePos - g_MousePosPrev;
     g_MousePosPrev = g_MousePos;
@@ -225,49 +161,9 @@ void OnScroll(double /*dx*/, double dy) {
     g_ScrollAccum += (float)dy;
 }
 
-void PollGamepads() {
-    for (int slot = 0; slot < kMaxGamepads; ++slot) {
-        auto& p = g_Pads[slot];
-
-        if (!glfwJoystickIsGamepad(GLFW_JOYSTICK_1 + slot)) {
-            p.connected = false;
-            p.buttonsNow.fill(false);
-            p.axes.fill(0.0f);
-            continue;
-        }
-
-        GLFWgamepadstate st{};
-        if (!glfwGetGamepadState(GLFW_JOYSTICK_1 + slot, &st)) {
-            p.connected = false;
-            continue;
-        }
-
-        if (!p.connected) {
-            const char* name = glfwGetGamepadName(GLFW_JOYSTICK_1 + slot);
-            p.name = name ? name : "Gamepad";
-        }
-        p.connected = true;
-
-        // Кнопки
-        p.buttonsNow.fill(false);
-        for (int b = 0; b < GLFW_GAMEPAD_BUTTON_LAST + 1; ++b) {
-            GamepadButton mapped = MapGLFWPadButton(b);
-            if (mapped != GamepadButton::Count && st.buttons[b] == GLFW_PRESS) {
-                p.buttonsNow[(int)mapped] = true;
-            }
-        }
-
-        // Оси. GLFW даёт Y в инверсии (вверх = -1). Конвертируем под
-        // привычную математическую ориентацию (вверх = +1).
-        p.axes[(int)GamepadAxis::LeftX]         =  st.axes[GLFW_GAMEPAD_AXIS_LEFT_X];
-        p.axes[(int)GamepadAxis::LeftY]         = -st.axes[GLFW_GAMEPAD_AXIS_LEFT_Y];
-        p.axes[(int)GamepadAxis::RightX]        =  st.axes[GLFW_GAMEPAD_AXIS_RIGHT_X];
-        p.axes[(int)GamepadAxis::RightY]        = -st.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y];
-        // Триггеры: GLFW возвращает в [-1..1]; нормализуем в [0..1].
-        p.axes[(int)GamepadAxis::LeftTrigger]   = (st.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER ] + 1.0f) * 0.5f;
-        p.axes[(int)GamepadAxis::RightTrigger]  = (st.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] + 1.0f) * 0.5f;
-    }
-}
+void InitGamepads()            { GamepadManager::Instance().Init(); }
+void ShutdownGamepads()        { GamepadManager::Instance().Shutdown(); }
+void UpdateGamepads(float dt)  { GamepadManager::Instance().Update(dt); }
 
 } // namespace detail
 

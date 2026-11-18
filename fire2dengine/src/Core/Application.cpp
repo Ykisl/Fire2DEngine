@@ -90,6 +90,9 @@ bool Application::InitInfrastructure() {
         if (!m_Rendering) RenderOnly();
     });
 
+    // Геймпады: свои HID-драйверы (потоки устройств), XInput, GLFW.
+    Input::detail::InitGamepads();
+
     FIRE2D_INFO("Fire2D Application initialized");
     // RHI-provided time source - на backend'ах с accurate present timestamps
     // (D3D11/Vulkan/GLX Linux) даёт display-anchored время, на fallback'ах
@@ -148,6 +151,8 @@ Application::~Application() {
     // Run() уже позвал OnShutdown при выходе из цикла; из деструктора виртуальный
     // вызов дошёл бы только до базового (пустого) OnShutdown.
     if (m_InfraReady && !m_ShutdownCalled) OnShutdown();
+    // Вибрация и эффекты триггеров сбрасываются, потоки устройств останавливаются.
+    if (m_InfraReady) Input::detail::ShutdownGamepads();
     Animation::TweenManager::Instance().KillAll();
     if (m_Scene) m_Scene->Clear();
     m_Assets.Clear();
@@ -417,7 +422,6 @@ void Application::Frame() {
     m_Assets.TickHotReload();
 
     Input::detail::BeginFrame();
-    Input::detail::PollGamepads();
 
     if (!m_Window->PollEvents()) {
         m_Running = false;
@@ -426,6 +430,8 @@ void Application::Frame() {
 #endif
         return;
     }
+    // Геймпады - после событий окна (GLFW узнаёт о подключениях в PollEvents).
+    Input::detail::UpdateGamepads(dt);
 
     // Tween advance - раньше Scene::Update, чтобы tweened-значения
     // (position/color/etc) были актуальны на момент пользовательских OnUpdate.

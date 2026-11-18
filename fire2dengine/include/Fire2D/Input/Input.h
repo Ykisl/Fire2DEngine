@@ -2,14 +2,18 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Input/Gamepad.h"
+#include "Fire2D/Input/GamepadDevice.h"
 #include "Fire2D/Input/Keys.h"
 #include "Fire2D/Input/MouseButton.h"
 #include "Fire2D/Math/Vec2.h"
 
+#include <functional>
+#include <memory>
+
 namespace Fire2D::Input {
 using namespace Math;
 
-inline constexpr int kMaxGamepads = 4;
+inline constexpr int kMaxGamepads = 8;
 
 // --- Клавиатура -----------------------------------------------------------
 FIRE2D_EXPORT bool IsKeyDown    (Key key); // удерживается
@@ -24,32 +28,40 @@ FIRE2D_EXPORT Vec2  MousePosition();    // в пикселях окна, Y вн�
 FIRE2D_EXPORT Vec2  MouseDelta();       // изменение за этот кадр
 FIRE2D_EXPORT float MouseWheel();       // прокрутка за этот кадр
 
-// --- Геймпад (0..kMaxGamepads-1) ------------------------------------------
-FIRE2D_EXPORT bool         IsGamepadConnected(int slot = 0);
-FIRE2D_EXPORT const char*  GamepadName(int slot = 0);
+// --- Геймпады (см. Gamepad.h) ---------------------------------------------
+// Слот 0..kMaxGamepads-1. НИКОГДА не nullptr: пустой слот - IsConnected() == false
+// и нейтральные значения (слот вне диапазона - общий пустой объект).
+FIRE2D_EXPORT Gamepad* GetGamepad(int slot);
+// Последний геймпад, которым пользовались (Unity Gamepad.current); без
+// геймпадов - пустой слот 0. Не nullptr.
+FIRE2D_EXPORT Gamepad* PrimaryGamepad();
+FIRE2D_EXPORT int      GamepadCount();          // подключённых сейчас
 
-FIRE2D_EXPORT bool  IsGamepadButtonDown    (int slot, GamepadButton b);
-FIRE2D_EXPORT bool  IsGamepadButtonPressed (int slot, GamepadButton b);
-FIRE2D_EXPORT bool  IsGamepadButtonReleased(int slot, GamepadButton b);
-FIRE2D_EXPORT float GetGamepadAxis         (int slot, GamepadAxis a);
+// Подключение / отключение (зовётся в начале кадра, до OnUpdate).
+using GamepadConnectionCallback = std::function<void(Gamepad& pad, bool connected)>;
+FIRE2D_EXPORT int  AddGamepadConnectionListener(GamepadConnectionCallback cb);   // id для Remove
+FIRE2D_EXPORT void RemoveGamepadConnectionListener(int id);
 
-// Удобные аксессоры для стиков/триггеров с deadzone.
-FIRE2D_EXPORT Vec2  GetLeftStick  (int slot = 0, float deadzone = 0.15f);
-FIRE2D_EXPORT Vec2  GetRightStick (int slot = 0, float deadzone = 0.15f);
-FIRE2D_EXPORT float GetLeftTrigger(int slot = 0);
-FIRE2D_EXPORT float GetRightTrigger(int slot = 0);
+// Своё устройство в слот (тесты, повтор записи, сетевой игрок, экранный
+// джойстик). Слот освобождается, когда device->IsAlive() == false. nullptr -
+// все слоты заняты.
+FIRE2D_EXPORT Gamepad* ConnectVirtualGamepad(std::shared_ptr<IGamepadDevice> device);
 
 // --- Internal (вызываются движком) ----------------------------------------
 namespace detail {
     // Снимок «предыдущего кадра»; вызывается перед OnUpdate.
-    void BeginFrame();
+    FIRE2D_EXPORT void BeginFrame();
     // Колбэки платформенного бэкенда (GLFW и т.п.):
-    void OnKey         (int platformKey, bool down);
-    void OnMouseButton (int platformBtn, bool down);
-    void OnMouseMove   (double x, double y);
-    void OnScroll      (double dx, double dy);
-    // Опрос подключённых геймпадов (GLFW glfwGetGamepadState).
-    void PollGamepads();
+    FIRE2D_EXPORT void OnKey         (int platformKey, bool down);
+    FIRE2D_EXPORT void OnMouseButton (int platformBtn, bool down);
+    FIRE2D_EXPORT void OnMouseMove   (double x, double y);
+    FIRE2D_EXPORT void OnScroll      (double dx, double dy);
+    // Геймпады: бэкенды (HID-драйверы, XInput, GLFW) - старт/стоп с Application,
+    // кадр - подключения, снимки, защёлки, таймеры вибрации. Без InitGamepads
+    // (headless-тесты) работают только виртуальные устройства.
+    FIRE2D_EXPORT void InitGamepads();
+    FIRE2D_EXPORT void ShutdownGamepads();
+    FIRE2D_EXPORT void UpdateGamepads(float dt);
 }
 
 } // namespace Fire2D::Input

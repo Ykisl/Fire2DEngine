@@ -1,0 +1,8 @@
+// InputDemo - геймпады: модель/семейство, все кнопки, стики, сенсоры, LED, вибрация, адаптивные триггеры.
+projectsettings {
+    company     "Fire2D"
+    product     "Fire2D Input Demo"
+    version     "0.1.0"
+    copyright   "(c) Fire2D"
+    description "Gamepads: device info, buttons, sticks, motion, touchpad, lights, rumble, adaptive triggers"
+}

@@ -89,18 +89,29 @@ public:
 
     std::size_t LineCount() const { return m_LineCount; }
 
+    // Отложенный батч: копится ВНЕ рендер-прохода (Debug:: из OnUpdate - до
+    // очистки кадра), рисуется одним End() в конце. Переполнение не сбрасывает
+    // на GPU (сброшенное до очистки пропало бы), а растит CPU-буфер; End
+    // рисует кусками по maxLines. Смена материала/текстуры в нём по-прежнему
+    // сбрасывает - Debug:: рисует одним материалом.
+    void SetDeferred(bool deferred) { m_Deferred = deferred; }
+
 private:
     void EnsureInitialized();
     void Flush();
+    // Место под ещё одну линию: сброс (обычный батч) или рост буфера (отложенный).
+    void ReserveLine();
 
     uint32_t m_MaxLines;
     uint32_t m_LineCount = 0;
     bool     m_Initialized = false;
     bool     m_InBatch     = false;
+    bool     m_Deferred    = false;
 
     std::vector<Vertex>        m_VertCPU;   // 4 вершины на линию (z=0 по умолчанию)
     std::shared_ptr<Material>    m_DefaultMaterial; // built-in Line shader
     std::shared_ptr<Material>    m_Material;        // current active (default or user-set)
+    const Texture*               m_DefaultTexture = nullptr;   // _MainTex на m_DefaultMaterial
     std::unique_ptr<RHI::IBuffer> m_VB;
     std::unique_ptr<RHI::IBuffer> m_IB;
 };

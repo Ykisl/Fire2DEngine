@@ -1,0 +1,14 @@
+// SDF из системного TTF (Windows): подписи, панели. Кукается явным
+// fire2d_add_font под WIN32 (CMakeLists); Ui.font.meta { pack skip } - на
+// остальных платформах fire2d_add_assets его пропускает.
+font "Ui" {
+    type       sdf
+    source     "C:/Windows/Fonts/segoeui.ttf"
+    pixel_size 48
+    padding    6
+    glyphs {
+        range 32 126
+        range 0x0400 0x045F
+        chars "→←↑↓·●○■°"
+    }
+}

@@ -24,7 +24,9 @@ Fire2D/
 │   │   │                   # LightConstants, GraphicsContext
 │   │   │   └── Text/       # Font (Sdf/Bitmap, страницы: свой атлас + атласы спрайтов,
 │   │   │                       # кернинг), FontBinary (.fnt v3)
-│   │   ├── Input/          # Input, Keys, Gamepad
+│   │   ├── Input/          # Input, Keys, Gamepad (слот), GamepadTypes, GamepadDb,
+│   │   │                   # GamepadDevice (IGamepadDevice), DualSense (триггеры),
+│   │   │                   # Drivers/DualSenseProtocol. Бэкенды/HID - src/Input/
 │   │   ├── Math/           # Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, Bounds,
 │   │   │                   # Math.h (Clamp/Lerp/..), Mathf.h (Unity-style)
 │   │   ├── Physics/        # Collider, CircleCollider, BoxCollider,
@@ -67,9 +69,11 @@ Fire2D/
 │   ├── InstancingDemo/     # GPU instancing: 4913 кубов в 17x17x17 perspective grid,
 │   │                       # один Graphics::DrawMeshInstanced -> 5 draw calls
 │   ├── ModelDemo/          # 3D-модели glTF/OBJ/FBX (.fmesh) + Light + SimpleLit
-│   └── FontDemo/           # шрифты: гибридный HUD (цифры+значки из атласа монеток +
-│                           # звезда отдельным файлом), bitmap из листа глифов (цифры
-│                           # урона, имя над героем), sdf из TTF; 1 - pixel snap, 3 - 640x360
+│   ├── FontDemo/           # шрифты: гибридный HUD (цифры+значки из атласа монеток +
+│   │                       # звезда отдельным файлом), bitmap из листа глифов (цифры
+│   │                       # урона, имя над героем), sdf из TTF; 1 - pixel snap, 3 - 640x360
+│   └── InputDemo/          # геймпады: модель/семейство/связь, кнопки с подписями модели,
+│                           # стики, сенсоры, тачпад, hex репорта; LED/вибрация/триггеры
 ├── tests/
 │   ├── Common/TestHarness.h # CHECK/CHECK_NEAR/Suite (общий, exit-code==failures)
 │   ├── PhysicsTests/       # headless регрессия kinematic-коллизий (271 check)
@@ -2282,14 +2286,98 @@ IsMouseReleased(MouseButton::Left)
 Vec2  pos   = MousePosition();       // пиксели, Y вниз
 Vec2  delta = MouseDelta();
 float wheel = MouseWheel();
-
-IsGamepadConnected(0)
-IsGamepadButtonDown(0, GamepadButton::A)
-GetLeftStick(0, 0.15f)    // Y-up, deadzone
-GetRightTrigger(0)
 ```
 
 **Конверсия в мир:** `auto worldPos = Graphics::MainCamera()->ScreenToWorld(Input::MousePosition());`
+
+### Геймпады - модель устройства, общий API, свои драйверы
+
+Один API на все геймпады и платформы: игра не ветвится по модели/ОС. Кнопки -
+**по позиции** (`South/East/West/North` - нижняя/правая/левая/верхняя кнопка
+ромба, как SDL3 / Unity buttonSouth), подписи - по модели. Возможности, которых
+у устройства нет, - тихий no-op (`Has(GamepadFeature)` - проверить заранее).
+
+```cpp
+Gamepad* pad = Input::PrimaryGamepad();     // последний активный; НИКОГДА не nullptr
+Gamepad* p2  = Input::GetGamepad(1);        // слот 0..kMaxGamepads-1 (8); пустой - IsConnected()==false
+if (!pad->IsConnected()) { /* нет геймпада */ }
+
+// Устройство
+pad->Family();   // GamepadFamily::PlayStation | Xbox | Nintendo | Unknown
+pad->Model();    // GamepadModel::DualSense | DualSenseEdge | DualShock4 | XboxSeries | SwitchPro | JoyConLeft ...
+pad->Name();     // "DualSense Wireless Controller"
+pad->Info();     // + connection (Usb/Bluetooth/Wireless/Virtual), backend (Hid/XInput/Generic/Virtual), VID/PID, features
+pad->Has(GamepadFeature::Gyro);
+
+// Кнопки (защёлки: нажатие+отпускание между кадрами не теряется)
+pad->IsDown(GamepadButton::South);  pad->IsPressed(...);  pad->IsReleased(...);
+pad->AnyPressed();                  // первая нажатая в кадре (Count - нет): "Press any button", ребинд
+pad->IsPressed(pad->ConfirmButton());   // South, у Nintendo - East (A справа); CancelButton()
+// LeftTrigger / RightTrigger - тоже кнопки (ось >= pad->triggerPressPoint, 0.5)
+
+// Оси (deadzone применён; Y вверх)
+Vec2  move = pad->LeftStick();      // радиальная deadzone [stickDeadzoneMin 0.125, stickDeadzoneMax 0.925] -> [0,1]
+float gas  = pad->RightTrigger();   // [0,1]
+pad->DPad();                        // крестовина вектором
+pad->RawLeftStick(); pad->RawAxis(GamepadAxis::LeftX);   // как отдаёт устройство
+
+// Сенсоры / тачпад / батарея
+pad->Gyro();            // рад/с: X вправо, Y вверх, Z к игроку
+pad->GyroDelta();       // рад за кадр (интеграл по всем репортам - прицеливание без дрожи от fps)
+pad->Accelerometer();   // g
+pad->Touch(0);          // { down, id, position [0,1] от левого верхнего угла }
+pad->Battery();         // { state Wired/Discharging/Charging/Full/Unknown, level [0,1] или -1 }
+
+// Вывод
+pad->SetRumble(low, high, /*duration*/ 0.3f);  // моторы [0,1]; duration>0 - выключится сам
+pad->SetLightColor(Color::Red());               // лайтбар DualSense/DS4
+pad->SetPlayerIndex(1);                         // рисунок индикатора игрока как у консоли (-1 погасить)
+pad->SetPlayerLeds(0x15);                       // сырые биты
+
+// Подписи для подсказок
+pad->Label(GamepadButton::South);       // ButtonLabel::Cross / A / B (Nintendo)
+pad->ButtonName(GamepadButton::Back);   // "Create" (DS5) / "Share" (DS4) / "View" / "-" ...
+
+// Возможности модели
+if (auto* ds = pad->DualSense()) {      // nullptr - не DualSense на HID-драйвере
+    ds->SetRightTriggerEffect(TriggerEffect::Weapon(3, 6, 8));   // зоны 0..9, сила 1..8
+    ds->SetLeftTriggerEffect(TriggerEffect::Feedback(2, 5));     // + Vibration(start, ampl, Hz), Raw(11 байт), Off()
+    ds->SetMicLed(MicLed::Pulse);
+}
+
+// Подключения (начало кадра, до OnUpdate); + pad->WasConnectedThisFrame()
+int id = Input::AddGamepadConnectionListener([](Gamepad& p, bool connected) { ... });
+Input::RemoveGamepadConnectionListener(id);
+```
+
+- **Слот - постоянный объект**: указатель можно хранить; тот же геймпад после
+  переподключения возвращается в СВОЙ слот (личность: MAC DualSense, слот XInput,
+  GUID GLFW). При подключении слот ставит индикатор игрока и цвет лайтбара по номеру.
+- **Бэкенды** (порядок = приоритет, дубликаты по VID/PID отсекаются):
+  1. **HID - свои драйверы** (без SDL): полный доступ к железу. Сейчас -
+     **DualSense / DualSense Edge** (USB + Bluetooth: кнопки, стики, триггеры,
+     тачпад, гироскоп/акселерометр с калибровкой, батарея; вибрация, лайтбар,
+     индикатор игрока, светодиод Mute, адаптивные триггеры; BT CRC). Поток на
+     устройство читает на частоте контроллера, вывод пишет при изменении.
+  2. **XInput** (Windows, грузится динамически): Xbox и XInput-совместимые
+     (+ Guide, VID/PID -> модель, вибрация, батарея).
+  3. **Generic - GLFW** (маппинги базы SDL): всё остальное, только кнопки и оси;
+     семейство/модель по VID/PID из GUID (в браузере - из имени).
+- **Транспорт HID** - `src/Input/Hid/` (Windows: SetupAPI + hid.dll + overlapped
+  I/O + `CM_Register_Notification` для hot-plug). Протокол - чистые функции
+  (`Input/Drivers/DualSenseProtocol.h`), тестируются headless. Linux hidraw /
+  macOS IOKit / Switch (libnx) - следующие этапы; там пока GLFW.
+- **База моделей** - `Input/GamepadDb.h`: VID/PID -> модель, подписи, рисунки
+  индикатора, разбор GUID GLFW.
+- **Свой геймпад в слот**: `Input::ConnectVirtualGamepad(std::shared_ptr<IGamepadDevice>)`
+  (тесты, повтор записи, сетевой игрок, экранный джойстик). Отключение - `IsAlive()=false`.
+- **Отладка протокола**: `pad->LastRawReport(bytes)` (последний входной репорт HID),
+  `pad->Stats()` (частота репортов, отброшенные по CRC).
+- HARD BREAK (2026-11): старые `IsGamepadConnected/IsGamepadButtonDown/GetLeftStick/
+  GetGamepadAxis`, кнопки `A/B/X/Y/LB/RB`, алиасы `DualSense::`/`N3DS::` удалены.
+- Демо: `demos/InputDemo` (все поля устройства, схема кнопок с подписями модели,
+  стики/deadzone, тачпад, гироскоп, hex сырого репорта; клавиши 1-8 - вывод, R -
+  запись репортов, V - виртуальный геймпад с клавиатуры).
 
 ---
 
@@ -3188,6 +3276,10 @@ Debug::DrawCross(center, size, color);             // крестик +
 ```
 
 Рисуется **поверх всего** - последняя фаза Scene::Render. Thickness в мировых единицах (мин. 0.02-0.05 чтобы было видно).
+Батч Debug - **отложенный** (`LineBatch::SetDeferred`): копится весь кадр (с OnUpdate, до
+очистки кадра) и рисуется одним End() - без промежуточных сбросов (раньше каждый
+DrawCircle/DrawPolyline сбрасывал накопленное до очистки - видна была только последняя
+фигура); больше 4096 линий - буфер растёт, рисуется кусками.
 
 ### LineRenderer - компонент
 
@@ -3971,6 +4063,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnDestroy / OnTrigger*. Рендер - **только** через Renderer-subclass и AddComponent (legacy `OnRender`/`OnPreRender` УДАЛЕНЫ из GameObject).
 - **Debug draw + LineRenderer**: `LineBatch` (линии как thin-quads, one draw call), `Debug::DrawLine/Box/OBB/Circle/Ray/Arrow/Cross` (immediate-mode overlay из любого кода), `LineRenderer` компонент для persistent линий
 - **Input latch**: `IsKeyPressed/Released` через event-latch (не state-diff) - не теряет fast-tap на низком FPS
+- **Геймпады (этапы 1-2)**: слоты `Gamepad` (8, постоянные объекты, возврат в свой слот), позиционные кнопки + подписи по модели, семейство/модель/связь/бэкенд, deadzone, защёлки, гироскоп/акселерометр (+ `GyroDelta` интеграл), тачпад, батарея, вибрация с длительностью, лайтбар, индикатор игрока, события подключения, `ConnectVirtualGamepad`. Бэкенды: свои HID-драйверы (Windows: SetupAPI/hid.dll/CM_Register_Notification; **DualSense/Edge** USB+BT с калибровкой, CRC, адаптивными триггерами, светодиодом Mute), XInput (динамически), GLFW (остальное). Демо InputDemo
 - **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) - `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_View/u_Projection/u_InvViewProj/u_CameraPos/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы. **Binary v9** (`kShaderBinaryVersion`): добавление `u_InvViewProj` (EngineConstants 288→352)
 - **Post-processing (game-level fullscreen)**: `Graphics::PostProcessStack` (ping-pong RT A/B + temp-пул + scheduling) + `Application::AddPostEffect(mat)` → `MaterialEffect*` / `PostProcess()` / `ClearPostEffects()`. `PostEffect` база (multi-pass через `PostProcessContext::AcquireTemp/Blit`, `source()/sceneColor()/destination()`). Активные эффекты форсят scene→RT независимо от linear-toggle; интермедиаты RGBA16F (linear, нет banding) / RGBA8_SRGB fallback (device probe `SupportsColorRenderableFloat`) / RGBA8 (gamma); единый OETF на present (из `isLinear`). Built-in `u_InvViewProj` (screen→world) + `BaseCamera::InverseViewProjection()`. Пост-шейдеры: passthrough VS + `PostFx.hlsli` (`PostUvToWorld`). Auto-clear стека при смене сцены. **Occluder mask**: per-draw флаг (`SpriteRenderer/Sprite::excludeFromPostFx`, `Material::SetPostFxOccluder`, low-level `Graphics::OccluderStencilWrite()`) исключает помеченные draw'ы из эффекта - пишут stencil-бит в scene-проходе (fixed-function, любой шейдер/layout без правок), движок резолвит в R8 (`PostFxMask`, shared depth-stencil RB) и биндит пост-шейдерам как `_PostFxMask` (дефолт "black" = эффект везде; bind по имени - no-op для шейдеров без него; ABI не менялся). Решает "вода поверх блоков" + рефракцию-фона + тинт игрока одной фичей. Демо: WaterDemo (headline; M = A/B mask), PostFxDemo (мигрирован). См. секцию "Post-processing" выше
 - **UI**: `Canvas` (GameObject + CanvasScaler: ConstantPixelSize, ScaleWithScreenSize × {MatchWidthOrHeight log-blend, Expand, Shrink}), `RectTransform` (Unity-style anchors/pivot/sizeDelta/anchoredPosition), `Math::ITransform` интерфейс. `Graphic` базовый Component + `GraphicContext` (Canvas не знает про конкретные UI-элементы). `Image` (texture + color + uvRect). `Text` (UTF-8, multi-line, rich-text парсер). Resize-aware каждый кадр. Демо `demos/UiDemo/`
@@ -3988,7 +4081,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - Raycast broadphase для ОБЫЧНЫХ колайдеров - Raycast/RaycastAll по ним всё ещё O(N) (тайлы уже grid-DDA)
 - UI Phase 4: Layout Groups (Horizontal/Vertical/Grid), Slider/Toggle/Scrollbar/Dropdown, World-Space Canvas, sprite атлас для UI, `Canvas::sortOrder` в рендере, word-wrap, `<u>`/`<s>`/`<sprite>` теги, touch/gamepad input в EventSystem
 - Tween / Animation
-- Input axes (Unity GetAxis)
+- Input actions (этап 4: биндинги, схемы, ребинд, иконки подсказок), драйверы DS4 / Switch Pro / Joy-Con (этап 3), Linux hidraw / macOS IOKit / Switch libnx, web Gamepad API (сенсоры/вибрация)
 - Частицы как компонент (ParticleSystem)
 - `Scene::LoadFromFile` - парсер JSON/binary (сейчас заглушка)
 - Box2D (когда нужна полная физика)
