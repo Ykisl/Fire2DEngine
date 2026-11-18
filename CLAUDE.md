@@ -2408,6 +2408,10 @@ if (Gamepad* pad = actions.jump.LastGamepad()) pad->SetRumble(0.3f, 0.6f, 0.1f);
   `MouseControl::Delta/Scroll`, `GamepadButton`, `GamepadAxis`,
   `GamepadControl::LeftStick/RightStick/DPad/Confirm/Cancel`. Привязки: `Bind(c, scale)`
   (scale -1 - инверсия, чувствительность), `BindAxis(neg, pos)`, `BindVector(up, down, left, right)`.
+  Ось в КНОПКЕ - направленная: нажата, когда значение ПОСЛЕ scale >= `pressPoint`
+  (`AddButton("Down").Bind(GamepadAxis::LeftY, -1)` - стик вниз, стик вверх не нажимает;
+  колесо в кнопке - только в свою сторону). Осевое действие на той же оси - `IsDown` в обе
+  стороны (по |value|).
 - **Объединение**: кнопка нажата, если нажата любая привязка; ось/вектор - привязка с
   наибольшей величиной (клавиша сильнее слегка наклонённого стика). Защёлки: тап между
   кадрами даёт IsPressed+IsReleased. Вторая привязка, нажатая при уже зажатой первой, - не

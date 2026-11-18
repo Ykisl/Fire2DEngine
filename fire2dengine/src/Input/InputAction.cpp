@@ -17,6 +17,16 @@ ControlSample EvalBinding(const InputBinding& b, bool km, int slot, float pressP
         ControlSample s = ReadControl(b.parts[0], km, slot, pressPoint);
         s.value *= b.scale;
         s.vector = s.vector * b.scale;
+        // Одномерный аналог (ось геймпада, колесо) "нажат" по значению ПОСЛЕ
+        // знака привязки: Bind(GamepadAxis::LeftY, -1) в кнопке - стик вниз, а
+        // не любое отклонение (раньше down считался по модулю - стик вверх тоже
+        // нажимал). Осевым действиям это не мешает: их IsDown - по |value|.
+        const InputControl& c = b.parts[0];
+        if (c.type == ControlType::GamepadAxis) {
+            s.down = s.value >= pressPoint;
+        } else if (c.type == ControlType::MouseControl && MouseControl(c.code) == MouseControl::Scroll) {
+            s.down = s.value > 0.0f;
+        }
         return s;
     }
     const int n = b.PartCount();
@@ -94,7 +104,11 @@ bool InputAction::Update(float dt, bool keyboardMouse, int gamepadSlot, bool sup
 
     for (const InputBinding& b : m_Bindings) {
         const ControlSample s = EvalBinding(b, keyboardMouse, gamepadSlot, pressPoint);
-        const float mag = m_Type == ActionType::Vector2 ? s.vector.Magnitude() : std::fabs(s.value);
+        // Кнопка - направленная (отрицательное значение = не нажата: ось в другую
+        // сторону); ось и вектор - по величине в любую сторону.
+        const float mag = m_Type == ActionType::Vector2 ? s.vector.Magnitude()
+                        : m_Type == ActionType::Button  ? std::max(0.0f, s.value)
+                                                        : std::fabs(s.value);
         anyDown     |= s.down || mag >= pressPoint;
         anyPressed  |= s.pressed;
         if (mag > best) {

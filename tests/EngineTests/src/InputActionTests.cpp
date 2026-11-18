@@ -212,6 +212,8 @@ void TestGamepadActions() {
                            .Bind(GamepadControl::LeftStick);
     InputAction& gas  = map.AddAxis("Gas").Bind(GamepadAxis::RightTrigger);
     InputAction& ok   = map.AddButton("Ok").Bind(GamepadControl::Confirm);
+    InputAction& down = map.AddButton("Down").Bind(GamepadAxis::LeftY, -1.0f);   // стик вниз
+    InputAction& lean = map.AddAxis("Lean").Bind(GamepadAxis::LeftY);
 
     auto ds = std::make_shared<FakePad>(GamepadModel::DualSense, "act-ds");
     Gamepad* pad = ConnectVirtualGamepad(ds);
@@ -259,6 +261,20 @@ void TestGamepadActions() {
     Frame();
     CHECK(Near(gas.Value(), 0.3f) && !gas.IsDown() && gas.IsReleased());
     ds->state.axes[int(GamepadAxis::RightTrigger)] = 0.0f;
+
+    // Ось в КНОПКЕ - направленная: знак привязки выбирает сторону стика, другая
+    // сторона - не нажатие. Осевое действие на той же оси - в обе стороны.
+    ds->state.axes[int(GamepadAxis::LeftY)] = 1.0f;          // стик вверх
+    Frame();
+    CHECK(!down.IsDown() && !down.IsPressed() && down.Value() == 0.0f);
+    CHECK(lean.IsDown() && Near(lean.Value(), 1.0f));
+    ds->state.axes[int(GamepadAxis::LeftY)] = -1.0f;         // стик вниз
+    Frame();
+    CHECK(down.IsDown() && down.IsPressed() && Near(down.Value(), 1.0f));
+    CHECK(lean.IsDown() && Near(lean.Value(), -1.0f));
+    ds->state.axes[int(GamepadAxis::LeftY)] = 0.0f;
+    Frame();
+    CHECK(down.IsReleased() && !lean.IsDown());
 
     suite.emplace("Actions: confirm / slots / schemes");
     ds->Press(GamepadButton::South);
