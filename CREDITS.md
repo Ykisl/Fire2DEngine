@@ -7,6 +7,10 @@ Fire2D - 2D game engine. Its physics engine is named **Flint**
 
 **Ykisl** - design, architecture, implementation.
 
+## License
+
+Fire2D is released under the MIT License, see [LICENSE](LICENSE). The vendored dependencies listed below keep their own licenses.
+
 ## AI Assistance
 
 Significant parts of Fire2D were developed with assistance from **Claude** (Anthropic's AI assistant), used as a pair-programming partner across many sessions. Areas where AI assistance contributed include:

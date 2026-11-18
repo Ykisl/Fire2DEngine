@@ -15,6 +15,7 @@
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Web-informational">
   <img alt="CMake + Ninja" src="https://img.shields.io/badge/build-CMake%20%2B%20Ninja-064F8C?logo=cmake&logoColor=white">
   <img alt="Offline build" src="https://img.shields.io/badge/dependencies-all%20vendored-success">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-yellow"></a>
 </p>
 
 <p align="center">
@@ -266,6 +267,10 @@ House rules:
 - **No third-party tool names in the engine API.** The engine provides building blocks; integrations (debug UIs, profilers) belong in projects.
 
 Adding a demo: create `demos/MyDemo/src/Main.cpp` and `demos/MyDemo/CMakeLists.txt` (copy them from `demos/SceneDemo/`), then add `add_subdirectory(demos/MyDemo)` to the root `CMakeLists.txt`.
+
+## License
+
+Fire2D is released under the [MIT License](LICENSE): use it in free or commercial, open or closed games, as long as the copyright notice stays with the engine's code. Contributions are accepted under the same license. Vendored third-party libraries keep their own (all permissive) licenses, listed in [CREDITS.md](CREDITS.md).
 
 ## Credits
 
