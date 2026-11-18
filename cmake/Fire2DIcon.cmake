@@ -59,10 +59,7 @@ function(fire2d_add_icon)
     set(_outputs)
 
     if(EMSCRIPTEN)
-        get_target_property(_dir ${FI_TARGET} RUNTIME_OUTPUT_DIRECTORY)
-        if(NOT _dir)
-            set(_dir "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-        endif()
+        _fire2d_runtime_dir(${FI_TARGET} _dir)
         set(_fav "${_dir}/favicon-32.png")
         add_custom_command(OUTPUT "${_fav}"
             COMMAND $<TARGET_FILE:Fire2DIconc> --input "${FI_ICON}" --favicon "${_fav}"

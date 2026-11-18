@@ -14,6 +14,8 @@
 #   4. FIRE2D_ASSETS_HANDLED gating в fire2d_add_pack default EXCLUDE_EXT
 #   5. fire2d_add_textures дважды для одного TARGET (разные SOURCE_DIR) -
 #      уникальные helper-target'ы, оба набора .ftex в FIRE2D_PACK_DEPS
+#   6. Каталог exe: fire2d_setup_target без CMAKE_RUNTIME_OUTPUT_DIRECTORY
+#      (не корень диска), _fire2d_runtime_dir - свойство / переменная / BINARY_DIR
 #
 # Не покрывает (out of scope для CMake-script-level tests):
 #   - Реальное cooking (требует Fire2DTexc/Atlasc/etc binary) - покрыто
@@ -288,6 +290,53 @@ if(TARGET Fire2DTexc)
     endif()
     _fire2d_test_assert_true(${_result} "multi-tex: both calls' .ftex in pack deps (keys relative to own SOURCE_DIR)")
 endif()
+
+# ============================================================================
+# 6. Каталог exe: fire2d_setup_target + _fire2d_runtime_dir
+# ============================================================================
+# Игра, подключившая движок через add_subdirectory, не видит
+# CMAKE_RUNTIME_OUTPUT_DIRECTORY движка (он ставится в его scope). Раньше
+# пустая переменная давала RUNTIME_OUTPUT_DIRECTORY "/<name>" - exe и .fres
+# уходили в корень диска. Функции - свой scope: unset внутри не трогает проект.
+
+function(_f2d_test_runtime_dirs)
+    # Переменная не задана (как у игры) -> ${CMAKE_BINARY_DIR}/bin/<name>.
+    unset(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    add_custom_target(_f2d_test_setup_noroot)
+    fire2d_setup_target(_f2d_test_setup_noroot)
+    get_target_property(_dir _f2d_test_setup_noroot RUNTIME_OUTPUT_DIRECTORY)
+    _fire2d_test_assert_eq("${_dir}" "${CMAKE_BINARY_DIR}/bin/_f2d_test_setup_noroot"
+        "setup-target: no CMAKE_RUNTIME_OUTPUT_DIRECTORY -> <build>/bin/<name>, not drive root")
+
+    # Ни свойства, ни переменной -> BINARY_DIR target'а (дефолт CMake), а не "".
+    add_custom_target(_f2d_test_rtdir_default)
+    _fire2d_runtime_dir(_f2d_test_rtdir_default _dir)
+    _fire2d_test_assert_eq("${_dir}" "${CMAKE_CURRENT_BINARY_DIR}"
+        "runtime-dir: nothing set -> target BINARY_DIR")
+
+    # Переменная задана, свойства нет -> переменная.
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/custom_out")
+    _fire2d_runtime_dir(_f2d_test_rtdir_default _dir)
+    _fire2d_test_assert_eq("${_dir}" "${CMAKE_BINARY_DIR}/custom_out"
+        "runtime-dir: variable when no property")
+
+    # Переменная задана -> её подпапка; OUTPUT_NAME уважается.
+    add_custom_target(_f2d_test_setup_named)
+    set_target_properties(_f2d_test_setup_named PROPERTIES OUTPUT_NAME "Shipped")
+    fire2d_setup_target(_f2d_test_setup_named)
+    get_target_property(_dir _f2d_test_setup_named RUNTIME_OUTPUT_DIRECTORY)
+    _fire2d_test_assert_eq("${_dir}" "${CMAKE_BINARY_DIR}/custom_out/Shipped"
+        "setup-target: variable + OUTPUT_NAME")
+
+    # Свойство важнее переменной (так .fres/favicon идут к exe).
+    _fire2d_runtime_dir(_f2d_test_setup_named _dir)
+    _fire2d_test_assert_eq("${_dir}" "${CMAKE_BINARY_DIR}/custom_out/Shipped"
+        "runtime-dir: target property wins")
+
+    set(_FIRE2D_TEST_COUNT ${_FIRE2D_TEST_COUNT} PARENT_SCOPE)
+    set(_FIRE2D_TEST_FAILS ${_FIRE2D_TEST_FAILS} PARENT_SCOPE)
+endfunction()
+_f2d_test_runtime_dirs()
 
 # ============================================================================
 # Cleanup + report
