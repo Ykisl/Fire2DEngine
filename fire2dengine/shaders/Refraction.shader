@@ -6,9 +6,9 @@
 // отражение того же grab'а. Сидит в transparent-бакете (ztest LessEqual, zwrite
 // off) - передние OPAQUE-объекты перекрывают воду по depth автоматически.
 //
-// _SceneColor - GL-копия framebuffer'а (bottom-up); screen-UV выводится из
-// clip-pos (тоже bottom-up), поэтому flip НЕ нужен. Если рефракция выглядит
-// вертикально-зеркальной на новом backend'е - инвертируй suv.y.
+// Экранные UV (ClipToScreenUV: низ = 0 на любом бэкенде) - для смещений и
+// зеркала по _SurfaceV; сэмпл grab'а - через ScreenToTargetUV (ориентация
+// render target'а у GL и D3D12 разная).
 shader "Refraction" {
 
     properties {
@@ -61,9 +61,8 @@ shader "Refraction" {
 
                 float4 frag(VsOut i) : SV_TARGET {
                     float  t   = u_Time.y;
-                    // Screen-UV из clip-space (perspective-correct через /w). Grab -
-                    // bottom-up framebuffer-копия, screen-UV тоже bottom-up - flip не нужен.
-                    float2 suv = i.clip.xy / i.clip.w * 0.5 + 0.5;
+                    // Экранные UV из clip-space (perspective-correct через /w).
+                    float2 suv = ClipToScreenUV(i.clip);
 
                     // Волновое смещение по world-позиции + времени.
                     float2 off;
@@ -71,13 +70,13 @@ shader "Refraction" {
                     off.y = cos(i.world.x * _WaveFreq + t * _WaveSpeed) * _RefractAmp;
 
                     // Рефракция: сцена прямо за водой, со смещением.
-                    float3 refr = _SceneColor.Sample(_SceneColor_sampler, suv + off).rgb;
+                    float3 refr = _SceneColor.Sample(_SceneColor_sampler, ScreenToTargetUV(suv + off)).rgb;
 
                     // Отражение: сцена, зеркально отражённая по вертикали вокруг
                     // линии поверхности _SurfaceV (ClampToEdge grab'а гасит выход
                     // за [0,1]). Смешивается с рефракцией по _ReflectAmount.
                     float2 ruv  = float2(suv.x + off.x, 2.0 * _SurfaceV - suv.y + off.y);
-                    float3 refl = _SceneColor.Sample(_SceneColor_sampler, ruv).rgb;
+                    float3 refl = _SceneColor.Sample(_SceneColor_sampler, ScreenToTargetUV(ruv)).rgb;
 
                     float3 scene = lerp(refr, refl, saturate(_ReflectAmount));
 

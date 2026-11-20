@@ -134,7 +134,7 @@ static bool PinLocalAngleDlls() {
 #endif
 }
 
-Window::Window(const WindowDesc& desc)
+Window::Window(const WindowDesc& desc, WindowSurface surface)
     : m_Width(desc.width), m_Height(desc.height),
       m_Fullscreen(desc.fullscreen),
       m_VsyncMode(desc.vsync ? desc.vsyncMode : VsyncMode::Off),
@@ -199,8 +199,10 @@ Window::Window(const WindowDesc& desc)
     if (providers.empty()) {
         providers.push_back(0);   // safety: хотя бы родной путь
     }
+    const bool glSurface = surface == WindowSurface::OpenGLES;
+    if (!glSurface) providers = { 0 };   // без GL-контекста провайдеры не нужны
 
-    const std::vector<int> forced = ForcedGLProviders();
+    const std::vector<int> forced = glSurface ? ForcedGLProviders() : std::vector<int>{};
     if (!forced.empty()) {
         FIRE2D_INFO("FIRE2D_GL_PROVIDER override: using explicit provider list");
         providers = forced;
@@ -229,15 +231,20 @@ Window::Window(const WindowDesc& desc)
 
         applyCommonHints();
         applyFullscreenHints();
-        ApplyGLContextHints(useEGL);
+        if (glSurface) ApplyGLContextHints(useEGL);
+        else           glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 
         m_Handle = glfwCreateWindow(createW, createH, desc.title.c_str(),
                                     monitor, nullptr);
-        if (m_Handle) {
+        if (m_Handle && glSurface) {
             m_ContextApi = useEGL ? GLContextApi::EGL : GLContextApi::Native;
         }
     }
 
+    if (!m_Handle && !glSurface) {
+        FIRE2D_ERROR("Window creation failed (surface without a client API)");
+        return;
+    }
     if (!m_Handle) {
         // Внятный текст вместо assert'а GLFW ниже по стеку.
         FIRE2D_ERROR(
@@ -249,8 +256,8 @@ Window::Window(const WindowDesc& desc)
         return;
     }
 
-    FIRE2D_INFO(std::string("GL context provider: ") +
-                ContextApiName(m_ContextApi));
+    if (glSurface)
+        FIRE2D_INFO(std::string("GL context provider: ") + ContextApiName(m_ContextApi));
 
     // Window-иконка: override проекта (desc.iconBlob) или дефолт движка
     // (kIcon_Default). F2DI-блоб → GLFWimage[] → glfwSetWindowIcon. Пиксели
@@ -330,8 +337,10 @@ Window::Window(const WindowDesc& desc)
             Input::detail::OnScroll(dx, dy);
         });
 
-    glfwMakeContextCurrent(m_Handle);
-    glfwSwapInterval(m_VsyncMode == VsyncMode::Hardware ? 1 : 0);
+    if (HasGLContext()) {
+        glfwMakeContextCurrent(m_Handle);
+        glfwSwapInterval(m_VsyncMode == VsyncMode::Hardware ? 1 : 0);
+    }
 
     // Запоминаем geometry windowed-positionа - нужно при возврате из
     // fullscreen в SetFullscreen(false).
@@ -344,7 +353,8 @@ Window::Window(const WindowDesc& desc)
     m_Width  = (uint32_t)fbw;
     m_Height = (uint32_t)fbh;
 
-    FIRE2D_INFO("Window created, GL context current");
+    FIRE2D_INFO(HasGLContext() ? "Window created, GL context current"
+                               : "Window created without a client API (the device owns the swapchain)");
 }
 
 Window::~Window() {
@@ -358,8 +368,8 @@ Window::~Window() {
 }
 
 void Window::SwapBuffers() {
-    if (!m_Handle) {
-        return;
+    if (!m_Handle || !HasGLContext()) {
+        return;   // без GL-контекста кадр показывает устройство (IRenderDevice::Present)
     }
 
     // Wall-время present-пути (swap + опц. DwmFlush) - для полевой
@@ -394,6 +404,14 @@ bool Window::PollEvents() {
         glfwRestoreWindow(m_Handle);
     }
     return !glfwWindowShouldClose(m_Handle);
+}
+
+void* Window::NativeWindowHandle() const {
+#if defined(_WIN32) && !defined(__EMSCRIPTEN__)
+    return m_Handle ? static_cast<void*>(glfwGetWin32Window(m_Handle)) : nullptr;
+#else
+    return nullptr;
+#endif
 }
 
 RHI::ProcLoaderFn Window::GLProcLoader() {
@@ -443,7 +461,7 @@ void Window::SetFullscreen(bool fullscreen) {
         m_Fullscreen = false;
     }
     // VSync теряется при смене monitor - переустанавливаем.
-    glfwSwapInterval(m_VsyncMode == VsyncMode::Hardware ? 1 : 0);
+    if (HasGLContext()) glfwSwapInterval(m_VsyncMode == VsyncMode::Hardware ? 1 : 0);
 }
 
 void Window::SetVSync(bool vsync) {
@@ -454,7 +472,7 @@ void Window::SetVsyncMode(VsyncMode mode) {
     m_VsyncMode = mode;
     // Только Hardware блокирует swap драйвером; Software/Off → interval 0
     // (Software пейсится в Application по wall-clock'у).
-    if (m_Handle) glfwSwapInterval(mode == VsyncMode::Hardware ? 1 : 0);
+    if (m_Handle && HasGLContext()) glfwSwapInterval(mode == VsyncMode::Hardware ? 1 : 0);
 }
 
 void Window::SetTitle(const std::string& title) {

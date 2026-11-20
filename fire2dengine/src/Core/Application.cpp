@@ -25,9 +25,12 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <string>
+#include <vector>
 
 #ifdef __EMSCRIPTEN__
     #include <emscripten.h>
@@ -41,6 +44,45 @@ Application::Application(const WindowDesc& desc)
     // override'ить OnPreInit(WindowDesc&) и поменять settings - Window/RHI
     // создаются позже в Run() → InitInfrastructure().
 }
+
+namespace {
+
+#ifndef FIRE2D_RHI_ORDER
+#define FIRE2D_RHI_ORDER "gles3"
+#endif
+
+std::vector<RHI::GraphicsAPI> ParseBackendList(std::string list) {
+    std::vector<RHI::GraphicsAPI> order;
+    for (char& c : list) c = char(std::tolower((unsigned char)c));
+    std::size_t pos = 0;
+    while (pos <= list.size()) {
+        const std::size_t end = std::min(list.find(',', pos), list.size());
+        const std::string name = list.substr(pos, end - pos);
+        if (name == "d3d12")                   order.push_back(RHI::GraphicsAPI::Direct3D12);
+        if (name == "gles3" || name == "gles") order.push_back(RHI::GraphicsAPI::OpenGLES3);
+        pos = end + 1;
+    }
+    return order;
+}
+
+// Порядок бэкендов: FIRE2D_RHI=d3d12 | gles3 | "d3d12,gles3" - явный список
+// (диагностика, тесты); иначе - порядок сборки (FIRE2D_RHI_BACKENDS).
+std::vector<RHI::GraphicsAPI> BackendOrder() {
+    if (const char* env = std::getenv("FIRE2D_RHI"); env && *env) {
+        std::vector<RHI::GraphicsAPI> order = ParseBackendList(env);
+        if (!order.empty()) {
+            FIRE2D_INFO("FIRE2D_RHI override: " + std::string(env));
+            return order;
+        }
+    }
+    return ParseBackendList(FIRE2D_RHI_ORDER);
+}
+
+const char* BackendName(RHI::GraphicsAPI api) {
+    return api == RHI::GraphicsAPI::Direct3D12 ? "Direct3D 12" : "OpenGL ES 3";
+}
+
+} // namespace
 
 bool Application::InitInfrastructure() {
     if (m_InfraReady) return true;
@@ -58,21 +100,37 @@ bool Application::InitInfrastructure() {
     // src/Platform/PlatformTime_*.cpp; Application пейсер зовёт Platform::*.
     Platform::InitTiming();
 
-    m_Window = std::make_unique<Window>(m_PendingDesc);
-    if (!m_Window->IsValid()) {
-        // Окно/контекст не создались (нет GLES-провайдера, RDP, нет ANGLE DLL).
-        // Дальше идти нельзя: любая glfw-функция с NULL-окном = assert/crash.
-        FIRE2D_ERROR("Application init aborted: window/GL context creation failed");
+    // Бэкенды по порядку: окно под бэкенд (GL-контекст или голая поверхность для
+    // D3D12) + устройство. Не вышло - окно закрывается, пробуем следующий.
+    for (const RHI::GraphicsAPI api : BackendOrder()) {
+        const WindowSurface surface = api == RHI::GraphicsAPI::OpenGLES3
+                                    ? WindowSurface::OpenGLES : WindowSurface::None;
+        m_Window = std::make_unique<Window>(m_PendingDesc, surface);
+        if (m_Window->IsValid()) {
+            m_Device = RHI::CreateDevice(api);
+            RHI::DeviceInitInfo info;
+            info.glProcLoader = Window::GLProcLoader();
+            info.nativeWindow = m_Window->NativeWindowHandle();
+            info.width        = m_Window->Width();
+            info.height       = m_Window->Height();
+            const char* dbg   = std::getenv("FIRE2D_D3D12_DEBUG");
+            info.debugLayer   = dbg && *dbg && *dbg != '0';
+            if (m_Device && m_Device->Initialize(info)) {
+                FIRE2D_INFO(std::string("Render backend: ") + BackendName(api));
+                break;
+            }
+            m_Device.reset();
+        }
+        FIRE2D_WARN(std::string("Render backend ") + BackendName(api) + " unavailable - trying the next one");
+        m_Window.reset();
+    }
+    if (!m_Device) {
+        // Окно/устройство не создались ни одним бэкендом (нет GLES-провайдера,
+        // RDP, нет ANGLE DLL, нет D3D12). Дальше идти нельзя.
+        FIRE2D_ERROR("Application init aborted: no render backend could start");
         return false;
     }
-
-    m_Device = RHI::CreateDevice();
-    m_Scene  = std::make_unique<Scene>();
-
-    if (!m_Device->Initialize(Window::GLProcLoader())) {
-        FIRE2D_ERROR("Application init aborted: render device initialization failed");
-        return false;
-    }
+    m_Scene = std::make_unique<Scene>();
 
     Graphics::SetCurrentDevice(m_Device.get());
     Assets::SetCurrent(&m_Assets);
@@ -518,7 +576,11 @@ void Application::RenderOnly() {
     ctx.host           = this;
     m_Pipeline.Render(ctx);
 
-    m_Window->SwapBuffers();     // платформенная операция - остаётся в Application
+    // Кадр показывает окно (GL: glfwSwapBuffers) или само устройство (swapchain D3D12).
+    if (m_Device->OwnsSwapchain())
+        m_Device->Present(m_Window->GetVsyncMode() == VsyncMode::Hardware);
+    else
+        m_Window->SwapBuffers();
     m_Rendering = false;
 }
 

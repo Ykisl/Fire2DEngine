@@ -12,7 +12,7 @@ public:
     GLES3Device()  = default;
     ~GLES3Device() override = default;
 
-    bool Initialize(ProcLoaderFn loader) override;
+    bool Initialize(const DeviceInitInfo& info) override;
     void Shutdown() override;
 
     GraphicsAPI  API() const override { return GraphicsAPI::OpenGLES3; }

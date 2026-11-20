@@ -97,7 +97,10 @@ inline constexpr char     kShaderBinaryMagic[8] = { 'F','2','D','S','H','A','D',
 //     EngineConstants (offset 400, 400->464 байт) - MeshRenderer теперь уважает
 //     transform объекта. Batched sprite/line (world-baked verts) пишут identity.
 //     Все .fgs/.fres - перекукить (in-tree rebuild регенерит сам).
-inline constexpr uint32_t kShaderBinaryVersion  = 12;
+// v13: цель DXIL (Direct3D 12, Shader Model 6.0, DXC) у каждого variant'а -
+//     контейнер DXBC с подписью и входной сигнатурой (ISG1), по которой
+//     D3D12-бэкенд строит input layout. Все .fgs/.fres - перекукить.
+inline constexpr uint32_t kShaderBinaryVersion  = 13;
 
 // Под какую платформу скомпилирован blob. Один pass может нести blob'ы под
 // несколько targets - runtime выбирает соответствующий своему IRenderDevice.
@@ -107,7 +110,8 @@ enum class ShaderBinaryTarget : uint8_t {
     GLSL_450    = 2,   // desktop OpenGL 4.5 (если когда-то добавим)
     SPIRV       = 3,   // Vulkan-ready SPIR-V
     MSL         = 4,   // Metal
-    HLSL        = 5,   // Direct3D
+    HLSL        = 5,   // Direct3D (текст HLSL SM 5.0 от SPIRV-Cross)
+    DXIL        = 6,   // Direct3D 12 (байткод DXIL от DXC)
 };
 
 // Тип property - синхронизирован с Shaderc::PropertyType.

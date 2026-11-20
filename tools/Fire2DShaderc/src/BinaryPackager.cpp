@@ -20,6 +20,7 @@
 #include "HlslPreprocessor.h"
 #include "ShaderReflection.h"
 #include "SpirvTranspiler.h"
+#include "DxilCompiler.h"
 
 #include <algorithm>
 #include <cctype>
@@ -301,7 +302,8 @@ void WriteVertexLayout(BinWriter& w, const RHI::VertexLayout& vl) {
 }
 
 // Имена + slot'ы текстур-самплеров в порядке Texture2D-properties.
-// Slot = 2 + index (binding scheme в SpirvTranspiler).
+// Slot = index = номер регистра t/s в HLSL (GL: текстурный юнит; D3D12: слот
+// таблицы SRV/сэмплеров) - см. AssignSamplerBindings в SpirvTranspiler.
 void WriteSamplerBindings(BinWriter& w, const ShaderAsset& asset) {
     std::vector<std::string> texNames;
     for (const auto& p : asset.properties) {
@@ -310,7 +312,7 @@ void WriteSamplerBindings(BinWriter& w, const ShaderAsset& asset) {
     w.U32((uint32_t)texNames.size());
     for (uint32_t i = 0; i < texNames.size(); ++i) {
         w.Str(texNames[i]);
-        w.U32(2u + i);    // unit
+        w.U32(i);         // unit = регистр tN / sN
     }
 }
 
@@ -465,6 +467,24 @@ PackPassVariants(BinWriter& w, const ShaderAsset& asset, const ShaderPass& pass,
             b.target   = Shading::ShaderBinaryTarget::SPIRV;
             b.vertex   = EmitSpirvBytes(*vsSpv);
             b.fragment = EmitSpirvBytes(*fsSpv);
+            blobs.push_back(std::move(b));
+        }
+        // Direct3D 12: DXIL из того же HLSL через DXC. Ошибка DXC - ошибка сборки
+        // (шейдер, который не соберёт D3D12-бэкенд, не должен всплыть в рантайме).
+        // Нет DXC (не Windows) - цели просто нет.
+        if (DxilCompilerAvailable()) {
+            auto vs = CompileHlslToDxil(hlsl, SpirvStage::Vertex, pass.program.vertexEntry,
+                                        defines, asset.sourcePath);
+            if (!vs) return std::unexpected(PackError{
+                "DXIL VS variant 0x" + std::to_string(mask) + ": " + vs.error().message });
+            auto fs = CompileHlslToDxil(hlsl, SpirvStage::Fragment, pass.program.fragmentEntry,
+                                        defines, asset.sourcePath);
+            if (!fs) return std::unexpected(PackError{
+                "DXIL FS variant 0x" + std::to_string(mask) + ": " + fs.error().message });
+            TargetBlob b;
+            b.target   = Shading::ShaderBinaryTarget::DXIL;
+            b.vertex   = std::move(*vs);
+            b.fragment = std::move(*fs);
             blobs.push_back(std::move(b));
         }
 

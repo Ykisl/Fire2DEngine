@@ -4,6 +4,7 @@
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/RHI/BlendState.h"
 #include "Fire2D/RHI/DepthState.h"
+#include "Fire2D/RHI/DeviceInitInfo.h"
 #include "Fire2D/RHI/StencilState.h"
 #include "Fire2D/RHI/RHITypes.h"
 #include "Fire2D/RHI/TextureOrigin.h"
@@ -26,8 +27,15 @@ public:
     virtual ~IRenderDevice() = default;
 
     // --- Lifecycle --------------------------------------------------------
-    virtual bool Initialize(ProcLoaderFn loader) = 0;
+    virtual bool Initialize(const DeviceInitInfo& info) = 0;
     virtual void Shutdown() = 0;
+
+    // true - кадр показывает само устройство (swapchain: D3D12, будущий Vulkan):
+    // Application зовёт Present вместо Window::SwapBuffers. GL - false: кадр
+    // показывает окно (glfwSwapBuffers), Present - no-op.
+    virtual bool OwnsSwapchain() const { return false; }
+    // Показать кадр и начать следующий. vsync - ждать вертикальную развёртку.
+    virtual void Present(bool vsync) { (void)vsync; }
 
     // --- Capabilities -----------------------------------------------------
     virtual GraphicsAPI  API() const = 0;
@@ -261,6 +269,9 @@ public:
     virtual bool IsPresentTimeLive() const { return false; }
 };
 
-FIRE2D_EXPORT std::unique_ptr<IRenderDevice> CreateDevice();
+// Устройство нужного бэкенда; nullptr - бэкенд не собран (FIRE2D_RHI_BACKENDS)
+// или не поддерживается платформой. Initialize - отдельно (может не удаться:
+// нет драйвера / железа - caller пробует следующий бэкенд).
+FIRE2D_EXPORT std::unique_ptr<IRenderDevice> CreateDevice(GraphicsAPI api);
 
 } // namespace Fire2D::RHI

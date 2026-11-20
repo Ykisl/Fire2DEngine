@@ -60,9 +60,8 @@ shader "DepthFade" {
                 }
 
                 float4 frag(VsOut i) : SV_TARGET {
-                    // Screen-UV из clip-space (perspective-correct /w). Depth-grab -
-                    // bottom-up framebuffer-копия, screen-UV тоже bottom-up - flip не нужен.
-                    float2 suv = i.clip.xy / i.clip.w * 0.5 + 0.5;
+                    // UV depth-grab'а под этим фрагментом (экранные UV -> UV таргета).
+                    float2 suv = ScreenToTargetUV(ClipToScreenUV(i.clip));
 
                     // Глубина НЕПРОЗРАЧНОЙ сцены за этим фрагментом (raw -> eye-дистанция).
                     float sceneRaw = _CameraDepthTexture.Sample(_CameraDepthTexture_sampler, suv).r;

@@ -10,6 +10,7 @@
 // Exit code = число failures (0 = зелёное).
 
 #include "TestHarness.h"
+#include "CrashReport.h"
 
 #include <Fire2D/Core/Log.h>
 #include <Fire2D/Platform/Window.h>
@@ -841,24 +842,24 @@ void RunCameraClearFlagsTest(RHI::IRenderDevice* device) {
 
 // Clip-convention wiring with a REAL device present. EngineTests proves the
 // null-device fallback (-> GL); here we prove the camera actually consults the
-// device, and that the GLES3 backend reports the GL convention ([-1,1]).
+// device: GLES3 reports the GL convention ([-1,1]), Direct3D 12 - [0,1].
 void RunClipConventionWiringTest(RHI::IRenderDevice* device) {
     using namespace Fire2D::Graphics;
     Test::Suite suite("ClipConventionWiring");
 
-    // GLES3/WebGL2 has no glClipControl -> always [-1,1].
-    CHECK(device->ClipSpaceDepthZeroToOne() == false);
+    // GLES3/WebGL2 has no glClipControl -> always [-1,1]; D3D12 -> [0,1].
+    const bool zeroToOne = device->API() == RHI::GraphicsAPI::Direct3D12;
+    CHECK(device->ClipSpaceDepthZeroToOne() == zeroToOne);
 
-    // Camera (CurrentDevice == this GLES3 device) must produce the GL ortho
-    // Z-row, i.e. it read ClipSpaceDepthZeroToOne() == false off the device.
-    // Ortho depth is symmetric around the camera (view-Z in [-far, far]): GL
-    // gives (-1/far, 0), the [0,1] convention would give (-1/(2 far), 0.5).
+    // Camera (CurrentDevice == this device) must produce the device's ortho
+    // Z-row. Ortho depth is symmetric around the camera (view-Z in [-far, far]):
+    // GL gives (-1/far, 0), the [0,1] convention gives (-1/(2 far), 0.5).
     BaseCamera cam(10.0f);
     cam.SetViewport(64, 64);
     Math::Mat4 P = cam.Projection();
     const float f = cam.farClipPlane;
-    CHECK_NEAR(P(2, 2), -1.0f / f, 1e-6);
-    CHECK_NEAR(P(3, 2), 0.0f, 1e-6);
+    CHECK_NEAR(P(2, 2), zeroToOne ? -0.5f / f : -1.0f / f, 1e-6);
+    CHECK_NEAR(P(3, 2), zeroToOne ? 0.5f : 0.0f, 1e-6);
 }
 
 // _CameraDepthTexture RHI-путь: sampleable depth-текстура + BlitDepth (DepthGrab).
@@ -1003,7 +1004,10 @@ void RunSharpPresentTest(RHI::IRenderDevice* device) {
 }
 
 int main(int, char**) {
-    SetLogLevel(LogLevel::Off);
+    // Без буфера: при падении видно, на каком тесте (вывод в файл/пайп иначе теряется).
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    Test::InstallCrashReport();
+    SetLogLevel(std::getenv("FIRE2D_TEST_LOG") ? LogLevel::Info : LogLevel::Off);
 
     WindowDesc desc;
     desc.title     = "Fire2D RenderTests";
@@ -1011,17 +1015,27 @@ int main(int, char**) {
     desc.height    = 64;
     desc.vsync     = false;
     desc.resizable = false;
-    auto window = std::make_unique<Window>(desc);
+    // FIRE2D_RHI=d3d12 - те же тесты на Direct3D 12 (окно без GL-контекста).
+    const char* rhiEnv = std::getenv("FIRE2D_RHI");
+    const bool  d3d12  = rhiEnv && std::string(rhiEnv) == "d3d12";
+    auto window = std::make_unique<Window>(desc, d3d12 ? WindowSurface::None : WindowSurface::OpenGLES);
     if (!window->Native()) {
-        std::printf("[SKIP] no GL context (headless?) - render tests skipped\n");
+        std::printf("[SKIP] no window/GL context (headless?) - render tests skipped\n");
         return 0;  // vacuous pass - CI без дисплея не должен давать ложный fail
     }
 
-    auto device = RHI::CreateDevice();
-    if (!device || !device->Initialize(Window::GLProcLoader())) {
+    auto device = RHI::CreateDevice(d3d12 ? RHI::GraphicsAPI::Direct3D12 : RHI::GraphicsAPI::OpenGLES3);
+    RHI::DeviceInitInfo info;
+    info.glProcLoader = Window::GLProcLoader();
+    info.nativeWindow = window->NativeWindowHandle();
+    info.width        = window->Width();
+    info.height       = window->Height();
+    info.debugLayer   = std::getenv("FIRE2D_D3D12_DEBUG") != nullptr;
+    if (!device || !device->Initialize(info)) {
         std::printf("[SKIP] device init failed - render tests skipped\n");
         return 0;
     }
+    std::printf("render backend: %s\n", d3d12 ? "Direct3D 12" : "OpenGL ES 3");
     Graphics::SetCurrentDevice(device.get());
 
     RunDepthClearTest(device.get());

@@ -4,7 +4,7 @@
 
 | измерение | что это | где выбирается |
 |---|---|---|
-| **RHI backend** | чем рисуем (сейчас единственный — `gles3`) | compile-time, внутри движка |
+| **RHI backend** | чем рисуем: `d3d12` (Direct3D 12) или GL (`gles3`/`angle`) | `FIRE2D_RHI_BACKENDS` + порядок в рантайме (`Application`) |
 | **GL context provider** | откуда берём OpenGL ES-контекст | `FIRE2D_RHI_BACKENDS` (CMake) + порядок попыток в рантайме |
 
 Провайдеры:
@@ -13,6 +13,11 @@
 |---|---|---|
 | `gles3` | родной драйвер: WGL (`WGL_ARB_create_context_es2_profile`) / GLX / Cocoa | все |
 | `angle` | EGL → D3D11 через ANGLE (`libEGL.dll` + `libGLESv2.dll` рядом с exe) | Windows x64 |
+| `d3d12` | Direct3D 12: окно без GL-контекста, swapchain DXGI (не GL-провайдер - отдельный RHI backend) | Windows 10+ |
+
+Дефолт `d3d12;gles3;angle`. `Application` пробует устройства по порядку сборки
+(`d3d12`, затем GL); для GL окно само пробует провайдеры `gles3` → `angle`.
+Override: `FIRE2D_RHI=d3d12|gles3|d3d12,gles3`, `FIRE2D_GL_PROVIDER=...` (только GL).
 
 ## CMake
 
@@ -111,16 +116,17 @@ Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion, Drive
 $env:SESSIONNAME      # RDP-Tcp#… → удалённая сессия
 ```
 
-## Добавление нового RHI backend (например `d3d11`, `vulkan`)
+## Добавление нового RHI backend (например `vulkan`)
 
-1. `fire2d_render_backend_enabled(<id> …)` уже умеет читать список.
-2. В `fire2d_apply_render_backends` добавить compile-definition движка
-   (`FIRE2D_HAS_RHI_D3D11` и т.п.) и включить соответствующие source'ы.
-3. В `fire2d_add_render_runtime` — таблицу runtime-файлов нового backend'а
-   (свои DLL/ICD).
-4. Рантайм: `RHI::CreateDevice()` получает выбор backend'а из
-   `Application`/`WindowDesc`, `Window` — соответствующий context provider
-   (для D3D11 провайдер контекста не нужен).
-5. Проектам менять ничего не надо: они по-прежнему зовут
-   `fire2d_add_render_runtime(TARGET …)` и получают файлы всех включённых
-   backend'ов.
+По образцу `d3d12` (`src/RHI/D3D12/`):
+1. В `fire2d_apply_render_backends` - compile-definition движка
+   (`FIRE2D_HAS_<ID>`), исходники и место в `FIRE2D_RHI_ORDER`.
+2. `GraphicsAPI` + ветка в `RHI::CreateDevice(GraphicsAPI)` (`src/RHI/CreateDevice.cpp`)
+   и в `BackendOrder` Application (имя в `FIRE2D_RHI`).
+3. Окно: бэкендам со своим swapchain'ом - `WindowSurface::None` +
+   `NativeWindowHandle()`; устройство переопределяет `OwnsSwapchain()` / `Present`.
+4. Шейдеры: цель в `ShaderBinaryTarget` + компиляция в Fire2DShaderc;
+   `TargetForDevice` в `Shader.cpp`.
+5. `Origin()` / `ClipSpaceDepthZeroToOne()` - верхний код (камера, батчи,
+   `Primitives::Quad`, шейдерные экранные UV) подстраивается сам.
+6. Runtime-файлы (если нужны) - в `fire2d_add_render_runtime`.

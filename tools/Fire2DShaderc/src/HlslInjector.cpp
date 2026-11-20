@@ -55,6 +55,13 @@ bool NeedsLightConstants(std::string_view passSource) {
     return false;
 }
 
+// Экранные UV <-> UV render target'а (разная ориентация у GL и D3D12).
+bool NeedsScreenUvHelpers(std::string_view passSource) {
+    for (std::string_view token : { "ClipToScreenUV", "ScreenToTargetUV", "TargetToScreenUV" })
+        if (passSource.find(token) != std::string_view::npos) return true;
+    return false;
+}
+
 // 3D-хелперы без UBO (только EngineConstants): нормаль в мир, взгляд на камеру.
 bool NeedsSpaceHelpers(std::string_view passSource) {
     return passSource.find("ObjectToWorldNormal") != std::string_view::npos
@@ -106,6 +113,25 @@ std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSourc
     // используют column-major. C++ Mat4::Data() возвращает column-major,
     // совпадает с этим объявлением.
     // -------------------------------------------------------------------
+    // -------------------------------------------------------------------
+    // Экранные UV. ClipToScreenUV - из clip-позиции VS, (0,0) = левый НИЖНИЙ
+    // угол на любом бэкенде (как glViewport и экранные координаты движка).
+    // ScreenToTargetUV / TargetToScreenUV - переход к UV текстуры render
+    // target'а (_SceneColor, _CameraDepthTexture, _MainTex полноэкранного
+    // прохода): у D3D12 строка 0 таргета - верх кадра (DXIL собирается с
+    // FIRE2D_UV_STARTS_AT_TOP), у GL - низ. Преобразование симметрично.
+    // -------------------------------------------------------------------
+    if (NeedsScreenUvHelpers(passSource)) {
+        o << "float2 ClipToScreenUV(float4 clip) { return clip.xy / clip.w * 0.5 + 0.5; }\n";
+        o << "float2 ScreenToTargetUV(float2 uv) {\n";
+        o << "#if defined(FIRE2D_UV_STARTS_AT_TOP)\n";
+        o << "    uv.y = 1.0 - uv.y;\n";
+        o << "#endif\n";
+        o << "    return uv;\n";
+        o << "}\n";
+        o << "float2 TargetToScreenUV(float2 uv) { return ScreenToTargetUV(uv); }\n\n";
+    }
+
     o << "cbuffer EngineConstants : register(b0) {\n";
     o << "    column_major float4x4 u_ViewProj;\n";
     o << "    column_major float4x4 u_View;\n";

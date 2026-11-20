@@ -35,7 +35,7 @@ FullscreenVsOut vert(FullscreenVsIn i) {
 // Экранное UV [0,1] → мировая позиция (через built-in u_InvViewProj).
 // Для ортокамеры w==1; делим на w для общности (зум/поворот/перспектива).
 float2 PostUvToWorld(float2 uv) {
-    float4 clip  = float4(uv * 2.0 - 1.0, 0.0, 1.0);
+    float4 clip  = float4(TargetToScreenUV(uv) * 2.0 - 1.0, 0.0, 1.0);   // i.uv - UV таргета
     float4 world = mul(u_InvViewProj, clip);
     return world.xy / world.w;
 }

@@ -192,7 +192,8 @@ static VertexFormatInfo GetVertexFormatInfo(VertexFormat f) {
 // Lifecycle
 // ---------------------------------------------------------------------------
 
-bool GLES3Device::Initialize(ProcLoaderFn loader) {
+bool GLES3Device::Initialize(const DeviceInitInfo& info) {
+    const ProcLoaderFn loader = info.glProcLoader;
 #ifdef FIRE2D_USE_GLAD
     if (!loader) { FIRE2D_ERROR("GLES3Device::Initialize: loader is null"); return false; }
     if (!gladLoadGLES2((GLADloadfunc)loader)) {
@@ -1143,7 +1144,7 @@ void GLES3Device::SetVertexAttribDivisor(uint32_t location, uint32_t divisor) {
 
 // ---------------------------------------------------------------------------
 
-std::unique_ptr<IRenderDevice> CreateDevice() {
+std::unique_ptr<IRenderDevice> CreateGLES3Device() {
     return std::make_unique<GLES3Device>();
 }
 

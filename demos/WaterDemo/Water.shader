@@ -66,7 +66,7 @@ shader "Water" {
                     float2 uvOff;
                     uvOff.x = sin(world.y * 7.0 + t * 2.1) * _Refract;
                     uvOff.y = cos(world.x * 7.0 + t * 1.7) * _Refract;
-                    float3 scene = _MainTex.Sample(_MainTex_sampler, i.uv + uvOff).rgb;
+                    float3 scene = _MainTex.Sample(_MainTex_sampler, ScreenToTargetUV(TargetToScreenUV(i.uv) + uvOff)).rgb;   // смещение - в экранных UV
 
                     // Absorption: тонируем к глубокому цвету с глубиной.
                     float3 water = lerp(_ShallowColor.rgb, _DeepColor.rgb, depth01);

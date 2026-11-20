@@ -146,6 +146,7 @@ set(FIRE2D_SOURCES
     src/Particles/ParticleGradient.cpp
     src/Particles/ParticleSystem.cpp
     src/RHI/OpenGL/GLES3Device.cpp
+    src/RHI/CreateDevice.cpp
     src/RHI/OpenGL/GLES3Shader.cpp
     src/RHI/OpenGL/GLES3Buffer.cpp
     src/RHI/OpenGL/GLES3Pipeline.cpp
@@ -375,6 +376,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/RHI/ITexture.h
     include/Fire2D/RHI/IRenderTarget.h
     include/Fire2D/RHI/IRenderDevice.h
+    include/Fire2D/RHI/DeviceInitInfo.h
     src/RHI/OpenGL/GLHeaders.h
     src/RHI/OpenGL/GLES3Device.h
     src/RHI/OpenGL/GLES3Shader.h
@@ -393,8 +395,9 @@ endif()
 
 add_library(Fire2D::Engine ALIAS Fire2DEngine)
 
-# Какие GLES-провайдеры собраны (родной / ANGLE). Порядок выбора - в рантайме,
-# задаётся FIRE2D_RHI_BACKENDS (см. cmake/Fire2DRenderBackends.cmake).
+# Какие бэкенды собраны (родной GLES / ANGLE / Direct3D 12). Порядок выбора - в
+# рантайме, задаётся FIRE2D_RHI_BACKENDS (см. cmake/Fire2DRenderBackends.cmake).
+set(FIRE2D_ENGINE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 fire2d_apply_render_backends(Fire2DEngine)
 
 generate_export_header(Fire2DEngine

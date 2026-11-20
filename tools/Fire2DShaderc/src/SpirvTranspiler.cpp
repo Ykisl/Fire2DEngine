@@ -47,11 +47,11 @@ void AssignUboBindings(spirv_cross::Compiler& c,
 
 // После build_combined_image_samplers SPIRV-Cross создаёт новые resource'ы
 // для каждой пары (texture, sampler). Назначаем им последовательные
-// текстурные юниты, начиная с 2.
+// текстурные юниты с 0 (= регистр t/s в HLSL, см. WriteSamplerBindings).
 void AssignSamplerBindings(spirv_cross::CompilerGLSL& c)
 {
     auto samplers = c.get_combined_image_samplers();
-    uint32_t unit = 2;
+    uint32_t unit = 0;
     std::vector<std::string> usedNames;
     for (const auto& s : samplers) {
         c.set_decoration(s.combined_id, spv::DecorationBinding, unit);

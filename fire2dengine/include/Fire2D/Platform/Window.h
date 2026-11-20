@@ -66,6 +66,10 @@ struct WindowDesc {
     int         targetFps = 0;
 };
 
+// Что окно даёт рендеру: GL-контекст (GLES3-бэкенд) или поверхность без
+// клиентского API (D3D12: устройство само создаёт swapchain по HWND).
+enum class WindowSurface { OpenGLES, None };
+
 class FIRE2D_EXPORT Window {
 public:
     // Откуда взят GLES-контекст. Порядок попыток задаётся при сборке
@@ -77,7 +81,7 @@ public:
     // Если провайдеры не сработали - окна нет, IsValid() == false.
     enum class GLContextApi { None, Native, EGL };
 
-    explicit Window(const WindowDesc& desc);
+    explicit Window(const WindowDesc& desc, WindowSurface surface = WindowSurface::OpenGLES);
     ~Window();
 
     Window(const Window&)            = delete;
@@ -87,6 +91,9 @@ public:
     // отсутствуют). Дальше Application не инициализируется.
     bool IsValid() const { return m_Handle != nullptr; }
     GLContextApi ContextApi() const { return m_ContextApi; }
+    bool         HasGLContext() const { return m_ContextApi != GLContextApi::None; }
+    // HWND окна (Windows), иначе nullptr - для устройств со своим swapchain'ом.
+    void*        NativeWindowHandle() const;
     static const char* ContextApiName(GLContextApi api);
 
     void SwapBuffers();

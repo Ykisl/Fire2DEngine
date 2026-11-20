@@ -3,10 +3,11 @@
 namespace Fire2D::RHI {
 
 // Какой графический бэкенд работает под капотом. Возвращается из
-// IRenderDevice::API(). Сейчас только один; по мере появления Vulkan/Metal/
-// D3D/PICA сюда добавляются новые значения.
+// IRenderDevice::API(); по мере появления Vulkan/Metal/PICA сюда добавляются
+// новые значения.
 enum class GraphicsAPI {
-    OpenGLES3, // WebGL2 + OpenGL ES 3.0
+    OpenGLES3,   // WebGL2 + OpenGL ES 3.0 (native WGL/GLX или ANGLE)
+    Direct3D12,  // Windows 10+
 };
 
 // Функция загрузки указателей на GL/Vulkan процедуры. Передаётся в

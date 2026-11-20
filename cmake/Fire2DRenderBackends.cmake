@@ -11,8 +11,10 @@
 # FIRE2D_RHI_BACKENDS - УПОРЯДОЧЕННЫЙ список: порядок = приоритет в рантайме
 # (движок пробует провайдеры по очереди и остаётся на первом успешном).
 # Дев-сборка без ANGLE: -DFIRE2D_RHI_BACKENDS=gles3
-set(FIRE2D_RHI_BACKENDS "gles3;angle" CACHE STRING
-    "GLES context providers in priority order: gles3;angle (angle = EGL/ANGLE on Windows)")
+# d3d12 - Direct3D 12 (Windows): окно без GL-контекста, swapchain DXGI. Первым:
+# не поднялся (нет D3D12 / драйвера) - Application откатывается на GL.
+set(FIRE2D_RHI_BACKENDS "d3d12;gles3;angle" CACHE STRING
+    "Render backends in priority order: d3d12;gles3;angle (d3d12 = Direct3D 12, angle = EGL/ANGLE; Windows)")
 
 # fire2d_render_backend_enabled(<backend> <out-var>)
 #   → TRUE если <backend> есть в FIRE2D_RHI_BACKENDS (регистр/пробелы терпим).
@@ -41,6 +43,30 @@ function(fire2d_apply_render_backends target)
 
     fire2d_render_backend_enabled(gles3 _gles3)
     fire2d_render_backend_enabled(angle _angle)
+    fire2d_render_backend_enabled(d3d12 _d3d12)
+
+    # Direct3D 12: исходники бэкенда + define. d3d12.dll/dxgi.dll грузятся в
+    # рантайме (без линковки) - exe стартует и там, где D3D12 нет.
+    if(_d3d12 AND WIN32 AND NOT EMSCRIPTEN)
+        target_compile_definitions(${target} PRIVATE FIRE2D_HAS_D3D12)
+        target_sources(${target} PRIVATE
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Buffer.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Common.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12CpuDescriptors.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Device.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12DeviceCopy.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12DeviceDraw.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12DeviceResources.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Formats.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12GpuDescriptorRing.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Mips.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Pipeline.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12RenderTarget.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Shader.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Texture.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12UploadRing.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/DxilSignature.cpp)
+    endif()
 
     if(_gles3)
         target_compile_definitions(${target} PRIVATE FIRE2D_HAS_GL_NATIVE)
@@ -53,7 +79,26 @@ function(fire2d_apply_render_backends target)
             "Windows - пропускаю (родной GLES останется).")
     endif()
 
-    if(NOT _gles3 AND NOT (_angle AND WIN32))
+    # Порядок устройств для рантайма (Application): d3d12 / gles3 (gles3 и angle -
+    # один GL-бэкенд, их порядок между собой выбирает окно).
+    set(_order "")
+    string(REPLACE "," ";" _list "${FIRE2D_RHI_BACKENDS}")
+    foreach(_b IN LISTS _list)
+        string(STRIP "${_b}" _b)
+        string(TOLOWER "${_b}" _b)
+        if(_b STREQUAL "d3d12" AND WIN32 AND NOT EMSCRIPTEN)
+            list(APPEND _order "d3d12")
+        elseif((_b STREQUAL "gles3" OR _b STREQUAL "angle") AND NOT "gles3" IN_LIST _order)
+            list(APPEND _order "gles3")
+        endif()
+    endforeach()
+    if(NOT _order)
+        set(_order "gles3")
+    endif()
+    list(JOIN _order "," _orderText)
+    target_compile_definitions(${target} PRIVATE FIRE2D_RHI_ORDER="${_orderText}")
+
+    if(NOT _gles3 AND NOT (_angle AND WIN32) AND NOT (_d3d12 AND WIN32))
         message(WARNING
             "Fire2D: FIRE2D_RHI_BACKENDS='${FIRE2D_RHI_BACKENDS}' не даёт ни "
             "одного доступного провайдера - собираю с родным GLES.")

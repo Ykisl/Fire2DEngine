@@ -55,7 +55,7 @@ shader "PostFx" {
                     float2 uv = i.uv;
 
                     #ifdef WAVE
-                        uv.x += sin(uv.y * _WaveFreq + u_Time.y * 3.0) * _WaveAmp;
+                        uv.x += sin(TargetToScreenUV(uv).y * _WaveFreq + u_Time.y * 3.0) * _WaveAmp;
                     #endif
 
                     float4 c = _MainTex.Sample(_MainTex_sampler, uv);

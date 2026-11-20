@@ -69,7 +69,8 @@ float GlobalTimeSeconds() {
 
 Shading::ShaderBinaryTarget TargetForDevice(const RHI::IRenderDevice& d) {
     switch (d.API()) {
-        case RHI::GraphicsAPI::OpenGLES3: return Shading::ShaderBinaryTarget::GLSL_ES_300;
+        case RHI::GraphicsAPI::OpenGLES3:  return Shading::ShaderBinaryTarget::GLSL_ES_300;
+        case RHI::GraphicsAPI::Direct3D12: return Shading::ShaderBinaryTarget::DXIL;
     }
     return Shading::ShaderBinaryTarget::Unknown;
 }

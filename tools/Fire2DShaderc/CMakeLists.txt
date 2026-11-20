@@ -58,6 +58,7 @@ add_executable(Fire2DShaderc
     src/BinaryPackager.cpp
     src/CppEmitter.cpp
     src/HlslPreprocessor.cpp
+    src/DxilCompiler.cpp
 )
 
 target_include_directories(Fire2DShaderc PRIVATE
@@ -78,6 +79,18 @@ target_link_libraries(Fire2DShaderc PRIVATE
 
 set_target_properties(Fire2DShaderc PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tools")
+
+# DXIL-цель (Direct3D 12): вшитый DXC (external/dxc, см. README там). dxcompiler.dll
+# грузится в рантайме из каталога Fire2DShaderc.exe - копируем его туда; заголовки -
+# только COM-интерфейсы, линковки нет.
+target_include_directories(Fire2DShaderc PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/external/dxc/inc")
+if(WIN32)
+    add_custom_command(TARGET Fire2DShaderc POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/external/dxc/bin/x64/dxcompiler.dll"
+                "$<TARGET_FILE_DIR:Fire2DShaderc>/dxcompiler.dll"
+        VERBATIM)
+endif()
 
 if(EMSCRIPTEN)
     set_target_properties(Fire2DShaderc PROPERTIES EXCLUDE_FROM_ALL TRUE)

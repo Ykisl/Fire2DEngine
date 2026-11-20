@@ -33,7 +33,7 @@
 ## Highlights
 
 - **Familiar shape.** `Scene` → `GameObject` → components, `transform`, `OnStart` / `OnUpdate` / `OnLateUpdate`, `Instantiate`, `Destroy`. If you have used Unity, you already know your way around.
-- **Rendering.** OpenGL ES 3.0 / WebGL2 behind a thin RHI. Sorted opaque and transparent passes, sprite batching, GPU instancing, render textures, depth texture, post-processing stack, linear color pipeline. Can fall back to ANGLE (Direct3D 11) when the GPU driver has no OpenGL ES support.
+- **Rendering.** Direct3D 12 on Windows and OpenGL ES 3.0 / WebGL2 behind a thin RHI, with automatic fallback (D3D12, then the native GL driver, then ANGLE). Sorted opaque and transparent passes, sprite batching, GPU instancing, render textures, depth texture, post-processing stack, linear color pipeline.
 - **Shaders.** HLSL `.shader` files with properties, keywords and passes, compiled offline for every target. Hot reload included.
 - **2D toolbox.** Sprites and atlases, tilemaps with slopes and one-way platforms, particles with sub-emitters, vector shapes and lines, sprite animation with an Animator state machine, DOTween-style tweens.
 - **Flint physics.** Circle, box, capsule and polygon colliders; rigidbodies with friction and CCD; `KinematicBody2D` for characters; raycasts, overlaps and sweeps; tilemap colliders.

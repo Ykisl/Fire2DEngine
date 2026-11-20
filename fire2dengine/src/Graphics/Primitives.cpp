@@ -27,11 +27,17 @@ std::unique_ptr<Mesh> Triangle(
 }
 
 std::unique_ptr<Mesh> Quad(const Rect& r, Fire2D::Color color) {
+    // V - в соглашении текстур бэкенда: GL (IsYFlipped) - 0 внизу, D3D12 - 0 вверху.
+    // Текстура на квадре стоит прямо, а полноэкранный проход сэмплит render target
+    // своим i.uv без переворота на любом бэкенде.
+    auto* device = CurrentDevice();
+    const float vBottom = (!device || device->IsYFlipped()) ? 0.0f : 1.0f;
+    const float vTop    = 1.0f - vBottom;
     std::array<Vertex, 4> v{ {
-        { { r.Left(),  r.Bottom(), 0.0f }, { 0.0f, 0.0f }, color },
-        { { r.Right(), r.Bottom(), 0.0f }, { 1.0f, 0.0f }, color },
-        { { r.Right(), r.Top(),    0.0f }, { 1.0f, 1.0f }, color },
-        { { r.Left(),  r.Top(),    0.0f }, { 0.0f, 1.0f }, color },
+        { { r.Left(),  r.Bottom(), 0.0f }, { 0.0f, vBottom }, color },
+        { { r.Right(), r.Bottom(), 0.0f }, { 1.0f, vBottom }, color },
+        { { r.Right(), r.Top(),    0.0f }, { 1.0f, vTop    }, color },
+        { { r.Left(),  r.Top(),    0.0f }, { 0.0f, vTop    }, color },
     } };
     std::array<uint16_t, 6> idx{ 0, 1, 2, 0, 2, 3 };
     return Mesh::CreateIndexed(std::span{ v }, std::span{ idx },

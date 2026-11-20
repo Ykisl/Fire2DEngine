@@ -156,11 +156,20 @@ Command Prompt" (или `vcvars64.bat`), затем `cmake --preset windows-msvc
 1. Создать `demos/MyDemo/src/Main.cpp` и `demos/MyDemo/CMakeLists.txt` (скопировать из `demos/SceneDemo/`).
 2. Добавить `add_subdirectory(demos/MyDemo)` в корневой `CMakeLists.txt`.
 
-### GL context provider (native / ANGLE)
+### Бэкенды рендера: Direct3D 12 / OpenGL ES (native / ANGLE)
 
-`FIRE2D_RHI_BACKENDS` - упорядоченный список провайдеров GLES-контекста:
+`FIRE2D_RHI_BACKENDS` - упорядоченный список: `d3d12` (Direct3D 12, Windows),
 `gles3` (родной WGL/GLX) и `angle` (Windows: EGL → D3D11). Дефолт
-`gles3;angle`: сначала родной драйвер, при неудаче - ANGLE.
+`d3d12;gles3;angle`: Direct3D 12, не поднялся (нет D3D12 / драйвера) - OpenGL ES
+(родной драйвер, при неудаче - ANGLE). Порядок устройств рантайм получает из
+сборки (`FIRE2D_RHI_ORDER`); `Application` пробует по очереди: окно под бэкенд
+(GL-контекст или поверхность без клиентского API) + устройство, не вышло - окно
+закрывается, следующий. Лог: `Render backend: Direct3D 12 | OpenGL ES 3`.
+- Override: `FIRE2D_RHI=d3d12 | gles3 | d3d12,gles3`; D3D12 debug layer -
+  `FIRE2D_D3D12_DEBUG=1` (сообщения слоя - в лог на каждом Present).
+- Существующий каталог сборки хранит старый список в кэше CMake - передай
+  `-DFIRE2D_RHI_BACKENDS="d3d12;gles3;angle"` (или чистый configure).
+- D3D12-бэкенд - см. раздел "Direct3D 12 + DXIL" ниже.
 
 ```cmake
 fire2d_setup_target(MyGame)
@@ -1809,15 +1818,25 @@ sprite.uvRect = { 0.0f, 2.0f/3.0f, 1.0f/3.0f, 1.0f/3.0f };
 - `Fire2DFontc` (font glyph baker) - `v0 = p.y * invH` ✓
 - Procedural / user code - пишет напрямую в top-down ✓
 
-**Low-level `Mesh::Vertex.uv` - НЕ под этой конвенцией.** Raw mesh primitives
-(`Primitives::Quad`, custom mesh для PostFx) пишут UV в **GL-native bottom-up**:
-sprite-bottom vertex получает `uv.v = 0`, top → `uv.v = 1`. Это совпадает
-с shader sampling: `texture(_MainTex, uv)` после flip-on-upload даёт PNG-bottom
-при uv.v=0. Используется для fullscreen quad'ов с post-fx, RenderTexture
-sampling, custom geometry с прямым shader-доступом.
+**Low-level `Mesh::Vertex.uv` - в соглашении текстур БЭКЕНДА.** `Primitives::Quad`
+(и полноэкранный квад post-fx/blit/present, он строится им же) ставит V по
+устройству: GL (`IsYFlipped`) - `v = 0` внизу, D3D12 - вверху. Текстура на
+квадре стоит прямо, полноэкранный проход сэмплит render target своим `i.uv` без
+переворота на любом бэкенде. Свой raw-меш с UV: пиши top-down и переворачивай
+при `IsYFlipped()` (так делают `.fmesh` и `Primitives::Lit*`).
 
 Резюме: **high-level user-facing UV (Sprite/Image/Text) = top-down**;
-**low-level raw mesh UV (Primitives, custom Vertex) = bottom-up**.
+**low-level raw mesh UV = соглашение бэкенда** (`Primitives::Quad` делает сам).
+
+**Экранные UV в шейдерах** (инжектит Fire2DShaderc по ссылке на имя):
+`ClipToScreenUV(clip)` - из clip-позиции VS, `(0,0)` = левый НИЖНИЙ угол на любом
+бэкенде (как координаты движка); `ScreenToTargetUV(uv)` / `TargetToScreenUV(uv)` -
+переход к UV render target'а (`_SceneColor`, `_CameraDepthTexture`, `_MainTex`
+полноэкранного прохода), у D3D12 строка 0 таргета - верх кадра (DXIL собирается с
+`FIRE2D_UV_STARTS_AT_TOP`, аналог Unity `UNITY_UV_STARTS_AT_TOP`). Рефракция:
+`_SceneColor.Sample(s, ScreenToTargetUV(ClipToScreenUV(i.clip) + off))`; post-fx в
+мир: `ScreenUv = TargetToScreenUV(i.uv)`. Голое `clip.xy / clip.w * 0.5 + 0.5`
+работает только на GL.
 
 Fire2DTexc CLI:
 ```
@@ -2759,6 +2778,46 @@ opts.flipY     = false;
 ```
 
 Предпочитай `Assets::LoadTexture(path)` - через кэш.
+
+### Direct3D 12 + DXIL
+
+Бэкенд `src/RHI/D3D12/` (d3d12.dll / dxgi.dll грузятся в рантайме - exe стартует и
+без D3D12). Немедленная модель RHI (как GL) поверх D3D12:
+- **Список команд всегда открыт**, загрузки ресурсов пишутся в него в порядке
+  вызовов; `Present` (`IRenderDevice::OwnsSwapchain() == true` - Application зовёт
+  его вместо `Window::SwapBuffers`) закрывает кадр, 2 кадра в полёте (fence),
+  swapchain flip-discard x3 RGBA8 + D24S8 (как FBO 0), ресайз по клиентской
+  области окна, tearing при vsync off.
+- **Буферы**: Uniform и Dynamic/Stream - копия на CPU + срез кольца загрузки на
+  отрисовку (как `glBufferSubData` между draw'ами); Static - видеопамять, Update
+  копированием в списке команд.
+- **Привязки**: корневая сигнатура b0..b3 (корневые CBV) + таблицы t0..t15 / s0..s15
+  (пустые слоты - null SRV / сэмплер 0). Юнит текстуры = регистр (`.fgs` хранит
+  юнит = индекс Texture2D-property, с нуля). `SetUniform1i` - no-op.
+- **PSO** кэшируются на конвейер по эффективному состоянию (база +
+  SetBlend/Depth/StencilState) и форматам таргета; input layout - семантики из
+  входной сигнатуры DXIL (ISG1) по location'ам `.fgs`.
+- Ресурсы освобождаются отложенно (могут быть в невыполненном списке); после
+  уничтожения устройства деструкторы ресурсов просто отпускают COM-объекты.
+- `Origin() = TopLeft`, `ClipSpaceDepthZeroToOne() = true`; `Viewport` и readback
+  RHI - от левого нижнего угла (бэкенд пересчитывает); readback отдаёт строки
+  сверху вниз (`IsYFlipped() == false`).
+- Нет пока: `BlitColor` с масштабом (копия только 1:1 / резолв MSAA), MSAA-глубина
+  как текстура (как в GL).
+
+**DXIL**: Fire2DShaderc компилирует каждый вариант ещё и через DXC (SM 6.0, HLSL
+2021, `FIRE2D_UV_STARTS_AT_TOP=1`) - цель `ShaderBinaryTarget::DXIL`, `.fgs` v13.
+Ошибка DXC = ошибка сборки. DXC вшит: `tools/Fire2DShaderc/external/dxc`
+(`dxcompiler.dll` v1.9, MIT/LLVM; `dxil.dll` не нужен - DXC 1.9 подписывает сам),
+копируется рядом с Fire2DShaderc.exe; без него (не Windows) цели DXIL просто нет.
+
+**HARD BREAK (2026-11)**: `IRenderDevice::Initialize(ProcLoaderFn)` →
+`Initialize(const DeviceInitInfo&)` (`glProcLoader` / `nativeWindow` HWND / размер /
+`debugLayer`); `RHI::CreateDevice()` → `CreateDevice(GraphicsAPI)`; `Window(desc,
+WindowSurface::OpenGLES | None)` + `NativeWindowHandle()` / `HasGLContext()`.
+
+**Проверка**: `FIRE2D_RHI=d3d12 FIRE2D_D3D12_DEBUG=1 RenderTests.exe` - 238/238, как
+на GL; все демо идентичны GL и без сообщений debug layer.
 
 ### Shader + Material
 
@@ -4498,6 +4557,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **3D-модели + освещение (этап 1 3D)**: тул Fire2DMeshc (glTF/GLB через cgltf, FBX + OBJ через ufbx → `.fmesh`: запечённая иерархия, оси/единицы → Y-up/метры, сабмеши по материалам, нормали, UV top-down, текстуры вшитые/ссылкой, depfile) + `fire2d_add_mesh(es)`/`fire2d_add_assets`; `VertexLit`, `Mesh` сабмеши + `Math::Bounds`, `Assets::LoadMesh/LoadModel` (`Graphics::Model` + `ImportedMaterial`), `MeshRenderer.materials` (sharedMaterials) + `SetModel`/`Bounds`; `Light` (Directional/Point/Spot, 1/d^2 + range, конус) + `Scene::renderSettings` (ambient Trilight/Flat) → UBO `LightConstants` (b3); built-in `SimpleLit` (metallic/smoothness/specular, нормированный Blinn-Phong, ALPHA_TEST, авто-`INSTANCING_ON` в DrawMeshInstanced); инжект GetLight/SampleAmbient/Lighting*/ObjectToWorldNormal/GetWorldSpaceViewDir; `u_CameraPos` стал float3 (layout тот же); `Primitives::LitCube/LitSphere/LitPlane`; manifest `model`. Демо `demos/ModelDemo`
 - **Сжатие - свой LZ4** (`IO::Compression::Lz4`, без сторонних библиотек): блоки и стандартные кадры `.lz4`, уровни Fast/High/Max, распаковка ~3.7 ГБ/с строго в границах буферов, `IO::XxHash32`; `Fire2DCompression` линкуют движок (PUBLIC, для игр), Fire2DPackc и программы без движка; вшитая lz4 удалена
 - **Язык и тема ОС + Localization**: `Platform::GetSystemLanguage/GetSystemLocale/GetSystemTheme` (Windows - язык отображения + AppsUseLightTheme; Linux - язык из окружения; web/Android/macOS - Unsupported), `Localization::Language` (все ISO 639-1 + Filipino + ChineseSimplified/Traditional, PortugueseBrazil, SpanishLatinAmerica; коды, английские имена и самоназвания по CLDR, BaseLanguage), `Locale::Parse` (BCP 47 + POSIX)
+- **Direct3D 12** (бэкенд по умолчанию на Windows, откат на GL): свой D3D12-бэкенд RHI (кольцо загрузки, кэш PSO, корневая сигнатура b0-b3 + таблицы t/s, отложенное освобождение, swapchain flip-model), DXIL-цель Fire2DShaderc через вшитый DXC, экранные UV-хелперы (`ClipToScreenUV` / `ScreenToTargetUV`), выбор бэкенда с откатом (`FIRE2D_RHI_BACKENDS`, `FIRE2D_RHI`); RenderTests 238/238 и все демо на D3D12
 - **JSON - `IO::Serialization::Json`** (свой, без сторонних библиотек): `Value` (точные int64/uint64, порядок ключей, хеш-индекс с 16 ключей, чтение без исключений и вставок), строгий разбор RFC 8259 + JSONC (без рекурсии, проверка UTF-8, строка/столбец ошибки), запись (отступы, sortKeys, escapeUnicode), JSON Pointer + Merge Patch, структуры через `FIRE2D_JSON` / `_NAMED` / `_ENUM` (все стандартные контейнеры + типы движка, ошибки с путём, requireAll / rejectUnknown, политика имён snake/camel/Pascal), `SaveFile` (атомарно, опционально LZ4) / `LoadFile`, `Assets::LoadJson`; библиотека `Fire2DSerialization`
 - **Frustum culling**: `Math::Plane` / `Math::Frustum` (из ViewProjection, обе конвенции глубины), `BaseCamera::ViewFrustum()` + `frustumCulling`, контракт `Renderer::WorldBounds()` → `std::optional<Math::Bounds>` (поза отрисовки; nullopt = не отсекать), отсечение в `Scene::Render` для каждой камеры + `Scene::LastRenderStats()`; точные границы всех встроенных рендереров (общие углы спрайта с батчем, miter-вынос линий, тесселированные фигуры, повёрнутый/курсивный текст); карта индексов объектов вместо O(N²) поиска при сортировке
 
