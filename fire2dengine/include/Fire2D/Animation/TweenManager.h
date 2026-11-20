@@ -9,7 +9,7 @@
 
 namespace Fire2D::Animation {
 
-class SequenceImpl;  // forward - defined в SequenceImpl.h
+struct SequenceImpl;  // forward - defined в SequenceImpl.h (struct: MSVC кодирует class/struct в имени символа)
 
 // Singleton-менеджер активных tween'ов и sequence'ей. Application::Frame
 // тикает его каждый кадр перед Scene::Update. Хранит shared_ptr на

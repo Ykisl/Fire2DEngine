@@ -72,6 +72,24 @@ struct CountingRenderer : public Renderer {
     void Render(Graphics::RenderContext&) override { ++renderCount; }
 };
 
+// Счётчики, переживающие объект: после Destroy + PurgeDestroyed объект и его
+// компоненты освобождены - читать их поля нельзя (отладочная куча MSVC
+// затирает освобождённое).
+struct DestroyProbe {
+    int disableCount = 0;
+    int destroyCount = 0;
+};
+struct ProbeBehaviour : public Behaviour {
+    DestroyProbe* probe;
+    explicit ProbeBehaviour(DestroyProbe* p) : probe(p) {}
+    void OnDisable() override { ++probe->disableCount; }
+};
+struct ProbeGameObject : public GameObject {
+    DestroyProbe* probe;
+    explicit ProbeGameObject(DestroyProbe* p) : probe(p) {}
+    void OnDestroy() override { ++probe->destroyCount; }
+};
+
 } // namespace
 
 void RunGameObjectActiveTests() {
@@ -444,19 +462,20 @@ void RunGameObjectActiveTests() {
 
     // 19. Destroy inactive GameObject - не падает, OnDisable не двойной fire.
     {
-        Scene scene;
-        auto* go = scene.Instantiate<CountingGameObject>();
-        auto* b  = go->AddComponent<CountingBehaviour>();
+        Scene        scene;
+        DestroyProbe probe;
+        auto* go = scene.Instantiate<ProbeGameObject>(&probe);
+        go->AddComponent<ProbeBehaviour>(&probe);
         go->SetActive(false);
-        CHECK(b->disableCount == 1);     // cascade OnDisable
+        CHECK(probe.disableCount == 1);  // cascade OnDisable
 
         go->Destroy();
-        scene.Update(0.016f);            // PurgeDestroyed внутри
+        scene.Update(0.016f);            // PurgeDestroyed внутри: go и компонент освобождены
         // OnDisable не должен двинуться (был unregister'нут cascade, и
         // UnregisterComponentsFromManagers использует IsActiveAndEnabled -
         // false уже, поэтому OnDisable не fires).
-        CHECK(b->disableCount == 1);
-        CHECK(go->destroyCount == 1);    // OnDestroy самого GameObject'а fired
+        CHECK(probe.disableCount == 1);
+        CHECK(probe.destroyCount == 1);  // OnDestroy самого GameObject'а fired
     }
 
     // Bonus: cascade order top-down (parent component reacts before child).

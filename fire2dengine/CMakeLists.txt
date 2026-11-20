@@ -452,6 +452,16 @@ else()
     target_compile_definitions(Fire2DEngine PUBLIC FIRE2D_USE_GLAD)
 endif()
 
+# MSVC: оконный .exe (WIN32_EXECUTABLE - Release-демо, fire2d_setup_target) по
+# умолчанию стартует с WinMain; приложения Fire2D пишут int main() - как под
+# MinGW (-mwindows), поэтому точка входа - mainCRTStartup. Консольные .exe и DLL
+# не трогаются.
+target_link_options(Fire2DEngine INTERFACE
+    "$<$<AND:$<CXX_COMPILER_ID:MSVC>,$<STREQUAL:$<TARGET_PROPERTY:TYPE>,EXECUTABLE>,$<BOOL:$<TARGET_PROPERTY:WIN32_EXECUTABLE>>>:/ENTRY:mainCRTStartup>")
+
+# MSVC: заголовки движка - UTF-8; PUBLIC - чтобы и код игры читал их как UTF-8
+# (в кодовых страницах вроде cp932 байты UTF-8 в комментарии могут "съесть" перевод строки).
+target_compile_options(Fire2DEngine PUBLIC "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>")
 if(MSVC)
     target_compile_options(Fire2DEngine PRIVATE /W4 /permissive-)
 else()

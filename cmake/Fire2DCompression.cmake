@@ -19,6 +19,9 @@ target_include_directories(Fire2DCompression PUBLIC
     $<BUILD_INTERFACE:${_FIRE2D_COMPRESSION_DIR}/include>)
 target_compile_features(Fire2DCompression PUBLIC cxx_std_20)
 
+# MSVC: заголовки - UTF-8 (PUBLIC - и для кода, который их включает).
+target_compile_options(Fire2DCompression PUBLIC "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>")
+
 if(MSVC)
     target_compile_options(Fire2DCompression PRIVATE /W4 /permissive-)
 else()

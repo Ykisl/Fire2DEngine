@@ -115,9 +115,41 @@ cmake --build build/windows-mingw --target DemoSceneDemo -- -j$(nproc)
 
 - `windows-mingw` (Debug, по умолч.)
 - `windows-mingw-release`
+- `windows-mingw-shared` (движок DLL)
+- `windows-msvc` / `windows-msvc-release` (Visual Studio 2022, cl + Ninja)
 - `web-emscripten`
 
 Toolchain: MSYS2 UCRT64 GCC 15.2 в `C:\msys64\ucrt64\bin` + Ninja.
+
+### MSVC (`windows-msvc`)
+
+Пресет на Ninja + cl с `architecture`/`toolset` `strategy: external`: VS Code (CMake
+Tools) и Visual Studio сами поднимают окружение MSVC; из консоли - "x64 Native Tools
+Command Prompt" (или `vcvars64.bat`), затем `cmake --preset windows-msvc` и
+`cmake --build --preset windows-msvc`. Из bash Claude: VS 2022 лежит в
+`R:\VisualStudio\Versions\2022` - .bat с `call ...\VC\Auxiliary\Build\vcvars64.bat`
++ cmake (bash-кавычки ломают `cmd //c "... && ..."`). Сборка без предупреждений
+(/W4 у движка), все тесты обеих сборок зелёные, ассеты, запечённые тулами MSVC, байт
+в байт как у MinGW.
+
+Что настроено и почему:
+- `/utf-8` (корень + PUBLIC у Fire2DEngine / Fire2DSerialization / Fire2DCompression):
+  иначе cl читает исходники в кодовой странице системы и портит не-ASCII литералы
+  (самоназвания языков), а в cp932 байты UTF-8 в комментарии "съедают" перевод строки.
+- `/Zc:preprocessor` PUBLIC у Fire2DSerialization: `FIRE2D_JSON` использует
+  `__VA_OPT__`, который есть только у стандартного препроцессора MSVC.
+- CRT статический (`MultiThreaded[Debug]`, как `-static` у MinGW - .exe без VC++
+  Redistributable), но ТОЛЬКО когда Fire2D - верхний проект: подключённый
+  add_subdirectory'ем он наследует CRT игры (смешанный /MT + /MD не линкуется).
+- Оконный .exe (`WIN32_EXECUTABLE`, Release-демо) под MSVC ждёт `WinMain`; Fire2DEngine
+  добавляет таким .exe `/ENTRY:mainCRTStartup` - приложения пишут обычный `int main()`.
+- `_CRT_SECURE_NO_WARNINGS` (getenv/sprintf).
+- **Ловушки MSVC для кода**: предварительное объявление должно совпадать с определением
+  по `class`/`struct` (MSVC кодирует это в имени символа: `class SequenceImpl;` при
+  `struct SequenceImpl {}` = LNK2019); GCC-атрибуты (`__attribute__`) - под
+  `#if defined(__GNUC__)`; отладочная куча MSVC затирает освобождённое (0xDD) - чтение
+  объекта после Destroy + PurgeDestroyed ловится, под MinGW "работало".
+- `windows-mingw-shared` (DLL) под MSVC не проверялся - пресета нет.
 
 ### Добавить новый демо
 

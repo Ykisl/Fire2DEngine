@@ -326,7 +326,7 @@ PhysicsWorld::CCDHit PhysicsWorld::SweepCCD(
         if (c->isTrigger) continue;     // triggers ловятся обычным OnTrigger*
         if (!c->gameObject || !c->gameObject->IsAlive()) continue;
 
-        float toi;
+        float toi = 1.0f;
         Vec2  normal;
         bool  hit = false;
 

@@ -25,6 +25,11 @@ target_compile_features(Fire2DSerialization PUBLIC cxx_std_20)
 # Json::SaveFile(compress) / LoadFile - кадры LZ4.
 target_link_libraries(Fire2DSerialization PUBLIC Fire2DCompression)
 
+# MSVC: FIRE2D_JSON-макросы используют __VA_OPT__ - он есть только у стандартного
+# препроцессора (/Zc:preprocessor); заголовки - UTF-8. PUBLIC: нужно и коду игры.
+target_compile_options(Fire2DSerialization PUBLIC
+    "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/Zc:preprocessor;/utf-8>")
+
 if(MSVC)
     target_compile_options(Fire2DSerialization PRIVATE /W4 /permissive-)
 else()

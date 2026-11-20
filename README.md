@@ -50,10 +50,12 @@
 ### Requirements
 
 - Windows 10 or 11.
-- [MSYS2](https://www.msys2.org/) with the **UCRT64** toolchain (GCC 15), CMake 3.24+ and Ninja. In the MSYS2 shell:
-  ```bash
-  pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
-  ```
+- One of the two toolchains, with CMake 3.24+ and Ninja:
+  - [MSYS2](https://www.msys2.org/) with the **UCRT64** toolchain (GCC 15). In the MSYS2 shell:
+    ```bash
+    pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+    ```
+  - or **Visual Studio 2022** with the *Desktop development with C++* workload (MSVC, CMake and Ninja are included).
 - A GPU driver with OpenGL ES 3.0 support (most desktop drivers have it). For machines without it, games can ship the bundled ANGLE, see [docs/RendererBackends.md](docs/RendererBackends.md).
 - Optional: [Emscripten](https://emscripten.org/) for the web build.
 
@@ -66,6 +68,13 @@ cd Fire2D
 export PATH="/c/msys64/ucrt64/bin:$PATH"   # PowerShell: $env:Path = "C:\msys64\ucrt64\bin;$env:Path"
 cmake --preset windows-mingw
 cmake --build build/windows-mingw
+```
+
+With Visual Studio, open the folder in VS Code (CMake Tools) or Visual Studio and pick the `windows-msvc` preset, or build from the *x64 Native Tools Command Prompt*:
+
+```bat
+cmake --preset windows-msvc
+cmake --build --preset windows-msvc
 ```
 
 The first build also compiles the offline tools (shader compiler, asset cookers), so it takes a few minutes. After that, builds are incremental.
@@ -81,6 +90,8 @@ The first build also compiles the offline tools (shader compiler, asset cookers)
 | `windows-mingw` | Debug, the everyday preset |
 | `windows-mingw-release` | Release, no console window |
 | `windows-mingw-shared` | Engine as a DLL |
+| `windows-msvc` | Debug with Visual Studio (MSVC) |
+| `windows-msvc-release` | Release with Visual Studio, no console window |
 | `web-emscripten` | WebGL2 build, needs the `EMSDK` environment variable |
 
 ### Run the demos
@@ -88,7 +99,7 @@ The first build also compiles the offline tools (shader compiler, asset cookers)
 Demos load their `.fres` bundle from the working directory, so start them from `bin/`:
 
 ```bash
-cd build/windows-mingw/bin
+cd build/windows-mingw/bin   # or build/windows-msvc/bin
 ./TilemapDemo.exe
 ```
 

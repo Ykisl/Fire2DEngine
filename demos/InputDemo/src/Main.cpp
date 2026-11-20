@@ -41,7 +41,9 @@ using namespace Fire2D::Input;
 
 namespace {
 
+#if defined(__GNUC__)
 std::string Format(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+#endif
 std::string Format(const char* fmt, ...) {
     char buf[512];
     va_list args;

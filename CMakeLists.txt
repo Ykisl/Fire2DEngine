@@ -33,6 +33,22 @@ if(MINGW AND NOT EMSCRIPTEN)
     add_link_options(-static -static-libgcc -static-libstdc++)
 endif()
 
+# MSVC: исходники и строковые литералы - UTF-8 (/utf-8; иначе cl читает файлы в
+# кодовой странице системы и портит не-ASCII строки - самоназвания языков и т.п.),
+# без предупреждений о "небезопасных" getenv/sprintf CRT. Статический CRT - как
+# -static у MinGW (.exe без VC++ Redistributable), но только когда Fire2D собирается
+# сам: подключённый подпроектом (add_subdirectory) он берёт CRT игры, иначе
+# смешанный /MT + /MD не слинкуется. /Zc:preprocessor и /utf-8 для кода игры
+# ставят сами библиотеки движка (PUBLIC, см. Fire2DSerialization.cmake).
+if(MSVC)
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>"
+                        "$<$<COMPILE_LANGUAGE:CXX>:/Zc:__cplusplus>")
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+    if(PROJECT_IS_TOP_LEVEL AND NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    endif()
+endif()
+
 option(FIRE2D_BUILD_TOOLS "Build host tools (Fire2DShaderc, ...)" ON)
 
 # Сжатие движка (IO::Compression, свой LZ4): Engine + Fire2DPackc + программы без движка.
