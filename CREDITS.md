@@ -48,4 +48,23 @@ Third-party libraries used in Fire2D (all permissively licensed, bundled in `fir
 - **ufbx** (Samuli Raivio) - FBX and OBJ reader in the Fire2DMeshc tool
 - **glslang + SPIRV-Cross** - shader compilation pipeline
 
-Their respective licenses ship in `fire2dengine/external/<lib>/LICENSE` or alongside the source headers.
+Their respective licenses ship in `fire2dengine/external/<lib>/LICENSE` (or `LICENSE.md`) and `fire2dengine/src/ThirdParty/<lib>/LICENSE`; tool-only dependencies keep theirs next to their sources.
+
+### Shipping a game
+
+A game built on Fire2D links the engine and its runtime dependencies into the executable, so a binary distribution has to carry their license texts (MIT and BSD require it):
+
+| Component | License | File |
+|---|---|---|
+| Fire2D | MIT | `LICENSE` |
+| GLFW | zlib | `fire2dengine/external/glfw/LICENSE.md` |
+| glad | MIT | `fire2dengine/src/ThirdParty/glad/LICENSE` |
+| LZ4 | BSD-2-Clause | `fire2dengine/src/ThirdParty/lz4/LICENSE` |
+| miniaudio | MIT-0 / public domain | `fire2dengine/src/ThirdParty/miniaudio/LICENSE` |
+| stb_image, stb_truetype | MIT / public domain | `fire2dengine/src/ThirdParty/stb/LICENSE` |
+| stb_vorbis | MIT / public domain | `fire2dengine/src/ThirdParty/stb_vorbis/LICENSE` |
+| QOA | MIT | `fire2dengine/src/ThirdParty/qoa/LICENSE` |
+| TinySoundFont, TinyMidiLoader | MIT | `fire2dengine/src/ThirdParty/tsf/LICENSE` |
+| ANGLE (DLLs next to the exe, `angle` backend) | BSD-3-Clause | `fire2dengine/external/angle/win64/LICENSE` |
+
+A static MinGW build also links the MinGW-w64 runtime and winpthreads; their licenses come with the toolchain (MSYS2: `ucrt64/share/licenses/crt`, `ucrt64/share/licenses/libwinpthread`).
