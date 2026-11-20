@@ -41,6 +41,7 @@ int main(int, char**) {
     RunJsonValueTests();
     RunJsonMappingTests();
     RunJsonFileTests();
+    RunLocalizationTests();
     RunShaderBinaryTests();
     RunAssetCacheTests();
     RunRichTextTests();

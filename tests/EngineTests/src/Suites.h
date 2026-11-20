@@ -12,6 +12,7 @@ void RunJsonParseTests();   // Json::Parse: принять/отклонить, �
 void RunJsonValueTests();   // Json::Value: безопасное чтение, сборка, вывод, Pointer (RFC 6901), Merge Patch (RFC 7386)
 void RunJsonMappingTests(); // FIRE2D_JSON / _NAMED / _ENUM: все типы полей, ошибки с путём, строгие режимы, политика имён
 void RunJsonFileTests();    // Json::SaveFile / LoadFile (атомарно, LZ4) + Assets::LoadJson
+void RunLocalizationTests();  // Localization::Language / Locale (таблица, разбор тегов) + Platform::GetSystemLocale / GetSystemTheme
 void RunCompressionTests(); // IO::Compression::Lz4 (эталонные образцы, правила формата, порча, .fpck) + XxHash32
 void RunIoTests();          // Crc32 / Fpck / Fres / FileSystem (Mount/Unmount, DirMount overlay) / Manifest
 void RunShaderBinaryTests();// ParseShaderBinary (.fgs) + VertexLayout reflection

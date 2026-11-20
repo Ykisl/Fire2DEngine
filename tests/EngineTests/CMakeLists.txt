@@ -19,6 +19,7 @@ add_executable(TestEngine
     src/JsonValueTests.cpp
     src/JsonMappingTests.cpp
     src/JsonFileTests.cpp
+    src/LocalizationTests.cpp
     src/ShaderBinaryTests.cpp
     src/AssetCacheTests.cpp
     src/RichTextTests.cpp

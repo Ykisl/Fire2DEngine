@@ -54,6 +54,9 @@ set(FIRE2D_SOURCES
     src/Input/Backends/XInputBackend.cpp
     src/Input/Backends/GlfwGamepadBackend.cpp
     src/Platform/Window.cpp
+    src/Platform/SystemPreferences.cpp
+    src/Localization/Language.cpp
+    src/Localization/Locale.cpp
     src/ThirdParty/stb_image.cpp
     src/ThirdParty/stb_image_write.cpp
     src/ThirdParty/miniaudio_impl.cpp
@@ -219,6 +222,10 @@ set(FIRE2D_HEADERS
     include/Fire2D/Platform/PlatformTime.h
     include/Fire2D/Platform/PlatformPaths.h
     include/Fire2D/Platform/FileDialog.h
+    include/Fire2D/Platform/SystemPreferences.h
+    include/Fire2D/Platform/SystemTheme.h
+    include/Fire2D/Localization/Language.h
+    include/Fire2D/Localization/Locale.h
     include/Fire2D/UI/Button.h
     include/Fire2D/UI/Canvas.h
     include/Fire2D/UI/EventSystem.h
@@ -508,6 +515,16 @@ if(WIN32 AND NOT EMSCRIPTEN)
     target_link_libraries(Fire2DEngine PRIVATE ole32 uuid shell32)
 else()
     target_sources(Fire2DEngine PRIVATE src/Platform/Generic/FileDialog_Generic.cpp)
+endif()
+
+# Платформенный фасад настроек пользователя ОС (Fire2D::Platform::GetSystemLocale /
+# GetSystemTheme). Win32 = GetUserPreferredUILanguages + реестр (advapi32);
+# прочие - Linux: язык из окружения; web/Android/macOS - Unsupported.
+if(WIN32 AND NOT EMSCRIPTEN)
+    target_sources(Fire2DEngine PRIVATE src/Platform/Win32/SystemPreferences_Win32.cpp)
+    target_link_libraries(Fire2DEngine PRIVATE advapi32)
+else()
+    target_sources(Fire2DEngine PRIVATE src/Platform/Generic/SystemPreferences_Generic.cpp)
 endif()
 
 # -----------------------------------------------------------------------------

@@ -33,7 +33,8 @@ Fire2D/
 │   │   │                   # Math.h (Clamp/Lerp/..), Mathf.h (Unity-style)
 │   │   ├── Physics/        # Collider, CircleCollider, BoxCollider,
 │   │   │                   # PhysicsWorld (Raycast/RaycastAll/Overlap)
-│   │   ├── Platform/       # Window
+│   │   ├── Localization/   # Language (ISO 639-1 + варианты перевода), Locale (BCP 47 / POSIX)
+│   │   ├── Platform/       # Window, PlatformPaths, FileDialog, SystemPreferences (язык и тема ОС)
 │   │   ├── Scene/          # Component, SpriteRenderer, MeshRenderer, Camera,
 │   │   │                   # Light, RenderSettings, TextRenderer (текст в мире),
 │   │   │                   # GameObject (Transform+иерархия), Scene
@@ -1244,6 +1245,54 @@ switch (Platform::OpenFileDialog(d, path)) {      // блокирует до з�
 - Узкие file-API CRT (`fopen`/`ifstream`) читают UTF-8 путь только при UTF-8 code
   page процесса (manifest `<activeCodePage>UTF-8</activeCodePage>`, Win10 1903+);
   иначе путь вне ANSI code page перекодируй сам.
+
+### Язык и тема ОС (`Platform/SystemPreferences.h`) + `Localization::Language`
+
+```cpp
+#include <Fire2D/Platform/SystemPreferences.h>
+using Fire2D::Localization::Language;
+
+switch (Platform::GetSystemLanguage()) {             // язык интерфейса ОС
+    case Language::Russian:           LoadStrings("ru");      break;
+    case Language::ChineseSimplified: LoadStrings("zh-Hans"); break;
+    case Language::PortugueseBrazil:  LoadStrings("pt-BR");   break;
+    default:                          LoadStrings("en");      // + Unknown / Unsupported
+}
+Localization::Locale loc = Platform::GetSystemLocale();  // language + tag "pt-BR" + languageCode + script + region
+if (Platform::GetSystemTheme() == Platform::SystemTheme::Dark) UseDarkSkin();   // Unknown/Unsupported/Light/Dark
+
+// Без ОС - для настроек игры и меню языков:
+Localization::LanguageCode(Language::PortugueseBrazil);  // "pt-BR" - в файл настроек
+Localization::LanguageFromCode("zh_TW.UTF-8");           // ChineseTraditional (регистр, '_', POSIX - не важны)
+Localization::LanguageName(Language::Japanese);          // "Japanese"
+Localization::LanguageNativeName(Language::Japanese);    // "日本語" - пункт меню (UTF-8, глифы в шрифте)
+Localization::BaseLanguage(Language::PortugueseBrazil);  // Portuguese - запасной перевод
+Localization::Locale::Parse("sr_RS@latin");              // Serbian, tag "sr-Latn-RS"
+```
+- **`Language`** (`Localization/Language.h`): `Unknown`, `Unsupported`, все 183 языка ISO 639-1
+  (в порядке кодов), `Filipino` и варианты, на которые игры делят переводы (Steam / Unity):
+  `ChineseSimplified` / `ChineseTraditional` (zh-Hans / zh-Hant; без письменности - по
+  региону: TW/HK/MO - традиционный, CN/SG/MY - упрощённый), `PortugueseBrazil` (pt-BR),
+  `SpanishLatinAmerica` (es-419 и страны региона, включая es-US). Голый `zh` - `Chinese`.
+  Устаревшие коды ОС (`iw`, `in`, `ji`, `jw`, `mo`, `sh`) - к современным. В настройки
+  пиши код (`LanguageCode`), не число. Имена и самоназвания - по CLDR.
+- **`Locale::Parse`**: BCP 47 и POSIX (`ru_RU.UTF-8`, `@latin`/`@cyrillic`); нормализует
+  регистр, отбрасывает расширения (`-u-`, `-x-`), extlang и варианты. Пусто / `C` /
+  `POSIX` / мусор - `Unknown` с пустым `tag`; язык не из списка - `Unknown`, но
+  `languageCode`/`tag` заполнены.
+- **ОС** (читается при каждом вызове, без кэша - тему можно перечитывать на фокусе):
+
+  | Платформа | Язык | Тема |
+  |---|---|---|
+  | Windows | язык отображения (`GetUserPreferredUILanguages`) | `AppsUseLightTheme`; нет значения (старые Windows) - Unsupported |
+  | Linux | `LANGUAGE` / `LC_ALL` / `LC_MESSAGES` / `LANG` (порядок gettext) | Unsupported (xdg-portal - позже) |
+  | Web, Android, macOS | Unsupported (пока не сделаны) | Unsupported |
+
+  Язык - это язык интерфейса, а не региональный формат дат/чисел. Механизм per-OS -
+  `SystemPreferences_Win32.cpp` / `_Generic.cpp` (выбор CMake'ом); новый порт (Android:
+  `AConfiguration_getLanguage/getCountry` + `getUiModeNight`) - свой translation unit.
+- Тесты: EngineTests `Localization` (таблица - каждый код читается обратно, разбор тегов,
+  мусор, запрос к ОС на Windows).
 
 ### ProjectSettings - запечённый при сборке конфиг
 
@@ -4416,6 +4465,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **UI Layout Groups + ContentSizeFitter**: `HorizontalLayoutGroup`/`VerticalLayoutGroup`/`GridLayoutGroup` (GameObject'ы, раскладывают детей в OnLateUpdate, hash-based dirty tracking). `ILayoutElement` интерфейс (PreferredSize). `ContentSizeFitter` Component сам подсасывает к lifecycle через Component::OnLateUpdate, читает ILayoutElement, пишет в RectTransform.sizeDelta. **LayoutGroup НИЧЕГО НЕ ЗНАЕТ про ContentSizeFitter** - чистая инверсия зависимости
 - **3D-модели + освещение (этап 1 3D)**: тул Fire2DMeshc (glTF/GLB через cgltf, FBX + OBJ через ufbx → `.fmesh`: запечённая иерархия, оси/единицы → Y-up/метры, сабмеши по материалам, нормали, UV top-down, текстуры вшитые/ссылкой, depfile) + `fire2d_add_mesh(es)`/`fire2d_add_assets`; `VertexLit`, `Mesh` сабмеши + `Math::Bounds`, `Assets::LoadMesh/LoadModel` (`Graphics::Model` + `ImportedMaterial`), `MeshRenderer.materials` (sharedMaterials) + `SetModel`/`Bounds`; `Light` (Directional/Point/Spot, 1/d^2 + range, конус) + `Scene::renderSettings` (ambient Trilight/Flat) → UBO `LightConstants` (b3); built-in `SimpleLit` (metallic/smoothness/specular, нормированный Blinn-Phong, ALPHA_TEST, авто-`INSTANCING_ON` в DrawMeshInstanced); инжект GetLight/SampleAmbient/Lighting*/ObjectToWorldNormal/GetWorldSpaceViewDir; `u_CameraPos` стал float3 (layout тот же); `Primitives::LitCube/LitSphere/LitPlane`; manifest `model`. Демо `demos/ModelDemo`
 - **Сжатие - свой LZ4** (`IO::Compression::Lz4`, без сторонних библиотек): блоки и стандартные кадры `.lz4`, уровни Fast/High/Max, распаковка ~3.7 ГБ/с строго в границах буферов, `IO::XxHash32`; `Fire2DCompression` линкуют движок (PUBLIC, для игр), Fire2DPackc и программы без движка; вшитая lz4 удалена
+- **Язык и тема ОС + Localization**: `Platform::GetSystemLanguage/GetSystemLocale/GetSystemTheme` (Windows - язык отображения + AppsUseLightTheme; Linux - язык из окружения; web/Android/macOS - Unsupported), `Localization::Language` (все ISO 639-1 + Filipino + ChineseSimplified/Traditional, PortugueseBrazil, SpanishLatinAmerica; коды, английские имена и самоназвания по CLDR, BaseLanguage), `Locale::Parse` (BCP 47 + POSIX)
 - **JSON - `IO::Serialization::Json`** (свой, без сторонних библиотек): `Value` (точные int64/uint64, порядок ключей, хеш-индекс с 16 ключей, чтение без исключений и вставок), строгий разбор RFC 8259 + JSONC (без рекурсии, проверка UTF-8, строка/столбец ошибки), запись (отступы, sortKeys, escapeUnicode), JSON Pointer + Merge Patch, структуры через `FIRE2D_JSON` / `_NAMED` / `_ENUM` (все стандартные контейнеры + типы движка, ошибки с путём, requireAll / rejectUnknown, политика имён snake/camel/Pascal), `SaveFile` (атомарно, опционально LZ4) / `LoadFile`, `Assets::LoadJson`; библиотека `Fire2DSerialization`
 - **Frustum culling**: `Math::Plane` / `Math::Frustum` (из ViewProjection, обе конвенции глубины), `BaseCamera::ViewFrustum()` + `frustumCulling`, контракт `Renderer::WorldBounds()` → `std::optional<Math::Bounds>` (поза отрисовки; nullopt = не отсекать), отсечение в `Scene::Render` для каждой камеры + `Scene::LastRenderStats()`; точные границы всех встроенных рендереров (общие углы спрайта с батчем, miter-вынос линий, тесселированные фигуры, повёрнутый/курсивный текст); карта индексов объектов вместо O(N²) поиска при сортировке
 
