@@ -37,6 +37,10 @@ int main(int, char**) {
     RunTilemapTests();
     RunIoTests();
     RunCompressionTests();
+    RunJsonParseTests();
+    RunJsonValueTests();
+    RunJsonMappingTests();
+    RunJsonFileTests();
     RunShaderBinaryTests();
     RunAssetCacheTests();
     RunRichTextTests();

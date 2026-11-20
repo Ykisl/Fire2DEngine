@@ -10,6 +10,7 @@
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Graphics/SpriteAtlas.h"
 #include "Fire2D/Graphics/Texture.h"
+#include "Fire2D/IO/Serialization/Json/Value.h"
 #include "Fire2D/RHI/VertexTypes.h"
 
 #include <filesystem>
@@ -162,13 +163,19 @@ public:
     // "Tex/hull.png" -> "fres://Models/Tex/hull", затем ".../hull.png").
     std::shared_ptr<Graphics::Model> LoadModel(const std::string& path);
 
+    // JSON-ассет (.json в .fres - упакован как есть, или файл на диске). Разбор
+    // JSONC (комментарии, висячие запятые) - конфиги пишут руками. Кэш по path:
+    // один документ на всех, кто его держит (только чтение). Ошибка разбора -
+    // nullptr + warning с файлом, строкой и столбцом.
+    std::shared_ptr<const IO::Serialization::Json::Value> LoadJson(const std::string& path);
+
     // Ручная регистрация sprite (редко нужно - атлас делает это сам).
     void RegisterSprite(const std::string& name, const Graphics::AtlasSprite& sprite);
 
     std::size_t CachedCount() const {
         return m_Textures.size() + m_AudioClips.size() + m_SoundFonts.size()
              + m_Shaders.size()  + m_Fonts.size()      + m_SpriteAtlases.size()
-             + m_Meshes.size()   + m_Models.size();
+             + m_Meshes.size()   + m_Models.size()      + m_Json.size();
     }
 
     // Низкоуровневая чтение байт ассета. Пробует FileSystem (VFS - .fres
@@ -198,6 +205,7 @@ private:
     std::unordered_map<std::string, std::weak_ptr<Graphics::SpriteAtlas>> m_SpriteAtlases;
     std::unordered_map<std::string, std::weak_ptr<Graphics::Mesh>>        m_Meshes;
     std::unordered_map<std::string, std::weak_ptr<Graphics::Model>>       m_Models;
+    std::unordered_map<std::string, std::weak_ptr<const IO::Serialization::Json::Value>> m_Json;
 
     // Global sprite registry. Заполняется auto-register'ом при LoadSpriteAtlas.
     // Sprite держит shared_ptr<Texture> → texture не выгружается пока хотя бы
@@ -270,6 +278,9 @@ FIRE2D_EXPORT const Graphics::AtlasSprite* LoadSprite(const std::string& path);
 // 3D-модели (.fmesh) - см. AssetManager::LoadMesh / LoadModel.
 FIRE2D_EXPORT std::shared_ptr<Graphics::Mesh>  LoadMesh (const std::string& path);
 FIRE2D_EXPORT std::shared_ptr<Graphics::Model> LoadModel(const std::string& path);
+
+// JSON-ассет (JSONC) - см. AssetManager::LoadJson.
+FIRE2D_EXPORT std::shared_ptr<const IO::Serialization::Json::Value> LoadJson(const std::string& path);
 
 // Global sprite lookup. Sprite автоматически попадает в registry при загрузке
 // его атласа через LoadSpriteAtlas (или PreloadManifest со spriteatlas entry).

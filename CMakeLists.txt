@@ -37,6 +37,8 @@ option(FIRE2D_BUILD_TOOLS "Build host tools (Fire2DShaderc, ...)" ON)
 
 # Сжатие движка (IO::Compression, свой LZ4): Engine + Fire2DPackc + программы без движка.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DCompression.cmake)
+# Сериализация (IO::Serialization::Json): Engine + программы без движка.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSerialization.cmake)
 # Аудио-кодеки (QOA + stb_vorbis): .fsnd-декод в Engine и энкод в Fire2DSoundc.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSoundCodec.cmake)
 

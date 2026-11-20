@@ -15,6 +15,10 @@ add_executable(TestEngine
     src/TilemapTests.cpp
     src/IoTests.cpp
     src/CompressionTests.cpp
+    src/JsonParseTests.cpp
+    src/JsonValueTests.cpp
+    src/JsonMappingTests.cpp
+    src/JsonFileTests.cpp
     src/ShaderBinaryTests.cpp
     src/AssetCacheTests.cpp
     src/RichTextTests.cpp

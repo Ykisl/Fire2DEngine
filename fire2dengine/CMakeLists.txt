@@ -455,6 +455,9 @@ endif()
 # PUBLIC: игры зовут IO::Compression::Lz4 напрямую. Та же библиотека - у Fire2DPackc.
 target_link_libraries(Fire2DEngine PUBLIC Fire2DCompression)
 
+# Сериализация (IO::Serialization::Json, см. cmake/Fire2DSerialization.cmake). PUBLIC - для игр.
+target_link_libraries(Fire2DEngine PUBLIC Fire2DSerialization)
+
 # Vendored аудио-кодеки (см. cmake/Fire2DSoundCodec.cmake): QOA + stb_vorbis -
 # декод .fsnd, Vorbis-бэкенд miniaudio, SF3 у TinySoundFont.
 target_link_libraries(Fire2DEngine PRIVATE Fire2DSoundCodec)

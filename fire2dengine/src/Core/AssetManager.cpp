@@ -4,6 +4,7 @@
 #include "Fire2D/IO/DirMount.h"
 #include "Fire2D/IO/FileSystem.h"
 #include "Fire2D/IO/ManifestLoader.h"
+#include "Fire2D/IO/Serialization/Json/Parse.h"
 #include "Fire2D/IO/Mesh/Fmesh.h"
 #include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/IO/Sprite/Fspr.h"
@@ -144,6 +145,32 @@ void AssetManager::UnloadUnused() {
 }
 
 // =========================================================================
+// JSON
+// =========================================================================
+
+std::shared_ptr<const IO::Serialization::Json::Value> AssetManager::LoadJson(const std::string& path) {
+    namespace Json = IO::Serialization::Json;
+    if (auto it = m_Json.find(path); it != m_Json.end())
+        if (auto existing = it->second.lock()) return existing;
+
+    std::vector<uint8_t> bytes;
+    if (!ReadAssetBytes(path, bytes)) {
+        FIRE2D_WARN(("AssetManager::LoadJson: cannot read " + path).c_str());
+        return nullptr;
+    }
+    Json::ParseResult r = Json::Parse(std::span<const uint8_t>(bytes), Json::ParseOptions::Jsonc());
+    if (!r) {
+        r.error.source = path;
+        FIRE2D_WARN(("AssetManager::LoadJson: " + r.error.ToString()).c_str());
+        return nullptr;
+    }
+    auto doc = std::make_shared<const Json::Value>(std::move(r.value));
+    m_Json[path] = doc;
+    m_FrameKeepAlive.push_back(std::const_pointer_cast<Json::Value>(doc));
+    return doc;
+}
+
+// =========================================================================
 // 3D-модели (.fmesh)
 // =========================================================================
 
@@ -252,6 +279,7 @@ void AssetManager::Clear() {
     m_Textures.clear();
     m_Meshes.clear();
     m_Models.clear();
+    m_Json.clear();
     m_Shaders.clear();
     m_AudioClips.clear();
     m_SoundFonts.clear();
@@ -690,6 +718,11 @@ std::shared_ptr<Graphics::Mesh> LoadMesh(const std::string& path) {
 std::shared_ptr<Graphics::Model> LoadModel(const std::string& path) {
     if (!s_Current) { FIRE2D_ERROR("Assets::LoadModel: no current AssetManager"); return nullptr; }
     return s_Current->LoadModel(path);
+}
+
+std::shared_ptr<const IO::Serialization::Json::Value> LoadJson(const std::string& path) {
+    if (!s_Current) { FIRE2D_ERROR("Assets::LoadJson: no current AssetManager"); return nullptr; }
+    return s_Current->LoadJson(path);
 }
 
 const Graphics::AtlasSprite* GetSprite(std::string_view name) {

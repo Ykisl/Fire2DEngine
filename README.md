@@ -42,6 +42,7 @@
 - **Audio.** Mixer buses, 2D/3D spatial sources, pitch, fades and voice limits, SF2 soundfont synth with MIDI playback, baked `.fsnd` sounds (QOA / Vorbis).
 - **3D, stage 1.** glTF / FBX / OBJ import, lit materials, directional, point and spot lights.
 - **Asset pipeline.** Drop files into `assets/` and the build cooks them (textures, atlases, fonts, sounds, models, shaders) into a single `.fres` bundle. At runtime, loading is mostly a copy into memory.
+- **Data and saves.** JSON with struct mapping in one macro (`FIRE2D_JSON`), errors that point at the exact field, atomic save files, LZ4 compression. Our own code, usable from games and tools alike.
 - **Self-contained.** Every dependency is vendored in the repo. No package manager, no downloads during the build: it works offline.
 
 ## Getting started

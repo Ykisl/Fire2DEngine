@@ -1355,6 +1355,143 @@ uint32_t h = Fire2D::IO::XxHash32::Compute(data, size);                // + Crc3
 
 ---
 
+## Сериализация - IO::Serialization::Json
+
+Свой JSON (без сторонних библиотек) для конфигов, сейвов, уровней, ответов сервера:
+дерево документа, строгий разбор (RFC 8259) и JSONC, запись с отступами, структуры
+<-> JSON одним макросом, файлы (атомарно, опционально LZ4), JSON-ассеты. Ничего не
+бросает: ошибки - значениями, с позицией или путём в документе.
+
+```cpp
+#include <Fire2D/IO/Serialization/Json.h>
+namespace Json = Fire2D::IO::Serialization::Json;
+
+// Разбор
+Json::ParseResult r = Json::Parse(text);                     // строго (RFC 8259)
+if (!r) FIRE2D_WARN(r.error.ToString());                     // "line 3, column 8: expected ',' or '}'"
+auto cfg = Json::Parse(text, Json::ParseOptions::Jsonc());   // + комментарии и висячие запятые
+
+// Чтение: не бросает и не создаёт - нет ключа / не тот тип -> Null, у As* - дефолт
+const Json::Value& doc = r.value;
+int64_t id   = doc["data"]["items"][0]["id"].AsInt();        // чего-то нет - 0
+float   hp   = doc["hp"].AsFloat(100.0f);
+auto    name = doc.Get("player", std::string("anon"));       // любой тип с FromJson
+const Json::Value& v = doc.At("/data/items/0/id");           // JSON Pointer (RFC 6901)
+for (auto& [key, value] : doc["stats"].Items()) {}           // объект, порядок ключей - как в файле
+for (auto& e : doc["items"].Elements()) {}                   // массив
+
+// Сборка
+Json::Value req = Json::Object{ { "version", 3 }, { "pos", Math::Vec2{ 1, 2 } } };
+req["meta"]["build"] = "1.4.2";                              // неконстантный [] создаёт путь
+req["tags"].Push("beta");
+std::string body   = req.Dump();                             // компактно
+std::string pretty = req.Dump({ .indent = 2, .sortKeys = true });
+Json::Value settings = defaults;
+settings.Merge(userOverrides);                               // Merge Patch (RFC 7386): null удаляет ключ
+```
+
+### Структуры: FIRE2D_JSON
+
+```cpp
+enum class Weapon { Sword, Bow, Staff };
+FIRE2D_JSON_ENUM(Weapon, Sword, Bow, Staff)        // в файле "Bow" (число тоже читается)
+
+struct Item { std::string id; int count = 1; };
+FIRE2D_JSON(Item, id, count)                       // ключи = имена полей
+
+struct SaveData {
+    std::string                name;
+    int                        level  = 1;
+    Weapon                     weapon = Weapon::Sword;
+    std::vector<Item>          items;
+    std::optional<std::string> guild;              // пусто - ключа нет в файле
+    Math::Vec2                 pos;
+    Color                      tint = Color::White();
+};
+FIRE2D_JSON(SaveData, name, level, weapon, items, guild, pos, tint)
+FIRE2D_JSON_NAMED(Player, (name, "player_name"), (hp, "HP"))   // свои ключи
+
+std::string text = Json::Serialize(save, { .write = { .indent = 2 } });
+if (auto err = Json::Deserialize(text, save))
+    FIRE2D_WARN(err->ToString());                  // "items[3].count: expected integer, got string"
+Json::Value tree = Json::ToValue(save);            // дерево: дописать поля, отправить
+Json::FromValue(resp["player"], player);           // часть документа
+auto items = doc["items"].As<std::vector<Item>>(); // или TryAs<T>() -> std::optional
+```
+- Макросы - **после** типа, в **том же** пространстве имён (функции находит ADL).
+- Типы полей: `bool`, целые (диапазон проверяется: 300 в `uint8_t` - ошибка, `2.5` в
+  `int` - ошибка, `2.0` - можно), `float`/`double`, `std::string`, `Json::Value` (как
+  есть), enum (без макроса - числом), `std::vector`/`std::array<T, N>` (размер
+  проверяется)/`std::optional`/`std::map`/`std::unordered_map` (ключ - строка или целое),
+  вложенные структуры, `Vec2/3/4`, `Quat` (`[x, y, z, w]`), `Rect` (`[x, y, w, h]`),
+  `Color` (`[r, g, b, a]`, читается и `"#RRGGBB"` / `"#RRGGBBAA"`).
+- Нет поля в JSON - остаётся значение по умолчанию. Пустой `optional` не пишется
+  (`SerializeOptions::writeNulls` - пишется `null`).
+- `DeserializeOptions`: `requireAll` (нет не-optional поля - ошибка "missing field 'x'"),
+  `rejectUnknown` (лишний ключ - ошибка), `naming`, `parse` (опции разбора).
+- **Политика имён** `Naming::AsIs | SnakeCase | CamelCase | PascalCase` (в Serialize- и
+  Deserialize-опциях): C++ `maxHP` / `playerName` <-> JSON `"max_hp"` / `"player_name"`
+  (сервер со snake_case без переименования полей). Ключи `_NAMED` не переводятся.
+  `Json::ApplyNaming(name, naming)` - сама функция.
+- Ошибка - первая, с путём (`items[3].count`, `stats["a b"]`); поля, прочитанные до неё,
+  уже записаны.
+- **Свой тип** - две функции в его пространстве имён:
+```cpp
+void ToJson(Json::Value& out, const Money& m, const Json::SerializeOptions&) { out = m.cents; }
+bool FromJson(const Json::Value& in, Money& m, Json::ReadContext& ctx) {
+    if (!in.IsInteger()) return ctx.TypeMismatch("integer", in);   // путь добавится сам
+    m.cents = in.AsInt();
+    return true;                                                   // ctx.Fail("...") - своя ошибка
+}
+```
+
+### Файлы и ассеты
+
+```cpp
+Json::SaveFile(Platform::PersistentDataPath() + "/save.json", Json::ToValue(save));
+std::string error;
+if (!Json::SaveFile(path, tree, { .write = { .indent = 2 }, .compress = true }, &error)) ...
+Json::ParseResult r = Json::LoadFile(path);            // сжатый распаковывается сам; error.source = путь
+
+auto balance = Assets::LoadJson("fres://Config/balance.json");   // shared_ptr<const Json::Value>
+int hp = (*balance)["enemyHp"].AsInt();
+```
+- `SaveFile` атомарный (дефолт): пишет `<path>.tmp` и заменяет файл - выключенная
+  посреди записи игра не оставит битый сейв. `compress` - кадр LZ4 (`IO::Compression`).
+- `Assets::LoadJson` - через VFS (`fres://` и диск), разбор JSONC, weak-кэш (один
+  документ на всех); битый / нет файла - `nullptr` + warning с позицией. `.json`
+  пакуется как есть (с расширением в пути).
+
+### Детали
+
+- **Числа**: целые - точно (`int64`, больше `INT64_MAX` - `uint64`: 64-битные id сервера
+  не теряются), дробные - `double`, запись кратчайшая точная (`0.1` -> `0.1`), у целого
+  `double` остаётся `.0`; NaN/Inf пишутся `null`. `AsInt()` у `2.5` - дефолт, у `1.0` - 1.
+  За пределами double: больше - ошибка "number is out of range", меньше - ±0
+  (направление - по порядку числа: `0.4e99999` - ошибка, `123e-999` - 0).
+- **Объект** хранит ключи в порядке добавления (чистые диффы сейвов и уровней); с 16
+  ключей - хеш-индекс. Повтор ключа при разборе: последний побеждает
+  (`DuplicateKeys::Error` - ошибка). `==` сравнивает числа по значению, объекты - без
+  учёта порядка.
+- **Разбор**: без рекурсии (вражеское `[[[[...` - ошибка, не переполнение стека),
+  `maxDepth` 256, проверка UTF-8, суррогатные пары `\u`, BOM пропускается, позиция
+  ошибки - строка и столбец в символах.
+- **Запись** (`WriteOptions`): `indent` (-1 - компактно), `sortKeys`, `escapeUnicode`
+  (только ASCII на выходе), `inlineScalarArrays` (`[1, 2, 3]` одной строкой при отступах);
+  битый UTF-8 в строке пишется как U+FFFD.
+- **Скорость** (файл 29 МБ): разбор ~65 МБ/с, запись ~140 МБ/с (Python json: 76 / 93).
+- **CMake**: библиотека `Fire2DSerialization` (статическая, зависит только от
+  `Fire2DCompression`). Игре ничего делать не надо (`Fire2D::Engine` линкует её PUBLIC);
+  программе без движка - `target_link_libraries(MyTool PRIVATE Fire2DSerialization)`.
+- HTTP-клиента в движке нет: тело запроса - `Dump()`, ответ - `Parse()`; транспорт - на
+  стороне проекта.
+- Тесты: EngineTests `Json/Parse`, `Json/Value`, `Json/Mapping`, `Json/File`. Сверено с
+  JSONTestSuite (nst, в репо не входит): y_ 95/95 принято, n_ 188/188 отклонено, всё
+  принятое переживает `Dump` -> `Parse`. Из i_ (на усмотрение) отклоняются: одиночные
+  суррогаты `\uD800` и битый UTF-8 (строгость), UTF-16-вход, вложенность > `maxDepth`.
+
+---
+
 ## Asset bundles - .fres / .fpck + Fire2DPackc
 
 Игровые ассеты упаковываются offline в **`.fres`** (Fire2D Resource - точка
@@ -4279,6 +4416,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **UI Layout Groups + ContentSizeFitter**: `HorizontalLayoutGroup`/`VerticalLayoutGroup`/`GridLayoutGroup` (GameObject'ы, раскладывают детей в OnLateUpdate, hash-based dirty tracking). `ILayoutElement` интерфейс (PreferredSize). `ContentSizeFitter` Component сам подсасывает к lifecycle через Component::OnLateUpdate, читает ILayoutElement, пишет в RectTransform.sizeDelta. **LayoutGroup НИЧЕГО НЕ ЗНАЕТ про ContentSizeFitter** - чистая инверсия зависимости
 - **3D-модели + освещение (этап 1 3D)**: тул Fire2DMeshc (glTF/GLB через cgltf, FBX + OBJ через ufbx → `.fmesh`: запечённая иерархия, оси/единицы → Y-up/метры, сабмеши по материалам, нормали, UV top-down, текстуры вшитые/ссылкой, depfile) + `fire2d_add_mesh(es)`/`fire2d_add_assets`; `VertexLit`, `Mesh` сабмеши + `Math::Bounds`, `Assets::LoadMesh/LoadModel` (`Graphics::Model` + `ImportedMaterial`), `MeshRenderer.materials` (sharedMaterials) + `SetModel`/`Bounds`; `Light` (Directional/Point/Spot, 1/d^2 + range, конус) + `Scene::renderSettings` (ambient Trilight/Flat) → UBO `LightConstants` (b3); built-in `SimpleLit` (metallic/smoothness/specular, нормированный Blinn-Phong, ALPHA_TEST, авто-`INSTANCING_ON` в DrawMeshInstanced); инжект GetLight/SampleAmbient/Lighting*/ObjectToWorldNormal/GetWorldSpaceViewDir; `u_CameraPos` стал float3 (layout тот же); `Primitives::LitCube/LitSphere/LitPlane`; manifest `model`. Демо `demos/ModelDemo`
 - **Сжатие - свой LZ4** (`IO::Compression::Lz4`, без сторонних библиотек): блоки и стандартные кадры `.lz4`, уровни Fast/High/Max, распаковка ~3.7 ГБ/с строго в границах буферов, `IO::XxHash32`; `Fire2DCompression` линкуют движок (PUBLIC, для игр), Fire2DPackc и программы без движка; вшитая lz4 удалена
+- **JSON - `IO::Serialization::Json`** (свой, без сторонних библиотек): `Value` (точные int64/uint64, порядок ключей, хеш-индекс с 16 ключей, чтение без исключений и вставок), строгий разбор RFC 8259 + JSONC (без рекурсии, проверка UTF-8, строка/столбец ошибки), запись (отступы, sortKeys, escapeUnicode), JSON Pointer + Merge Patch, структуры через `FIRE2D_JSON` / `_NAMED` / `_ENUM` (все стандартные контейнеры + типы движка, ошибки с путём, requireAll / rejectUnknown, политика имён snake/camel/Pascal), `SaveFile` (атомарно, опционально LZ4) / `LoadFile`, `Assets::LoadJson`; библиотека `Fire2DSerialization`
 - **Frustum culling**: `Math::Plane` / `Math::Frustum` (из ViewProjection, обе конвенции глубины), `BaseCamera::ViewFrustum()` + `frustumCulling`, контракт `Renderer::WorldBounds()` → `std::optional<Math::Bounds>` (поза отрисовки; nullopt = не отсекать), отсечение в `Scene::Render` для каждой камеры + `Scene::LastRenderStats()`; точные границы всех встроенных рендереров (общие углы спрайта с батчем, miter-вынос линий, тесселированные фигуры, повёрнутый/курсивный текст); карта индексов объектов вместо O(N²) поиска при сортировке
 
 ### Не реализовано
