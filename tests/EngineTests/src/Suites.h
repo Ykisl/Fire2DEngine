@@ -15,6 +15,8 @@ void RunJsonFileTests();    // Json::SaveFile / LoadFile (атомарно, LZ4)
 void RunLocalizationTests();  // Localization::Language / Locale (таблица, разбор тегов) + Platform::GetSystemLocale / GetSystemTheme
 void RunCompressionTests(); // IO::Compression::Lz4 (эталонные образцы, правила формата, порча, .fpck) + XxHash32
 void RunIoTests();          // Crc32 / Fpck / Fres / FileSystem (Mount/Unmount, DirMount overlay) / Manifest
+void RunDeviceFeatureTests();     // RHI::DeviceFeature: имена
+void RunRayTracingAssetTests();   // .frt: формат, отражение фикстур, раскладка вершин
 void RunShaderBinaryTests();// ParseShaderBinary (.fgs) + VertexLayout reflection
 void RunTextureDecodeTests();// .ftex DecodeFromMemory + PngDecode/FlipPixelsY
 void RunAssetCacheTests();  // AssetManager keep-alive + sprite registry + ReadAssetBytes

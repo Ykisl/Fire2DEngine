@@ -1,9 +1,12 @@
 #pragma once
 
 #include "Fire2D/Graphics/Color.h"
+#include "Fire2D/Graphics/VertexAttributes.h"
 #include "Fire2D/Graphics/VertexLayout.h"
 #include "Fire2D/Math/Vec2.h"
 #include "Fire2D/Math/Vec3.h"
+
+#include <cstddef>
 
 namespace Fire2D::Graphics {
 
@@ -26,6 +29,15 @@ struct VertexLit {
     Color      color  = Color::White();
 };
 static_assert(sizeof(VertexLit) == 48, "VertexLit must be 48 bytes (= IO::FmeshVertex)");
+
+template <>
+struct VertexAttributesOf<VertexLit> {
+    static VertexAttributes Get() {
+        return { uint32_t(sizeof(VertexLit)), int32_t(offsetof(VertexLit, position)),
+                 int32_t(offsetof(VertexLit, normal)), int32_t(offsetof(VertexLit, uv)),
+                 int32_t(offsetof(VertexLit, color)) };
+    }
+};
 
 inline RHI::VertexLayout VertexLitLayout() {
     return VertexLayoutOf<VertexLit>()

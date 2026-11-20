@@ -49,6 +49,21 @@ public:
     void SetColor (std::string name, Fire2D::Color c) { SetVec4(std::move(name), ColorPipeline::ToRender(c)); }
     void SetMatrix(std::string name, const Mat4& m)   { SetMat4(std::move(name), m); }
 
+    // Чтение значений (Unity Material.GetFloat / GetColor / GetTexture): то, что
+    // задано сеттерами, иначе дефолт property шейдера. Нет такого - fallback / null.
+    // Цвета - как хранятся (render-space после SetColor).
+    bool  HasFloat(const std::string& name) const { return m_Floats.count(name) != 0; }
+    bool  HasVec4 (const std::string& name) const { return m_Vec4s.count(name) != 0; }
+    float GetFloat(const std::string& name, float fallback = 0.0f) const {
+        auto it = m_Floats.find(name);
+        return it != m_Floats.end() ? it->second : fallback;
+    }
+    Vec4  GetVec4(const std::string& name, Vec4 fallback = { 0, 0, 0, 0 }) const {
+        auto it = m_Vec4s.find(name);
+        return it != m_Vec4s.end() ? it->second : fallback;
+    }
+    std::shared_ptr<Texture> GetTexture(const std::string& name) const;
+
     // Привязать текстуру к sampler-uniform'у. Юнит - номер текстурного
     // слота (0..N); если несколько текстур конфликтуют, явно задайте разные.
     // Apply() биндит текстуру к юниту и пишет в sampler-uniform его номер.

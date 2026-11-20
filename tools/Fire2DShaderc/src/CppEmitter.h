@@ -16,8 +16,10 @@ namespace Fire2D::Shaderc {
 //
 // Прямого .h-файла не генерим - потребители делают extern decl сами, чтобы
 // не плодить генерируемые хедеры.
+// prefix - начало имени символа: "kShader_" (.fgs), "kRayTracingShader_" (.frt).
 std::string EmitCppByteArray(std::string_view shaderName,
-                             const std::vector<uint8_t>& binBytes);
+                             const std::vector<uint8_t>& binBytes,
+                             std::string_view prefix = "kShader_");
 
 // Преобразует `Sprite/Default` → `Sprite_Default`. Любой не-alpha/digit/_
 // символ → `_`. Используется в имени C-символа и снаружи (CMake).

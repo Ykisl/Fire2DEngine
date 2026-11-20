@@ -29,6 +29,10 @@ struct RenderTargetDesc {
     // BlitRenderTarget - color blittится в обычную texture.
     uint32_t       sampleCount = 1;
     TextureFilter  filter      = TextureFilter::Linear;  // для последующего sampling
+    // Color-текстура пишется ещё и из шейдеров (RWTexture2D, Unity
+    // RenderTexture.enableRandomWrite) - выход трассировки лучей. Не с MSAA и
+    // не с sRGB-форматом. GL флаг игнорирует.
+    bool           randomWrite = false;
     TextureWrap    wrap        = TextureWrap::ClampToEdge;
     std::string_view debugName;
 };

@@ -38,6 +38,8 @@ Math::Mat4 MeshRenderer::ModelMatrix(float alpha) const {
          * Math::Mat4::Scale(gameObject->transform.scale());
 }
 
+Math::Mat4 MeshRenderer::LocalToWorldMatrix() const { return ModelMatrix(Graphics::RenderAlpha()); }
+
 Math::Bounds MeshRenderer::Bounds() const {
     if (!gameObject) return {};
     const float alpha = Graphics::RenderAlpha();

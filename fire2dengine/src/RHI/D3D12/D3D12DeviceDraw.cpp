@@ -149,6 +149,14 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::SamplerTable(const std::array<uint32_t,
     return table;
 }
 
+void D3D12Device::BindListState() {
+    if (!m_ListFresh) return;
+    m_List->SetGraphicsRootSignature(m_RootSignature.Get());
+    ID3D12DescriptorHeap* heaps[] = { m_SrvRing.Heap(), m_SamplerHeap.Get() };
+    m_List->SetDescriptorHeaps(2, heaps);
+    m_ListFresh = false;
+}
+
 bool D3D12Device::FlushDrawState() {
     if (!m_Pipeline || m_DeviceLost) return false;
 
@@ -187,12 +195,7 @@ bool D3D12Device::FlushDrawState() {
         TrackedResource& r = t->Resource();
         if (&r != m_Target.color && &r != m_Target.depth) Transition(r, kShaderRead);
     }
-    if (m_ListFresh) {
-        m_List->SetGraphicsRootSignature(m_RootSignature.Get());
-        ID3D12DescriptorHeap* heaps[] = { m_SrvRing.Heap(), m_SamplerHeap.Get() };
-        m_List->SetDescriptorHeaps(2, heaps);
-        m_ListFresh = false;
-    }
+    BindListState();
 
     RenderState state = m_Pipeline->State();
     if (m_HasBlendOverride)   state.blend   = m_BlendOverride;

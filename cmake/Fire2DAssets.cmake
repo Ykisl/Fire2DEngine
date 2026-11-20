@@ -14,6 +14,7 @@
 #      - По pack-mode из meta (default: cook):
 #         * cook → dispatch на нужный low-level cooker по расширению:
 #             .shader        → fire2d_add_shader (MODE EXTERNAL)
+#             .raytrace      → fire2d_add_raytracing_shader (.frt, трассировка лучей)
 #             .font          → fire2d_add_font (REL_DIR = папка от SOURCE_DIR:
 #                              assets/Fonts/X.font → fres://Fonts/X); его источники
 #                              (лист PNG, TTF, BMFont + страницы) не пакуются
@@ -272,6 +273,8 @@ function(fire2d_add_assets)
         # pack: cook → dispatch по расширению.
         if(_ext STREQUAL ".shader")
             fire2d_add_shader(TARGET ${FAA_TARGET} SHADER "${_file}" MODE EXTERNAL)
+        elseif(_ext STREQUAL ".raytrace")
+            fire2d_add_raytracing_shader(TARGET ${FAA_TARGET} SHADER "${_file}" MODE EXTERNAL)
         elseif(_ext STREQUAL ".font")
             get_filename_component(_rel_dir "${_rel}" DIRECTORY)
             if(_rel_dir)

@@ -12,6 +12,8 @@
 
 namespace Fire2D::Graphics {
 
+class BaseCamera;
+
 using Math::Mat4;
 using Math::Vec2;
 using Math::Vec3;
@@ -79,6 +81,10 @@ inline constexpr uint32_t kMaterialConstantsBinding = 1;
 // Глобальный UBO, ленаво создаётся при первом запросе. Заполняется в
 // Shader::Bind() из MainCamera и биндится к kEngineConstantsBinding.
 FIRE2D_EXPORT RHI::IBuffer* EngineConstantsUbo();
+
+// Встроенные значения кадра для камеры: матрицы, позиция/оси камеры, время,
+// размер вьюпорта; u_Model - единичная. Shader::Bind и шейдеры трассировки.
+FIRE2D_EXPORT EngineConstantsLayout MakeEngineConstants(const BaseCamera& camera);
 
 // Сбрасывает синглтон (для shutdown / device-loss).
 FIRE2D_EXPORT void ResetEngineConstantsUbo();

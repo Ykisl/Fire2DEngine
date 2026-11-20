@@ -59,14 +59,6 @@ int ParseRenderQueue(const std::unordered_map<std::string, std::string>& tags) {
     return name.empty() ? 2000 : std::atoi(name.c_str());
 }
 
-// Глобальное время процесса в секундах. Заполняется в Shader::Bind для UBO
-// path - даёт Unity-style `_Time` готовым к использованию в любом шейдере.
-float GlobalTimeSeconds() {
-    using clk = std::chrono::steady_clock;
-    static const auto s_Start = clk::now();
-    return std::chrono::duration<float>(clk::now() - s_Start).count();
-}
-
 Shading::ShaderBinaryTarget TargetForDevice(const RHI::IRenderDevice& d) {
     switch (d.API()) {
         case RHI::GraphicsAPI::OpenGLES3:  return Shading::ShaderBinaryTarget::GLSL_ES_300;
@@ -285,38 +277,8 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
 
     {
         // Engine built-ins → EngineConstants UBO (единственный путь).
-        const float t  = GlobalTimeSeconds();
-        const float dt = LastDeltaTime();
-        const float sdt = SmoothDeltaTime();
-        const float vw = (float)cam->ViewportWidth();
-        const float vh = (float)cam->ViewportHeight();
-        const float invDt  = (dt  > 0.0f) ? 1.0f / dt  : 0.0f;
-        const float invSdt = (sdt > 0.0f) ? 1.0f / sdt : 0.0f;
-        const float invW   = (vw  > 0.0f) ? 1.0f / vw  : 0.0f;
-        const float invH   = (vh  > 0.0f) ? 1.0f / vh  : 0.0f;
-
-        EngineConstantsLayout data;
-        data.u_ViewProj   = cam->ViewProjection();
-        data.u_View       = cam->View();
-        data.u_Projection = cam->Projection();
-        data.u_CameraPos  = cam->Position();
-        data.u_Time       = { t * 0.05f, t, t * 2.0f, t * 3.0f };
-        data.u_DeltaTime  = { dt, invDt, sdt, invSdt };
-        data.u_Resolution = { vw, vh, invW, invH };
-        data.u_SinTime    = { std::sin(t*0.125f), std::sin(t*0.25f),
-                              std::sin(t*0.5f),  std::sin(t) };
-        data.u_CosTime    = { std::cos(t*0.125f), std::cos(t*0.25f),
-                              std::cos(t*0.5f),  std::cos(t) };
-        data.u_InvViewProj = cam->InverseViewProjection();  // screen→world для post-fx
-        // 3D-camera built-ins (Phase 1 Unity-like pipeline): оси из поворота
-        // камеры (Identity: вперёд -Z, верх +Y); near/far/fov под ortho-проекцией -
-        // metadata. Шейдеры, не читающие эти поля, не затронуты.
-        const Math::Vec3 camFwd = cam->Forward();
-        const Math::Vec3 camUp  = cam->Up();
-        data.u_CameraForward    = { camFwd.x, camFwd.y, camFwd.z, 0.0f };
-        data.u_CameraUp         = { camUp.x,  camUp.y,  camUp.z,  0.0f };
-        data.u_NearFarFovAspect = { cam->nearClipPlane, cam->farClipPlane, cam->fov, cam->Aspect() };
-        data.u_Model            = ModelMatrix();  // per-draw MODEL (MeshRenderer); identity иначе
+        EngineConstantsLayout data = MakeEngineConstants(*cam);
+        data.u_Model = ModelMatrix();  // per-draw MODEL (MeshRenderer); identity иначе
         if (auto* ubo = EngineConstantsUbo()) {
             ubo->Update(&data, sizeof(data), 0);
             d->BindUniformBuffer(kEngineConstantsBinding, ubo);

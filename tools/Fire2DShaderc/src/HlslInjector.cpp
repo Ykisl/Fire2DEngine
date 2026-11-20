@@ -11,6 +11,7 @@
 
 #include "HlslInjector.h"
 
+#include <ostream>
 #include <sstream>
 
 namespace Fire2D::Shaderc {
@@ -69,16 +70,7 @@ bool NeedsSpaceHelpers(std::string_view passSource) {
         || NeedsLightConstants(passSource);
 }
 
-std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSource) {
-    std::ostringstream o;
-
-    // Помечаем prefix как сгенерированный, чтобы glslang error message
-    // показывал понятное имя «<auto-injected>» вместо абсолютной строки в
-    // объединённом HLSL. После prefix'а препроцессор сам ставит #line 1 с
-    // owner-файлом.
-    o << "#line 1 \"<auto-injected>\"\n";
-    o << "// --- Auto-injected by Fire2DShaderc ----------------------------------\n";
-
+void AppendPrecisionAliases(std::ostream& o) {
     // Unity-style precision-type алиасы. Стандартный HLSL не имеет `fixed`
     // (это Unity CG/ShaderLab-тип); маппим его на нативный `half`, чтобы
     // портированные Unity-шейдеры компилились без правок. `half`/`float` -
@@ -99,6 +91,118 @@ std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSourc
     o << "#define fixed4x2 half4x2\n";
     o << "#define fixed4x3 half4x3\n";
     o << "#define fixed4x4 half4x4\n";
+}
+
+void AppendEngineConstants(std::ostream& o, std::string_view reg) {
+    o << "cbuffer EngineConstants : register(" << reg << ") {\n";
+    o << "    column_major float4x4 u_ViewProj;\n";
+    o << "    column_major float4x4 u_View;\n";
+    o << "    column_major float4x4 u_Projection;\n";
+    o << "    float3   u_CameraPos;\n";    // мировая позиция камеры (Unity _WorldSpaceCameraPos)
+    o << "    float    _engine_pad0;\n";   // выравнивание до 16 байт
+    o << "    float4   u_Time;\n";          // (t/20, t, t*2, t*3) - Unity _Time
+    o << "    float4   u_DeltaTime;\n";     // (dt, 1/dt, smoothDt, 1/smoothDt)
+    o << "    float4   u_Resolution;\n";    // (w, h, 1/w, 1/h) viewport size
+    o << "    float4   u_SinTime;\n";       // (sin(t/8), sin(t/4), sin(t/2), sin(t))
+    o << "    float4   u_CosTime;\n";       // (cos(t/8), cos(t/4), cos(t/2), cos(t))
+    o << "    column_major float4x4 u_InvViewProj;\n"; // inverse(ViewProj): clip→world (post-fx screen→world)
+    o << "    float4   u_CameraForward;\n";    // xyz = forward, w = pad (3D-camera direction)
+    o << "    float4   u_CameraUp;\n";         // xyz = up,      w = pad (3D-camera up)
+    o << "    float4   u_NearFarFovAspect;\n"; // (near, far, fovY rad, aspect) - perspective metadata
+    o << "    column_major float4x4 u_Model;\n"; // per-draw MODEL (MeshRenderer); identity для batched sprite/line
+    o << "};\n\n";
+}
+
+void AppendCameraDepthHelpers(std::ostream& o) {
+    o << "// Eye-space distance (мир. ед.) из sampled window-depth d in [0,1].\n";
+    o << "// Backend-независимо (см. инжектор): чистая функция near/far, без NDC-convention.\n";
+    o << "float LinearEyeDepth(float d) {\n";
+    o << "    float n = u_NearFarFovAspect.x; float f = u_NearFarFovAspect.y;\n";
+    o << "    return (n * f) / (f - d * (f - n));\n";
+    o << "}\n";
+    o << "// Линейная глубина [0,1]: 0 = near plane, 1 = far plane.\n";
+    o << "float Linear01Depth(float d) {\n";
+    o << "    float n = u_NearFarFovAspect.x; float f = u_NearFarFovAspect.y;\n";
+    o << "    return (LinearEyeDepth(d) - n) / max(f - n, 1e-6);\n";
+    o << "}\n\n";
+}
+
+void AppendSpaceHelpers(std::ostream& o) {
+    o << "float3 ObjectToWorldNormal(float4x4 m, float3 n) {\n";
+    o << "    float3 c0 = float3(m[0][0], m[1][0], m[2][0]);\n";
+    o << "    float3 c1 = float3(m[0][1], m[1][1], m[2][1]);\n";
+    o << "    float3 c2 = float3(m[0][2], m[1][2], m[2][2]);\n";
+    o << "    float3 s  = n / max(float3(dot(c0, c0), dot(c1, c1), dot(c2, c2)), 1e-12);\n";
+    o << "    return normalize(c0 * s.x + c1 * s.y + c2 * s.z);\n";
+    o << "}\n";
+    o << "float3 GetWorldSpaceViewDir(float3 positionWS) {\n";
+    o << "    if (u_Projection[3][3] > 0.5) return -u_CameraForward.xyz;\n";
+    o << "    return normalize(u_CameraPos - positionWS);\n";
+    o << "}\n\n";
+}
+
+void AppendLightConstants(std::ostream& o, std::string_view reg) {
+    o << "cbuffer LightConstants : register(" << reg << ") {\n";
+    o << "    float4 u_AmbientSky;\n";
+    o << "    float4 u_AmbientEquator;\n";
+    o << "    float4 u_AmbientGround;\n";
+    o << "    float4 u_LightCount;\n";
+    o << "    float4 u_LightPosition[16];\n";
+    o << "    float4 u_LightColor[16];\n";
+    o << "    float4 u_LightAttenuation[16];\n";
+    o << "    float4 u_LightSpotDir[16];\n";
+    o << "};\n";
+    o << "struct Light {\n";
+    o << "    float3 direction;            // от поверхности НА свет, единичный\n";
+    o << "    float3 color;                // color * intensity (render-space)\n";
+    o << "    float  distanceAttenuation;  // расстояние * конус spot\n";
+    o << "};\n";
+    o << "int GetLightCount() { return (int)u_LightCount.x; }\n";
+    o << "Light GetLight(int i, float3 positionWS) {\n";
+    o << "    float4 lp = u_LightPosition[i];\n";
+    o << "    float4 at = u_LightAttenuation[i];\n";
+    o << "    float3 toLight = lp.xyz - positionWS * lp.w;\n";
+    o << "    float  distSq  = max(dot(toLight, toLight), 1e-4);\n";
+    o << "    Light l;\n";
+    o << "    l.direction = toLight * rsqrt(distSq);\n";
+    o << "    l.color     = u_LightColor[i].rgb;\n";
+    o << "    float fade  = saturate(1.0 - (distSq * at.x) * (distSq * at.x));\n";
+    o << "    float dist  = lerp(1.0, fade * fade / distSq, lp.w);\n";
+    o << "    float spot  = saturate(dot(u_LightSpotDir[i].xyz, l.direction) * at.y + at.z);\n";
+    o << "    l.distanceAttenuation = dist * spot * spot;\n";
+    o << "    return l;\n";
+    o << "}\n";
+    o << "float3 SampleAmbient(float3 normalWS) {\n";
+    o << "    float up = normalWS.y;\n";
+    o << "    return u_AmbientEquator.rgb\n";
+    o << "         + (u_AmbientSky.rgb    - u_AmbientEquator.rgb) * saturate(up)\n";
+    o << "         + (u_AmbientGround.rgb - u_AmbientEquator.rgb) * saturate(-up);\n";
+    o << "}\n";
+    o << "float3 LightingLambert(float3 lightColor, float3 lightDir, float3 normal) {\n";
+    o << "    return lightColor * saturate(dot(normal, lightDir));\n";
+    o << "}\n";
+    o << "float3 LightingSpecular(float3 lightColor, float3 lightDir, float3 normal,\n";
+    o << "                        float3 viewDir, float3 specular, float smoothness) {\n";
+    o << "    float3 h  = normalize(lightDir + viewDir);\n";
+    o << "    float  nh = saturate(dot(normal, h));\n";
+    o << "    float  nl = saturate(dot(normal, lightDir));\n";
+    o << "    float  shininess = exp2(10.0 * smoothness + 1.0);\n";
+    o << "    float  norm = (shininess + 8.0) * 0.0397887;   // (n+8)/(8*pi)\n";
+    o << "    return lightColor * specular * (norm * pow(nh, shininess) * nl);\n";
+    o << "}\n\n";
+}
+
+std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSource) {
+    std::ostringstream o;
+
+    // Помечаем prefix как сгенерированный, чтобы glslang error message
+    // показывал понятное имя «<auto-injected>» вместо абсолютной строки в
+    // объединённом HLSL. После prefix'а препроцессор сам ставит #line 1 с
+    // owner-файлом.
+    o << "#line 1 \"<auto-injected>\"\n";
+    o << "// --- Auto-injected by Fire2DShaderc ----------------------------------\n";
+
+    AppendPrecisionAliases(o);
 
     // Column-major matrices - соответствует конвенции GLSL/GL/Vulkan/Metal.
     // По умолчанию HLSL хранит матрицы row-major, что после транспиляции даёт
@@ -132,23 +236,7 @@ std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSourc
         o << "float2 TargetToScreenUV(float2 uv) { return ScreenToTargetUV(uv); }\n\n";
     }
 
-    o << "cbuffer EngineConstants : register(b0) {\n";
-    o << "    column_major float4x4 u_ViewProj;\n";
-    o << "    column_major float4x4 u_View;\n";
-    o << "    column_major float4x4 u_Projection;\n";
-    o << "    float3   u_CameraPos;\n";    // мировая позиция камеры (Unity _WorldSpaceCameraPos)
-    o << "    float    _engine_pad0;\n";   // выравнивание до 16 байт
-    o << "    float4   u_Time;\n";          // (t/20, t, t*2, t*3) - Unity _Time
-    o << "    float4   u_DeltaTime;\n";     // (dt, 1/dt, smoothDt, 1/smoothDt)
-    o << "    float4   u_Resolution;\n";    // (w, h, 1/w, 1/h) viewport size
-    o << "    float4   u_SinTime;\n";       // (sin(t/8), sin(t/4), sin(t/2), sin(t))
-    o << "    float4   u_CosTime;\n";       // (cos(t/8), cos(t/4), cos(t/2), cos(t))
-    o << "    column_major float4x4 u_InvViewProj;\n"; // inverse(ViewProj): clip→world (post-fx screen→world)
-    o << "    float4   u_CameraForward;\n";    // xyz = forward, w = pad (3D-camera direction)
-    o << "    float4   u_CameraUp;\n";         // xyz = up,      w = pad (3D-camera up)
-    o << "    float4   u_NearFarFovAspect;\n"; // (near, far, fovY rad, aspect) - perspective metadata
-    o << "    column_major float4x4 u_Model;\n"; // per-draw MODEL (MeshRenderer); identity для batched sprite/line
-    o << "};\n\n";
+    AppendEngineConstants(o, "b0");
 
     // -------------------------------------------------------------------
     // _CameraDepthTexture линеаризация (Unity LinearEyeDepth/Linear01Depth).
@@ -166,19 +254,7 @@ std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSourc
     // quirk. (Reversed-Z для precision потребовал бы CPU-считанный ZBufferParams.)
     // Perspective-проекция (для ortho глубина уже линейна).
     // -------------------------------------------------------------------
-    if (NeedsCameraDepthHelpers(passSource)) {
-        o << "// Eye-space distance (мир. ед.) из sampled window-depth d in [0,1].\n";
-        o << "// Backend-независимо (см. инжектор): чистая функция near/far, без NDC-convention.\n";
-        o << "float LinearEyeDepth(float d) {\n";
-        o << "    float n = u_NearFarFovAspect.x; float f = u_NearFarFovAspect.y;\n";
-        o << "    return (n * f) / (f - d * (f - n));\n";
-        o << "}\n";
-        o << "// Линейная глубина [0,1]: 0 = near plane, 1 = far plane.\n";
-        o << "float Linear01Depth(float d) {\n";
-        o << "    float n = u_NearFarFovAspect.x; float f = u_NearFarFovAspect.y;\n";
-        o << "    return (LinearEyeDepth(d) - n) / max(f - n, 1e-6);\n";
-        o << "}\n\n";
-    }
+    if (NeedsCameraDepthHelpers(passSource)) AppendCameraDepthHelpers(o);
 
     // -------------------------------------------------------------------
     // 3D-хелперы (только EngineConstants).
@@ -191,19 +267,7 @@ std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSourc
     // GetWorldSpaceViewDir(p): единичный вектор от точки к камере; под
     // ортокамерой (u_Projection[3][3] == 1) - параллельный, -forward.
     // -------------------------------------------------------------------
-    if (NeedsSpaceHelpers(passSource)) {
-        o << "float3 ObjectToWorldNormal(float4x4 m, float3 n) {\n";
-        o << "    float3 c0 = float3(m[0][0], m[1][0], m[2][0]);\n";
-        o << "    float3 c1 = float3(m[0][1], m[1][1], m[2][1]);\n";
-        o << "    float3 c2 = float3(m[0][2], m[1][2], m[2][2]);\n";
-        o << "    float3 s  = n / max(float3(dot(c0, c0), dot(c1, c1), dot(c2, c2)), 1e-12);\n";
-        o << "    return normalize(c0 * s.x + c1 * s.y + c2 * s.z);\n";
-        o << "}\n";
-        o << "float3 GetWorldSpaceViewDir(float3 positionWS) {\n";
-        o << "    if (u_Projection[3][3] > 0.5) return -u_CameraForward.xyz;\n";
-        o << "    return normalize(u_CameraPos - positionWS);\n";
-        o << "}\n\n";
-    }
+    if (NeedsSpaceHelpers(passSource)) AppendSpaceHelpers(o);
 
     // -------------------------------------------------------------------
     // Освещение сцены → cbuffer LightConstants (b3) - зеркало C++
@@ -217,56 +281,7 @@ std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSourc
     //   LightingLambert / LightingSpecular (нормированный Blinn-Phong:
     //     (n+8)/8pi * pow(NdotH, n) * NdotL, n = exp2(10*smoothness+1)).
     // -------------------------------------------------------------------
-    if (NeedsLightConstants(passSource)) {
-        o << "cbuffer LightConstants : register(b3) {\n";
-        o << "    float4 u_AmbientSky;\n";
-        o << "    float4 u_AmbientEquator;\n";
-        o << "    float4 u_AmbientGround;\n";
-        o << "    float4 u_LightCount;\n";
-        o << "    float4 u_LightPosition[16];\n";
-        o << "    float4 u_LightColor[16];\n";
-        o << "    float4 u_LightAttenuation[16];\n";
-        o << "    float4 u_LightSpotDir[16];\n";
-        o << "};\n";
-        o << "struct Light {\n";
-        o << "    float3 direction;            // от поверхности НА свет, единичный\n";
-        o << "    float3 color;                // color * intensity (render-space)\n";
-        o << "    float  distanceAttenuation;  // расстояние * конус spot\n";
-        o << "};\n";
-        o << "int GetLightCount() { return (int)u_LightCount.x; }\n";
-        o << "Light GetLight(int i, float3 positionWS) {\n";
-        o << "    float4 lp = u_LightPosition[i];\n";
-        o << "    float4 at = u_LightAttenuation[i];\n";
-        o << "    float3 toLight = lp.xyz - positionWS * lp.w;\n";
-        o << "    float  distSq  = max(dot(toLight, toLight), 1e-4);\n";
-        o << "    Light l;\n";
-        o << "    l.direction = toLight * rsqrt(distSq);\n";
-        o << "    l.color     = u_LightColor[i].rgb;\n";
-        o << "    float fade  = saturate(1.0 - (distSq * at.x) * (distSq * at.x));\n";
-        o << "    float dist  = lerp(1.0, fade * fade / distSq, lp.w);\n";
-        o << "    float spot  = saturate(dot(u_LightSpotDir[i].xyz, l.direction) * at.y + at.z);\n";
-        o << "    l.distanceAttenuation = dist * spot * spot;\n";
-        o << "    return l;\n";
-        o << "}\n";
-        o << "float3 SampleAmbient(float3 normalWS) {\n";
-        o << "    float up = normalWS.y;\n";
-        o << "    return u_AmbientEquator.rgb\n";
-        o << "         + (u_AmbientSky.rgb    - u_AmbientEquator.rgb) * saturate(up)\n";
-        o << "         + (u_AmbientGround.rgb - u_AmbientEquator.rgb) * saturate(-up);\n";
-        o << "}\n";
-        o << "float3 LightingLambert(float3 lightColor, float3 lightDir, float3 normal) {\n";
-        o << "    return lightColor * saturate(dot(normal, lightDir));\n";
-        o << "}\n";
-        o << "float3 LightingSpecular(float3 lightColor, float3 lightDir, float3 normal,\n";
-        o << "                        float3 viewDir, float3 specular, float smoothness) {\n";
-        o << "    float3 h  = normalize(lightDir + viewDir);\n";
-        o << "    float  nh = saturate(dot(normal, h));\n";
-        o << "    float  nl = saturate(dot(normal, lightDir));\n";
-        o << "    float  shininess = exp2(10.0 * smoothness + 1.0);\n";
-        o << "    float  norm = (shininess + 8.0) * 0.0397887;   // (n+8)/(8*pi)\n";
-        o << "    return lightColor * specular * (norm * pow(nh, shininess) * nl);\n";
-        o << "}\n\n";
-    }
+    if (NeedsLightConstants(passSource)) AppendLightConstants(o, "b3");
 
     // -------------------------------------------------------------------
     // Material properties (non-texture) → cbuffer MaterialConstants (b1)

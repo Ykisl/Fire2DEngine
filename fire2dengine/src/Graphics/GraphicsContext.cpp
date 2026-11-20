@@ -17,6 +17,7 @@ static float               s_SmoothDt   = 1.0f / 60.0f;
 
 void                SetCurrentDevice(RHI::IRenderDevice* d) { s_Device = d; }
 RHI::IRenderDevice* CurrentDevice()                         { return s_Device; }
+bool IsFeatureSupported(RHI::DeviceFeature f)              { return s_Device && s_Device->IsFeatureSupported(f); }
 
 void      SetMainCamera(BaseCamera* c) { s_MainCamera = c; }
 BaseCamera* MainCamera()               { return s_MainCamera; }

@@ -4,6 +4,7 @@
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/RHI/BlendState.h"
 #include "Fire2D/RHI/DepthState.h"
+#include "Fire2D/RHI/DeviceFeature.h"
 #include "Fire2D/RHI/DeviceInitInfo.h"
 #include "Fire2D/RHI/StencilState.h"
 #include "Fire2D/RHI/RHITypes.h"
@@ -13,6 +14,11 @@
 #include "Fire2D/RHI/IPipeline.h"
 #include "Fire2D/RHI/ITexture.h"
 #include "Fire2D/RHI/IRenderTarget.h"
+#include "Fire2D/RHI/IAccelerationStructure.h"
+#include "Fire2D/RHI/IRayTracingPipeline.h"
+#include "Fire2D/RHI/RayTracingDispatchDesc.h"
+#include "Fire2D/RHI/RayTracingPipelineDesc.h"
+#include "Fire2D/RHI/RayTracingTypes.h"
 
 #include <chrono>
 #include <memory>
@@ -38,6 +44,11 @@ public:
     virtual void Present(bool vsync) { (void)vsync; }
 
     // --- Capabilities -----------------------------------------------------
+    // Возможность устройства (DeviceFeature: instancing, MSAA, float RT, sRGB
+    // backbuffer, трассировка лучей, ...). Отвечает каждый бэкенд по живому
+    // устройству, поэтому метод чистый; Count и неизвестное - false.
+    virtual bool IsFeatureSupported(DeviceFeature feature) const = 0;
+
     virtual GraphicsAPI  API() const = 0;
     virtual ShaderFormat PreferredShaderFormat() const = 0;
     virtual bool         SupportsShaderFormat(ShaderFormat fmt) const = 0;
@@ -83,22 +94,6 @@ public:
     // Макс. степень анизотропной фильтрации (1.0 = не поддерживается).
     // GLES3: GL_EXT_texture_filter_anisotropic (почти везде present).
     virtual float MaxAnisotropy() const { return 1.0f; }
-
-    // true если запись в backbuffer (default framebuffer / swapchain image)
-    // АППАРАТНО кодирует linear->sRGB. Linear-пайплайн использует это чтобы
-    // решить, нужен ли ручной OETF в present-шейдере:
-    //   - GLES3 / WebGL2: false (нет sRGB default-FB гарантии; FBO 0 = plain
-    //     RGBA8) → present-pass кодирует sRGB в шейдере сам.
-    //   - Будущий Vulkan/D3D/Metal с _SRGB swapchain: true → present-pass
-    //     пропускает ручной pow, железо кодирует на present.
-    virtual bool BackbufferIsSrgbEncoded() const { return false; }
-
-    // Можно ли РЕНДЕРИТЬ (не только сэмплить) в half-float (RGBA16F) RT. На
-    // desktop GL - да (core 3.0+); на GLES3/WebGL2 - только с EXT_color_buffer_
-    // float. Linear post-цепочка использует RGBA16F чтобы избежать per-stage
-    // 8-бит requantization (banding); при false caller'у нужен RGBA8(_SRGB)
-    // fallback. Консервативный default false - заглушки/тесты безопасны.
-    virtual bool SupportsColorRenderableFloat() const { return false; }
 
     // --- Resource creation ------------------------------------------------
     virtual std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&       desc) = 0;
@@ -237,6 +232,36 @@ public:
     // единственный per-name uniform вне UBO. Действует на текущий pipeline.
     virtual void SetUniform1i(const char* name, int32_t v) = 0;
 
+    // --- Ray tracing (DXR; Vulkan RT - задел) ------------------------------
+    // Аппаратная трассировка лучей: ускоряющие структуры, конвейер из
+    // raygen/miss/hit-шейдеров, таблица шейдеров, DispatchRays. Есть ли -
+    // IsFeatureSupported(DeviceFeature::RayTracing); бэкенды без неё (GL/GLES,
+    // видеокарта без DXR): создание возвращает nullptr, остальное - no-op.
+    // Команды пишутся в поток кадра по порядку вызовов, как отрисовки: Build до
+    // DispatchRays, DispatchRays до сэмпла его выхода.
+
+    // BLAS строится сразу из текущего содержимого буферов (дальше от них не
+    // зависит - буферы можно менять/удалять). Изменилась геометрия - новый BLAS.
+    virtual std::unique_ptr<IAccelerationStructure> CreateBottomLevelAS(const BottomLevelASDesc& desc) {
+        (void)desc; return nullptr;
+    }
+    // TLAS: пустой до BuildTopLevelAS.
+    virtual std::unique_ptr<IAccelerationStructure> CreateTopLevelAS(const TopLevelASDesc& desc) {
+        (void)desc; return nullptr;
+    }
+    // Собрать TLAS из экземпляров (каждый кадр, когда объекты двигаются).
+    // Больше maxInstances - буферы растут. С AllowUpdate и тем же числом
+    // экземпляров - быстрое обновление вместо полной сборки.
+    virtual void BuildTopLevelAS(IAccelerationStructure* tlas, std::span<const RayTracingInstance> instances) {
+        (void)tlas; (void)instances;
+    }
+    virtual std::unique_ptr<IRayTracingPipeline> CreateRayTracingPipeline(const RayTracingPipelineDesc& desc) {
+        (void)desc; return nullptr;
+    }
+    // Запустить лучи. Выход - storage-текстуры (u); после вызова их можно
+    // сэмплить в отрисовках того же кадра.
+    virtual void DispatchRays(const RayTracingDispatchDesc& desc) { (void)desc; }
+
     // --- Frame timing -----------------------------------------------------
     // Monotonic time источник для frame pacing (Application::Frame использует
     // для measure dt). По умолчанию - std::chrono::steady_clock (CPU
@@ -255,16 +280,13 @@ public:
         ).count();
     }
 
-    // Capability hint: true если GetTime() возвращает display-anchored present
-    // timestamp (а не CPU clock). Application'у это позволяет skip'нуть
-    // compensated dt-snap когда backend сам отдаёт ground truth. На GLES3
-    // Windows - false; на будущем D3D11/Vulkan/GLX Linux - true.
-    virtual bool HasAccuratePresentTime() const { return false; }
+    // Есть ли у GetTime() display-anchored метки вообще - IsFeatureSupported(
+    // DeviceFeature::AccuratePresentTime) (GLES3 на Windows - через DWM).
 
     // Диагностика: true если ПОСЛЕДНИЙ вызов GetTime() вернул display-
     // anchored метку (vblank fresh), false - CPU-clock fallback (compositor
-    // idle / API недоступен). В отличие от HasAccuratePresentTime (статичная
-    // capability) - живой статус, может флапать в runtime (fullscreen
+    // idle / API недоступен). В отличие от AccuratePresentTime (статичная
+    // возможность) - живой статус, может флапать в runtime (fullscreen
     // independent flip усыпляет DWM). Для полевой телеметрии.
     virtual bool IsPresentTimeLive() const { return false; }
 };

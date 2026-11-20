@@ -3,6 +3,7 @@ include(GenerateExportHeader)
 set(FIRE2D_SOURCES
     src/Core/Application.cpp
     src/Core/AssetManager.cpp
+    src/Core/AssetManagerRayTracing.cpp
     src/Core/Log.cpp
     src/Core/ProjectSettings.cpp
     src/Core/Time.cpp
@@ -18,6 +19,8 @@ set(FIRE2D_SOURCES
     src/Graphics/LightConstants.cpp
     src/Graphics/OccluderStencil.cpp
     src/Graphics/Primitives.cpp
+    src/Graphics/RayTracing/RayTracingAccelerationStructure.cpp
+    src/Graphics/RayTracing/RayTracingShader.cpp
     src/Graphics/RenderContext.cpp
     src/Graphics/Shader.cpp
     src/Graphics/SpriteBatch.cpp
@@ -89,11 +92,13 @@ set(FIRE2D_SOURCES
     src/Scene/SpriteRenderer.cpp
     src/Scene/LineRenderer.cpp
     src/Scene/MeshRenderer.cpp
+    src/Scene/RayTracingInstances.cpp
     src/Scene/Light.cpp
     src/Scene/TextRenderer.cpp
     src/Scene/Animator.cpp
     src/Scene/KinematicBody2D.cpp
     src/Scene/ShapeRenderer.cpp
+    src/Shading/RayTracingShaderAsset.cpp
     src/Shading/ShaderAsset.cpp
     src/UI/RectTransform.cpp
     src/UI/Canvas.cpp
@@ -147,6 +152,7 @@ set(FIRE2D_SOURCES
     src/Particles/ParticleSystem.cpp
     src/RHI/OpenGL/GLES3Device.cpp
     src/RHI/CreateDevice.cpp
+    src/RHI/DeviceFeature.cpp
     src/RHI/OpenGL/GLES3Shader.cpp
     src/RHI/OpenGL/GLES3Buffer.cpp
     src/RHI/OpenGL/GLES3Pipeline.cpp
@@ -184,6 +190,10 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/SceneColorGrab.h
     include/Fire2D/Graphics/DepthGrab.h
     include/Fire2D/Graphics/PostProcess/PostEffect.h
+    include/Fire2D/Graphics/RayTracing/RayTracingAccelerationStructure.h
+    include/Fire2D/Graphics/RayTracing/RayTracingInstanceSettings.h
+    include/Fire2D/Graphics/RayTracing/RayTracingSceneLayout.h
+    include/Fire2D/Graphics/RayTracing/RayTracingShader.h
     include/Fire2D/Graphics/PostProcess/MaterialEffect.h
     include/Fire2D/Graphics/PostProcess/PostProcessContext.h
     include/Fire2D/Graphics/PostProcess/PostProcessStack.h
@@ -191,6 +201,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Debug/Debug.h
     include/Fire2D/Graphics/Vertex.h
     include/Fire2D/Graphics/VertexLayout.h
+    include/Fire2D/Graphics/VertexAttributes.h
     include/Fire2D/Input/DualSense.h
     include/Fire2D/Input/Drivers/DualSenseProtocol.h
     include/Fire2D/Input/Gamepad.h
@@ -263,6 +274,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Scene/SpriteRenderer.h
     include/Fire2D/Scene/LineRenderer.h
     include/Fire2D/Scene/MeshRenderer.h
+    include/Fire2D/Scene/RayTracingInstances.h
     include/Fire2D/Scene/ShapeRenderer.h
     include/Fire2D/Scene/Camera.h
     include/Fire2D/Scene/AudioListener.h
@@ -368,6 +380,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Particles/VelocityOverLifetime.h
     include/Fire2D/Shading/ShaderBinary.h
     include/Fire2D/Shading/ShaderAsset.h
+    include/Fire2D/Shading/RayTracingShaderAsset.h
     include/Fire2D/RHI/RHITypes.h
     include/Fire2D/RHI/TextureOrigin.h
     include/Fire2D/RHI/IShader.h
@@ -377,6 +390,13 @@ set(FIRE2D_HEADERS
     include/Fire2D/RHI/IRenderTarget.h
     include/Fire2D/RHI/IRenderDevice.h
     include/Fire2D/RHI/DeviceInitInfo.h
+    include/Fire2D/RHI/DeviceFeature.h
+    include/Fire2D/RHI/IAccelerationStructure.h
+    include/Fire2D/RHI/IRayTracingPipeline.h
+    include/Fire2D/RHI/RayTracingDispatchDesc.h
+    include/Fire2D/RHI/RayTracingPipelineDesc.h
+    include/Fire2D/RHI/RayTracingTypes.h
+    include/Fire2D/RHI/SamplerDesc.h
     src/RHI/OpenGL/GLHeaders.h
     src/RHI/OpenGL/GLES3Device.h
     src/RHI/OpenGL/GLES3Shader.h

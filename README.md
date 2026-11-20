@@ -41,6 +41,7 @@
 - **Input.** Keyboard, mouse and gamepads through our own HID drivers (DualSense: adaptive triggers, gyro, touchpad, light bar), XInput and a generic fallback. Input actions with rebinding and device-aware button prompts.
 - **Audio.** Mixer buses, 2D/3D spatial sources, pitch, fades and voice limits, SF2 soundfont synth with MIDI playback, baked `.fsnd` sounds (QOA / Vorbis).
 - **3D, stage 1.** glTF / FBX / OBJ import, lit materials, directional, point and spot lights.
+- **Hardware ray tracing.** DXR on Direct3D 12: ray generation, miss and hit shaders written in plain HLSL (`.raytrace`), scenes built from your mesh renderers, shadows and reflections in a few dozen lines. Games keep a raster fallback where ray tracing is not available.
 - **Asset pipeline.** Drop files into `assets/` and the build cooks them (textures, atlases, fonts, sounds, models, shaders) into a single `.fres` bundle. At runtime, loading is mostly a copy into memory.
 - **Data and saves.** JSON with struct mapping in one macro (`FIRE2D_JSON`), errors that point at the exact field, atomic save files, LZ4 compression. Our own code, usable from games and tools alike.
 - **Self-contained.** Every dependency is vendored in the repo. No package manager, no downloads during the build: it works offline.

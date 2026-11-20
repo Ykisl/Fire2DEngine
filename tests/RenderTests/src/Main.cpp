@@ -61,6 +61,10 @@ void RunLightingTests(Fire2D::RHI::IRenderDevice* device);
 void RunTextTests(Fire2D::RHI::IRenderDevice* device);
 void RunDebugDrawTests(Fire2D::RHI::IRenderDevice* device);
 void RunCullingTests(Fire2D::RHI::IRenderDevice* device);
+// RayTracingTests.cpp - DXR: сцена, GetHitSurface, тени, запасной путь.
+void RunRayTracingTests(Fire2D::RHI::IRenderDevice* device);
+// DeviceFeatureTests.cpp - IsFeatureSupported совпадает с поведением устройства.
+void RunDeviceFeatureTests(Fire2D::RHI::IRenderDevice* device);
 
 using namespace Fire2D;
 
@@ -537,7 +541,7 @@ void RunRenderTextureReadbackTest(RHI::IRenderDevice* device) {
     // Float RT readback rejected (MF3): glReadPixels RGBA/UNSIGNED_BYTE on a float
     // FBO is not guaranteed in GLES3/WebGL2 -> ok=false rather than garbage.
     {
-        if (device->SupportsColorRenderableFloat()) {
+        if (device->IsFeatureSupported(RHI::DeviceFeature::ColorRenderableFloat)) {
             RenderTextureOptions o; o.colorFormat = RHI::PixelFormat::RGBA16F;
             auto rt = RenderTexture::Create(8, 8, o);
             if (rt) {
@@ -1058,6 +1062,8 @@ int main(int, char**) {
     RunTextTests(device.get());
     RunDebugDrawTests(device.get());
     RunCullingTests(device.get());
+    RunDeviceFeatureTests(device.get());
+    RunRayTracingTests(device.get());
 
     // Teardown: GPU-ресурсы (rt/mesh/material) уже умерли в RunDepthClearTest
     // пока контекст жив; теперь снимаем device-current, гасим device, потом окно.

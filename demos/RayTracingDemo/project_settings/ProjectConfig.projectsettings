@@ -1,0 +1,8 @@
+// RayTracingDemo - аппаратная трассировка лучей (DXR): тени, отражения, A/B с растром.
+projectsettings {
+    company     "Fire2D"
+    product     "Fire2D Ray Tracing Demo"
+    version     "0.1.0"
+    copyright   "(c) Fire2D"
+    description "Hardware ray tracing (DXR): shadows and reflections with a raster fallback"
+}

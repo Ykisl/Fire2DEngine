@@ -14,6 +14,7 @@
 #include "BinaryPackager.h"
 #include "CppEmitter.h"
 #include "HlslInjector.h"
+#include "RayTracingCompiler.h"
 #include "ShaderParser.h"
 #include "SpirvCompiler.h"
 #include "SpirvTranspiler.h"
@@ -33,7 +34,9 @@ void PrintUsage() {
         "  Fire2DShaderc --dump-ast               <input.shader> [-o <out.json>]\n"
         "  Fire2DShaderc --target=gles3|msl|hlsl|spirv  <input.shader> [-o <out>]\n"
         "  Fire2DShaderc --emit-bin      <input.shader>  -o <out.fgs>\n"
-        "  Fire2DShaderc --emit-cpp      <input.shader>  -o <out.cpp>\n";
+        "  Fire2DShaderc --emit-cpp      <input.shader>  -o <out.cpp>\n"
+        "  Fire2DShaderc --emit-bin      <input.raytrace> -o <out.frt>   (ray tracing, DXIL library)\n"
+        "  Fire2DShaderc --emit-cpp      <input.raytrace> -o <out.cpp>\n";
 }
 
 std::string ReadFile(const std::string& path) {
@@ -141,6 +144,34 @@ int main(int argc, char** argv) {
     if (src.empty()) {
         std::cerr << "Cannot read: " << input << "\n";
         return 1;
+    }
+
+    // .raytrace - шейдер трассировки лучей: свой путь (HLSL + прагмы -> .frt).
+    if (input.ends_with(".raytrace")) {
+        if (!(emitBin || emitCpp) || output.empty()) {
+            std::cerr << ".raytrace needs --emit-bin or --emit-cpp with -o <output>\n";
+            return 2;
+        }
+        std::string warning;
+        auto asset = Fire2D::Shaderc::CompileRayTracingShader(src, input, warning);
+        if (!warning.empty()) std::cerr << warning << "\n";
+        if (!asset) {
+            std::cerr << asset.error().message << "\n";
+            return 1;
+        }
+        const std::vector<uint8_t> bin = Fire2D::Shading::SerializeRayTracingShader(*asset);
+        const std::string text = emitBin
+            ? std::string(reinterpret_cast<const char*>(bin.data()), bin.size())
+            : Fire2D::Shaderc::EmitCppByteArray(asset->name, bin, "kRayTracingShader_");
+        if (!WriteFile(output, text)) {
+            std::cerr << "Cannot write: " << output << "\n";
+            return 1;
+        }
+        std::cerr << "Wrote " << bin.size() << " bytes -> " << output << " (raygen " << asset->rayGeneration.size()
+                  << ", miss " << asset->miss.size() << ", hit groups " << asset->hitGroups.size()
+                  << ", payload " << asset->maxPayloadSize << " B, recursion " << asset->maxRecursionDepth
+                  << ", " << asset->bindings.size() << " bindings)\n";
+        return 0;
     }
 
     auto parsed = Fire2D::Shaderc::ParseShader(src, input);

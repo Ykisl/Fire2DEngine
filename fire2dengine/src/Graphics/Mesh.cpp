@@ -206,6 +206,7 @@ std::unique_ptr<Mesh> Mesh::FromFmesh(const IO::FmeshView& view, std::string_vie
     auto mesh = CreateIndexedRaw(vertices.data(), vertices.size() * sizeof(VertexLit), h.vertexCount,
                                  view.indices, size_t(h.indexCount) * view.IndexBytes(), h.indexCount,
                                  fmt, RHI::BufferAccess::Static, debugName);
+    if (mesh) mesh->m_VertexAttributes = VertexAttributesOf<VertexLit>::Get();
     if (!mesh) return nullptr;
 
     std::vector<SubMesh> subs(h.subMeshCount);

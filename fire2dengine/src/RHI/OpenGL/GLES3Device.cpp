@@ -51,6 +51,7 @@ static GLenum ToGLBufferTarget(BufferUsage u) {
         case BufferUsage::Vertex:  return GL_ARRAY_BUFFER;
         case BufferUsage::Index:   return GL_ELEMENT_ARRAY_BUFFER;
         case BufferUsage::Uniform: return GL_UNIFORM_BUFFER;
+        case BufferUsage::Storage: return GL_ARRAY_BUFFER;   // только хранится (трассировки в GL нет)
     }
     return GL_ARRAY_BUFFER;
 }
@@ -414,16 +415,33 @@ double GLES3Device::GetTime() const {
     ).count();
 }
 
-bool GLES3Device::HasAccuratePresentTime() const {
+bool GLES3Device::IsFeatureSupported(DeviceFeature feature) const {
+    switch (feature) {
+        case DeviceFeature::Instancing:               // glDrawElementsInstanced - core GLES3
+        case DeviceFeature::MultisampleRenderTargets: // renderbuffer multisample - core GLES3
+        case DeviceFeature::DepthTexture:             // DEPTH24_STENCIL8 текстура - core GLES3
+        case DeviceFeature::SharedDepthStencil:
+            return true;
+        case DeviceFeature::ColorRenderableFloat:
+            return m_FloatColorRenderable;
+        case DeviceFeature::AnisotropicFiltering:
+            return m_MaxAnisotropy > 1.0f;
+        case DeviceFeature::AccuratePresentTime:
 #ifdef _WIN32
-    // Probe lazy в GetTime; если ещё не probed - сделаем сейчас.
-    if (!m_DwmProbed) {
-        (void)GetTime(); // вызовет probe
-    }
-    return m_DwmAvailable;
+            if (!m_DwmProbed) (void)GetTime();   // probe ленивый - в GetTime
+            return m_DwmAvailable;
 #else
-    return false;
+            return false;
 #endif
+        case DeviceFeature::SrgbBackbuffer:
+        case DeviceFeature::RandomWriteTextures:
+        case DeviceFeature::StorageBuffers:
+        case DeviceFeature::RayTracing:
+        case DeviceFeature::RayQuery:
+        case DeviceFeature::Count:
+            break;
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------------------

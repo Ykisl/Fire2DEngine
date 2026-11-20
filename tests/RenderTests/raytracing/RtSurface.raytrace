@@ -1,0 +1,32 @@
+// RenderTests: GetHitSurface (материал / нормаль / UV) и глобальные переменные.
+//   _Mode 0 - baseColor, 1 - normalWS * 0.5 + 0.5, 2 - (uv, 0).
+//   Промах - mul(_Transform, float4(_Background.rgb, 1)) * _Scale.
+
+RWTexture2D<float4> _Output;
+int      _Mode;
+float4   _Background;
+float    _Scale;
+float4x4 _Transform;
+
+struct Payload { float4 color; };
+
+[shader("raygeneration")]
+void Raygen() {
+    uint2 px = DispatchRaysIndex().xy;
+    RayDesc ray = GenerateCameraRay(px, DispatchRaysDimensions().xy);
+    Payload p;
+    p.color = float4(0, 0, 0, 1);
+    TraceRay(_RaytracingAccelerationStructure, RAY_FLAG_NONE, 0xFF, 0, 0, 0, ray, p);
+    _Output[px] = float4(p.color.rgb, 1);
+}
+
+[shader("miss")]
+void Miss(inout Payload p) { p.color = mul(_Transform, float4(_Background.rgb, 1)) * _Scale; }
+
+[shader("closesthit")]
+void Hit(inout Payload p, in BuiltInTriangleIntersectionAttributes attr) {
+    HitSurface s = GetHitSurface(attr);
+    if (_Mode == 0)      p.color = float4(s.baseColor.rgb, 1);
+    else if (_Mode == 1) p.color = float4(s.normalWS * 0.5 + 0.5, 1);
+    else                 p.color = float4(s.uv, 0, 1);
+}

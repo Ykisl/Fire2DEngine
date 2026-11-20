@@ -1,0 +1,42 @@
+// RenderTests: рекурсия (теневой луч из closest-hit), второй miss-шейдер,
+// RAY_FLAG_SKIP_CLOSEST_HIT_SHADER. Тень - baseColor * 0.25, свет - baseColor.
+
+#pragma max_recursion_depth 2
+
+RWTexture2D<float4> _Output;
+float3 _LightDir;
+
+struct Payload       { float4 color; };
+struct ShadowPayload { float visible; };
+
+[shader("raygeneration")]
+void Raygen() {
+    uint2 px = DispatchRaysIndex().xy;
+    RayDesc ray = GenerateCameraRay(px, DispatchRaysDimensions().xy);
+    Payload p;
+    p.color = float4(0, 0, 0, 1);
+    TraceRay(_RaytracingAccelerationStructure, RAY_FLAG_NONE, 0xFF, 0, 0, 0, ray, p);
+    _Output[px] = p.color;
+}
+
+[shader("miss")]
+void Miss(inout Payload p) { p.color = float4(0, 0, 1, 1); }
+
+[shader("miss")]
+void ShadowMiss(inout ShadowPayload p) { p.visible = 1.0; }
+
+[shader("closesthit")]
+void Hit(inout Payload p, in BuiltInTriangleIntersectionAttributes attr) {
+    HitSurface s = GetHitSurface(attr);
+    RayDesc ray;
+    ray.Origin    = s.positionWS + _LightDir * 1e-3;
+    ray.Direction = _LightDir;
+    ray.TMin      = 0.0;
+    ray.TMax      = 100.0;
+    ShadowPayload sp;
+    sp.visible = 0.0;
+    TraceRay(_RaytracingAccelerationStructure,
+             RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER,
+             0xFF, 0, 0, 1, ray, sp);
+    p.color = float4(s.baseColor.rgb * (0.25 + 0.75 * sp.visible), 1);
+}

@@ -49,7 +49,7 @@ DirMount::DirMount(fs::path root, std::vector<std::string> fallbackExtensions)
 
 const std::vector<std::string>& DirMount::DefaultFallbackExtensions() {
     static const std::vector<std::string> kExts = {
-        ".fnt", ".ftex", ".fam", ".fsa", ".fgs", ".fspr", ".fsnd", ".fmesh",
+        ".fnt", ".ftex", ".fam", ".fsa", ".fgs", ".fspr", ".fsnd", ".fmesh", ".frt",
         ".png", ".jpg", ".jpeg", ".tga", ".bmp",
     };
     return kExts;

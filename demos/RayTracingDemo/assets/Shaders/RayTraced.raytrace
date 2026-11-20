@@ -1,0 +1,115 @@
+// RayTracingDemo: полный кадр трассировкой лучей (DXR).
+//
+//   raygen     - луч камеры через пиксель (GenerateCameraRay);
+//   closesthit - поверхность (GetHitSurface: материал SimpleLit, текстура, нормаль),
+//                прямой свет от каждого Light сцены с теневым лучом, ambient,
+//                эмиссия, отражение (Шлик * гладкость), до _MaxBounces отскоков;
+//   miss       - небо; ShadowMiss - источник виден.
+//
+// Глубина TraceRay: камера (1) -> отражение (2) -> отражение (3) -> тень (4).
+// Отражения дальше второго отскока не идут, тени не вызывают closest-hit.
+
+#pragma max_recursion_depth 4
+
+RWTexture2D<float4> _Output;
+float4 _SkyTop;          // небо в зените, render-space
+float4 _SkyHorizon;      // у горизонта
+int    _Shadows;         // 0 / 1
+int    _MaxBounces;      // 0..2 отражений
+
+struct RayPayload {
+    float3 color;
+    uint   depth;
+};
+
+struct ShadowPayload {
+    float visible;
+};
+
+static const uint kSeeEverything = 0xFF;
+static const uint kCastsShadows  = 0x01;   // маркеры огней - маска 0x02: не заслоняют свет
+
+float3 Sky(float3 dir) {
+    return lerp(_SkyHorizon.rgb, _SkyTop.rgb, saturate(dir.y * 1.5 + 0.15));
+}
+
+float TraceShadow(float3 origin, float3 dir, float maxDistance) {
+    if (_Shadows == 0) return 1.0;
+    RayDesc ray;
+    ray.Origin    = origin;
+    ray.Direction = dir;
+    ray.TMin      = 1e-3;
+    ray.TMax      = maxDistance;
+    ShadowPayload p;
+    p.visible = 0.0;
+    TraceRay(_RaytracingAccelerationStructure,
+             RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER | RAY_FLAG_FORCE_OPAQUE,
+             kCastsShadows, 0, 0, 1, ray, p);
+    return p.visible;
+}
+
+float3 Shade(HitSurface s, float3 viewDir, uint depth) {
+    float3 n = s.normalWS;
+    if (dot(n, viewDir) < 0.0) n = -n;   // изнутри / обратная сторона плоскости
+
+    const float3 albedo  = s.baseColor.rgb;
+    const float3 diffuse = albedo * (1.0 - s.metallic);
+    const float3 f0      = lerp((0.08 * s.specular).xxx, albedo, s.metallic);
+    const float3 origin  = s.positionWS + n * 2e-3;
+
+    float3 color = diffuse * SampleAmbient(n) + s.emission;
+    for (int i = 0; i < GetLightCount(); ++i) {
+        Light light = GetLight(i, s.positionWS);
+        if (light.distanceAttenuation <= 0.0 || dot(n, light.direction) <= 0.0) continue;
+        const float4 lp = u_LightPosition[i];
+        const float  maxDistance = lp.w > 0.5 ? length(lp.xyz - s.positionWS) : 1e4;
+        const float3 radiance = light.color * light.distanceAttenuation *
+                                TraceShadow(origin, light.direction, maxDistance);
+        color += diffuse * LightingLambert(radiance, light.direction, n)
+               + LightingSpecular(radiance, light.direction, n, viewDir, f0, s.smoothness);
+    }
+
+    if (depth < (uint)min(_MaxBounces, 2)) {
+        const float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(n, viewDir)), 5.0);
+        const float3 k = fresnel * s.smoothness * s.smoothness;
+        if (max(k.r, max(k.g, k.b)) > 0.02) {
+            RayDesc ray;
+            ray.Origin    = origin;
+            ray.Direction = reflect(-viewDir, n);
+            ray.TMin      = 1e-3;
+            ray.TMax      = 1e4;
+            RayPayload p;
+            p.color = float3(0, 0, 0);
+            p.depth = depth + 1;
+            TraceRay(_RaytracingAccelerationStructure, RAY_FLAG_NONE, kSeeEverything, 0, 0, 0, ray, p);
+            color = color * (1.0 - k) + p.color * k;
+        }
+    }
+    return color;
+}
+
+[shader("raygeneration")]
+void Raygen() {
+    const uint2 pixel = DispatchRaysIndex().xy;
+    RayDesc ray = GenerateCameraRay(pixel, DispatchRaysDimensions().xy);
+    RayPayload p;
+    p.color = float3(0, 0, 0);
+    p.depth = 0;
+    TraceRay(_RaytracingAccelerationStructure, RAY_FLAG_NONE, kSeeEverything, 0, 0, 0, ray, p);
+    _Output[pixel] = float4(p.color, 1.0);
+}
+
+[shader("miss")]
+void Miss(inout RayPayload p) {
+    p.color = Sky(WorldRayDirection());
+}
+
+[shader("miss")]
+void ShadowMiss(inout ShadowPayload p) {
+    p.visible = 1.0;
+}
+
+[shader("closesthit")]
+void ClosestHit(inout RayPayload p, in BuiltInTriangleIntersectionAttributes attr) {
+    p.color = Shade(GetHitSurface(attr), -WorldRayDirection(), p.depth);
+}

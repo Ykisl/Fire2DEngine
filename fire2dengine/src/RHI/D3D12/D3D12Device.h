@@ -16,11 +16,13 @@
 #include "Fire2D/RHI/IRenderDevice.h"
 
 #include <array>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
 namespace Fire2D::RHI::D3D12 {
 
+class D3D12AccelerationStructure;
 class D3D12Buffer;
 class D3D12Pipeline;
 class D3D12RenderTarget;
@@ -44,7 +46,7 @@ public:
     bool          ClipSpaceDepthZeroToOne() const override { return true; }
     uint32_t      MaxTextureSize() const override { return D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION; }
     float         MaxAnisotropy() const override { return 16.0f; }
-    bool          SupportsColorRenderableFloat() const override { return true; }
+    bool          IsFeatureSupported(DeviceFeature feature) const override;
 
     std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&       desc) override;
     std::unique_ptr<IBuffer>       CreateBuffer      (const BufferDesc&       desc) override;
@@ -79,9 +81,18 @@ public:
                               uint32_t firstIndex, uint32_t baseInstance) override;
     void SetUniform1i(const char*, int32_t) override {}   // D3D12: юнит = регистр, имя не нужно
 
+    // --- Трассировка лучей (D3D12DeviceRayTracing.cpp) ---------------------
+    std::unique_ptr<IAccelerationStructure> CreateBottomLevelAS(const BottomLevelASDesc& desc) override;
+    std::unique_ptr<IAccelerationStructure> CreateTopLevelAS(const TopLevelASDesc& desc) override;
+    void BuildTopLevelAS(IAccelerationStructure* tlas, std::span<const RayTracingInstance> instances) override;
+    std::unique_ptr<IRayTracingPipeline> CreateRayTracingPipeline(const RayTracingPipelineDesc& desc) override;
+    void DispatchRays(const RayTracingDispatchDesc& desc) override;
+
     // --- Для ресурсов бэкенда ---------------------------------------------
-    ID3D12Device*              Native() const { return m_Device.Get(); }
-    ID3D12GraphicsCommandList* List()   const { return m_List.Get(); }
+    ID3D12Device*               Native()  const { return m_Device.Get(); }
+    ID3D12Device5*              Native5() const { return m_Device5.Get(); }   // null - без DXR
+    ID3D12GraphicsCommandList*  List()    const { return m_List.Get(); }
+    ID3D12GraphicsCommandList4* List4()   const { return m_List4.Get(); }
     uint64_t                   FrameSerial() const { return m_FrameSerial; }
     UploadAllocation           Upload(uint64_t size, uint64_t align) { return m_Upload.Allocate(size, align); }
     CpuDescriptors&            SrvDescriptors() { return m_SrvCpu; }
@@ -132,12 +143,19 @@ private:
     void DrainDebugMessages();
     bool CreateRootSignature();
     bool CreateDefaults();
+    void InitRayTracing();         // D3D12DeviceRayTracing.cpp
+    void BindListState();          // новый список: корневая сигнатура отрисовок + кучи дескрипторов
 
     // D3D12DeviceDraw.cpp - привязки и отрисовка.
     void ResolveTarget();          // m_Target из m_RenderTarget / backbuffer
     void PrepareTarget();          // переходы таргета, OMSetRenderTargets
     bool FlushDrawState();
     D3D12_GPU_DESCRIPTOR_HANDLE SamplerTable(const std::array<uint32_t, kMaxTextureUnits>& keys, uint32_t count);
+
+    // D3D12DeviceRayTracing.cpp - таблицы дескрипторов запуска лучей.
+    void WriteRayTracingResource(const RayTracingResource& r, D3D12_CPU_DESCRIPTOR_HANDLE dest);
+    void WriteSceneSrv(IAccelerationStructure* scene, D3D12_CPU_DESCRIPTOR_HANDLE dest);
+    void WriteNullBufferSrv(D3D12_CPU_DESCRIPTOR_HANDLE dest, bool structured);
 
     // D3D12DeviceCopy.cpp - копирование, readback.
     bool ReadTexture(TrackedResource& src, PixelFormat format, uint32_t texW, uint32_t texH,
@@ -148,6 +166,8 @@ private:
     ComPtr<ID3D12Device>              m_Device;
     ComPtr<ID3D12CommandQueue>        m_Queue;
     ComPtr<ID3D12GraphicsCommandList> m_List;
+    ComPtr<ID3D12Device5>             m_Device5;   // DXR (null - нет поддержки)
+    ComPtr<ID3D12GraphicsCommandList4> m_List4;
     ComPtr<ID3D12Fence>               m_Fence;
     HANDLE                            m_FenceEvent = nullptr;
     uint64_t                          m_FenceValue = 0;
@@ -202,6 +222,10 @@ private:
     bool                m_ViewportDirty = true;
     Fire2D::Color       m_ClearColor{ 0, 0, 0, 1 };
     bool                m_ListFresh = true;          // корень/кучи ещё не выставлены в новом списке
+
+    // Трассировка лучей.
+    D3D12_RAYTRACING_TIER                        m_RayTracingTier = D3D12_RAYTRACING_TIER_NOT_SUPPORTED;
+    std::unique_ptr<D3D12AccelerationStructure> m_EmptyScene;   // TLAS без экземпляров для пустых привязок
 };
 
 } // namespace Fire2D::RHI::D3D12

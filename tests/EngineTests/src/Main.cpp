@@ -9,8 +9,11 @@
 // отдельном opt-in таргете.
 
 #include "TestHarness.h"
+#include "CrashReport.h"
 #include "Suites.h"
 #include <Fire2D/Core/Log.h>
+
+#include <cstdio>
 
 namespace Test {
 int g_Failures = 0;
@@ -18,6 +21,10 @@ int g_Checks   = 0;
 }
 
 int main(int, char**) {
+    // Без буфера + стек при падении: видно, на каком тесте упало (как RenderTests).
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    Test::InstallCrashReport();
+
     // Движковые логи - шум в headless-тестах (напр. LineBatch без device при
     // Scene::Update). Корректность проверяется через CHECK, не через лог.
     Fire2D::SetLogLevel(Fire2D::LogLevel::Off);
@@ -43,6 +50,8 @@ int main(int, char**) {
     RunJsonFileTests();
     RunLocalizationTests();
     RunShaderBinaryTests();
+    RunRayTracingAssetTests();
+    RunDeviceFeatureTests();
     RunAssetCacheTests();
     RunRichTextTests();
     RunRectTransformTests();

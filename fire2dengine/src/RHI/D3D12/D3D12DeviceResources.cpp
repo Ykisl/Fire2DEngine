@@ -46,6 +46,12 @@ bool CreateTexture2D(ID3D12Device* device, DXGI_FORMAT format, uint32_t w, uint3
 constexpr D3D12_RESOURCE_STATES kShaderRead =
     D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 
+// Формат, в который можно писать из шейдера (typed UAV): без sRGB и глубины.
+bool RandomWriteFormat(PixelFormat f) {
+    return f == PixelFormat::R8 || f == PixelFormat::RG8 || f == PixelFormat::RGBA8 ||
+           f == PixelFormat::RGBA16F || f == PixelFormat::RGBA32F;
+}
+
 } // namespace
 
 std::unique_ptr<IShader> D3D12Device::CreateShader(const ShaderDesc& desc) {
@@ -88,14 +94,19 @@ std::unique_ptr<ITexture> D3D12Device::CreateTexture(const TextureDesc& desc) {
         else                      levels.push_back(std::move(base));
     }
     const uint32_t mips = std::max<uint32_t>(1, uint32_t(levels.size()));
+    if (desc.randomWrite && !RandomWriteFormat(f)) {
+        FIRE2D_ERROR("D3D12Device::CreateTexture: randomWrite needs R8 / RG8 / RGBA8 / RGBA16F / RGBA32F");
+        return nullptr;
+    }
 
     TrackedResource res;
     if (!CreateTexture2D(m_Device.Get(), ResourceFormat(f), desc.width, desc.height, mips, 1,
-                         D3D12_RESOURCE_FLAG_NONE, levels.empty() ? kShaderRead : D3D12_RESOURCE_STATE_COPY_DEST,
-                         nullptr, res))
+                         desc.randomWrite ? D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS : D3D12_RESOURCE_FLAG_NONE,
+                         levels.empty() ? kShaderRead : D3D12_RESOURCE_STATE_COPY_DEST, nullptr, res))
         return nullptr;
     auto tex = std::make_unique<D3D12Texture>(*this, std::move(res), f, desc.width, desc.height, mips,
-                                              SamplerKey(desc.minFilter, desc.magFilter, mips > 1, desc.wrapU, desc.wrapV));
+                                              SamplerKey(desc.minFilter, desc.magFilter, mips > 1, desc.wrapU, desc.wrapV),
+                                              desc.randomWrite);
     for (uint32_t i = 0; i < levels.size(); ++i)
         tex->UploadLevel(i, levels[i].data(), 0, 0, std::max(1u, desc.width >> i), std::max(1u, desc.height >> i));
     Transition(tex->Resource(), kShaderRead);
@@ -112,12 +123,17 @@ std::unique_ptr<IRenderTarget> D3D12Device::CreateRenderTarget(const RenderTarge
 
     if (desc.colorFormat != PixelFormat::Unknown) {
         const DXGI_FORMAT fmt = ResourceFormat(desc.colorFormat);
+        const bool randomWrite = desc.randomWrite && samples == 1 && RandomWriteFormat(desc.colorFormat);
+        if (desc.randomWrite && !randomWrite)
+            FIRE2D_WARN("D3D12: render target randomWrite ignored (needs no MSAA and a non-sRGB color format)");
         TrackedResource color;
-        if (!CreateTexture2D(m_Device.Get(), fmt, desc.width, desc.height, 1, 1,
-                             D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, kShaderRead, nullptr, color))
+        D3D12_RESOURCE_FLAGS flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+        if (randomWrite) flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        if (!CreateTexture2D(m_Device.Get(), fmt, desc.width, desc.height, 1, 1, flags, kShaderRead, nullptr, color))
             return nullptr;
         rt->m_Color = std::make_unique<D3D12Texture>(*this, std::move(color), desc.colorFormat, desc.width, desc.height,
-                                                     1, SamplerKey(desc.filter, desc.filter, false, desc.wrap, desc.wrap));
+                                                     1, SamplerKey(desc.filter, desc.filter, false, desc.wrap, desc.wrap),
+                                                     randomWrite);
         rt->m_ColorFormat = RenderTargetFormat(desc.colorFormat);
         rt->m_Rtv = m_RtvCpu.Allocate();
         if (samples > 1) {

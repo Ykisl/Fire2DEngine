@@ -8,9 +8,15 @@
 
 namespace Fire2D::RHI::D3D12 {
 
+namespace {
+constexpr D3D12_RESOURCE_STATES kShaderRead =
+    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+} // namespace
+
 D3D12Buffer::D3D12Buffer(D3D12Device& device, const BufferDesc& desc)
-    : m_Device(device), m_Usage(desc.usage), m_Size(desc.size),
-      m_Dynamic(desc.usage == BufferUsage::Uniform || desc.access != BufferAccess::Static) {
+    : m_Device(device), m_Usage(desc.usage), m_Size(desc.size), m_Stride(desc.stride),
+      m_Dynamic(desc.usage == BufferUsage::Uniform ||
+                (desc.usage != BufferUsage::Storage && desc.access != BufferAccess::Static)) {
     if (m_Dynamic) {
         m_Shadow.assign(m_Size, 0);
         if (desc.initialData) {
@@ -37,8 +43,13 @@ D3D12Buffer::D3D12Buffer(D3D12Device& device, const BufferDesc& desc)
         return;
     }
     m_Static.state = D3D12_RESOURCE_STATE_COMMON;
-    m_ReadState = m_Usage == BufferUsage::Index ? D3D12_RESOURCE_STATE_INDEX_BUFFER
-                                                : D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER;
+    switch (m_Usage) {
+        case BufferUsage::Index:   m_ReadState = D3D12_RESOURCE_STATE_INDEX_BUFFER |
+                                                 D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE; break;
+        case BufferUsage::Storage: m_ReadState = kShaderRead; break;
+        default:                   m_ReadState = D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER |
+                                                 D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE; break;
+    }
     if (desc.initialData) UploadStatic(desc.initialData, m_Size, 0);
     else                  m_Device.Transition(m_Static, m_ReadState);
 }
@@ -80,7 +91,9 @@ D3D12_GPU_VIRTUAL_ADDRESS D3D12Buffer::Address() {
         const UploadAllocation a = m_Device.Upload(alloc, uniform ? 256 : 16);
         if (!a.cpu) return 0;
         std::memcpy(a.cpu, m_Shadow.data(), std::min(copy, m_Shadow.size()));
-        m_Address = a.gpu;
+        m_Address      = a.gpu;
+        m_RingResource = a.resource;
+        m_RingOffset   = a.offset;
         m_Serial  = m_Device.FrameSerial();
         m_Dirty   = false;
     }
@@ -89,6 +102,37 @@ D3D12_GPU_VIRTUAL_ADDRESS D3D12Buffer::Address() {
 
 uint32_t D3D12Buffer::ViewSize() const {
     return uint32_t(m_Dynamic ? std::max<size_t>(m_Extent, 16) : m_Size);
+}
+
+bool D3D12Buffer::WriteSrv(D3D12_CPU_DESCRIPTOR_HANDLE dest, bool raw) {
+    ID3D12Resource* resource = nullptr;
+    uint64_t        offset   = 0;
+    if (m_Dynamic) {
+        if (!Address()) return false;
+        resource = m_RingResource;
+        offset   = m_RingOffset;
+    } else {
+        resource = m_Static.resource.Get();
+    }
+    const uint32_t bytes = ViewSize();
+    if (!resource || bytes < 4) return false;
+    D3D12_SHADER_RESOURCE_VIEW_DESC sd{};
+    sd.ViewDimension           = D3D12_SRV_DIMENSION_BUFFER;
+    sd.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    if (!raw && m_Stride > 0 && offset % m_Stride == 0) {
+        sd.Format                     = DXGI_FORMAT_UNKNOWN;
+        sd.Buffer.FirstElement        = offset / m_Stride;
+        sd.Buffer.NumElements         = bytes / m_Stride;
+        sd.Buffer.StructureByteStride = m_Stride;
+    } else {
+        sd.Format              = DXGI_FORMAT_R32_TYPELESS;
+        sd.Buffer.FirstElement = offset / 4;
+        sd.Buffer.NumElements  = bytes / 4;
+        sd.Buffer.Flags        = D3D12_BUFFER_SRV_FLAG_RAW;
+    }
+    if (sd.Buffer.NumElements == 0) return false;
+    m_Device.Native()->CreateShaderResourceView(resource, &sd, dest);
+    return true;
 }
 
 } // namespace Fire2D::RHI::D3D12

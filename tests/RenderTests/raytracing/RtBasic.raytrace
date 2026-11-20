@@ -1,0 +1,26 @@
+// RenderTests: попадание / промах, лицевая сторона, InstanceID, ориентация выхода.
+//   R - 1 лицевая сторона, 0.5 обратная; G - InstanceID / 255; промах - синий.
+
+RWTexture2D<float4> _Output;
+
+struct Payload { float4 color; };
+
+[shader("raygeneration")]
+void Raygen() {
+    uint2 px = DispatchRaysIndex().xy;
+    RayDesc ray = GenerateCameraRay(px, DispatchRaysDimensions().xy);
+    Payload p;
+    p.color = float4(0, 0, 0, 1);
+    TraceRay(_RaytracingAccelerationStructure, RAY_FLAG_NONE, 0xFF, 0, 0, 0, ray, p);
+    _Output[px] = p.color;
+}
+
+[shader("miss")]
+void Miss(inout Payload p) { p.color = float4(0, 0, 1, 1); }
+
+[shader("closesthit")]
+void Hit(inout Payload p, in BuiltInTriangleIntersectionAttributes attr) {
+    // A - направление луча: 1 - вдоль -Z (камера смотрит вперёд), 0.5 - нет.
+    p.color = float4(HitKind() == HIT_KIND_TRIANGLE_FRONT_FACE ? 1.0 : 0.5, InstanceID() / 255.0, 0,
+                     WorldRayDirection().z < 0.0 ? 1.0 : 0.5);
+}

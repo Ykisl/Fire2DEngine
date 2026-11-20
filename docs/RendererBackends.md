@@ -130,3 +130,8 @@ $env:SESSIONNAME      # RDP-Tcp#… → удалённая сессия
 5. `Origin()` / `ClipSpaceDepthZeroToOne()` - верхний код (камера, батчи,
    `Primitives::Quad`, шейдерные экранные UV) подстраивается сам.
 6. Runtime-файлы (если нужны) - в `fire2d_add_render_runtime`.
+
+## Трассировка лучей
+
+Только бэкенд `d3d12` с DXR-видеокартой (`IsFeatureSupported(DeviceFeature::RayTracing)`);
+у GL - false. Остальные возможности бэкендов - `DeviceFeature` (таблица в CLAUDE.md). Руководство - [RayTracing.md](RayTracing.md).

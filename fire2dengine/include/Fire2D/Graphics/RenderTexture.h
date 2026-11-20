@@ -24,6 +24,10 @@ struct RenderTextureOptions {
     uint32_t           sampleCount = 1;
     RHI::TextureFilter filter      = RHI::TextureFilter::Linear;
     RHI::TextureWrap   wrap        = RHI::TextureWrap::ClampToEdge;
+    // Запись цвета из шейдеров трассировки лучей (RWTexture2D), Unity
+    // RenderTexture.enableRandomWrite: выход RayTracingShader::Dispatch. Без MSAA,
+    // формат - RGBA8 / RGBA16F / RGBA32F / R8 (не sRGB).
+    bool               randomWrite = false;
     std::string_view   debugName;
 };
 

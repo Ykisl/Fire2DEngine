@@ -30,4 +30,18 @@ CompileHlslToDxil(std::string_view hlslSource,
                   const std::vector<std::string>& defines,
                   std::string_view debugName);
 
+struct DxilLibraryBlobs {
+    std::vector<uint8_t> object;       // DXIL-контейнер библиотеки (с RDAT)
+    std::vector<uint8_t> reflection;   // отражение (IDxcUtils::CreateReflection)
+};
+
+// HLSL -> DXIL-библиотека (шейдеры трассировки лучей): target "lib_6_3" и выше,
+// без точки входа - экспортируются все функции с [shader("...")]. Ресурсы без
+// register(...) получают регистры space0 (-auto-binding-space 0).
+std::expected<DxilLibraryBlobs, DxilError>
+CompileHlslToDxilLibrary(std::string_view hlslSource,
+                         std::string_view target,
+                         const std::vector<std::string>& defines,
+                         std::string_view debugName);
+
 } // namespace Fire2D::Shaderc

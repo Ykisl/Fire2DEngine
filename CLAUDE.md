@@ -72,6 +72,7 @@ Fire2D/
 │   ├── InstancingDemo/     # GPU instancing: 4913 кубов в 17x17x17 perspective grid,
 │   │                       # один Graphics::DrawMeshInstanced -> 5 draw calls
 │   ├── ModelDemo/          # 3D-модели glTF/OBJ/FBX (.fmesh) + Light + SimpleLit
+│   ├── RayTracingDemo/     # трассировка лучей (DXR): тени, отражения, A/B с растром
 │   ├── FontDemo/           # шрифты: гибридный HUD (цифры+значки из атласа монеток +
 │   │                       # звезда отдельным файлом), bitmap из листа глифов (цифры
 │   │                       # урона, имя над героем), sdf из TTF; 1 - pixel snap, 3 - 640x360
@@ -1234,7 +1235,7 @@ Assets::Unmount(overlay);
 
 `DirMount`: `fres://<path>` → `<root>/<path>`. Ключи cooked-ассетов в .fres
 БЕЗ расширения (STRIP_EXT pack'а), поэтому при промахе точного пути DirMount
-дописывает расширения по порядку: `.fnt .ftex .fam .fsa .fgs .fspr .fsnd .fmesh`,
+дописывает расширения по порядку: `.fnt .ftex .fam .fsa .fgs .fspr .fsnd .fmesh .frt`,
 потом `.png .jpg .jpeg .tga .bmp` - `fres://tiles_atlas` найдёт и
 `tiles_atlas.ftex`, и сырой `tiles_atlas.png` (`Texture::FromMemory` декодирует
 оба). `..` за root и абсолютные пути отвергаются; чтение с диска на каждый
@@ -1692,7 +1693,7 @@ Explicit регистрирует свой input в `FIRE2D_REGISTERED_ASSETS`, 
 overlay'ятся (последний выигрывает) - позволяет cooked'у перекрывать source.
 
 **STRIP_EXT** в `fire2d_add_pack` по умолчанию = `.fnt .ftex .fam .fsa .fgs
-.fspr .fsnd .fmesh` - cooked
+.fspr .fsnd .fmesh .frt` - cooked
 artefacts хранятся в `.fres` БЕЗ расширения (Unity-style). Это значит:
 `assets/Sprites/Player.png` → `cooked/Sprites/Player.ftex` → entry в
 `.fres` = `Sprites/Player`, runtime пишет `Assets::LoadTexture("fres://Sprites/Player")`.
@@ -2819,6 +2820,41 @@ WindowSurface::OpenGLES | None)` + `NativeWindowHandle()` / `HasGLContext()`.
 **Проверка**: `FIRE2D_RHI=d3d12 FIRE2D_D3D12_DEBUG=1 RenderTests.exe` - 238/238, как
 на GL; все демо идентичны GL и без сообщений debug layer.
 
+### Возможности устройства - `IsFeatureSupported(DeviceFeature)`
+
+Один запрос на все да/нет-возможности бэкенда (по живому устройству и драйверу):
+```cpp
+if (device.IsFeatureSupported(RHI::DeviceFeature::RayTracing)) { /* DXR */ }
+if (Graphics::IsFeatureSupported(RHI::DeviceFeature::ColorRenderableFloat)) { /* RGBA16F RT */ }  // текущее устройство
+RHI::DeviceFeatureName(f);   // "RayTracing" - для логов
+```
+| `DeviceFeature` | Что | GLES3 | D3D12 |
+|---|---|---|---|
+| `Instancing` | `DrawIndexedInstanced` | да | да |
+| `MultisampleRenderTargets` | `sampleCount > 1` | да | да |
+| `DepthTexture` | `depthAsTexture` | да | да |
+| `SharedDepthStencil` | `CreateRenderTargetSharingDepthStencil` (маска post-fx) | да | да |
+| `ColorRenderableFloat` | рисование в RGBA16F/32F | probe (EXT_color_buffer_float) | да |
+| `SrgbBackbuffer` | backbuffer сам кодирует linear->sRGB | нет | нет |
+| `AnisotropicFiltering` | `MaxAnisotropy() > 1` | расширение | да |
+| `RandomWriteTextures` | `randomWrite` (RWTexture2D) | нет | да |
+| `StorageBuffers` | `BufferUsage::Storage` | нет | да |
+| `RayTracing` / `RayQuery` | DXR 1.0 / 1.1 | нет | по видеокарте |
+| `AccuratePresentTime` | `GetTime()` по развёртке дисплея | Windows (DWM) | нет |
+
+- Метод чистый виртуальный: новый бэкенд обязан ответить на каждую возможность.
+- Лимиты (`MaxTextureSize`, `MaxAnisotropy`), запросы с параметром
+  (`SupportsTextureFormat`, `SupportsShaderFormat`) и соглашения бэкенда (`Origin`,
+  `ClipSpaceDepthZeroToOne`, `OwnsSwapchain`) - отдельные методы.
+- Лог при старте: `Render features: Instancing, ..., RayTracing, RayQuery`.
+- Гарантия - RenderTests `DeviceFeatures`: заявленное создаётся и работает, у
+  трассировки объекты создаются ровно тогда, когда она заявлена.
+- **HARD BREAK (2026-11)**: `SupportsColorRenderableFloat()` / `BackbufferIsSrgbEncoded()`
+  / `HasAccuratePresentTime()` / `RayTracingSupport()` + `RayTracingTier` удалены ->
+  `IsFeatureSupported(DeviceFeature::ColorRenderableFloat / SrgbBackbuffer /
+  AccuratePresentTime / RayTracing / RayQuery)`; `Graphics::SupportsRayTracing()` ->
+  `Graphics::IsFeatureSupported(RHI::DeviceFeature::RayTracing)`.
+
 ### Shader + Material
 
 Шейдеры авторятся **только** как `.shader` (HLSL) и пекутся Fire2DShaderc'ом
@@ -3293,6 +3329,73 @@ P::LitPlane({ 10, 10 }, color, { 5, 5 });   // XZ, нормаль +Y, tiles - п
 point-огня, кольцо instanced-сфер. ЛКМ - орбита, колесо - зум, 1-4 - свет/ambient/кольцо.
 
 ---
+
+## Трассировка лучей (DXR) - RayTracingShader + RayTracingAccelerationStructure
+
+Полный конвейер DXR на D3D12: raygen / miss / closest-hit / any-hit, hit-группы,
+таблица шейдеров, `DispatchRays`. Руководство - **[docs/RayTracing.md](docs/RayTracing.md)**.
+Нет поддержки (GL/GLES, видеокарта без DXR, `FIRE2D_RAYTRACING=0`) -
+`Graphics::IsFeatureSupported(RHI::DeviceFeature::RayTracing) == false`, `Build` / `Dispatch` - no-op (`Dispatch`
+возвращает false), игра остаётся растровой.
+
+```cpp
+auto shader = Assets::LoadRayTracingShader("fres://RayTraced");   // assets/RayTraced.raytrace -> .frt
+Graphics::RayTracingAccelerationStructure scene;
+Graphics::RenderTextureOptions o; o.colorFormat = RHI::PixelFormat::RGBA16F; o.randomWrite = true;
+auto output = Graphics::RenderTexture::Create(w, h, o);
+
+// Каждый кадр (OnLateUpdate, камера уже на месте):
+scene.ClearInstances();
+AddRayTracingInstances(scene, *GetScene());   // Scene/RayTracingInstances.h: MeshRenderer'ы + свет
+scene.Build();                                // BLAS новых сабмешей (кэш) + TLAS
+shader->SetAccelerationStructure("_RaytracingAccelerationStructure", scene);
+shader->SetTexture("_Output", output);        // RWTexture2D<float4> _Output;
+shader->SetColor("_SkyColor", c);             // глобальные переменные шейдера по имени
+shader->Dispatch("Raygen", w, h, 1, camera);  // DispatchRaysIndex().xy = пиксель
+image->texture = output->AsTexture();
+```
+
+- **`.raytrace`** - чистый HLSL с `[shader("raygeneration" | "miss" | "closesthit" |
+  "anyhit")]` (как `.raytrace` Unity). `fire2d_add_assets` / `fire2d_add_raytracing_shader`
+  -> Fire2DShaderc -> **`.frt`**: DXIL-библиотека `lib_6_3` (вшитый DXC) + отражение.
+  Прагмы: `max_recursion_depth N`, `hitgroup Name closesthit=F anyhit=G` (без них -
+  группа `<F>HitGroup` на каждый closest-hit), `raygeneration` / `miss` (порядок),
+  `max_payload_size` / `max_attribute_size` (дефолт - из RDAT DXIL), `shader_model 6.5`.
+- **Ресурсы space0 - по имени, без register()** (auto-binding DXC + отражение):
+  глобальные переменные / cbuffer -> `SetFloat/SetInt/SetVector/SetColor/SetMatrix`;
+  `Texture2D` / `RWTexture2D` (RT с `randomWrite`) -> `SetTexture`;
+  `StructuredBuffer` / `ByteAddressBuffer` (`BufferUsage::Storage` + `stride`) ->
+  `SetBuffer`; `RaytracingAccelerationStructure` -> `SetAccelerationStructure`;
+  `SamplerState` - по имени (point/linear/trilinear + clamp/repeat/mirror) или `SetSampler`.
+- **Инжект движка (по ссылке на имя)**: EngineConstants (b0 space1: `u_InvViewProj`,
+  `u_CameraPos`, `u_Time`; `u_Resolution` = размер запуска), свет (`GetLight` /
+  `SampleAmbient` / `Lighting*`, b1 space1), `_RaytracingAccelerationStructure` (t0
+  space1), `GenerateCameraRay(pixel, size)`, `HitSurface GetHitSurface(attr)`
+  (позиция, нормаль, `faceNormalWS`, `frontFace`, UV, цвет вершин, `baseColor` =
+  `_Tint|_Color|_BaseColor` * `_MainTex|_BaseMap` * цвет, `emission`, `metallic`,
+  `smoothness`, `specular`, `alphaCutoff`), данные `_RayTracingInstances` /
+  `_RayTracingGeometries` / `_RayTracingMaterials` / `_RayTracingBuffers[]` (space2) /
+  `_RayTracingTextures[]` (space3). Раскладка - `Graphics/RayTracing/RayTracingSceneLayout.h`.
+- **Сцена**: экземпляр TLAS = сабмеш (`InstanceIndex()` -> геометрия + материал, без
+  `GeometryIndex()` - работает на DXR 1.0). `RayTracingInstanceSettings`: `mask`
+  (`InstanceInclusionMask`: маркеры огней 0x02 не заслоняют теневые лучи 0x01),
+  `hitGroupIndex`, `id` (`InstanceID()`), `doubleSided`. `ALPHA_TEST`-материал ->
+  не-opaque (any-hit). Лицевая сторона = обход против часовой (как растр, `HitKind()`).
+- **Вершины**: `Mesh::GetVertexAttributes()` (`VertexAttributes`: смещения
+  позиции/нормали/UV/цвета; `Vertex`/`VertexLit`/`.fmesh`/`Primitives` - сами, свой тип -
+  `SetVertexAttributes`). Позиция - `float3` в начале вершины.
+- **RHI**: `IsFeatureSupported(DeviceFeature::RayTracing / RayQuery)` (DXR 1.0 / 1.1), `CreateBottomLevelAS` (строится
+  сразу), `CreateTopLevelAS` + `BuildTopLevelAS`, `CreateRayTracingPipeline`,
+  `DispatchRays(RayTracingDispatchDesc)`; `TextureDesc`/`RenderTargetDesc::randomWrite`,
+  `BufferUsage::Storage`. D3D12: `src/RHI/D3D12/D3D12{AccelerationStructure,
+  RayTracingPipeline,DeviceRayTracing}`; статические буферы в состоянии чтения +
+  NON_PIXEL_SHADER_RESOURCE (вход BLAS, чтение хит-шейдерами).
+- **Пока нет**: intersection / callable-шейдеров, локальных корневых аргументов,
+  массивов ресурсов в space0, `RWStructuredBuffer`, компактации BLAS, refit BLAS
+  (деформация - новый BLAS / `InvalidateMesh`), Vulkan RT.
+- Демо `demos/RayTracingDemo` (тени, отражения до 2 отскоков; 1 - трассировка/растр,
+  2 - тени, 3 - отражения, 4 - половинное разрешение). Тесты: RenderTests
+  `RayTracing/*`, EngineTests `RayTracingAsset`.
 
 ## Post-processing - game-level fullscreen эффекты
 
@@ -4548,7 +4651,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Геймпады (этапы 1-2)**: слоты `Gamepad` (8, постоянные объекты, возврат в свой слот), позиционные кнопки + подписи по модели, семейство/модель/связь/бэкенд, deadzone, защёлки, гироскоп/акселерометр (+ `GyroDelta` интеграл), тачпад, батарея, вибрация с длительностью, лайтбар, индикатор игрока, события подключения, `ConnectVirtualGamepad`. Бэкенды: свои HID-драйверы (Windows: SetupAPI/hid.dll/CM_Register_Notification; **DualSense/Edge** USB+BT с калибровкой, CRC, адаптивными триггерами, светодиодом Mute), XInput (динамически), GLFW (остальное). Демо InputDemo
 - **Действия (Input Actions)**: `InputActionMap` / `InputAction` (Button / Axis / Vector2), привязки к любым устройствам (одиночные, оси A/D, векторы WASD), объединение по наибольшей величине, защёлки, Enable/Disable, устройства набора (локальный мультиплеер), текущая схема + подсказки (`DisplayName`, `ControlDisplayName`, `ControlIconId`), переназначение `InputRebind` (наборы молчат, пока ждёт), сохранение `Save/LoadOverrides`. Навигация UI с геймпада/клавиатуры: EventSystem (Navigate/Submit/Cancel, повтор при удержании), `Selectable::navigation` + `FindSelectable`, OnSubmit/OnMove/OnCancel (Button, Toggle, Slider, Scrollbar). Демо ActionsDemo
 - **Полная shader-система** (см. [docs/Shaders.md](docs/Shaders.md)) - `.shader` файлы на HLSL, offline-компилятор `Fire2DShaderc` (glslang + SPIRV-Cross). Multi-target (GLSL ES 3.00, MSL, HLSL, raw SPIR-V), multi_compile keywords, multi-pass, `#include`, hot-reload (subprocess shaderc + mutating reload), global keywords, vertex layout reflection, MSAA RT, post-processing. Built-in переменные (`u_ViewProj/u_View/u_Projection/u_InvViewProj/u_CameraPos/u_Time/u_DeltaTime/u_Resolution/u_SinTime/u_CosTime`). CMake `fire2d_add_shader()` с `MODE EMBED|EXTERNAL`. Material с typed setters (SetColor/SetMatrix/SetBool), property defaults автоматом, texture options (Filter/Wrap/Mips), compile errors с правильным file:line через `#line` директивы. **Binary v9** (`kShaderBinaryVersion`): добавление `u_InvViewProj` (EngineConstants 288→352)
-- **Post-processing (game-level fullscreen)**: `Graphics::PostProcessStack` (ping-pong RT A/B + temp-пул + scheduling) + `Application::AddPostEffect(mat)` → `MaterialEffect*` / `PostProcess()` / `ClearPostEffects()`. `PostEffect` база (multi-pass через `PostProcessContext::AcquireTemp/Blit`, `source()/sceneColor()/destination()`). Активные эффекты форсят scene→RT независимо от linear-toggle; интермедиаты RGBA16F (linear, нет banding) / RGBA8_SRGB fallback (device probe `SupportsColorRenderableFloat`) / RGBA8 (gamma); единый OETF на present (из `isLinear`). Built-in `u_InvViewProj` (screen→world) + `BaseCamera::InverseViewProjection()`. Пост-шейдеры: passthrough VS + `PostFx.hlsli` (`PostUvToWorld`). Auto-clear стека при смене сцены. **Occluder mask**: per-draw флаг (`SpriteRenderer/Sprite::excludeFromPostFx`, `Material::SetPostFxOccluder`, low-level `Graphics::OccluderStencilWrite()`) исключает помеченные draw'ы из эффекта - пишут stencil-бит в scene-проходе (fixed-function, любой шейдер/layout без правок), движок резолвит в R8 (`PostFxMask`, shared depth-stencil RB) и биндит пост-шейдерам как `_PostFxMask` (дефолт "black" = эффект везде; bind по имени - no-op для шейдеров без него; ABI не менялся). Решает "вода поверх блоков" + рефракцию-фона + тинт игрока одной фичей. Демо: WaterDemo (headline; M = A/B mask), PostFxDemo (мигрирован). См. секцию "Post-processing" выше
+- **Post-processing (game-level fullscreen)**: `Graphics::PostProcessStack` (ping-pong RT A/B + temp-пул + scheduling) + `Application::AddPostEffect(mat)` → `MaterialEffect*` / `PostProcess()` / `ClearPostEffects()`. `PostEffect` база (multi-pass через `PostProcessContext::AcquireTemp/Blit`, `source()/sceneColor()/destination()`). Активные эффекты форсят scene→RT независимо от linear-toggle; интермедиаты RGBA16F (linear, нет banding) / RGBA8_SRGB fallback (`DeviceFeature::ColorRenderableFloat`) / RGBA8 (gamma); единый OETF на present (из `isLinear`). Built-in `u_InvViewProj` (screen→world) + `BaseCamera::InverseViewProjection()`. Пост-шейдеры: passthrough VS + `PostFx.hlsli` (`PostUvToWorld`). Auto-clear стека при смене сцены. **Occluder mask**: per-draw флаг (`SpriteRenderer/Sprite::excludeFromPostFx`, `Material::SetPostFxOccluder`, low-level `Graphics::OccluderStencilWrite()`) исключает помеченные draw'ы из эффекта - пишут stencil-бит в scene-проходе (fixed-function, любой шейдер/layout без правок), движок резолвит в R8 (`PostFxMask`, shared depth-stencil RB) и биндит пост-шейдерам как `_PostFxMask` (дефолт "black" = эффект везде; bind по имени - no-op для шейдеров без него; ABI не менялся). Решает "вода поверх блоков" + рефракцию-фона + тинт игрока одной фичей. Демо: WaterDemo (headline; M = A/B mask), PostFxDemo (мигрирован). См. секцию "Post-processing" выше
 - **UI**: `Canvas` (GameObject + CanvasScaler: ConstantPixelSize, ScaleWithScreenSize × {MatchWidthOrHeight log-blend, Expand, Shrink}), `RectTransform` (Unity-style anchors/pivot/sizeDelta/anchoredPosition), `Math::ITransform` интерфейс. `Graphic` базовый Component + `GraphicContext` (медиирует батчи картинок и SDF-текста - painter-порядок обхода дерева; Canvas не знает про конкретные UI-элементы). `Image` (texture + color + uvRect). `Text` (UTF-8, multi-line, rich-text парсер). Resize-aware каждый кадр. Демо `demos/UiDemo/`
 - **Шрифты и текст**: offline `.font` → `tools/Fire2DFontc` → `.fnt` v3. Два типа (первая строка `type`): **sdf** (TTF/OTF, поле расстояний) и **bitmap** - источники в любом сочетании: TTF, BMFont, **листы глифов** (пиксель-арт шрифт из спрайтов: несколько grid на лист, chars, baseline, glyph rect, пропорциональный/моноширинный), отдельные картинки (`glyph "c" image`) - копируются в свой атлас; **атласы спрайтов** (`atlas "x.spriteatlas" { grid / glyph sprite }`) - без копии пикселей: глифы рисуются текстурой атласа (страницы шрифта: 0 - свой атлас, 1..N - атласы; батчинг со спрайтами; атлас собирается в туле общей библиотекой `Fire2DAtlasBuild`). Проверка директив по типу с подсказками, кернинг (TTF/BMFont/ручной `kern`), `case_fallback` (+кернинг алиасов), авто mono (серый рисунок - R8, тонируемый) / keep (цветной - RGBA), атлас по размеру, depfile, ошибки с номером строки. Runtime: `Font::Type()` / IsPixel / IsColored / Kerning / `PageTexture(page)` / `BindAtlas` (AssetManager::LoadFont сам грузит атласы шрифта), пиксельные шрифты - Nearest + целый масштаб + привязка к пиксельной сетке (UI Canvas и ортокамера; `pixelSnap`), растровый bold. Общая вёрстка `UI::LayoutText` для UI `Text` и мирового **`TextRenderer`** (Renderer: цифры урона/имена; SDF через RenderContext text-батч). SDF_Text.shader - per-vertex `weight` (bold) + shear (italic). Rich-text `<b>/<i>/<color>/<size>/<br>`. `.spriteatlas` `filter nearest|linear`. Демо FontDemo/UiDemo; тесты FontCook (EngineTests) + Text/* (RenderTests, вкл. Text/AtlasFont - гибрид из трёх страниц)
 - **UI EventSystem + Button (Unity-style)**: `IPointerHandler` интерфейс (Enter/Exit/Down/Up/Click), `EventSystem` GameObject опрашивает мышь и диспатчит через `Canvas::HitTest` + `Canvas::ScreenToCanvas` (инверсия CanvasScaler). `Selectable` базовый Component с state-machine (Normal/Selected/Hover/Pressed/Disabled) и автоматическим color-tint на targetGraphic. `Button : Selectable` + `std::function<void()> onClick`. EventSystem держит exclusive **Selected** state - последний кликнутый Selectable. `Scene::FindObjectsOfType<T>()` и `GetRootGameObjects()`. `Component::OnUpdate/OnLateUpdate` lifecycle hooks
@@ -4557,6 +4660,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **3D-модели + освещение (этап 1 3D)**: тул Fire2DMeshc (glTF/GLB через cgltf, FBX + OBJ через ufbx → `.fmesh`: запечённая иерархия, оси/единицы → Y-up/метры, сабмеши по материалам, нормали, UV top-down, текстуры вшитые/ссылкой, depfile) + `fire2d_add_mesh(es)`/`fire2d_add_assets`; `VertexLit`, `Mesh` сабмеши + `Math::Bounds`, `Assets::LoadMesh/LoadModel` (`Graphics::Model` + `ImportedMaterial`), `MeshRenderer.materials` (sharedMaterials) + `SetModel`/`Bounds`; `Light` (Directional/Point/Spot, 1/d^2 + range, конус) + `Scene::renderSettings` (ambient Trilight/Flat) → UBO `LightConstants` (b3); built-in `SimpleLit` (metallic/smoothness/specular, нормированный Blinn-Phong, ALPHA_TEST, авто-`INSTANCING_ON` в DrawMeshInstanced); инжект GetLight/SampleAmbient/Lighting*/ObjectToWorldNormal/GetWorldSpaceViewDir; `u_CameraPos` стал float3 (layout тот же); `Primitives::LitCube/LitSphere/LitPlane`; manifest `model`. Демо `demos/ModelDemo`
 - **Сжатие - свой LZ4** (`IO::Compression::Lz4`, без сторонних библиотек): блоки и стандартные кадры `.lz4`, уровни Fast/High/Max, распаковка ~3.7 ГБ/с строго в границах буферов, `IO::XxHash32`; `Fire2DCompression` линкуют движок (PUBLIC, для игр), Fire2DPackc и программы без движка; вшитая lz4 удалена
 - **Язык и тема ОС + Localization**: `Platform::GetSystemLanguage/GetSystemLocale/GetSystemTheme` (Windows - язык отображения + AppsUseLightTheme; Linux - язык из окружения; web/Android/macOS - Unsupported), `Localization::Language` (все ISO 639-1 + Filipino + ChineseSimplified/Traditional, PortugueseBrazil, SpanishLatinAmerica; коды, английские имена и самоназвания по CLDR, BaseLanguage), `Locale::Parse` (BCP 47 + POSIX)
+- **Трассировка лучей (DXR)**: `.raytrace` (HLSL raygen/miss/closest-hit/any-hit) -> Fire2DShaderc -> `.frt` (DXIL-библиотека + отражение, payload из RDAT); RHI: ускоряющие структуры, конвейер с таблицей шейдеров, `DispatchRays`, storage-текстуры/буферы; `Graphics::RayTracingShader` (параметры по имени, Unity RayTracingShader) + `RayTracingAccelerationStructure` (BLAS-кэш по сабмешам, данные сцены для `GetHitSurface`) + `AddRayTracingInstances(scene)`; запасной путь без DXR; демо RayTracingDemo, RenderTests `RayTracing/*`
 - **Direct3D 12** (бэкенд по умолчанию на Windows, откат на GL): свой D3D12-бэкенд RHI (кольцо загрузки, кэш PSO, корневая сигнатура b0-b3 + таблицы t/s, отложенное освобождение, swapchain flip-model), DXIL-цель Fire2DShaderc через вшитый DXC, экранные UV-хелперы (`ClipToScreenUV` / `ScreenToTargetUV`), выбор бэкенда с откатом (`FIRE2D_RHI_BACKENDS`, `FIRE2D_RHI`); RenderTests 238/238 и все демо на D3D12
 - **JSON - `IO::Serialization::Json`** (свой, без сторонних библиотек): `Value` (точные int64/uint64, порядок ключей, хеш-индекс с 16 ключей, чтение без исключений и вставок), строгий разбор RFC 8259 + JSONC (без рекурсии, проверка UTF-8, строка/столбец ошибки), запись (отступы, sortKeys, escapeUnicode), JSON Pointer + Merge Patch, структуры через `FIRE2D_JSON` / `_NAMED` / `_ENUM` (все стандартные контейнеры + типы движка, ошибки с путём, requireAll / rejectUnknown, политика имён snake/camel/Pascal), `SaveFile` (атомарно, опционально LZ4) / `LoadFile`, `Assets::LoadJson`; библиотека `Fire2DSerialization`
 - **Frustum culling**: `Math::Plane` / `Math::Frustum` (из ViewProjection, обе конвенции глубины), `BaseCamera::ViewFrustum()` + `frustumCulling`, контракт `Renderer::WorldBounds()` → `std::optional<Math::Bounds>` (поза отрисовки; nullopt = не отсекать), отсечение в `Scene::Render` для каждой камеры + `Scene::LastRenderStats()`; точные границы всех встроенных рендереров (общие углы спрайта с батчем, miter-вынос линий, тесселированные фигуры, повёрнутый/курсивный текст); карта индексов объектов вместо O(N²) поиска при сортировке

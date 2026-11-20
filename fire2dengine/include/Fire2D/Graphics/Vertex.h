@@ -1,9 +1,12 @@
 #pragma once
 
 #include "Fire2D/Graphics/Color.h"
+#include "Fire2D/Graphics/VertexAttributes.h"
 #include "Fire2D/Graphics/VertexLayout.h"
 #include "Fire2D/Math/Vec2.h"
 #include "Fire2D/Math/Vec3.h"
+
+#include <cstddef>
 
 namespace Fire2D::Graphics {
 using namespace Math;
@@ -22,6 +25,14 @@ struct Vertex {
     Vec3  position;
     Vec2  uv    = { 0.0f, 0.0f };
     Color color = Color::White();
+};
+
+template <>
+struct VertexAttributesOf<Vertex> {
+    static VertexAttributes Get() {
+        return { uint32_t(sizeof(Vertex)), int32_t(offsetof(Vertex, position)), -1,
+                 int32_t(offsetof(Vertex, uv)), int32_t(offsetof(Vertex, color)) };
+    }
 };
 
 inline RHI::VertexLayout StandardVertexLayout() {

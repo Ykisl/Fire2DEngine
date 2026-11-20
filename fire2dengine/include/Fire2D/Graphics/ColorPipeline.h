@@ -16,7 +16,7 @@ namespace Fire2D::Graphics {
 //   (b) author-цвета (vertex color, uniform tint, camera backgroundColor) линеаризуются
 //       на CPU-границе записи в GPU через Fire2D::SrgbToLinear;
 //   (c) present-pass sRGB-кодирует финальный backbuffer (OETF в шейдере на
-//       GLES3/WebGL2; см. IRenderDevice::BackbufferIsSrgbEncoded()).
+//       GLES3/WebGL2; см. DeviceFeature::SrgbBackbuffer).
 //
 // Header-only: static-состояние в function-local static (одна копия на все
 // TU по правилу inline-функций) - не требует .cpp и правок CMake.

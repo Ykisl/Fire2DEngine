@@ -267,7 +267,7 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
         //    кодит), но 8-бит perceptual точность per stage. Не молчим о no-post;
         //  - non-linear: RGBA8 (gamma-space, как сцена).
         const RHI::PixelFormat workFmt =
-            linear ? (ctx.device->SupportsColorRenderableFloat()
+            linear ? (ctx.device->IsFeatureSupported(RHI::DeviceFeature::ColorRenderableFloat)
                           ? RHI::PixelFormat::RGBA16F
                           : RHI::PixelFormat::RGBA8_SRGB)
                    : RHI::PixelFormat::RGBA8;

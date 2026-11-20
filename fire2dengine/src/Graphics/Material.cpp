@@ -162,6 +162,12 @@ void Material::SetTexture(std::string name, std::shared_ptr<Texture> tex, int un
     m_Textures.push_back({ std::move(name), std::move(tex), unit });
 }
 
+std::shared_ptr<Texture> Material::GetTexture(const std::string& name) const {
+    for (const auto& b : m_Textures)
+        if (b.uniformName == name) return b.texture;
+    return nullptr;
+}
+
 // =========================================================================
 // Apply
 // =========================================================================

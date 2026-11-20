@@ -19,6 +19,10 @@ class Texture;
 // его каждый раз.
 FIRE2D_EXPORT void                SetCurrentDevice(RHI::IRenderDevice* device);
 FIRE2D_EXPORT RHI::IRenderDevice* CurrentDevice();
+// Возможность текущего устройства (Unity SystemInfo.supportsRayTracing /
+// supportsInstancing ...): IsFeatureSupported(RHI::DeviceFeature::RayTracing).
+// Нет устройства - false.
+FIRE2D_EXPORT bool IsFeatureSupported(RHI::DeviceFeature feature);
 
 // --- Главная камера --------------------------------------------------------
 // В сцене может существовать произвольное число BaseCamera. «Главная» -

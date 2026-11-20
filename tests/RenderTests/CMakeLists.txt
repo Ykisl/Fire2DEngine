@@ -4,6 +4,8 @@ add_executable(TestRender
     src/TextTests.cpp
     src/DebugDrawTests.cpp
     src/CullingTests.cpp
+    src/RayTracingTests.cpp
+    src/DeviceFeatureTests.cpp
 )
 target_include_directories(TestRender PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -60,3 +62,8 @@ if(TARGET Fire2DMeshc)
     add_dependencies(TestRender TestRender_Meshes)
     target_compile_definitions(TestRender PRIVATE FIRE2D_TEST_MESH_OUT="${_out}")
 endif()
+
+# Шейдеры трассировки лучей - встроены (kRayTracingShader_<имя>).
+foreach(_rt RtBasic RtSurface RtShadow)
+    fire2d_add_raytracing_shader(TARGET TestRender SHADER "${CMAKE_CURRENT_SOURCE_DIR}/raytracing/${_rt}.raytrace" MODE EMBED)
+endforeach()

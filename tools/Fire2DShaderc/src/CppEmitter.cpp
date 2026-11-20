@@ -17,7 +17,8 @@ std::string MakeSymbolName(std::string_view shaderName) {
 }
 
 std::string EmitCppByteArray(std::string_view shaderName,
-                             const std::vector<uint8_t>& bin)
+                             const std::vector<uint8_t>& bin,
+                             std::string_view prefix)
 {
     const std::string sym = MakeSymbolName(shaderName);
 
@@ -28,10 +29,10 @@ std::string EmitCppByteArray(std::string_view shaderName,
     o << "#include <cstdint>\n\n";
     o << "namespace Fire2D::Shading {\n\n";
 
-    o << "extern const std::size_t kShader_" << sym << "_Size = " << bin.size() << ";\n\n";
+    o << "extern const std::size_t " << prefix << sym << "_Size = " << bin.size() << ";\n\n";
 
     // По 12 байт на строку - читаемо и не слишком длинно.
-    o << "extern const std::uint8_t kShader_" << sym << "[] = {\n";
+    o << "extern const std::uint8_t " << prefix << sym << "[] = {\n";
     for (size_t i = 0; i < bin.size(); ++i) {
         if (i % 12 == 0) o << "    ";
         char buf[8];

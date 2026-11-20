@@ -29,6 +29,7 @@ std::shared_ptr<RenderTexture> RenderTexture::Create(
     desc.sampleCount = opts.sampleCount;
     desc.filter      = opts.filter;
     desc.wrap        = opts.wrap;
+    desc.randomWrite = opts.randomWrite;
     desc.debugName   = opts.debugName;
 
     auto target = device->CreateRenderTarget(desc);

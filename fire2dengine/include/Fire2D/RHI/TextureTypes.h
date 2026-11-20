@@ -48,6 +48,11 @@ struct TextureDesc {
     const void* const* mipData      = nullptr;
     uint32_t           mipDataCount = 0;
 
+    // Запись из шейдеров (RWTexture2D, Unity RenderTexture.enableRandomWrite):
+    // выход трассировки лучей. Форматы: R8, RGBA8, RGBA16F, RGBA32F (sRGB -
+    // нельзя). GL флаг игнорирует.
+    bool               randomWrite  = false;
+
     std::string_view debugName;
 };
 

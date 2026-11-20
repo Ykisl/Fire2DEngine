@@ -218,7 +218,7 @@ private:
     //   resize/смену формата (+ инвалидирует mask/grab, делящие его RB).
     //   hasStencil: depth24-stencil8 для post-fx occluder mask.
     // - PresentFrame: блит финальной текстуры в backbuffer; OETF из ДАННЫХ
-    //   (applyOetf = result.isLinear && !BackbufferIsSrgbEncoded()).
+    //   (applyOetf = result.isLinear && !IsFeatureSupported(DeviceFeature::SrgbBackbuffer)).
     std::shared_ptr<Graphics::RenderTexture> m_SceneRT;
     RHI::PixelFormat                         m_SceneRTFmt = RHI::PixelFormat::RGBA8_SRGB;
     bool                                     m_SceneRTHasStencil = false;  // часть cache-ключа

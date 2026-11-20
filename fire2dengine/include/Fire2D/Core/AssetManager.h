@@ -6,6 +6,7 @@
 #include "Fire2D/Graphics/AtlasSprite.h"
 #include "Fire2D/Graphics/Mesh.h"
 #include "Fire2D/Graphics/Model.h"
+#include "Fire2D/Graphics/RayTracing/RayTracingShader.h"
 #include "Fire2D/Graphics/Text/Font.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Graphics/SpriteAtlas.h"
@@ -103,6 +104,11 @@ public:
         const std::string&       path,
         const RHI::VertexLayout&  overrideLayout = {});
 
+    // Шейдер трассировки лучей (.frt - Fire2DShaderc из .raytrace). URI без
+    // расширения ("fres://RayTraced"). Кэш по path. Без поддержки трассировки
+    // ассет всё равно грузится (IsSupported() == false, Dispatch - no-op).
+    std::shared_ptr<Graphics::RayTracingShader> LoadRayTracingShader(const std::string& path);
+
     // --- Audio ---------------------------------------------------------------
     // .fsnd (запечённый Fire2DSoundc; URI без расширения - "fres://Sfx/Laser")
     // либо исходный wav/ogg/mp3/flac (dev). Способ загрузки - из .fsnd:
@@ -175,7 +181,8 @@ public:
     std::size_t CachedCount() const {
         return m_Textures.size() + m_AudioClips.size() + m_SoundFonts.size()
              + m_Shaders.size()  + m_Fonts.size()      + m_SpriteAtlases.size()
-             + m_Meshes.size()   + m_Models.size()      + m_Json.size();
+             + m_Meshes.size()   + m_Models.size()      + m_Json.size()
+             + m_RayTracingShaders.size();
     }
 
     // Низкоуровневая чтение байт ассета. Пробует FileSystem (VFS - .fres
@@ -199,6 +206,7 @@ public:
 private:
     std::unordered_map<std::string, std::weak_ptr<Graphics::Texture>>     m_Textures;
     std::unordered_map<std::string, std::weak_ptr<Graphics::Shader>>      m_Shaders;
+    std::unordered_map<std::string, std::weak_ptr<Graphics::RayTracingShader>> m_RayTracingShaders;
     std::unordered_map<std::string, std::weak_ptr<AudioClip>>             m_AudioClips;
     std::unordered_map<std::string, std::weak_ptr<SoundFont>>             m_SoundFonts;
     std::unordered_map<std::string, std::weak_ptr<Graphics::Font>>        m_Fonts;
@@ -262,6 +270,8 @@ FIRE2D_EXPORT std::shared_ptr<Graphics::Texture> GetOrCreateTexture(
 FIRE2D_EXPORT std::shared_ptr<Graphics::Shader> LoadShader(
     const std::string&       path,
     const RHI::VertexLayout&  overrideLayout = {});
+
+FIRE2D_EXPORT std::shared_ptr<Graphics::RayTracingShader> LoadRayTracingShader(const std::string& path);
 
 FIRE2D_EXPORT std::shared_ptr<AudioClip> LoadAudioClip(const std::string& path);
 FIRE2D_EXPORT std::shared_ptr<SoundFont> LoadSoundFont(const std::string& path);

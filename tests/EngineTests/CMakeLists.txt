@@ -21,6 +21,8 @@ add_executable(TestEngine
     src/JsonFileTests.cpp
     src/LocalizationTests.cpp
     src/ShaderBinaryTests.cpp
+    src/RayTracingAssetTests.cpp
+    src/DeviceFeatureTests.cpp
     src/AssetCacheTests.cpp
     src/RichTextTests.cpp
     src/RectTransformTests.cpp
@@ -169,3 +171,9 @@ if(TARGET Fire2DMeshc)
         FIRE2D_TEST_MESH_SRC="${_mesh_src}"
         FIRE2D_TEST_MESH_OUT="${_mesh_out}")
 endif()
+
+# Шейдеры трассировки лучей RenderTests - фикстуры отражения .frt (RayTracingAssetTests).
+foreach(_rt RtSurface RtShadow)
+    fire2d_add_raytracing_shader(TARGET TestEngine MODE EMBED
+        SHADER "${CMAKE_CURRENT_SOURCE_DIR}/../RenderTests/raytracing/${_rt}.raytrace")
+endforeach()

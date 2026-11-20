@@ -127,3 +127,74 @@ function(fire2d_add_shader)
             "fire2d_add_shader: MODE must be EMBED or EXTERNAL (got '${F2DS_MODE}')")
     endif()
 endfunction()
+
+# fire2d_add_raytracing_shader - .raytrace (HLSL трассировки лучей) -> .frt.
+#
+#   fire2d_add_raytracing_shader(TARGET <exe> SHADER <file.raytrace>
+#                                [MODE EXTERNAL|EMBED] [SYMBOL <name>] [OUTPUT_DIR <dir>])
+#
+# EXTERNAL (дефолт): <OUTPUT_DIR|library>/<stem>.frt - пакуется в .fres, runtime
+#   Assets::LoadRayTracingShader("fres://<stem>").
+# EMBED: .cpp с kRayTracingShader_<SYMBOL>[] / _Size (RayTracingShader::FromMemory).
+# DXIL-библиотеку собирает вшитый DXC (только Windows-хост; иначе .frt без
+# библиотеки - трассировки в рантайме не будет, сборка не падает).
+function(fire2d_add_raytracing_shader)
+    cmake_parse_arguments(F2RT "" "TARGET;SHADER;SYMBOL;MODE;OUTPUT_DIR" "" ${ARGN})
+    if(NOT F2RT_TARGET OR NOT F2RT_SHADER)
+        message(FATAL_ERROR "fire2d_add_raytracing_shader: TARGET и SHADER обязательны")
+    endif()
+    if(NOT TARGET Fire2DShaderc)
+        message(FATAL_ERROR "fire2d_add_raytracing_shader: Fire2DShaderc недоступен (FIRE2D_BUILD_TOOLS=OFF?).")
+    endif()
+    if(NOT F2RT_MODE)
+        set(F2RT_MODE "EXTERNAL")
+    endif()
+    get_filename_component(_basename "${F2RT_SHADER}" NAME_WE)
+    if(NOT F2RT_SYMBOL)
+        set(F2RT_SYMBOL "${_basename}")
+    endif()
+    if(IS_ABSOLUTE "${F2RT_SHADER}")
+        set(_input "${F2RT_SHADER}")
+    else()
+        set(_input "${CMAKE_CURRENT_SOURCE_DIR}/${F2RT_SHADER}")
+    endif()
+
+    _fire2d_check_already_registered(${F2RT_TARGET} "${_input}" _already)
+    if(_already)
+        return()
+    endif()
+    set_property(TARGET ${F2RT_TARGET} APPEND PROPERTY FIRE2D_REGISTERED_ASSETS "${_input}")
+
+    if(F2RT_MODE STREQUAL "EMBED")
+        set(_gen_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/shaders")
+        set(_gen_cpp "${_gen_dir}/${F2RT_SYMBOL}.raytrace.cpp")
+        file(MAKE_DIRECTORY "${_gen_dir}")
+        add_custom_command(
+            OUTPUT  "${_gen_cpp}"
+            COMMAND $<TARGET_FILE:Fire2DShaderc> --emit-cpp "${_input}" -o "${_gen_cpp}"
+            DEPENDS "${_input}" Fire2DShaderc
+            COMMENT "Fire2DShaderc[embed]: ${F2RT_SHADER} -> ${F2RT_SYMBOL}.raytrace.cpp"
+            VERBATIM)
+        target_sources(${F2RT_TARGET} PRIVATE "${_gen_cpp}")
+    elseif(F2RT_MODE STREQUAL "EXTERNAL")
+        if(F2RT_OUTPUT_DIR)
+            set(_out_dir "${F2RT_OUTPUT_DIR}")
+        else()
+            set(_out_dir "${CMAKE_CURRENT_BINARY_DIR}/library")
+        endif()
+        file(MAKE_DIRECTORY "${_out_dir}")
+        set(_out_bin "${_out_dir}/${_basename}.frt")
+        add_custom_command(
+            OUTPUT  "${_out_bin}"
+            COMMAND $<TARGET_FILE:Fire2DShaderc> --emit-bin "${_input}" -o "${_out_bin}"
+            DEPENDS "${_input}" Fire2DShaderc
+            COMMENT "Fire2DShaderc[raytrace]: ${F2RT_SHADER} -> ${_basename}.frt"
+            VERBATIM)
+        set(_helper "${F2RT_TARGET}_${_basename}_frt")
+        add_custom_target(${_helper} DEPENDS "${_out_bin}")
+        add_dependencies(${F2RT_TARGET} ${_helper})
+        set_property(TARGET ${F2RT_TARGET} APPEND PROPERTY FIRE2D_PACK_DEPS "${_out_bin}")
+    else()
+        message(FATAL_ERROR "fire2d_add_raytracing_shader: MODE must be EMBED or EXTERNAL (got '${F2RT_MODE}')")
+    endif()
+endfunction()

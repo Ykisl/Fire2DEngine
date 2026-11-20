@@ -7,9 +7,11 @@
 namespace Fire2D::RHI::D3D12 {
 
 D3D12Texture::D3D12Texture(D3D12Device& device, TrackedResource resource, PixelFormat format,
-                           uint32_t width, uint32_t height, uint32_t mipLevels, uint32_t samplerKey)
+                           uint32_t width, uint32_t height, uint32_t mipLevels, uint32_t samplerKey,
+                           bool randomWrite)
     : m_Device(device), m_Resource(std::move(resource)), m_Format(format),
-      m_Width(width), m_Height(height), m_MipLevels(mipLevels), m_SamplerKey(samplerKey) {
+      m_Width(width), m_Height(height), m_MipLevels(mipLevels), m_SamplerKey(samplerKey),
+      m_RandomWrite(randomWrite) {
     m_Srv = device.SrvDescriptors().Allocate();
     D3D12_SHADER_RESOURCE_VIEW_DESC sd{};
     sd.Format                  = ShaderViewFormat(format);
@@ -24,6 +26,15 @@ D3D12Texture::~D3D12Texture() {
     m_Device.ForgetTexture(this);
     m_Device.SrvDescriptors().Free(m_Srv);
     if (m_Resource.resource) m_Device.DeferRelease(ComPtr<IUnknown>(m_Resource.resource.Get()));
+}
+
+bool D3D12Texture::WriteUav(D3D12_CPU_DESCRIPTOR_HANDLE dest) const {
+    if (!m_RandomWrite || !m_Resource.resource) return false;
+    D3D12_UNORDERED_ACCESS_VIEW_DESC ud{};
+    ud.Format        = ResourceFormat(m_Format);
+    ud.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+    m_Device.Native()->CreateUnorderedAccessView(m_Resource.resource.Get(), nullptr, &ud, dest);
+    return true;
 }
 
 void D3D12Texture::UploadLevel(uint32_t mip, const void* pixels, uint32_t x, uint32_t y,

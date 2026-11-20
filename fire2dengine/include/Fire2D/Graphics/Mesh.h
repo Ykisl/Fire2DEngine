@@ -3,6 +3,7 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Graphics/VertexAttributes.h"
 #include "Fire2D/Math/Bounds.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 #include <cstdint>
@@ -49,9 +50,11 @@ public:
         RHI::BufferAccess access = RHI::BufferAccess::Static,
         std::string_view debugName = {})
     {
-        return CreateRaw(
+        auto mesh = CreateRaw(
             vertices.data(), vertices.size_bytes(),
             (uint32_t)vertices.size(), access, debugName);
+        if (mesh) mesh->m_VertexAttributes = VertexAttributesOf<std::remove_const_t<Vertex>>::Get();
+        return mesh;
     }
 
     // --- С индексами ------------------------------------------------------
@@ -72,10 +75,12 @@ public:
         const RHI::IndexFormat fmt = (sizeof(IndexRaw) == 2)
             ? RHI::IndexFormat::UInt16 : RHI::IndexFormat::UInt32;
 
-        return CreateIndexedRaw(
+        auto mesh = CreateIndexedRaw(
             vertices.data(), vertices.size_bytes(), (uint32_t)vertices.size(),
             indices.data(),  indices.size_bytes(),  (uint32_t)indices.size(),
             fmt, access, debugName);
+        if (mesh) mesh->m_VertexAttributes = VertexAttributesOf<std::remove_const_t<Vertex>>::Get();
+        return mesh;
     }
 
     // --- Из запечённой модели (.fmesh, Fire2DMeshc) -----------------------
@@ -129,6 +134,10 @@ public:
     const Math::Bounds& GetBounds() const          { return m_Bounds; }
     void                SetBounds(const Math::Bounds& b) { m_Bounds = b; }
 
+    // --- Раскладка вершины (для чтения вершин шейдерами трассировки) -------
+    const VertexAttributes& GetVertexAttributes() const { return m_VertexAttributes; }
+    void SetVertexAttributes(const VertexAttributes& a) { m_VertexAttributes = a; }
+
     // --- Информация -------------------------------------------------------
     uint32_t VertexCount() const { return m_VertexCount; }
     uint32_t IndexCount()  const { return m_IndexCount;  }
@@ -158,6 +167,7 @@ private:
     std::shared_ptr<Material>     m_Material;
     std::vector<SubMesh>          m_SubMeshes;
     Math::Bounds                  m_Bounds;
+    VertexAttributes              m_VertexAttributes;
     uint32_t         m_VertexCount = 0;
     uint32_t         m_IndexCount  = 0;
     RHI::IndexFormat m_IndexFormat = RHI::IndexFormat::UInt16;

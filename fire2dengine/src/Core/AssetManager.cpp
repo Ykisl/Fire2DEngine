@@ -281,6 +281,7 @@ void AssetManager::Clear() {
     m_Models.clear();
     m_Json.clear();
     m_Shaders.clear();
+    m_RayTracingShaders.clear();
     m_AudioClips.clear();
     m_SoundFonts.clear();
     m_Fonts.clear();

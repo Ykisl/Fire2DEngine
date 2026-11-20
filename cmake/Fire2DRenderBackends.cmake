@@ -50,17 +50,20 @@ function(fire2d_apply_render_backends target)
     if(_d3d12 AND WIN32 AND NOT EMSCRIPTEN)
         target_compile_definitions(${target} PRIVATE FIRE2D_HAS_D3D12)
         target_sources(${target} PRIVATE
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12AccelerationStructure.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Buffer.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Common.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12CpuDescriptors.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Device.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12DeviceCopy.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12DeviceDraw.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12DeviceRayTracing.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12DeviceResources.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Formats.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12GpuDescriptorRing.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Mips.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Pipeline.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12RayTracingPipeline.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12RenderTarget.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Shader.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Texture.cpp

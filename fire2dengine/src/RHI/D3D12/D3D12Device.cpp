@@ -4,6 +4,7 @@
 // D3D12DeviceCopy.cpp.
 
 #include "D3D12Device.h"
+#include "D3D12AccelerationStructure.h"
 #include "D3D12Buffer.h"
 #include "D3D12Formats.h"
 #include "D3D12RenderTarget.h"
@@ -147,6 +148,7 @@ bool D3D12Device::Initialize(const DeviceInitInfo& info) {
     m_Factory->MakeWindowAssociation(m_Hwnd, DXGI_MWA_NO_ALT_ENTER);   // полноэкранный режим - у окна (GLFW)
     m_Swapchain = sc1.As<IDXGISwapChain3>();
     if (!m_Swapchain || !CreateSwapchainTargets()) return false;
+    InitRayTracing();
 
     // Кадр 0: список команд уже открыт (CreateCommandList) и записывает загрузки
     // ресурсов - не сбрасываем его, только готовим кольца.
@@ -159,19 +161,46 @@ bool D3D12Device::Initialize(const DeviceInitInfo& info) {
     return true;
 }
 
+bool D3D12Device::IsFeatureSupported(DeviceFeature feature) const {
+    switch (feature) {
+        case DeviceFeature::Instancing:
+        case DeviceFeature::MultisampleRenderTargets:
+        case DeviceFeature::DepthTexture:
+        case DeviceFeature::SharedDepthStencil:
+        case DeviceFeature::ColorRenderableFloat:
+        case DeviceFeature::AnisotropicFiltering:
+        case DeviceFeature::RandomWriteTextures:
+        case DeviceFeature::StorageBuffers:
+            return true;
+        case DeviceFeature::RayTracing:
+            return m_RayTracingTier >= D3D12_RAYTRACING_TIER_1_0;
+        case DeviceFeature::RayQuery:
+            return m_RayTracingTier >= D3D12_RAYTRACING_TIER_1_1;
+        case DeviceFeature::SrgbBackbuffer:        // swapchain R8G8B8A8_UNORM, как FBO 0 в GL
+        case DeviceFeature::AccuratePresentTime:   // GetTime - часы CPU (статистика DXGI - позже)
+        case DeviceFeature::Count:
+            break;
+    }
+    return false;
+}
+
 void D3D12Device::Shutdown() {
     if (!m_Device) return;
     if (m_Initialized && !m_DeviceLost) {
         m_List->Close();
         WaitIdle();
     }
+    DrainDebugMessages();   // без Present (тесты, тулы) сообщения слоя иначе не видны
     m_Initialized = false;
+    m_EmptyScene.reset();
     ReleaseSwapchainTargets();
     for (Frame& f : m_Frames) f.graveyard.clear();
     if (m_FenceEvent) { CloseHandle(m_FenceEvent); m_FenceEvent = nullptr; }
     m_Swapchain.Reset();
+    m_List4.Reset();
     m_List.Reset();
     m_Queue.Reset();
+    m_Device5.Reset();
     m_Device.Reset();
 }
 

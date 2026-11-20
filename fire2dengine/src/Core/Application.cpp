@@ -117,6 +117,11 @@ bool Application::InitInfrastructure() {
             info.debugLayer   = dbg && *dbg && *dbg != '0';
             if (m_Device && m_Device->Initialize(info)) {
                 FIRE2D_INFO(std::string("Render backend: ") + BackendName(api));
+                std::string features;
+                for (uint8_t f = 0; f < uint8_t(RHI::DeviceFeature::Count); ++f)
+                    if (m_Device->IsFeatureSupported(RHI::DeviceFeature(f)))
+                        features += std::string(features.empty() ? "" : ", ") + RHI::DeviceFeatureName(RHI::DeviceFeature(f));
+                FIRE2D_INFO("Render features: " + (features.empty() ? std::string("none") : features));
                 break;
             }
             m_Device.reset();
@@ -155,7 +160,7 @@ bool Application::InitInfrastructure() {
     // RHI-provided time source - на backend'ах с accurate present timestamps
     // (D3D11/Vulkan/GLX Linux) даёт display-anchored время, на fallback'ах
     // (текущий GLES3 Windows) - std::chrono::steady_clock. См. IRenderDevice::
-    // GetTime / HasAccuratePresentTime для capability quering.
+    // GetTime и DeviceFeature::AccuratePresentTime.
     m_AppStartTime    = m_Device->GetTime();
     m_TotalDtReturned = 0.0;
 
@@ -679,7 +684,7 @@ void Application::PresentFrame(const Graphics::PostProcessResult& result) {
     // OETF (linear→sRGB) нужен ТОЛЬКО если сэмпл финальной текстуры linear
     // (result.isLinear) И backbuffer НЕ кодирует аппаратно (GLES3/WebGL2).
     // Non-linear post-цепочка отдаёт уже gamma-space значения → копия 1:1.
-    const bool applyOetf = result.isLinear && !m_Device->BackbufferIsSrgbEncoded();
+    const bool applyOetf = result.isLinear && !m_Device->IsFeatureSupported(RHI::DeviceFeature::SrgbBackbuffer);
     m_PresentMat->SetFloat("_ApplyOETF", applyOetf ? 1.0f : 0.0f);
     // Fit/Stretch - нецелый масштаб: sharp bilinear (пиксели одного размера и
     // чёткие, переход в один пиксель на стыке). Integer и обычный путь - как есть.

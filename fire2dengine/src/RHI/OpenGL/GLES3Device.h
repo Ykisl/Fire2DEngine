@@ -32,12 +32,11 @@ public:
     uint32_t MaxTextureSize() const override { return m_MaxTextureSize; }
     bool     SupportsTextureFormat(PixelFormat fmt) const override;
     float    MaxAnisotropy() const override { return m_MaxAnisotropy; }
-    // FBO 0 в GLES3/WebGL2 - plain RGBA8, аппаратного sRGB-энкода нет →
-    // present-pass linear-пайплайна кодирует OETF в шейдере сам.
-    bool     BackbufferIsSrgbEncoded() const override { return false; }
-    // Probe'нуто в Initialize живым FBO-тестом (см. .cpp) - корректно и на
-    // desktop GL, и на GLES3/WebGL2 без угадывания по имени расширения.
-    bool     SupportsColorRenderableFloat() const override { return m_FloatColorRenderable; }
+    // Возможности (см. .cpp): float RT - probe'нуто в Initialize живым FBO-тестом
+    // (корректно и на desktop GL, и на GLES3/WebGL2 без угадывания по имени
+    // расширения); FBO 0 - plain RGBA8 без аппаратного sRGB-энкода (present-pass
+    // linear-пайплайна кодирует OETF в шейдере сам); трассировки лучей нет.
+    bool     IsFeatureSupported(DeviceFeature feature) const override;
 
     std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&)       override;
     std::unique_ptr<IBuffer>       CreateBuffer      (const BufferDesc&)       override;
@@ -86,7 +85,6 @@ public:
     // timing на Windows: dt становится exactly 1/refresh с sub-microsecond
     // accuracy. На Linux/Mac/Web - fallback на base-class steady_clock.
     double GetTime() const override;
-    bool   HasAccuratePresentTime() const override;
     bool   IsPresentTimeLive() const override { return m_DwmTimeLive; }
 
 private:

@@ -42,6 +42,10 @@ public:
     // Материал сабмеша i (materials[i], иначе material). Может быть null.
     Graphics::Material* MaterialFor(uint32_t subMeshIndex) const;
 
+    // Мировая матрица объекта в позе кадра (Unity Renderer.localToWorldMatrix):
+    // TRS RenderPosition/RenderRotation при Graphics::RenderAlpha() - как у отрисовки.
+    Math::Mat4 LocalToWorldMatrix() const;
+
     // Мировой AABB: bounds меша, преобразованные TRS объекта в позе отрисовки
     // (Unity Renderer.bounds). Пустой меш - нулевой бокс в позиции объекта.
     Math::Bounds Bounds() const;

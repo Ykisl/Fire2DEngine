@@ -15,7 +15,8 @@ class D3D12Device;
 class D3D12Texture final : public ITexture {
 public:
     D3D12Texture(D3D12Device& device, TrackedResource resource, PixelFormat format,
-                 uint32_t width, uint32_t height, uint32_t mipLevels, uint32_t samplerKey);
+                 uint32_t width, uint32_t height, uint32_t mipLevels, uint32_t samplerKey,
+                 bool randomWrite = false);
     ~D3D12Texture() override;
 
     uint32_t    Width()  const override { return m_Width; }
@@ -29,6 +30,9 @@ public:
     D3D12_CPU_DESCRIPTOR_HANDLE Srv()  const { return m_Srv; }
     uint32_t                    SamplerKey() const { return m_SamplerKey; }
     uint32_t                    MipLevels()  const { return m_MipLevels; }
+    bool                        RandomWrite() const { return m_RandomWrite; }
+    // UAV (RWTexture2D, mip 0) в dest; false - текстура создана без randomWrite.
+    bool WriteUav(D3D12_CPU_DESCRIPTOR_HANDLE dest) const;
 
     // Записать уровень mip (пиксели в формате ресурса, top-down) - копированием
     // в список команд. Ресурс остаётся в COPY_DEST; вызывающий потом переводит.
@@ -40,6 +44,7 @@ private:
     PixelFormat                 m_Format;
     uint32_t                    m_Width, m_Height, m_MipLevels;
     uint32_t                    m_SamplerKey;
+    bool                        m_RandomWrite;
     D3D12_CPU_DESCRIPTOR_HANDLE m_Srv{};
 };
 

@@ -39,7 +39,7 @@ function(fire2d_add_pack)
 
     # Default strip-ext: cooked artefacts хранятся в .fres без расширения.
     # Пользователь может расширить через STRIP_EXT.
-    list(APPEND FP_STRIP_EXT .fnt .ftex .fam .fsa .fgs .fspr .fsnd .fmesh)
+    list(APPEND FP_STRIP_EXT .fnt .ftex .fam .fsa .fgs .fspr .fsnd .fmesh .frt)
     list(REMOVE_DUPLICATES FP_STRIP_EXT)
 
     # Default exclude-ext: Fire2D source-форматы НИКОГДА не должны попадать в
@@ -61,7 +61,7 @@ function(fire2d_add_pack)
     # safety net).
     if(NOT "${_assets_handled}" STREQUAL "ON")
         list(APPEND FP_EXCLUDE_EXT
-            .shader .font .spriteatlas .sprite .manifest .projectsettings .meta
+            .shader .raytrace .font .spriteatlas .sprite .manifest .projectsettings .meta
             .png .jpg .jpeg .tga .bmp
             .wav .ogg .flac .mp3
             .gltf .glb .fbx .obj .mtl)
