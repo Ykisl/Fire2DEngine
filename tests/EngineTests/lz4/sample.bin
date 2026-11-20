@@ -1,0 +1,896 @@
+# Fire2D - справочник для Claude
+
+Этот файл загружается автоматически в каждый сеанс. Содержит всё необходимое
+для работы без чтения исходников с нуля.
+
+---
+
+## Структура проекта
+
+```
+Fire2D/
+├── fire2dengine/           # движок (библиотека)
+│   ├── include/Fire2D/
+│   │   ├── Audio/          # AudioEngine, AudioVoice, AudioClip, OneShotVoice,
+│   │   │                   # AudioStream (PCM от producer-потока), Resampler,
+│   │   │                   # SoundFont (SF2/SF3), MidiTrack (MIDI),
+│   │   │                   # Spatializer/ (spatial DSP), AudioHandle.
+│   │   │                   # AudioListener/AudioSource-компонент - в Scene/.
+│   │   │                   # Полный spatial: docs/AudioSpatial.md
+│   │   ├── Core/           # Application, AssetManager, Log
+│   │   ├── Graphics/       # BaseCamera, Texture, Shader, Material, Mesh,
+│   │   │                   # Model (импорт .fmesh), Primitives, Sprite,
+│   │   │                   # SpriteBatch, Vertex, VertexLit, VertexLayout,
+│   │   │                   # LightConstants, GraphicsContext
+│   │   │   └── Text/       # Font (Sdf/Bitmap, страницы: свой атлас + атласы спрайтов,
+│   │   │                       # кернинг), FontBinary (.fnt v3)
+│   │   ├── Input/          # Input, Keys, Gamepad (слот), GamepadTypes, GamepadDb,
+│   │   │                   # GamepadDevice (IGamepadDevice), DualSense (триггеры),
+│   │   │                   # Drivers/DualSenseProtocol; действия: InputControl,
+│   │   │                   # InputBinding, InputAction, InputActionMap, InputRebind,
+│   │   │                   # InputPrompts. Бэкенды/HID - src/Input/
+│   │   ├── Math/           # Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, Bounds,
+│   │   │                   # Math.h (Clamp/Lerp/..), Mathf.h (Unity-style)
+│   │   ├── Physics/        # Collider, CircleCollider, BoxCollider,
+│   │   │                   # PhysicsWorld (Raycast/RaycastAll/Overlap)
+│   │   ├── Platform/       # Window
+│   │   ├── Scene/          # Component, SpriteRenderer, MeshRenderer, Camera,
+│   │   │                   # Light, RenderSettings, TextRenderer (текст в мире),
+│   │   │                   # GameObject (Transform+иерархия), Scene
+│   │   ├── Tilemap/        # TileBehavior, Tileset, Tilemap
+│   │   │                   # (chunked, per-tile properties/logic, MoveAABB)
+│   │   ├── UI/             # Canvas, RectTransform, Graphic (base),
+│   │   │                   # Image, Text, SDFTextBatch, VertexSDFText,
+│   │   │                   # EventSystem, PointerHandler, Selectable, Button
+│   │   │   └── Text/       # RichText (parser StyledChar/Line), Utf8,
+│   │   │                       # TextLayout (общая вёрстка UI Text + TextRenderer)
+│   │   └── RHI/            # IRenderDevice, IShader, IBuffer, IPipeline,
+│   │                       # ITexture, RHITypes
+│   └── src/                # реализации
+├── demos/
+│   ├── Triangle/           # треугольник + Material + анимированный tint
+│   ├── TexturedQuad/       # квад + Texture + Material
+│   ├── Sprites/            # 5000 частиц + SpriteBatch
+│   ├── DvdLogo/            # DVD-логотип + bounce
+│   ├── CameraFlight/       # WASD-полёт камеры по 10k спрайтам
+│   ├── SceneDemo/          # Scene-as-entity + Transform-иерархия +
+│   │                       # физика (Collider+Raycast) + AssetManager + смена сцен
+│   ├── AudioDemo/          # beep + SF2 live synth + MIDI playback
+│   ├── TilemapDemo/        # мини-платформер: WASD+Space, Tilemap,
+│   │                       # TileBehavior (шипы/пружины/монеты), slope-горка,
+│   │                       # Physics::SweepCapsule/SweepAABB + TilemapCollider
+│   ├── ShaderDemo/         # HLSL .shader pipeline (sprite + outline + keywords)
+│   ├── PostFxDemo/         # post-fx через PostProcessStack (WAVE/GRAYSCALE/VIGNETTE)
+│   ├── WaterDemo/          # headline post-fx: world-space вода (screen→world через
+│   │                       # u_InvViewProj, волна/absorption/каустика/рефракция)
+│   │                       # + post-fx occluder mask (excludeFromPostFx, M = A/B)
+│   ├── SpriteMaterialDemo/ # SpriteRenderer.material (кастом-материал на спрайте):
+│   │                       # SpriteWave.shader - подводный тинт по world.y + u_Time
+│   ├── UiDemo/             # Canvas/RectTransform/Image - HP-бар, corner icon, центр-logo
+│   │                       # (CanvasScaler автоматом подстраивает разрешение)
+│   ├── InstancingDemo/     # GPU instancing: 4913 кубов в 17x17x17 perspective grid,
+│   │                       # один Graphics::DrawMeshInstanced -> 5 draw calls
+│   ├── ModelDemo/          # 3D-модели glTF/OBJ/FBX (.fmesh) + Light + SimpleLit
+│   ├── FontDemo/           # шрифты: гибридный HUD (цифры+значки из атласа монеток +
+│   │                       # звезда отдельным файлом), bitmap из листа глифов (цифры
+│   │                       # урона, имя над героем), sdf из TTF; 1 - pixel snap, 3 - 640x360
+│   ├── InputDemo/          # геймпады: модель/семейство/связь, кнопки с подписями модели,
+│   │                       # стики, сенсоры, тачпад, hex репорта; LED/вибрация/триггеры
+│   └── ActionsDemo/        # действия: подсказки по устройству, меню паузы с навигацией
+│                           # геймпадом, переназначение с сохранением
+├── tests/
+│   ├── Common/TestHarness.h # CHECK/CHECK_NEAR/Suite (общий, exit-code==failures)
+│   ├── PhysicsTests/       # headless регрессия kinematic-коллизий (271 check)
+│   │                       # exit code = failures; гонять после правок физики
+│   └── EngineTests/        # headless регрессия НЕ-физических подсистем (541 check):
+│                           # math/color/easing, IO-форматы, scene/anim/tween,
+│                           # tilemap, UI-layout/parsers. Гонять после правок этих.
+├── sandbox/src/Main.cpp    # пустая стартовая точка
+└── build/                  # артефакты
+```
+
+---
+
+## Сборка
+
+### Критически важно: PATH
+
+Перед любой сборкой из bash-терминала:
+
+```bash
+export PATH="/c/msys64/ucrt64/bin:$PATH"
+```
+
+**Без этого g++.exe падает молча** (exit 1, stderr пустой) - конфликт DLL с другими MinGW в системе.
+
+### Команды
+
+```bash
+cmake --build build/windows-mingw -- -j$(nproc)             # все таргеты
+cmake --build build/windows-mingw --target DemoSceneDemo -- -j$(nproc)
+```
+
+### Пресеты
+
+- `windows-mingw` (Debug, по умолч.)
+- `windows-mingw-release`
+- `web-emscripten`
+
+Toolchain: MSYS2 UCRT64 GCC 15.2 в `C:\msys64\ucrt64\bin` + Ninja.
+
+### Добавить новый демо
+
+1. Создать `demos/MyDemo/src/Main.cpp` и `demos/MyDemo/CMakeLists.txt` (скопировать из `demos/SceneDemo/`).
+2. Добавить `add_subdirectory(demos/MyDemo)` в корневой `CMakeLists.txt`.
+
+### GL context provider (native / ANGLE)
+
+`FIRE2D_RHI_BACKENDS` - упорядоченный список провайдеров GLES-контекста:
+`gles3` (родной WGL/GLX) и `angle` (Windows: EGL → D3D11). Дефолт
+`gles3;angle`: сначала родной драйвер, при неудаче - ANGLE.
+
+```cmake
+fire2d_setup_target(MyGame)
+fire2d_add_render_runtime(TARGET MyGame)   # копирует ANGLE DLL в папку exe
+```
+
+- Копируются только DLL включённых провайдеров (native их не имеет).
+- ANGLE DLL лежат в `fire2dengine/external/angle/win64/` (README + BSD-3
+  LICENSE там же): `libEGL.dll`, `libGLESv2.dll`, `d3dcompiler_47.dll`.
+- Рантайм: `Window` пробует провайдеры по порядку (смена = terminate+init
+  GLFW: `GLFW_CONTEXT_CREATION_API` читается в `glfwInit`). В лог пишется
+  `GL context provider: native|angle` + `GL_VENDOR/GL_RENDERER/GL_VERSION`.
+- Override для тестов и диагностики: `FIRE2D_GL_PROVIDER=native|angle|angle,native`.
+- Нет контекста вообще → `Application::Run()` возвращает `false` (без
+  assert'а GLFW), в логе - actionable-текст с причиной.
+
+Детали, таблица провайдеров и разбор кейса «редактор не запускается у
+дизайнера»: `docs/RendererBackends.md`.
+
+---
+
+## Архитектура (слои снизу вверх)
+
+```
+Application (Game Loop + активная Scene через unique_ptr)
+    ↓
+Scene (OnLoad/OnUnload, Instantiate, PhysicsWorld, SpriteBatch)
+    ↓
+Platform/Window  +  Input  +  Physics  +  Audio  +  Tilemap
+    ↓
+RHI (IRenderDevice / GLES3Device)
+    ↓
+Graphics (Shader/Texture/Mesh/Material/SpriteBatch/BaseCamera)
+    ↓
+Math (Vec2/Mat4/Rect/Mathf…)
+```
+
+---
+
+## Application - инфраструктура
+
+Application - окно, RHI, game-loop, AssetManager. Игровая логика - в `GameObject`'ах внутри `Scene`.
+
+```cpp
+class Game : public Fire2D::Application {
+public:
+    Game() : Application({"Title", 1280, 720}) {}
+
+    // OnPreInit - до создания Window/RHI/Audio. Здесь читай settings (.ini /
+    // .json) и подменяй desc. desc уже содержит значения, переданные в ctor.
+    void OnPreInit(WindowDesc& desc) override {
+        auto s = ReadMySettings();          // твоя функция I/O
+        desc.width      = s.width;
+        desc.height     = s.height;
+        desc.fullscreen = s.fullscreen;
+        desc.vsync      = s.vsync;
+    }
+
+    void OnInit() override {
+        // Здесь Window/RHI/Audio уже доступны. Переключаемся на сцену.
+        LoadScene(std::make_unique<GameScene>());
+    }
+
+    void OnRender() override {}   // ImGui-оверлей; обычно не нужен
+    void OnShutdown() override {}
+};
+
+int main() { Game{}.Run(); }
+```
+
+### WindowDesc
+
+```cpp
+struct WindowDesc {
+    std::string title       = "Fire2D";
+    uint32_t    width       = 1280;
+    uint32_t    height      = 720;
+    bool        fullscreen  = false;   // borderless на primary monitor
+    bool        vsync       = true;
+    bool        resizable   = true;
+    int         monitor     = 0;       // -1 = primary
+    bool        visible     = true;    // false = скрытое окно без фокуса (тулы, тесты,
+                                       // захват кадров через readback)
+};
+```
+
+### Runtime mutation окна (для settings menu в игре)
+
+```cpp
+auto& w = GetWindow();
+w.SetSize(1920, 1080);     // меняет windowed-size (если не fullscreen)
+w.SetFullscreen(true);     // toggle на лету; запоминает прежний windowed
+w.SetVSync(false);         // glfwSwapInterval
+w.SetTitle("New title");
+```
+
+`Window::IsFullscreen()` / `IsVSync()` - текущее состояние. `IsFocused()` /
+`IsMinimized()` - фокус ввода и свёрнутость (пауза игры в фоне).
+
+### Жизненный цикл Application
+
+```
+Run()
+ ├─ OnPreInit(desc)                       ← user settings → WindowDesc
+ ├─ InitInfrastructure(desc)              ← Window + RHI + Audio + Scene
+ ├─ OnInit()                              ← обычно: LoadScene(make_unique<StartScene>())
+ ├─ ApplyPendingSceneSwap()               ← если LoadScene вызван в OnInit - применить сразу
+ └─ loop Frame():
+     ├─ [0..N] Scene::FixedUpdate(step):
+     │    ├─ OnFixedUpdate у объектов
+     │    └─ PhysicsWorld::Step()         ← OnTriggerEnter/Stay/Exit
+     ├─ Scene::Update(dt):
+     │    ├─ FlushPending                 ← m_Pending → m_Objects
+     │    ├─ OnStart (первый кадр)
+     │    ├─ OnUpdate                     ← основная логика, движение
+     │    ├─ OnLateUpdate                 ← camera follow, UI-привязки
+     │    └─ PurgeDestroyed               ← OnDestroy, чистка parent/child
+     ├─ Scene::Render():                  ← единый sorted-проход по Renderer'ам
+     │    ├─ Pass 1: OPAQUE      (queue <2500, ztest+zwrite, front-to-back)
+     │    ├─ scene-color grab    (если post-эффект просит refraction)
+     │    ├─ Pass 2: TRANSPARENT (queue ≥2500, ztest-only, back-to-front)
+     │    │                       включая CanvasRenderer (queue 4000, поверх)
+     │    └─ Pass 3: depth-off + Debug:: overlay (LineBatch flush)
+     ├─ Application::OnRender()           ← инфра-оверлей (ImGui); обычно не нужен
+     └─ ApplyPendingSceneSwap()           ← смена сцены в конце кадра
+ └─ OnShutdown()                          ← после цикла, пока наследник жив (native)
+```
+
+`OnShutdown` зовётся из `Run()` после выхода из цикла - тогда переопределение
+наследника ещё доступно (из деструктора `Application` виртуальный вызов дошёл бы
+только до базового пустого). Деструктор вызывает его, только если `Run()` этого не
+сделал.
+
+### Методы Application
+
+```cpp
+Scene& GetScene()                                 // текущая активная сцена
+void   LoadScene(std::unique_ptr<Scene>)          // сменить сцену (в конце кадра или сразу из OnInit)
+void   Quit()                                     // выйти как по закрытию окна: кадр доигрывается,
+                                                  // затем OnShutdown и возврат из Run() (меню "Выход",
+                                                  // тулы/тесты на N кадров). IsQuitting() - уже вызван
+template<T> T* Instantiate(...)                   // shortcut → m_Scene->Instantiate<T>()
+
+Window&             GetWindow()
+RHI::IRenderDevice& GetDevice()
+AssetManager&       GetAssets()
+AudioEngine&        GetAudio()
+
+void  SetFixedStep(float dt)                      // по умолч. 1/50 = 50 Гц
+float FixedStep() const
+```
+
+**Предел догона fixed-step'а** (Unity `Time.maximumDeltaTime`):
+```cpp
+Time::SetMaximumDeltaTime(0.1f);   // default 1/3 s; 0 = без предела
+```
+Длинный кадр (hitch, перетаскивание окна, брейкпоинт, загрузка) кладёт в аккумулятор
+не больше `MaximumDeltaTime()` - прогоняет `<= max / FixedStep` шагов, остаток
+выбрасывается: логика отстаёт от wall-clock, а не догоняет пачкой (spiral of death,
+всплеск звука у игр, которые пишут звук из fixed-step'а). `Time::DeltaTime()` в
+`OnUpdate` остаётся измеренным dt. Часы кадров стартуют ПОСЛЕ `OnInit` - время
+загрузки не попадает в dt первого кадра.
+
+### Фиксированное внутреннее разрешение (pixel-art / ретро)
+
+Unity Pixel Perfect Camera / Godot viewport stretch: сцена рисуется в RT ровно W x H,
+present масштабирует его в окно, остаток окна - чёрные поля.
+```cpp
+SetRenderResolution(320, 180);                               // Integer (дефолт)
+SetRenderResolution(320, 180, Render::PresentScaling::Fit);
+SetRenderResolution(0, 0);                                   // выключить (дефолт): разрешение окна
+RHI::Viewport vp = PresentViewport();   // куда лёг кадр (пиксели окна, bottom-left)
+```
+- `Integer` - наибольший ЦЕЛЫЙ масштаб по центру (все пиксели одного размера, но
+  поля и сверху/снизу, если высота окна не кратна H); окно меньше кадра -> падает в
+  `Fit` (не обрезает). `Fit` - во всю высоту (или ширину) с сохранением пропорций,
+  масштаб нецелый. `Stretch` - всё окно. Математика - `Render::ComputePresentViewport(...)`.
+- **Нецелый масштаб без "пляшущих" пикселей**: `Fit`/`Stretch` выводят кадр через
+  sharp bilinear (`LinearPresent` `_SharpTexel`) - внутри пикселя его точный цвет,
+  все пиксели одного размера, сглажен только один выходной пиксель на стыке. Голый
+  Nearest на 5.5x давал бы строки по 5 и 6 пикселей (дрожь при прокрутке).
+- Камера получает viewport W x H; scene-RT - Nearest при `Integer`, Linear при
+  `Fit`/`Stretch` (нужен sharp bilinear). В тот же RT идут post-fx и оверлей
+  `OnRender`. Canvas масштабируется от W x H (CanvasScaler видит внутреннее разрешение).
+- **Мышь остаётся в пикселях окна**: `Input::MousePosition()`, `ScreenToWorld`,
+  EventSystem-хиттест координаты НЕ переводят - в игре с фиксированным разрешением
+  переводи сам через `PresentViewport()` (мышь Y-down, вьюпорт bottom-left).
+- Можно менять на лету (настройка масштаба, ресайз): RT пересоздаётся по размеру.
+
+---
+
+## Scene - полиморфная сущность
+
+Каждая сцена - класс-наследник `Scene` с `OnLoad()`.
+
+```cpp
+class GameScene : public Fire2D::Scene {
+public:
+    void OnLoad() override {
+        auto* cam = Camera::CreateOrthographic(*this, 20.0f);   // 2D-камера, сразу главная
+        cam->backgroundColor = { 0.05f, 0.05f, 0.1f, 1.0f };  // фон экрана (Unity Camera.backgroundColor)
+
+        auto* player = Instantiate<Player>();
+        Instantiate<SpawnManager>(player);
+    }
+
+    void OnUnload() override { /* перед выгрузкой - сохранить state */ }
+};
+```
+
+**Методы:**
+
+```cpp
+// Фон экрана - НЕ на сцене (Unity-parity). Чистится MainCamera->backgroundColor
+// (Camera.backgroundColor + clearFlags). См. секцию Camera ниже.
+
+virtual void OnLoad()   = 0;                      // наполнение сцены
+virtual void OnUnload() = 0;                      // перед Clear
+
+template<T, Args...> T* Instantiate(Args...)      // создать объект в сцене
+Application*  GetApplication()                    // доступ к app (SetFixedStep и т.п.)
+PhysicsWorld& GetPhysics()                        // физ-мир сцены
+
+void Clear()                                      // уничтожить все объекты
+std::size_t ObjectCount() const
+
+static std::unique_ptr<Scene> LoadFromFile(path); // ЗАГЛУШКА - логирует warning
+```
+
+**Смена сцены:**
+
+- Из `Application::OnInit()` - `LoadScene(make_unique<X>())` применяется сразу до первого кадра.
+- Из `GameObject` - `GetScene()->GetApplication()->LoadScene(make_unique<X>())` применяется в конце кадра.
+- `OnLoad()` вызывается после того как старая сцена выгружена, `PhysicsWorld` новой зарегистрирован в `Physics::Current()`.
+
+---
+
+## GameObject - базовый объект сцены
+
+### Lifecycle
+
+```cpp
+class Player : public Fire2D::GameObject {
+public:
+    // OnInit - сразу при Instantiate (m_Scene установлен). Аналог Awake.
+    void OnInit() override {
+        auto* sr = AddComponent<SpriteRenderer>();
+        sr->texture = Assets::LoadTexture("player.png");
+        AddComponent<CircleCollider>(0.5f);
+    }
+
+    // OnStart - перед первым OnUpdate. Аналог Start.
+    void OnStart() override { /* cross-object setup */ }
+
+    void OnFixedUpdate(float dt) override { /* физика, 50 Гц */ }
+    void OnUpdate(float dt) override      { /* каждый кадр - логика, ввод, движение */ }
+    void OnLateUpdate(float dt) override  { /* после ВСЕХ OnUpdate - camera, UI */ }
+    // ПРИМЕЧАНИЕ: OnRender/OnPreRender удалены. Чтобы рисовать - создай
+    // Renderer-subclass и AddComponent<MyRenderer>() (см. SpriteRenderer/
+    // MeshRenderer/Canvas/ParticleSystem/Tilemap - все рисуют через Renderer).
+    void OnDestroy() override             { /* финализация */ }
+
+    // Физ-события (из PhysicsWorld::Step).
+    void OnTriggerEnter(Collider* other) override {}
+    void OnTriggerStay (Collider* other) override {}
+    void OnTriggerExit (Collider* other) override {}
+};
+```
+
+### Поля и API
+
+```cpp
+std::string name;
+Transform   transform;     // local + world API (см. ниже)
+// sortingLayer/sortingOrder теперь на Renderer (Unity-parity), НЕ на GameObject.
+
+// Компоненты (один T на объект)
+T*  AddComponent<T>(args...)
+T*  GetComponent<T>()
+
+// Иерархия
+void SetParent(GameObject* parent)          // nullptr = корневой
+GameObject* GetParent() const
+const std::vector<GameObject*>& GetChildren() const
+
+// Управление жизнью
+void   Destroy()                            // каскадно - + все дети
+bool   IsAlive() const
+Scene* GetScene() const
+```
+
+**Порядок рендера (Unity-parity tuple)** — Scene::Render собирает все `Renderer`
+и `stable_sort`'ит по `(Renderer.sortingLayer, Renderer.sortingOrder, depthKey,
+instantiate-index)`:
+- `sortingLayer` (**Renderer**, int) - coarse bucket. Меньше = дальше. Живёт на
+  Renderer (Unity-parity), НЕ на GameObject. Объект с несколькими рендерерами
+  сортирует каждый независимо.
+- `sortingOrder` (**Renderer**, int, default 0) - fine-grain внутри bucket'а.
+- `depthKey` - per-camera, **camera-relative** (Unity-parity, по центру рендерера;
+  НЕ сырой position.z). Режимы `BaseCamera::TransparencySortMode`:
+  - `Default` - резолвится по проекции: Perspective-камера → Perspective, Ortho → Orthographic.
+  - `Perspective` - дистанция от позиции камеры `|center - camPos|` (ближе = поверх).
+  - `Orthographic` - проекция на взгляд `dot(center, forward)`. Для дефолтной
+    ortho-камеры (forward=-Z) = ровно `center.z` (прежнее 2D-поведение).
+  - `CustomAxis` - `dot(pos.xy, transparencySortAxis)`. Top-down RPG: axis = `{0, 1}`
+    → объекты с большим Y рисуются СПЕРЕДИ (выше Y = ближе = поверх).
+- instantiate-index (позиция владельца в сцене) - tiebreak: равные ключи
+  сохраняют Instantiate-order.
+
+**Destroy каскадный:** `Destroy()` на родителе помечает всех детей.
+
+**PurgeDestroyed** корректно разрывает parent/child связи - никаких dangling pointers.
+
+---
+
+## Transform - Unity-style (Vec3 + Quat + Vec3, full 3D)
+
+`GameObject::transform` - класс `Fire2D::Transform`. **Полный 3D, Unity-parity**:
+Vec3 position + Quat rotation + Vec3 scale. Hierarchy-композиция через quat-
+multiply (`world.rot = parent.world.rot * local.rot`). 2D-сцены работают
+идентично прежнему (Z-axis Quat == 2D angle), sprite/physics/animation
+получают float Z через `Rotation2D()` helper - бит-точно для pure-Z rotation.
+
+```cpp
+class Transform : public ITransform {
+public:
+    // Локальные поля (Unity transform.localPosition/localRotation/localScale)
+    Vec3  localPosition = { 0, 0, 0 };
+    Quat  localRotation = Quat::Identity();   // 3D, через Quat
+    Vec3  localScale    = { 1, 1, 1 };
+
+    // Мировые getters (ITransform контракт)
+    Vec3  position() const;          // implicit Vec3->Vec2 slice ОК
+    Quat  rotation() const;          // Quat composed по цепочке parent->this
+    Vec3  scale()    const;
+
+    // Мировые setters
+    void SetPosition(Vec3 world);    // ПОЛНАЯ перезапись XYZ
+    void SetPosition(Vec2 world);    // overload: XY перезаписывает, Z preserves
+    void SetRotation(Quat world);    // 3D Quat
+    void SetZ(float z); float Z() const;
+
+    // --- Local-frame helpers (parent НЕ участвует) ---
+    float LocalRotation2D() const;   // local Z-axis angle, бит-точно
+    void  SetLocalRotation2D(float local);
+    Vec3 localEulerAngles() const;            // DEGREES, XYZ
+    void SetLocalEulerAngles(Vec3 deg);
+};
+
+// ITransform базовые helpers (работают и на Transform, и на RectTransform):
+//   float Rotation2D()         // world Z-axis Euler (radians)
+//   void  SetRotation2D(float) // world Z-axis Euler (radians)
+//   Vec3  eulerAngles()        // DEGREES, XYZ-intrinsic
+//   void  SetEulerAngles(Vec3) // DEGREES
+//   Vec3  forward()/right()/up()   // RH-convention (-Z forward, +X right, +Y up)
+```
+
+**SpriteBatch / физика / Tween / Image** всегда работают через `Rotation2D()` -
+получают float Z-angle, никаких изменений в существующем 2D-коде.
+
+**RectTransform** (UI) тоже Quat-based (Unity-parity): `Quat localRotation`,
+`Math::Quat rotation()`, `SetRotation(Quat)`. Удобный `Rotation2D()` через base
+helper - для типичного 2D UI (логотип крутится, кнопка hover-tilt и т.п.).
+
+**Правило выбора:**
+- Работаешь в parent-относительной системе → `localPosition`
+- Работаешь в мире → `position()` / `SetPosition()`
+- Sort-axis (Unity-parity) → `SetZ(z)` / `Z()` shortcuts, либо `SetPosition(Vec3{x,y,z})`
+- Корневой объект (нет parent) - local == world
+
+**Vec2/Vec3 API (важно знать)**:
+- `SetPosition({x, y})` brace-init → Vec2 overload → preserves z. Lock-in tested.
+- `SetPosition({x, y, z})` brace-init → Vec3 overload → full overwrite.
+- `SetPosition(myVec2)` (typed) → Vec2 overload → preserves z.
+- `SetPosition(myVec3)` (typed) → Vec3 overload → full overwrite.
+- **`Vec3{x, y}` 2-арг brace-init НЕ работает** (нет default'а на z). Пиши
+  `Vec3{x, y, 0}` явно. Vec3(Vec2, z=0) ctor - **explicit** (`Vec3 v{myVec2}`).
+- **`Vec2(float s)` broadcast - explicit** (`Vec2 v(5)` ok, `Vec2 v = 5` ошибка).
+  Это намеренно: иначе SetPosition({x, y}) был бы двусмысленным.
+- **Vec2(Vec3) slice - implicit** (физика по-прежнему пишет `Vec2 pos = transform.position()`,
+  z silently dropped). Это семантически корректно: физика - 2D by design.
+
+**Пример:**
+
+```cpp
+// 2D-движение игрока в мире - SetPosition(Vec2) preserves z
+transform.SetPosition(transform.position() + dir.Normalized() * speed * dt);
+// (position() -> Vec3, неявно slice'нется в Vec2 на + dir, потом обратно
+//  через SetPosition(Vec2) overload который preserves z)
+
+// Sort-axis для UI-overlay - игрок над врагами в same sortingLayer
+transform.SetZ(0.1f);
+
+// Дочерний "ствол" впереди игрока - локально от Player'а
+child->SetParent(player);
+child->transform.localPosition = { 0.7f, 0.0f, 0.0f };
+
+// Top-down RPG: персонаж за деревом по Y
+cam->transparencySortMode = BaseCamera::TransparencySortMode::CustomAxis;
+cam->transparencySortAxis = { 0, 1 };
+// Теперь объекты с большим world.y рисуются СПЕРЕДИ автоматически.
+```
+
+Математика (TRS-композиция без матриц, ~8 FLOP на уровень иерархии).
+Z в hierarchy аддитивна (`world.z = parent.world.z + local.z`), без вращения.
+Scale Z мультипликативна.
+
+---
+
+## Компоненты
+
+### SpriteRenderer
+
+```cpp
+auto* sr = AddComponent<SpriteRenderer>();
+sr->texture = Assets::LoadTexture("enemy.png");
+sr->size    = { 1, 1 };
+sr->origin  = { 0.5f, 0.5f };
+sr->color   = { 1, 1, 1, 1 };
+sr->uvRect  = { 0, 0, 1, 1 };
+sr->flipX   = false;     // runtime mirror - Unity-style, свапает UV.x на draw
+sr->flipY   = false;     // ... UV.y. Не трогает texture, без side-effects.
+sr->sortingLayer = 0;    // Renderer-поле (Unity-parity). Coarse bucket в сорте.
+sr->sortingOrder = 0;    // Unity-parity fine-grain sort внутри sortingLayer'а.
+                         // Полный sort-key: (Renderer.sortingLayer, sortingOrder,
+                         // depthKey - camera-relative по transparencySortMode).
+
+// 3D rotation - через transform.rotation() (Quat, Unity-parity); SpriteBatch
+// применяет полный Quat к каждому corner через Quat * Vec3 (CPU-side).
+sr->perspectiveStrength = 0.0f;  // 0 (ДЕФОЛТ) = НАСТОЯЩАЯ world-space геометрия:
+                                 // углы строятся в мире (pos + Quat*offset, реальный
+                                 // per-vertex Z), foreshorten даёт сама камера -
+                                 // нужна ПЕРСПЕКТИВНАЯ камера (под ortho большие
+                                 // rotated-квады клипаются |z|>1). >0 = legacy ortho
+                                 // fake-divide (screen-space card-flip). UI Image
+                                 // дефолтит 1.0 (UI всегда ortho/screen-space).
+
+// Кастомный материал (Unity SpriteRenderer.material). null = встроенный Sprite-
+// шейдер (поведение не меняется). См. ниже.
+sr->material = myMat;
+
+sr->enabled = true;
+```
+
+`flipX/flipY` - типично для facing-direction: `sr->flipX = (velocity.x < 0)`.
+`Image::flipX/flipY` работает идентично для UI.
+
+**Кастомный материал (`sr->material`, Unity SpriteRenderer.material).** По умолчанию
+`null` → встроенный Sprite-шейдер (текущее поведение). Назначь свой `Material` -
+спрайт рендерится им, оставаясь в общем SpriteBatch:
+```cpp
+auto mat = std::make_shared<Graphics::Material>(Assets::LoadShader("fres://MySprite"));
+mat->SetFloat("_MyParam", 1.0f);   // game ставит свои uniform'ы
+sr->material = mat;
+```
+- **Стандартный sprite vertex-layout** (`pos`/`uv`/`color` = Vertex) - VS шейдера
+  объявляет `POSITION`/`TEXCOORD0`/`COLOR`. Движок ставит built-in'ы (u_ViewProj,
+  u_Time, ...) и текстуру спрайта в `_MainTex` (объяви Texture2D `_MainTex`).
+- **`a_Pos` (POSITION) = WORLD-позиция** (батч строит world-space quad'ы) - VS может
+  прокинуть её варьингом, чтобы FS сравнил `world.y` с волнистой поверхностью и т.п.
+  (per-sprite вода без post-fx). a_Pos world-space на pure-Z rotation fast-path;
+  с general 3D Quat (X/Y components) - спроецирован perspective-divide'ом.
+- `color`/`flipX`/`flipY`/`origin`/`uvRect` продолжают работать (формируют
+  геометрию/uv/vertex-color независимо от материала).
+- **`_MainTex` engine-driven** каждый кадр (текстура спрайта, strong-ref) - не
+  задавай вручную; общий sprite-материал пинит последнюю отрисованную текстуру.
+- **Batch-break на смене материала** (flush-key наряду с текстурой/occluder) -
+  отдельный draw call. Для единичных спецспрайтов это норма; не делай КАЖДЫЙ спрайт
+  с уникальным материалом (потеряешь батчинг).
+- Демо: `demos/SpriteMaterialDemo` (SpriteWave.shader - подводный тинт по world.y +
+  u_Time; клавиша 1 - A/B custom vs built-in).
+
+**Full 3D Quat rendering.** SpriteBatch::Draw применяет `transform.rotation()`
+(Quat) к каждому corner через `Quat * Vec3` - один CPU-side путь для любой
+ориентации, ничего не надо менять в шейдерах. Два fast path'а:
+- **Identity Quat** (default) - cos/sin из quat-компонент (`c = w²-z²`, `sn = 2wz`)
+  дают `c=1, sn=0` → чистый translate.
+- **Pure-Z Quat** (любая 2D-rotation: `SetRotation2D`, `SetLocalRotation2D`) -
+  те же формулы дают честные cos/sin без std::cos/sin вообще. **Чище и быстрее**
+  старого pseudo-3D пути для 2D-сцен.
+- **General 3D Quat** (X/Y components ≠ 0) - дефолт (`perspectiveStrength=0`):
+  НАСТОЯЩАЯ world-space геометрия (`corner = pos + Quat*offset`, реальный
+  per-vertex Z), foreshorten даёт сама камера (нужна ПЕРСПЕКТИВНАЯ; под ortho
+  большие rotated-квады клипаются |z|>1). `ps>0` - legacy CPU fake-divide
+  `1/(1 + rotated.z * ps)` (screen-space card-flip под ortho; дефолт UI Image).
+
+```cpp
+// 2D player aim (Z-axis) - идиоматично через 2D-helper
+transform.SetRotation2D(angleRad);
+
+// Coin spin - Y-axis (Unity-parity AngleAxis в degrees)
+transform.SetRotation(Quat::AngleAxis(Time::Now() * 240, Vec3{0, 1, 0}));
+// На yaw=180° спрайт показывает заднюю сторону. Для разных лиц карты -
+// game-code меняет texture на yaw mod 360 между [90, 270].
+
+// Boss leans toward camera (X-axis tilt + Z-axis roll композиция)
+const float tilt = Mathf::Sin(Time::Now() * 2.0f) * 0.3f;
+transform.SetRotation(Quat::AngleAxis(tilt * Mathf::Rad2Deg, Vec3{1,0,0}));
+
+// Card flip с Tween - через Slerp между двумя Quat
+transform.SetRotation(Quat::Identity());
+Tween::Rotation(*go, Quat::Euler(0, 180, 0), 0.4f).SetEase(Easing::OutBack);
+```
+
+**Image (UI)** через `RectTransform::rotation()` - идентичный full-Quat API
+(Unity-parity, RectTransform держит Quat). Меню-animation'ы:
+`rt->SetRotation(Quat::Euler(0, 90, 0))` для card-flip-tab effects.
+
+Размер на экране = `sr->size * transform.scale()` (world).
+
+### Camera
+
+```cpp
+// Создание одной строкой (в Scene::OnLoad): новый GameObject + камера + MakeMain.
+auto* cam = Camera::CreateOrthographic(*this, 20.0f);              // 2D: по высоте видно 20 ед.
+auto* cam = Camera::CreatePerspective(*this, 60.0f, 0.1f, 500.0f); // 3D: fov в ГРАДУСАХ, near/far
+// Камера на своём объекте / вторая камера (мини-карта): AddComponent<Camera>()
+// + SetOrthographic/SetPerspective (фабрики делают камеру главной).
+
+// Поза - ОДНА на оба режима, как у Transform: Vec3 позиция + Quat поворот
+// (Identity смотрит вдоль -Z, верх +Y). Компонент Camera берёт её из transform
+// своего GameObject'а (Unity-parity): двигай объект (transform, Tween, родитель)
+// или методы ниже - они пишут в тот же transform.
+cam->SetPosition({ 5, 3 });                           // xy, z не трогается
+cam->SetPosition({ 0, 5, 10 }).LookAt({ 0, 0, 0 });   // встать и смотреть на точку
+cam->SetRotation2D(0.3f);                             // 2D-поворот вокруг Z (радианы)
+Vec3 p = cam->Position();  Quat q = cam->Rotation();  float a = cam->Rotation2D();
+Vec3 f = cam->Forward();   // + Up(), Right()
+cam->gameObject->SetParent(player);                   // камера следует за игроком
+cam->gameObject->transform.localPosition = { 0, 1, 10 };
+
+// Проекция (методы BaseCamera, цепочкой):
+cam->SetOrthographic(20.0f);                          // 2D-режим + высота обзора
+cam->SetPerspective(60.0f, 0.1f, 500.0f);             // 3D-режим, fov в градусах
+cam->SetFieldOfView(45.0f);                           // fov в градусах; FieldOfView() - чтение
+cam->zoom = 2.0f;                                     // ortho: > 1 - ближе
+// Ortho видит глубину [z камеры - farClipPlane, z камеры + farClipPlane] -
+// симметрично вокруг себя, nearClipPlane не участвует: 2D-камере НЕ нужен
+// отступ по z (AddComponent<Camera>() на объекте в (0,0,0) видит контент на z=0).
+
+// Render-sort tuple #3 (depthKey) per-camera - camera-relative (Unity-parity):
+cam->transparencySortMode = BaseCamera::TransparencySortMode::Default;
+                                          // Default: Perspective-cam→дистанция от камеры,
+                                          //          Ortho→проекция на взгляд (forward)
+                                          // Perspective / Orthographic / CustomAxis - явно
+cam->transparencySortAxis = { 0, 1 };     // top-down RPG (CustomAxis): высокий Y = передний план
+
+Vec2 world = cam->ScreenToWorld(Input::MousePosition());   // 2D-плоскостная сокращёнка
+Rect bounds = cam->VisibleWorldBounds();
+Math::Frustum f = cam->ViewFrustum();     // пирамида видимости (любая проекция): f.Intersects(bounds)
+cam->frustumCulling = true;               // дефолт: рендереры вне кадра не рисуются (см. Frustum culling)
+
+// Vec3-версии (Unity ScreenToWorldPoint / WorldToScreenPoint) - полный 3D,
+// работают в ortho И perspective; z = ДИСТАНЦИЯ от камеры в мировых единицах
+// вдоль forward:
+Vec3 scr = cam->WorldToScreen(Vec3{worldPos});             // x,y = пиксели (Y-вниз), z = дистанция
+Vec3 wp  = cam->ScreenToWorld(Vec3{mouse.x, mouse.y, 5});  // точка под курсором в 5 ед. от камеры
+// Vec2-перегрузки остаются 2D-сокращёнкой (ortho-плоскость); под perspective
+// бери Vec3-версии. Для picking'а (3D-ray) - cam->RayFromScreen (см. ниже).
+```
+
+`Camera` = `Component + Graphics::BaseCamera` (множественное наследование), весь BaseCamera API доступен напрямую.
+
+### Perspective camera (Phase 1 — 3D-ready)
+
+`BaseCamera` (low-level класс камеры; компонент `Fire2D::Camera` его
+наследует) поддерживает оба projection-режима. Для real-3D / voxel:
+
+```cpp
+auto* cam = Camera::CreatePerspective(*this, 60.0f, 0.1f, 1000.0f);  // fov в градусах
+cam->SetPosition({ 0, 5, 10 }).LookAt({ 0, 0, 0 });
+
+// То же полями (так их и пишут помощники):
+cam->projectionType = BaseCamera::ProjectionType::Perspective;
+cam->fov           = 60.0f * Mathf::Deg2Rad;  // поле - в радианах
+cam->nearClipPlane = 0.1f;                // имена/семантика как в Unity Camera
+cam->farClipPlane  = 1000.0f;
+cam->SetPosition({ 0, 0, 10 });           // поза общая с 2D (у компонента - transform)
+cam->SetRotation(Quat::LookRotation({ 0, 0, -1 }));   // = Identity: вдоль -Z
+
+// Picking (3D ray из камеры через mouse) - perspective-aware:
+BaseCamera::Ray r = cam->RayFromScreen(Input::MousePosition());
+// auto hit = Voxel::Raycast(r.origin, r.direction, maxDist);
+```
+
+`Projection() / ScreenToWorld()` ветвятся по `projectionType`; `View()` - одна
+формула для обоих режимов (базис поворота + позиция: для поворота вокруг Z -
+прежняя 2D-матрица, для 3D - `Mat4::LookAt`). Perspective - `Mat4::Perspective`,
+`InverseViewProjection` через `Mat4::Inverse`. `Quat::LookRotation(forward, up)` -
+поворот "смотреть туда" в соглашении движка (Identity = -Z).
+
+**HARD BREAK (2026-11)**: поля `position` (Vec2), `rotation` (float),
+`position3D`, `forward`, `up` УДАЛЕНЫ - были две позиции и две ориентации для
+2D и 3D. Миграция: `cam->position = p` → `cam->SetPosition(p)`, чтение →
+`Vec2(cam->Position())`; `cam->rotation` → `SetRotation2D/Rotation2D`;
+`position3D/forward/up` → `SetPosition/LookAt/SetRotation`, `Forward()/Up()`.
+Компонент Camera теперь двигается своим transform'ом. Ortho-глубина
+симметрична вокруг камеры (Z-строка проекции `-1/far, 0`). Ошибки - громкие
+(компиляция), не тихие.
+
+**Clip-конвенция backend-driven (не GL-хардкод).** NDC-глубину выбирает
+бэкенд через `RHI::IRenderDevice::ClipSpaceDepthZeroToOne()` (зеркало
+`IsYFlipped()`): GL/GLES → `false` ([-1,1]); будущие D3D/Vulkan/Metal →
+`true` ([0,1]). `BaseCamera::Projection()` прокидывает это в `Mat4::Ortho/
+Perspective(..., bool zeroToOne)`, `RayFromScreen` берёт near-NDC по той же
+конвенции. На GL всё БАЙТ-идентично прежнему - 2-й GPU-бэкенд не требует
+правок камеры или Math-слоя. (`Mat4::Ortho/Perspective` остаются чистыми:
+получают `bool` сверху, про RHI не знают.)
+
+---
+
+## Физика - **Flint**
+
+Физический движок Fire2D носит имя **Flint** (кремень: камень - твёрдые
+тела и тайлы; искры от удар�        W�#<  >ԣ<   ��<  ��#=  ��L= # ќu= * 2>�= 1 Q��= 8 ?�=	 ? vu�=
+ F r��= M �+�= T о> [ d�> b O> i P$#> p #>-> w �S7> ~ :dA> � �oK> � �vU> � �w_> � �ri> � Qhs> � wW}> � ��> � ��> � }~�> � Th�> � mN�> � �0�> � ��>  � ��>! � Ҿ�>" � M��># � J]�>$ � �%�>% J�>& 
+��>' �a�>( ��>) ���>* &p�>+ -��>, 4ͳ�>- ;+M�>. B���>/ IRn�>0 P���>1 WDw�>2 ^^��>3 eg�>4 l�j?5 sk�?6 z��?7 ���?8 �S%
+?9 �LK?: ��m?; �i�?< �q�?= ���?> �1�?? ���?@ ��?A �:�?B ���?C ��� ?D ��"?E �s�$?F ���&?G �o�(?H ���*?I �"�,?J �.?K (]0?L �52?M 
+4?N "��5?O )��7?P 0�j9?Q 7`,;?R >�<?S E�>?T L�S@?U S�B?V Z�C?W a%OE?X h-�F?Y o�H?Z v�J?[ }��K?\ ��6M?] �!�N?^ � <P?_ ���Q?` ��+S?a �z�T?b ��V?c ��jW?d ���X?e ��#Z?f ��w[?g ���\?h �s^?i ��R_?j �6�`?k ���a?l ���b?m �*&d?n �Le?o 	�lf?p ��g?q 4�h?r �i?s %��j?t ,P�k?u 3��l?v :��m?w A�n?x H��o?y O�hp?z V�Fq?{ ]�r?| d��r?} k1�s?~ r}�t? y�@u?� �I�u?� ���v?� ��Ww?� ���w?� �.�x?� �H6y?� ��y?� �VUz?� �A�z?� ��Z{?� ���{?� �oF|?� ���|?� �H}?� �~w}?�  7�}?�  p"~?�  (n~?�  ]�~?�  �~?� $ 5*?� + �[?� 2 �?� 9 x�?� @ x�?� G ��?� N ��?� U .�?� \ ��?� c 9�?� j ��?� q �?� x ��?�  ��?� � .�?� � "c?� � �2?� � n�~?� � Ƚ~?� � �y~?� � �.~?� � ��}?� � �}?� � �'}?� � 9�|?� � X|?� � ��{?� � wn{?� � ��z?� � kz?� � ��y?� � Ny?� ��x?� �x?� �rw?� ��v?�  "v?� '`^u?� .V�t?� 5	�s?� <}s?� C�@r?� J�iq?� Q��p?� XM�o?� _ܿn?� fN�m?� m��l?� t��k?� {7�j?� �u�i?� ���h?� ��g?� �b�f?� ��ze?� �pUd?� �.*c?� ��a?� �A�`?� ���_?� �PC^?� �J�\?� ���[?� �OZZ?� �jY?� ���W?� � ?V?� ���T?�  �fS?� U�Q?� �xP?� ��N?� LuM?� #��K?� *�\J?� 1��H?� 8�/G?� ?��E?� FM�C?� MFB?� T��@?� [��>?� bs/=?� i�s;?� p˲9?� wO�7?� ~#6?� �DT4?� �ˀ2?� ���0?� �1�.?� �(�,?� ��+?� ��)?� ��-'?� �:;%?� ��D#?� ��I!?� ��J?� ��G?� ��@?� �x5?� �{&?� ��?� ���?� ��?� 
+\�?� ��? (}
+?5T?&�'?-��?4��?;&�>By��>Ib.�>P���>	Wh'�>
+^���>e%�>l�o�>s���>z�-�>����>����>�"�>�i�>���>�9�>�� �>�WT�>����>�g��>��ԡ>�f��>���>�Q0�>�G�> +Z�>	 �i�>  ��~>! ��t>" `	k>#% �a>$, �W>%3 	M>&: (�B>'A :�8>(H ��.>)O n�$>*V �>+] Á>  d �\> k �h�= r V�= y <��= � �Q�= � ��= � �= � �|= � �:S=	 � |P*=
+ � �a= � �߰< � �=< � ���: � ��	� � �Ȗ� � ��� � G� � �2F� � �o� � /��� � �i�� � �Ҵ� �6ɽ i�ݽ ��� � � !�F� (ri� /�!� 6��+� =��5�  D,�?�! K��I�" R�S�# Y�]�$ `[�g�% g��q�& n��{�' uIւ�( |�Ǉ�) �ҵ��* �?���+ �򆖾, ��i��- ��H��. �m#��/ �����0 �&̮�1 �ܙ��2 ��b��3 �^'��4 �����5 ���ƾ6 �W˾7 �Mо8 �F�Ծ9 ��Wپ: ���ݾ; 
+��< �&�= ��> �=�? ����@ $<��A +ձ��B 2��C 9�D�D @�u�E GW��F Nh�	�G U���H \��I c86�J j�Q�K q�i�L x�}�M ��N �[��O ����P ���Q �^� �R ���"�S ���$�T �^�&�U ��~(�V �"j*�W � Q,�X �s3.�Y �q0�Z ���1�[ �ܿ3�\ �0�5�] ��[7�^ ��"9�_ ��:�` ��<�a 4[>�b �@�c ϽA�d  �gC�e '�E�f .j�F�g 5+GH�h <��I�i C@mK�j J��L�k Q�~N�l X8�O�m _�zQ�n f��R�o mDaT�p tu�U�q {.2W�r �c�X�s ��Y�t �$B[�u ���\�v �q�]�w ��_�x �^`�y ���a�z ���b�{ ���c�| �e�} �o?f�~ ��Zg� ��ph�� �/�i��  ډj�� 
+ ��k��  %�l��  ��m��  7tn�� & �_o�� - �Dp�� 4 �#q�� ; ��q�� B ��r�� I 2�s�� P |bt�� W �"u�� ^ H�u�� e ��v�� l �<w�� s ��w�� z 5�x�� � Sy�� � �y�� � j?z�� � [�z�� � �F{�� � ��{�� � �4|�� � ͡|�� � �}�� � �h}�� � ��}�� � �~�� � �b~�� � Ǩ~�� � ��~�� � �!�� � ^T�� � ��� � ��� !��� ���� ���� ���� "���� )��� 0���� 7��� >���� E���� LF��� SDj�� Z�:�� a��� h
+�~�� o�~�� vD;~�� }�}�� �u�}�� �P7}�� ���|�� ��i|�� ��{�� ��{�� ��{�� ���z�� �f�y�� ��ey�� ���x�� �31x�� �g�w�� �E�v�� ��2v�� �|u�� ��t�� ���s�� *2s�� 	cbr�� h�q�� =�p�� ��o�� %r�n�� ,��m�� 31m�� :sl�� A�k�� H��i�� O�h�� VS�g�� ]��f�� d	�e�� k��d�� r;Zc�� y*b�� �&�`�� �t�_�� �w^�� ��/]�� �"�[�� ���Z�� ��8Y�� �'�W�� �xV�� �{U�� �q�S�� ��-R�� �(�P�� ��6O�� ��M�� ��*L�� �ƜJ�� ��	I�� �OqG�� ��E�� j1D�� �B�� p�@�� !,?�� (�u=�� /��;�� 6��9�� =�58�� Dhl6�� KJ�4�� R��2�� Y=�0�� `e/�� g8-�� nNS+�� u(j)� |�|'���%���#����!��[������{���
+����z�	�mh�
+�[R���8�����������
+����� ��� KQ� �� ���  k^��' W���. �e�5 V���< �T�C ���J t+�Q 1�۾X O�־_ �BҾf )�;m !�Ⱦ t �)ľ!{ �l��"� ����#� �㵾$� D��%� 4H��&� �s��'� ����(� ���)� ݘ�*� 6���+� ���  � 9#�� � ]3�� � @�� � �v� � ��l� � .�b� � �X� � �N�  ��D�	 ψ:�
+ �t0� q\&� �?� #� *��� 1\��� 8O� ?��ҽ FC��� M�*�� Tￕ� [CQ�� b��Y� i�0� p��� w�꽼 ~�X� ��P� �XM�; �N��< ����< �I�=  �֮?=! �z�h=" ���=# �n)�=$ ����=% ����=& �;W�=' �Y��=( ���>) �^�>* �{�>+ ���>, ��*>- �4>. 
+�/>>/ X=H>0 �ER>1 jH\>2 &�Ef>3 -�<p>4 4.z>5 ;k�>6 Bx��>7 I�>8 Pؐ>9 W_��>: ^ע�>; eY��>< l�]�>= s�4�>> z��>? �Pֲ>@ �+��>A �Re�>B ��%�>C �	��>D �[��>E �}H�>F �Q��>G ����>H ��;�>I ����>J �-l�>K ����>L �0��>M ���>N ����>O �m��>P �Z� ?Q �2�?R �?S �J?T fu	?U ��?V "�?W )��?X 0&�?Y 7�?Z >Q)?[ E*:?\ LG?] SP?^ ZU?_ aV ?` h�R"?a o�K$?b v@&?c }F0(?d �1*?e ��,?f ���-?g ���/?h �ӟ1?i �{u3?j ��F5?k ��7?l ���8?m ���:?n ��[<?o �Z>?p ���??q ��yA?r �3$C?s  ��D?t  �jF?u  H?v  ��I?w ! �-K?x ( �L?y / �@N?z 6 M�O?{ = �>Q?| D n�R?} K �&T?~ R ��U? Y ��V?� ` �ZX?� g 7�Y?� n 1[?� u �\\?� | K�]?� � Y�^?� � �+`?� � Nea?� � $�b?� � .�c?� � c�d?� � �f?� � 1.g?� � �Dh?� � RUi?� � �_j?� � �dk?� � 'cl?� � �[m?� � )Nn?� � �:o?� � � p?� � � q?� ��q?� ��r?� 	|s?� SCt?� [u?� $�u?� +�sv?� 2�!w?� 9��w?� @kx?� G5y?� N��y?� UU)z?� \K�z?� c�2{?� j��{?� q�"|?� xؐ|?� ��|?� ��Y}?� ���}?� ��~?� ��V~?� ��~?� ���~?� �?� ��L?� ��y?� ���?� ���?� �*�?� �(�?� ���?� �{�?� ���?� ���?� ���?� ~�?� ��?� 3�?� <q?�  �B?� '�?� . �~?� 5	�~?� <nG~?� CP�}?� J��}?� Q�F}?� X��|?� _�z|?� fc|?� mf�{?� t�{?� {�z?� ��z?� �/}y?� �!�x?� ��Jx?� ��w?� ���v?� �XOv?� ���u?� ���t?� �=t?� ��Rs?� ��r?� ��q?� ���p?� �_�o?� ��
+o?� �En?� ��)m?�  �/l?� �/k?�  *j?� Ii?� {h?� #��f?� *�e?� 1��d?� 8#�c?� ?�Zb?� F�%a?� M�_?� T��^?� [dd]?� b�\?� i��Z?� p�oY?� w2X?� ~��V?� �FIU?� ��S?� ��iR?� ���P?� �4tO?� ���M?� ��iL?� ���J?� �+JI?� ���G?� �F?� �gtD?� ���B? �"A?�`q?? ׻=? s<? >B:? E~8?" ��6?) 3�4?0 23?	7 �?1?
+> {d/?E ݄-?L Π+?S Z�)?Z ��'?a v�%?h �#?o ��!?v ��?} #�?� R�?� ��?� ��?� "�?� ��?� l�?� sq?� �P?� �,?� �	?� c�?� ��? � lx?!� �B ?"� 3�>#� #��>$� ��>%� ��>&b�>'	�}�>(��>)�J�>*���>+%2�>  ,GT�> 3��> :���> AP.�> H�l�> Oߦ�> Vܱ> ]��> d�8�>	 k�`�>
+ r���> yD��> ���> ��׏> �1�> ����> �&
+�> �7(x> ��5n> �A=d> ��>Z> ��:P> ��1F> �D#<> �2> �Y�'> �O�> �:�> �]�	> ����= ����= ^1�=  ���=! �j�=" � �=# !���=$ ("B`=% /hY7=& 6�k=' =���<( Dr<) KJ��;* Rq��+ Yecy�, `ؘμ- gY=�. n�*9�/ ub�0 |�z��1 ��虽2 ��R��3 �]�½4 ��׽5 ��s�6 �����7 ��
+�8 �k/�9 �SO�: �-k(�; ���2�< ���<�= �֣F�> ��P�? ���Z�@ ���d�A ���n�B �'�x�C yB��D 5��E 5$��F ���G ����H $�ۙ�I +ﻞ�J 2���K 9�o��L @�C��M G���N N>ݶ�O U'���P \Bd��Q cq žR j��ɾS q��ξT x96ӾU �׾V �>ܾW �X�X ����Y �%B�Z ����[ ��P�\ ����] ��F��^ �\ �_ �v��` �~��a ���b �M	�c ��D�d   i�e  ���f  \��g  p��h  ���i # 2��j * ���k 1 f��l 8 
+�m ? � �n F  "�o M z�#�p T ��%�q [ ��'�r b #�)�s i e�+�t p B�-�u w �y/�v ~ �T1�w � �*3�x � ��4�y � ��6�z � q�8�{ � 4V:�| � 2<�} � `�=�~ � ��?� � 5A�� � ��B�� � �D�� � �(F�� � ��G�� � %\I�� � A�J�� � +{L�� � �N�� � @�O�� WQ�� 
+zR�� o�S�� ]YU�� ��V�� &�"X�� -<Y�� 4�Z�� ;^'\�� B�r]�� I��^�� P7�_�� W�3a�� ^�hb�� ew�c�� l��d�� s��e�� zHg�� ��h�� �N*i�� ��5j�� �u;k�� �;l�� ��4m�� ��'n�� �Jo�� ���o�� ���p�� �}�q�� �6�r�� ��[s�� � $t�� ��t�� �ˡu�� �DWv�� �ow�� �G�w�� �Qx�� ��x�� ��y�� z�� "�z�� )�{�� 0ǚ{�� 7z|�� >�|�� E��|�� L�J}�� S��}�� Z��}�� a�J~�� h�~�� o��~�� v0�� }�D�� �&s�� �Қ�� ����� ����� ����� ���� ����� �\��� �.��� �s��� �+��� �W��� ����� �
+x�� ��J�� ���� ��~�� � �~�� nS~�� 	Y~�� İ}�� �U}��  �|�� %�|�� ,�|�� 3��{�� :9-{�� Ad�z�� H%#z�� O~�y�� Vt�x�� ]
+dx�� dD�w�� k&w�� r�kv�� y��u�� ���t�� ��:t�� �ss�� �?�r�� �=�q�� �
+�p�� ��p�� �)0o�� ��Cn�� ��Pm�� ��Wl�� �Yk�� �:Tj�� �XIi�� �|8h��  �!g��  �f��  \�d��  �c��  ��b�� $ �Wa�� + �`�� 2 �^�� 9 ��]�� @ �M\�� G  �Z�� N �Y�� U KX� \ ��V�c �U�j �T�q �R�x �-Q� K�O�� /N�� l�L�� K�	� ��I�
+� ��G�� !XF�� C�D�� [C�� ufA�� ��?�� �>�� ;H<�� ʉ:�� ��8�� ��6�� �15�� �`3�� ܊1�t�/���-�1�+�p*� T(�'�)&�.@5$�5b<"� <\? �!C<>�"J9�#Q�/�$X�"�%_��&f���'m=��(t���){˧�*���+��\	�  �2� ��� �/�� �1� � ����� ��R�� �`�� ��Q� ����	 �18�
+ ���� �ݾ ��eؾ �S�Ӿ �CϾ ��aʾ  Y�ž ���� 1/�� �i�� ş�� ##ѭ� *��� 1�&�� 8	K�� ?Yk�� F���� M=��� T��� [QƆ� bԁ� i2�y�  p��o�! w.�e�" ~��[�# ���Q�$ �-�G�% ���=�& �,�3�' �$�)�( ��x�) �QY�* �
+6�+ �3�, ����- ��oٽ. ��Ž/ �̪��0 �IA��1 ��Ӈ�2 ���f�3 ���=�4 ����5 � ؼ6 
+"��7 :�л8 ��m;9 L_<: &͍�<; -R�	=< 47�2== ;��[=> B�9�=? I"��=@ P��=A Wy�=B ^s��=C eh6�=D lj��=E s�m>F zC�>G �ʲ>H �N�&>I ���0>J �D�:>K �3
+E>L �O>M ��Y>N ��c>O ��m>P �w>Q �px�>R ��k�>S �E[�>T �oG�>U ��/�>V  ��>W 	 k��>X  (Ң>Y  ���>Z  �>[ % �N�>\ , 3�>] 3 ��>^ : ���>_ A �_�>` H ��>a O v��>b V �w�>c ] " �>d d ���>e k �_�>f r ��>g y s��>h � ��>i � 4��>j � S�>k � ��>l � � ?m � �7?n � 4j?o � b�?p � �?q � X�
+?r � ?s � 3?t � zP?u � 'j?v � �?w � !�?x � S�?y � ��?z � ݰ?{ �?| B�!?} E�#?~ �%? !��'?� (�)?� /�h+?� 6}M-?� =�-/?� DD	1?� Ka�2?� R�4?� YҀ6?� `J8?� g�:?� nT�;?� uF�=?� |_???� ���@?� �ԜB?� �DD?� �\�E?� ���G?� ��I?� ���J?� �M<L?� ���M?� �HO?� ��P?� ��>R?� �бS?� ��U?� ��V?� ���W?� �HY?� �ޟZ?� �[?� �>]?� l�^?� ��_?� 	a?� $�7b?� +�gc?� 2��d?� 9�e?� @9�f?� G��g?� N$�h?� U�j?� \3k?� c�l?� j/m?� q�n?� x��n?� �o?� �&�p?� �
+�q?� ��kr?� �?;s?� ��t?� ���t?� �O�u?� ��:v?� ���v?� �Дw?� �S8x?� �|�x?� �Fly?� ���y?� ���z?� �F
+{?� �p�{?� �)�{?� pn|?� ?�|?� �;}?� r�}?�  ��}?� '�>~?� .�~?� 5��~?� </?� C�<?� J:l?� Q�?� X�?� _��?� f��?� mX�?� tQ�?� {��?� ���?� ���?� ���?� ���?� ���?� ��~?� �AR?� �L?� ���~?� �̥~?� �C_~?� �8~?� ���}?� ��d}?� �}?�  �|?� 
+ �/|?�  ��{?�  NA{?�  ��z?� & F9z?� - ��y?� 4 �y?� ; 7}x?� B t�w?� I Y5w?� P �v?� W +�u?� ^  u?� e �Yt?� l >�s?� s p�r?� z k�q?� � 4q?� � �:p?� � HUo?� � �in?� � �wm?� � �l?� � �k?� � .~j?� � @ti? � Wdh?� |Ng?� �2f?� 	e?� ��c?� !�b?� �a?� P`?� Q_?	� ��]?
+ւ\?3[?��Y?݂X?"i"W?)r�U?0QT?7$�R?>�iQ?E?�O?LKmN?S�L?Z�[K?a��I?h	5H?o�F?v��D?}�TC?�ȪA?���??��G>?��<? �6�:?!��9?"��G7?#��{5?$�"�3?%� �1?&�P�/?'�.?(�y;,?)�jT*?*��h(?+�                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                RGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBARGBA# Fire2D - справочник для Claude
+
+Этот файл загружается автоматически в каждый сеанс. Содержит всё необходимое
+для работы без чтения исходников с нуля.
+
+---
+
+## Структура проекта
+
+```
+Fire2D/
+├── fire2dengine/           # движок (библиотека)
+│   ├── include/Fire2D/
+│   │   ├── Audio/          # AudioEngine, AudioVoice, AudioClip, OneShotVoice,
+│   │   │                   # AudioStream (PCM от producer-потока), Resampler,
+│   │   │                   # SoundFont (SF2/SF3), MidiTrack (MIDI),
+│   │   │                   # Spatializer/ (spatial DSP), AudioHandle.
+│   │   │                   # AudioListener/AudioSource-компонент - в Scene/.
+│   │   │                   # Полный spatial: docs/AudioSpatial.md
+│   │   ├── Core/           # Application, AssetManager, Log
+│   │   ├── Graphics/       # BaseCamera, Texture, Shader, Material, Mesh,
+│   │   │                   # Model (импорт .fmesh), Primitives, Sprite,
+│   │   │                   # SpriteBatch, Vertex, VertexLit, VertexLayout,
+│   │   │                   # LightConstants, GraphicsContext
+│   │   │   └── Text/       # Font (Sdf/Bitmap, страницы: свой атлас + атласы спрайтов,
+│   │   │                       # кернинг), FontBinary (.fnt v3)
+│   │   ├── Input/          # Input, Keys, Gamepad (слот), GamepadTypes, GamepadDb,
+│   │   │                   # GamepadDevice (IGamepadDevice), DualSense (триггеры),
+│   │   │                   # Drivers/DualSenseProtocol; действия: InputControl,
+│   │   │                   # InputBinding, InputAction, InputActionMap, InputRebind,
+│   │   │                   # InputPrompts. Бэкенды/HID - src/Input/
+│   │   ├── Math/           # Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, Bounds,
+│   │   │                   # Math.h (Clamp/Lerp/..), Mathf.h (Unity-style)
+│   │   ├── Physics/        # Collider, CircleCollider, BoxCollider,
+│   │   │                   # PhysicsWorld (Raycast/RaycastAll/Overlap)
+│   │   ├── Platform/       # Window
+│   │   ├── Scene/          # Component, SpriteRenderer, MeshRenderer, Camera,
+│   │   │                   # Light, RenderSettings, TextRenderer (текст в мире),
+│   │   │                   # GameObject (Transform+иерархия), Scene
+│   │   ├── Tilemap/        # TileBehavior, Tileset, Tilemap
+│   │   │                   # (chunked, per-tile properties/logic, MoveAABB)
+│   │   ├── UI/             # Canvas, RectTransform, Graphic (base),
+│   │   │                   # Image, Text, SDFTextBatch, VertexSDFText,
+│   │   │                   # EventSystem, PointerHandler, Selectable, Button
+│   │   │   └── Text/       # RichText (parser StyledChar/Line), Utf8,
+│   │   │                       # TextLayout (общая вёрстка UI Text + TextRenderer)
+│   │   └── RHI/            # IRenderDevice, IShader, IBuffer, IPipeline,
+│   │                       # ITexture, RHITypes
+│   └── src/                # реализации
+├── demos/
+│   ├── Triangle/           # треугольник + Material + анимированный tint
+│   ├── TexturedQuad/       # квад + Texture + Material
+│   ├── Sprites/            # 5000 частиц + SpriteBatch
+│   ├── DvdLogo/            # DVD-логотип + bounce
+│   ├── CameraFlight/       # WASD-полёт камеры по 10k спрайтам
+│   ├── SceneDemo/          # Scene-as-entity + Transform-иерархия +
+│   │                       # физика (Collider+Raycast) + AssetManager + смена сцен
+│   ├── AudioDemo/          # beep + SF2 live synth + MIDI playback
+│   ├── TilemapDemo/        # мини-платформер: WASD+Space, Tilemap,
+│   │                       # TileBehavior (шипы/пружины/монеты), slope-горка,
+│   │                       # Physics::SweepCapsule/SweepAABB + TilemapCollider
+│   ├── ShaderDemo/         # HLSL .shader pipeline (sprite + outline + keywords)
+│   ├── PostFxDemo/         # post-fx через PostProcessStack (WAVE/GRAYSCALE/VIGNETTE)
+│   ├── WaterDemo/          # headline post-fx: world-space вода (screen→world через
+│   │                       # u_InvViewProj, волна/absorption/каустика/рефракция)
+│   │                       # + post-fx occluder mask (excludeFromPostFx, M = A/B)
+│   ├── SpriteMaterialDemo/ # SpriteRenderer.material (кастом-материал на спрайте):
+│   │                       # SpriteWave.shader - подводный тинт по world.y + u_Time
+│   ├── UiDemo/             # Canvas/RectTransform/Image - HP-бар, corner icon, центр-logo
+│   │                       # (CanvasScaler автоматом подстраивает разрешение)
+│   ├── InstancingDemo/     # GPU instancing: 4913 кубов в 17x17x17 perspective grid,
+│   │                       # один Graphics::DrawMeshInstanced -> 5 draw calls
+│   ├── ModelDemo/          # 3D-модели glTF/OBJ/FBX (.fmesh) + Light + SimpleLit
+│   ├── FontDemo/           # шрифты: гибридный HUD (цифры+значки из атласа монеток +
+│   │                       # звезда отдельным файлом), bitmap из листа глифов (цифры
+│   │                       # урона, имя над героем), sdf из TTF; 1 - pixel snap, 3 - 640x360
+│   ├── InputDemo/          # геймпады: модель/семейство/связь, кнопки с подписями модели,
+│   │                       # стики, сенсоры, тачпад, hex репорта; LED/вибрация/триггеры
+│   └── ActionsDemo/        # действия: подсказки по устройству, меню паузы с навигацией
+│                           # геймпадом, переназначение с сохранением
+├── tests/
+│   ├── Common/TestHarness.h # CHECK/CHECK_NEAR/Suite (общий, exit-code==failures)
+│   ├── PhysicsTests/       # headless регрессия kinematic-коллизий (271 check)
+│   │                       # exit code = failures; гонять после правок физики
+│   └── EngineTests/        # headless регрессия НЕ-физических подсистем (541 check):
+│                           # math/color/easing, IO-форматы, scene/anim/tween,
+│                           # tilemap, UI-layout/parsers. Гонять после правок этих.
+├── sandbox/src/Main.cpp    # пустая стартовая точка
+└── build/                  # артефакты
+```
+
+---
+
+## Сборка
+
+### Критически важно: PATH
+
+Перед любой сборкой из bash-терминала:
+
+```bash
+export PATH="/c/msys64/ucrt64/bin:$PATH"
+```
+
+**Без этого g++.exe падает молча** (exit 1, stderr пустой) - конфликт DLL с другими MinGW в системе.
+
+### Команды
+
+```bash
+cmake --build build/windows-mingw -- -j$(nproc)             # все таргеты
+cmake --build build/windows-mingw --target DemoSceneDemo -- -j$(nproc)
+```
+
+### Пресеты
+
+- `windows-mingw` (Debug, по умолч.)
+-

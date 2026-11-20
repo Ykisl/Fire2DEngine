@@ -22,8 +22,7 @@
 #include "Fire2D/IO/Fpck/Fpck.h"
 #include "Fire2D/IO/Fres/Fres.h"
 
-#include "lz4hc.h"
-#include "lz4.h"
+#include "Fire2D/IO/Compression/Lz4.h"
 
 #include <algorithm>
 #include <cctype>
@@ -251,22 +250,21 @@ StagedEntry StageEntry(const AssetFile& af, bool forceRaw) {
         return s;
     }
 
-    const int srcSize = static_cast<int>(af.rawData.size());
-    const int bound   = LZ4_compressBound(srcSize);
-    std::vector<uint8_t> tmp(static_cast<std::size_t>(bound));
-    const int compressedSize = LZ4_compress_HC(
-        reinterpret_cast<const char*>(af.rawData.data()),
-        reinterpret_cast<char*>(tmp.data()),
-        srcSize, bound, LZ4HC_CLEVEL_MAX);
+    namespace Lz4 = Fire2D::IO::Compression::Lz4;
+    const std::size_t srcSize = af.rawData.size();
+    std::vector<uint8_t> tmp(Lz4::CompressBound(srcSize));
+    const std::size_t compressedSize = Lz4::CompressBlock(
+        af.rawData.data(), srcSize, tmp.data(), tmp.size(),
+        Fire2D::IO::Compression::CompressionLevel::Max);
 
     const bool worthIt = compressedSize > 0 &&
-                         compressedSize < static_cast<int>(srcSize * 0.95);
+                         static_cast<double>(compressedSize) < static_cast<double>(srcSize) * 0.95;
     if (!worthIt) {
         s.codec    = FpckCodec::Raw;
         s.dataBlob = af.rawData;
     } else {
         s.codec = FpckCodec::Lz4;
-        tmp.resize(static_cast<std::size_t>(compressedSize));
+        tmp.resize(compressedSize);
         s.dataBlob = std::move(tmp);
     }
     return s;

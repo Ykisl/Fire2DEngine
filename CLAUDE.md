@@ -1305,6 +1305,56 @@ Application на старте логирует identity + persistentDataPath. Ap
 
 ---
 
+## Сжатие - IO::Compression (свой LZ4)
+
+LZ4 написан в движке (без сторонних библиотек), API - и для движка, и для игр:
+сейвы, сетевые пакеты, кэши, свои паки и установщики. Форматы стандартные: блоки
+читает любой LZ4-декодер, кадры `.lz4` открывает утилита `lz4`.
+
+```cpp
+#include <Fire2D/IO/Compression/Lz4.h>
+namespace Lz4 = Fire2D::IO::Compression::Lz4;
+using Fire2D::IO::Compression::CompressionLevel;
+
+// Кадр (.lz4): самоописывающий - размер и xxHash32 содержимого внутри.
+std::vector<uint8_t> packed = Lz4::Compress(bytes);                     // Fast по умолчанию
+std::vector<uint8_t> restored;
+std::string error;
+if (!Lz4::Decompress(packed, restored, &error)) FIRE2D_WARN(error);    // обрезано / испорчено / не LZ4
+if (Lz4::IsFrame(fileBytes)) { /* сжатый файл, а не сырой */ }
+
+// Блок (сырой LZ4): размер распакованного хранит вызывающий (как .fpck).
+std::vector<uint8_t> block(Lz4::CompressBound(raw.size()));
+block.resize(Lz4::CompressBlock(raw.data(), raw.size(), block.data(), block.size(),
+                                CompressionLevel::Max));               // 0 - не влезло
+Lz4::DecompressBlock(block.data(), block.size(), out.data(), rawSize); // false - повреждён / не тот размер
+
+uint32_t h = Fire2D::IO::XxHash32::Compute(data, size);                // + Crc32 рядом
+```
+- **Уровни** (`CompressionLevel`, на распаковку не влияют): `Fast` - жадный поиск,
+  сотни МБ/с, ровня LZ4 default (в игре на лету); `High` - цепочки совпадений +
+  ленивый выбор (~+2-3% к LZ4 HC12, ~90 МБ/с); `Max` - глубокие цепочки + lazy2
+  (~+1.5% к HC12, ~15 МБ/с) - офлайн: Fire2DPackc, установщики.
+- **Распаковка** ~3.7 ГБ/с (~70% эталонной библиотеки), строго в границах буферов:
+  испорченный вход - `false`, не падение. Кадр ловит порчу суммами.
+- **Кадр**: пишем независимые блоки по 4 МБ + размер + сумма содержимого (~23 байта
+  накладных); читаем любые стандартные кадры (связанные блоки, суммы блоков, без
+  размера, несколько кадров подряд, пропускаемые кадры), кроме кадров со словарём.
+  Блок - до `kMaxBlockInput` (~2 ГБ).
+- **CMake**: библиотека `Fire2DCompression` (статическая, заголовки без экспорта).
+  Игре с движком ничего делать не надо (`Fire2D::Engine` линкует её PUBLIC);
+  программе без движка (свой упаковщик, установщик) -
+  `target_link_libraries(MyTool PRIVATE Fire2DCompression)`.
+- **Совместимость** держат эталонные образцы (`tests/EngineTests/lz4`: блоки
+  библиотеки LZ4 default/HC12, кадры python-lz4) + EngineTests Compression
+  (правила формата нашего вывода, степень против HC12, порча, `.fpck`).
+- **HARD BREAK (2026-11)**: вшитая библиотека lz4 и цель `Fire2DLz4` удалены. Было
+  `LZ4_compress_HC(src, dst, n, cap, LZ4HC_CLEVEL_MAX)` → `Lz4::CompressBlock(src,
+  n, dst, cap, CompressionLevel::Max)`; `LZ4_decompress_safe` → `Lz4::DecompressBlock`
+  (возвращает bool, размер должен совпасть точно); `Fire2DLz4` → `Fire2DCompression`.
+
+---
+
 ## Asset bundles - .fres / .fpck + Fire2DPackc
 
 Игровые ассеты упаковываются offline в **`.fres`** (Fire2D Resource - точка
@@ -1448,7 +1498,8 @@ auto clip = Assets::LoadAudioClip("fres://Audio/Laser");     // .fsnd
 - `FpckHeader` (32 B) + `FpckEntry[N]` (32 B каждая) + StringPool + DataBlob
 - Per-entry: `nameOffset/nameLen`, `codec` (Raw | Lz4), `crc32` (RAW data),
   `rawSize`, `compressedSize`, `dataOffset`
-- LZ4 (HC level 12) с auto-fallback на Raw если выигрыш < 5%
+- LZ4 - стандартный блок, свой код (`IO::Compression::Lz4`, уровень `Max`) с
+  auto-fallback на Raw если выигрыш < 5%
 
 `.fres` - `Fire2D/IO/Fres/`:
 - `FresHeader` (32 B) + `FresFpckEntry[F]` (40 B) + `FresAssetEntry[N]` (16 B)
@@ -1460,11 +1511,12 @@ auto clip = Assets::LoadAudioClip("fres://Audio/Laser");     // .fsnd
 CRC32 (IEEE 802.3) проверяется на двух уровнях: per-entry RAW data + всего
 `.fpck` blob'а при первом открытии.
 
-### Vendored deps
+### Кодек
 
-`fire2dengine/src/ThirdParty/lz4/` (v1.10.0) - единственный кодек в v1.
-Build без интернета. zstd может добавиться позже как extra FpckCodec value
-(старые .fres продолжат читаться).
+LZ4 - собственный код движка (`IO::Compression`, см. секцию "Сжатие"), сторонней
+библиотеки нет. Формат блоков стандартный: старые `.fres`, упакованные раньше
+библиотекой LZ4, читаются как есть. Другой кодек (zstd и т.п.) добавится новым
+значением FpckCodec - старые `.fres` продолжат читаться.
 
 ### `.ftex` - pre-baked texture формат
 
@@ -4226,6 +4278,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **UI Toggle/Slider/Scrollbar**: `Toggle` (checkbox + checkmark Graphic + onValueChanged), `Slider` (min/max/value + handle + drag через Component::OnUpdate, horizontal/vertical), `Scrollbar` (value/size 0..1 + auto-sized handle thumb, drag-grab-offset). Все базируются на Selectable
 - **UI Layout Groups + ContentSizeFitter**: `HorizontalLayoutGroup`/`VerticalLayoutGroup`/`GridLayoutGroup` (GameObject'ы, раскладывают детей в OnLateUpdate, hash-based dirty tracking). `ILayoutElement` интерфейс (PreferredSize). `ContentSizeFitter` Component сам подсасывает к lifecycle через Component::OnLateUpdate, читает ILayoutElement, пишет в RectTransform.sizeDelta. **LayoutGroup НИЧЕГО НЕ ЗНАЕТ про ContentSizeFitter** - чистая инверсия зависимости
 - **3D-модели + освещение (этап 1 3D)**: тул Fire2DMeshc (glTF/GLB через cgltf, FBX + OBJ через ufbx → `.fmesh`: запечённая иерархия, оси/единицы → Y-up/метры, сабмеши по материалам, нормали, UV top-down, текстуры вшитые/ссылкой, depfile) + `fire2d_add_mesh(es)`/`fire2d_add_assets`; `VertexLit`, `Mesh` сабмеши + `Math::Bounds`, `Assets::LoadMesh/LoadModel` (`Graphics::Model` + `ImportedMaterial`), `MeshRenderer.materials` (sharedMaterials) + `SetModel`/`Bounds`; `Light` (Directional/Point/Spot, 1/d^2 + range, конус) + `Scene::renderSettings` (ambient Trilight/Flat) → UBO `LightConstants` (b3); built-in `SimpleLit` (metallic/smoothness/specular, нормированный Blinn-Phong, ALPHA_TEST, авто-`INSTANCING_ON` в DrawMeshInstanced); инжект GetLight/SampleAmbient/Lighting*/ObjectToWorldNormal/GetWorldSpaceViewDir; `u_CameraPos` стал float3 (layout тот же); `Primitives::LitCube/LitSphere/LitPlane`; manifest `model`. Демо `demos/ModelDemo`
+- **Сжатие - свой LZ4** (`IO::Compression::Lz4`, без сторонних библиотек): блоки и стандартные кадры `.lz4`, уровни Fast/High/Max, распаковка ~3.7 ГБ/с строго в границах буферов, `IO::XxHash32`; `Fire2DCompression` линкуют движок (PUBLIC, для игр), Fire2DPackc и программы без движка; вшитая lz4 удалена
 - **Frustum culling**: `Math::Plane` / `Math::Frustum` (из ViewProjection, обе конвенции глубины), `BaseCamera::ViewFrustum()` + `frustumCulling`, контракт `Renderer::WorldBounds()` → `std::optional<Math::Bounds>` (поза отрисовки; nullopt = не отсекать), отсечение в `Scene::Render` для каждой камеры + `Scene::LastRenderStats()`; точные границы всех встроенных рендереров (общие углы спрайта с батчем, miter-вынос линий, тесселированные фигуры, повёрнутый/курсивный текст); карта индексов объектов вместо O(N²) поиска при сортировке
 
 ### Не реализовано

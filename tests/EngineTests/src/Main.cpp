@@ -36,6 +36,7 @@ int main(int, char**) {
     RunCullingTests();
     RunTilemapTests();
     RunIoTests();
+    RunCompressionTests();
     RunShaderBinaryTests();
     RunAssetCacheTests();
     RunRichTextTests();

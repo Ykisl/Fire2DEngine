@@ -8,6 +8,7 @@ void RunEasingTests();      // Animation::Easing - 16 кривых
 void RunTileShapeTests();   // Tilemap TileShape surface-height/edge-interval math
 void RunMathTests();        // Vec2/3/4, Mat3/4, Quat, Rect, Mathf
 void RunColorTests();       // Color hex/lerp + sRGB<->linear + ColorPipeline
+void RunCompressionTests(); // IO::Compression::Lz4 (эталонные образцы, правила формата, порча, .fpck) + XxHash32
 void RunIoTests();          // Crc32 / Fpck / Fres / FileSystem (Mount/Unmount, DirMount overlay) / Manifest
 void RunShaderBinaryTests();// ParseShaderBinary (.fgs) + VertexLayout reflection
 void RunTextureDecodeTests();// .ftex DecodeFromMemory + PngDecode/FlipPixelsY

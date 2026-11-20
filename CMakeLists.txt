@@ -35,8 +35,8 @@ endif()
 
 option(FIRE2D_BUILD_TOOLS "Build host tools (Fire2DShaderc, ...)" ON)
 
-# Vendored static deps used by Engine и host-tools (lz4 для .fpck compression).
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DLz4.cmake)
+# Сжатие движка (IO::Compression, свой LZ4): Engine + Fire2DPackc + программы без движка.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DCompression.cmake)
 # Аудио-кодеки (QOA + stb_vorbis): .fsnd-декод в Engine и энкод в Fire2DSoundc.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSoundCodec.cmake)
 

@@ -43,10 +43,11 @@ Third-party libraries used in Fire2D (all permissively licensed, bundled in `fir
 - **QOA** (Dominic Szablewski) - "Quite OK Audio" codec for baked `.fsnd` sounds
 - **TinySoundFont** (tsf.h) - SF2 synthesizer
 - **TinyMidiLoader** (tml.h) - MIDI parser
-- **LZ4** - asset compression
 - **cgltf** (Johannes Kuhlmann) - glTF 2.0 reader in the Fire2DMeshc tool
 - **ufbx** (Samuli Raivio) - FBX and OBJ reader in the Fire2DMeshc tool
 - **glslang + SPIRV-Cross** - shader compilation pipeline
+
+The **LZ4** compression format and the **xxHash** checksum (both by Yann Collet) are implemented in Fire2D's own code (`IO::Compression::Lz4`, `IO::XxHash32`) from their public specifications - no third-party code is involved, so a game does not ship a license for them.
 
 Their respective licenses ship in `fire2dengine/external/<lib>/LICENSE` (or `LICENSE.md`) and `fire2dengine/src/ThirdParty/<lib>/LICENSE`; tool-only dependencies keep theirs next to their sources.
 
@@ -59,7 +60,6 @@ A game built on Fire2D links the engine and its runtime dependencies into the ex
 | Fire2D | MIT | `LICENSE` |
 | GLFW | zlib | `fire2dengine/external/glfw/LICENSE.md` |
 | glad | MIT | `fire2dengine/src/ThirdParty/glad/LICENSE` |
-| LZ4 | BSD-2-Clause | `fire2dengine/src/ThirdParty/lz4/LICENSE` |
 | miniaudio | MIT-0 / public domain | `fire2dengine/src/ThirdParty/miniaudio/LICENSE` |
 | stb_image, stb_truetype | MIT / public domain | `fire2dengine/src/ThirdParty/stb/LICENSE` |
 | stb_vorbis | MIT / public domain | `fire2dengine/src/ThirdParty/stb_vorbis/LICENSE` |

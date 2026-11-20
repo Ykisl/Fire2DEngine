@@ -451,9 +451,9 @@ else()
     target_compile_options(Fire2DEngine PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-# Vendored lz4 (см. cmake/Fire2DLz4.cmake) - линкуется и в Engine, и в
-# Fire2DPackc/Manifestc tools.
-target_link_libraries(Fire2DEngine PUBLIC Fire2DLz4)
+# Сжатие движка (IO::Compression, свой LZ4; см. cmake/Fire2DCompression.cmake).
+# PUBLIC: игры зовут IO::Compression::Lz4 напрямую. Та же библиотека - у Fire2DPackc.
+target_link_libraries(Fire2DEngine PUBLIC Fire2DCompression)
 
 # Vendored аудио-кодеки (см. cmake/Fire2DSoundCodec.cmake): QOA + stb_vorbis -
 # декод .fsnd, Vorbis-бэкенд miniaudio, SF3 у TinySoundFont.

@@ -22,7 +22,7 @@ target_include_directories(Fire2DSoundCodec PUBLIC
     $<BUILD_INTERFACE:${_FIRE2D_TP_DIR}/qoa>
     $<BUILD_INTERFACE:${_FIRE2D_TP_DIR}/stb_vorbis>)
 
-# C-код third-party - warnings отключены (как у Fire2DLz4).
+# C-код third-party - warnings отключены (сторонний код).
 if(MSVC)
     target_compile_options(Fire2DSoundCodec PRIVATE /w)
 else()

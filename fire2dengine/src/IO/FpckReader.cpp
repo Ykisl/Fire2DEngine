@@ -4,7 +4,7 @@
 #include "Fire2D/IO/Crc32.h"
 #include "Fire2D/IO/Fpck/Fpck.h"
 
-#include "lz4.h"
+#include "Fire2D/IO/Compression/Lz4.h"
 
 #include <cstring>
 #include <string>
@@ -79,12 +79,7 @@ bool FpckReader::ReadEntry(uint32_t entryIndex, std::vector<uint8_t>& out) const
         }
         case FpckCodec::Lz4: {
             out.resize(e.rawSize);
-            const int decoded = LZ4_decompress_safe(
-                reinterpret_cast<const char*>(src),
-                reinterpret_cast<char*>(out.data()),
-                static_cast<int>(e.compressedSize),
-                static_cast<int>(e.rawSize));
-            if (decoded < 0 || static_cast<uint32_t>(decoded) != e.rawSize) {
+            if (!Compression::Lz4::DecompressBlock(src, e.compressedSize, out.data(), e.rawSize)) {
                 FIRE2D_ERROR(std::string("FpckReader: lz4 decode failed for ") +
                              std::string(EntryName(entryIndex)));
                 return false;

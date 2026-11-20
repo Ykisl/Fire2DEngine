@@ -14,6 +14,7 @@ add_executable(TestEngine
     src/CullingTests.cpp
     src/TilemapTests.cpp
     src/IoTests.cpp
+    src/CompressionTests.cpp
     src/ShaderBinaryTests.cpp
     src/AssetCacheTests.cpp
     src/RichTextTests.cpp
@@ -46,6 +47,10 @@ target_include_directories(TestEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../Common
 )
 target_link_libraries(TestEngine PRIVATE Fire2D::Engine)
+
+# Эталонные образцы LZ4 (библиотека LZ4 + python-lz4) для CompressionTests:
+# наш декодер читает их байт в байт, наш Max сравнивается с HC12.
+target_compile_definitions(TestEngine PRIVATE FIRE2D_TEST_LZ4_DIR="${CMAKE_CURRENT_SOURCE_DIR}/lz4")
 set_target_properties(TestEngine PROPERTIES OUTPUT_NAME "EngineTests")
 
 # Тест-фикстура: шейдер с blend/blendop, кукается реальным Fire2DShaderc и
