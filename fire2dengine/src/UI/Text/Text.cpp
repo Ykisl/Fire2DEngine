@@ -17,8 +17,8 @@ void Text::Render(RectTransform& rt, GraphicContext& ctx) {
     if (!IsEnabled() || !font || text.empty()) return;
     if (font->BaseSize() <= 0.0f) return;
 
-    const bool useSdf = font->Type() == Graphics::FontType::Sdf && ctx.sdfTextBatch;
-    if (!useSdf && !ctx.spriteBatch) return;
+    const bool useSdf = font->Type() == Graphics::FontType::Sdf && ctx.HasText();
+    if (!useSdf && !ctx.HasSprites()) return;
 
     std::vector<UI::StyledLine> lines;
     UI::ParseStyledText(text, color, fontSize, richText, lines);
@@ -32,6 +32,12 @@ void Text::Render(RectTransform& rt, GraphicContext& ctx) {
 
     std::vector<UI::GlyphQuad> quads;
     UI::LayoutText(*font, lines, ls, quads);
+    if (quads.empty()) return;
+
+    // Батч берём один раз на весь текст: медиация сливает другой вид батча
+    // (картинки, стоящие в дереве раньше, ложатся раньше текста).
+    SDFTextBatch*          sdfBatch    = useSdf ? ctx.Text() : nullptr;
+    Graphics::SpriteBatch* spriteBatch = useSdf ? nullptr : ctx.Sprites();
 
     for (const auto& g : quads) {
         const Math::Vec2 center = { g.rect.x + g.rect.width * 0.5f, g.rect.y + g.rect.height * 0.5f };
@@ -47,7 +53,7 @@ void Text::Render(RectTransform& rt, GraphicContext& ctx) {
             q.weight     = g.bold   ? 0.10f : 0.0f;
             // Italic: shear top vertices на ~15° (tan ≈ 0.268).
             q.italicSkew = g.italic ? g.rect.height * 0.268f : 0.0f;
-            ctx.sdfTextBatch->Draw(q);
+            sdfBatch->Draw(q);
         } else {
             Graphics::Sprite sp;
             sp.texture  = font->PageTexture(g.page);
@@ -57,7 +63,7 @@ void Text::Render(RectTransform& rt, GraphicContext& ctx) {
             sp.rotation = Math::Quat::Identity();
             sp.color    = g.color;
             sp.uvRect   = g.uv;
-            ctx.spriteBatch->Draw(sp);
+            spriteBatch->Draw(sp);
         }
     }
 }

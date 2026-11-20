@@ -7,7 +7,7 @@
 namespace Fire2D {
 
 void Image::Render(RectTransform& rt, GraphicContext& ctx) {
-    if (!IsEnabled() || !ctx.spriteBatch) return;
+    if (!IsEnabled() || !ctx.HasSprites()) return;
 
     Graphics::Sprite s;
     s.texture  = texture ? texture : Graphics::Texture::White();
@@ -20,7 +20,7 @@ void Image::Render(RectTransform& rt, GraphicContext& ctx) {
     s.flipX    = flipX;
     s.flipY    = flipY;
     s.perspectiveStrength = perspectiveStrength;
-    ctx.spriteBatch->Draw(s);
+    ctx.Sprites()->Draw(s);
 }
 
 } // namespace Fire2D

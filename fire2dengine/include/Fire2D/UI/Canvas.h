@@ -12,6 +12,8 @@
 
 namespace Fire2D {
 
+class GraphicContext;
+
 // Способ масштабирования UI под текущее разрешение экрана.
 //   ConstantPixelSize - 1 reference px = 1 screen px (плюс scaleFactor).
 //   ScaleWithScreenSize - UI масштабируется относительно referenceResolution.
@@ -109,7 +111,7 @@ private:
     uint32_t                               m_LastScreenW = 0;
     uint32_t                               m_LastScreenH = 0;
 
-    void RenderNode(GameObject* node, struct GraphicContext& ctx);
+    void RenderNode(GameObject* node, GraphicContext& ctx);
 };
 
 // Найти Canvas среди предков gameObject (вверх по иерархии). Возвращает

@@ -6,6 +6,8 @@
 // глифами из атласов спрайтов (через AssetManager: та же текстура, что у
 // спрайтов; гибрид - свой атлас + два атласа в одной строке).
 //
+// UI Canvas: painter-порядок картинок и SDF-текста при смене шрифта.
+//
 // Фикстуры - tests/EngineTests/fonts, кукаются настоящим Fire2DFontc
 // (FIRE2D_TEST_FONT_OUT). MiniMono: клетка 4x5, 'A' 3x5 (".#." "#.#" "###"
 // "#.#" "#.#"), advance 4, kern "AB" -1, baseline 5, строка 6.
@@ -25,6 +27,7 @@
 #include <Fire2D/Scene/SpriteRenderer.h>
 #include <Fire2D/Scene/TextRenderer.h>
 #include <Fire2D/UI/Canvas.h>
+#include <Fire2D/UI/Image.h>
 #include <Fire2D/UI/RectTransform.h>
 #include <Fire2D/UI/Text.h>
 #include <Fire2D/UI/Text/RichText.h>
@@ -624,6 +627,67 @@ void RunWorldSdfText(RHI::IRenderDevice* device, const std::string& dir) {
         }
     }
 }
+
+// UI Canvas: Image и SDF-Text ложатся в порядке обхода дерева. Раньше картинки
+// рисовались одним проходом в конце, а SDF-текст - поверх: картинка ПОСЛЕ текста
+// его не перекрывала, а текст, слитый раньше (смена шрифта = новая текстура =
+// флаш SDF-батча), уходил под картинки, стоящие в дереве ДО него.
+void RunCanvasSdfText(RHI::IRenderDevice* device, const std::string& dir) {
+    Test::Suite s("Text/CanvasSdf");
+    auto fontA = Graphics::Font::FromFile(dir + "/ArialSdf.fnt");
+    auto fontB = Graphics::Font::FromFile(dir + "/ArialSdf.fnt");   // другой объект - своя текстура страницы
+    CHECK(fontA != nullptr && fontB != nullptr);
+    if (!fontA || !fontB) return;
+    CHECK(fontA->PageTexture(0) != fontB->PageTexture(0));
+
+    Rig rig(device);
+    auto* canvas = rig.scene.Instantiate<Canvas>();
+    canvas->uiScaleMode = UiScaleMode::ConstantPixelSize;   // 1 ед. канваса = 1 пиксель
+    // Узел с прямоугольником от центра канваса (Y вверх).
+    auto node = [&](Math::Vec2 offset, Math::Vec2 size) {
+        auto* go = rig.scene.Instantiate<GameObject>();
+        go->SetParent(canvas);
+        auto* rt = go->AddComponent<RectTransform>();
+        rt->anchorMin = rt->anchorMax = { 0.5f, 0.5f };
+        rt->pivot = { 0.5f, 0.5f };
+        rt->sizeDelta = size;
+        rt->anchoredPosition = offset;
+        return go;
+    };
+    auto image = [&](Color c, Math::Vec2 offset, Math::Vec2 size) {
+        auto* img = node(offset, size)->AddComponent<Fire2D::Image>();
+        img->color = c;
+    };
+    auto text = [&](std::shared_ptr<Graphics::Font> f, Math::Vec2 offset) {
+        auto* t = node(offset, { 64.0f, 24.0f })->AddComponent<Text>();
+        t->font = std::move(f);
+        t->text = "-----";
+        t->fontSize = 20.0f;
+        t->alignH = TextAlign::Center;
+        t->alignV = VertAlign::Middle;
+    };
+
+    image(Color{ 0, 0, 1, 1 }, { 0, 0 }, { 64, 64 });        // фон - синий
+    text(fontA, { 0, 16 });                                   // верхняя строка - шрифт A
+    text(fontB, { 0, -16 });                                  // нижняя - шрифт B (смена текстуры)
+    image(Color{ 1, 0, 0, 1 }, { 0, 0 }, { 8, 64 });          // красная полоса поверх обеих строк
+
+    const Image im = rig.Render();
+    CHECK(im.ok);
+    if (!im.ok) return;
+    // Белое = текст (G канал: у синего фона и красной полосы он 0).
+    auto lit = [&](int y0, int y1, int x0, int x1) {
+        for (int y = y0; y < y1; ++y)
+            for (int x = x0; x < x1; ++x)
+                if (im.C(x, y, 1) > 200) return true;
+        return false;
+    };
+    CHECK_MSG(lit(0, 32, 0, 28) || lit(0, 32, 36, 64), "text before a font switch is drawn over the earlier image");
+    CHECK_MSG(lit(32, 64, 0, 28) || lit(32, 64, 36, 64), "text after a font switch is drawn over the earlier image");
+    CHECK_MSG(!lit(0, 64, 28, 36), "image after the text covers it (painter order)");
+    CHECK_MSG(im.C(32, 32, 0) == 255 && im.C(32, 32, 1) == 0, "the later image is drawn");
+    CHECK_MSG(im.C(2, 2, 2) == 255 && im.C(2, 2, 0) == 0, "background stays where there is no text");
+}
 #endif
 
 } // namespace
@@ -640,6 +704,7 @@ void RunTextTests(RHI::IRenderDevice* device) {
 #endif
 #if defined(FIRE2D_TEST_FONT_TTF)
     RunWorldSdfText(device, dir);
+    RunCanvasSdfText(device, dir);
 #endif
 #else
     (void)device;

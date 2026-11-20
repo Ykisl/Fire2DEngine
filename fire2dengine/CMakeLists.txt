@@ -94,6 +94,7 @@ set(FIRE2D_SOURCES
     src/Shading/ShaderAsset.cpp
     src/UI/RectTransform.cpp
     src/UI/Canvas.cpp
+    src/UI/GraphicContext.cpp
     src/UI/Image.cpp
     src/UI/SDFTextBatch.cpp
     src/UI/EventSystem.cpp

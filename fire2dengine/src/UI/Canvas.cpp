@@ -151,17 +151,13 @@ void Canvas::RenderCanvas() {
 
     // Канвас знает только про Graphic-абстракцию: каждый Image/Text/...
     // получает GraphicContext с обоими батчами и сам решает, в какой класть.
-    // Images flush первыми, SDF-текст - поверх.
-    GraphicContext ctx;
-    ctx.spriteBatch  = m_Batch.get();
-    ctx.sdfTextBatch = m_TextBatch.get();
-    ctx.pixelsPerUnit = scale;   // canvas (0,0) = пиксель экрана (0,0)
+    // Контекст медиирует батчи: порядок отрисовки = порядок обхода дерева.
+    GraphicContext ctx(m_Batch.get(), m_TextBatch.get(),
+                       /*pixelsPerUnit=*/scale);   // canvas (0,0) = пиксель экрана (0,0)
 
-    m_Batch->Begin();
-    if (m_TextBatch) m_TextBatch->Begin();
+    ctx.BeginPass();
     for (auto* child : GetChildren()) RenderNode(child, ctx);
-    m_Batch->End();
-    if (m_TextBatch) m_TextBatch->End();
+    ctx.EndPass();
 
     Graphics::SetMainCamera(prevMain);
 }
