@@ -34,6 +34,8 @@ int main(int, char**) {
     RunMathTests();
     RunColorTests();
     RunSceneGraphTests();
+    RunComponentTests();
+    RunManifestTests();
     RunBehaviourTests();
     RunGameObjectActiveTests();
     RunManagerTests();
@@ -73,6 +75,8 @@ int main(int, char**) {
     RunSoundAssetTests();
     RunAudioPlayTests();
     RunMeshTests();
+    RunSkinningTests();
+    RunSpringBoneTests();
     RunAtlasCookTests();
     RunFontCookTests();
     RunGamepadTests();

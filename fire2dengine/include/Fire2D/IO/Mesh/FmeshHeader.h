@@ -29,9 +29,19 @@ struct FmeshHeader {
     uint32_t stringsSize;
     uint32_t dataOffset;      // встроенные картинки (PNG/JPG как есть)
     uint32_t dataSize;
+    // Скиннинг и шейпкеи (v2). Без скелета boneCount == 0 и skinOffset == 0.
+    uint32_t boneCount;
+    uint32_t boneOffset;      // FmeshBone[boneCount], родитель раньше ребёнка
+    uint32_t skinOffset;      // FmeshSkin[vertexCount] (есть, если boneCount > 0)
+    uint32_t blendShapeCount;
+    uint32_t blendShapeOffset;       // FmeshBlendShape[blendShapeCount]
+    uint32_t blendShapeDeltaCount;
+    uint32_t blendShapeDeltaOffset;  // FmeshBlendShapeDelta[blendShapeDeltaCount]
+    uint32_t uv1Offset;       // float[2] x vertexCount - второй UV-канал (Unity uv2,
+                              // TEXCOORD1; top-down), 0 - нет (FmeshFlags::HasUv1)
     uint32_t reserved;
 };
-static_assert(sizeof(FmeshHeader) == 96, "FmeshHeader layout");
+static_assert(sizeof(FmeshHeader) == 128, "FmeshHeader layout");
 
 // Вершина = Graphics::VertexLit (pos + normal + uv + color), побайтно.
 // UV - top-down (v=0 - верх картинки), как во всём движке; рантайм
@@ -90,11 +100,51 @@ struct FmeshTexture {
 };
 static_assert(sizeof(FmeshTexture) == 16, "FmeshTexture layout");
 
+// Кость скелета. Поза покоя - локальная (относительно родителя) TRS;
+// inverseBind переводит вершину из пространства модели в пространство кости в
+// покое: skin = world(текущая поза) * inverseBind, в покое - единичная.
+struct FmeshBone {
+    uint32_t nameOffset;
+    uint32_t nameLength;
+    int32_t  parent;           // -1 - корень; иначе < индекса этой кости
+    float    position[3];
+    float    rotation[4];      // кватернион x y z w
+    float    scale[3];
+    float    inverseBind[16];  // по столбцам (как Math::Mat4)
+};
+static_assert(sizeof(FmeshBone) == 116, "FmeshBone layout");
+
+// Веса вершины: до 4 костей, по убыванию веса, сумма 1. Все нули - вершина
+// не привязана (остаётся в пространстве модели).
+struct FmeshSkin {
+    uint16_t bones[4];
+    float    weights[4];
+};
+static_assert(sizeof(FmeshSkin) == 24, "FmeshSkin layout");
+
+// Шейпкей (blend shape, morph): диапазон смещений в общей таблице.
+struct FmeshBlendShape {
+    uint32_t nameOffset;
+    uint32_t nameLength;
+    uint32_t deltaStart;
+    uint32_t deltaCount;
+};
+static_assert(sizeof(FmeshBlendShape) == 16, "FmeshBlendShape layout");
+
+// Смещение вершины при весе шейпкея 1 (в пространстве модели, в покое).
+struct FmeshBlendShapeDelta {
+    uint32_t vertex;
+    float    position[3];
+    float    normal[3];
+};
+static_assert(sizeof(FmeshBlendShapeDelta) == 28, "FmeshBlendShapeDelta layout");
+
 #pragma pack(pop)
 
 enum class FmeshFlags : uint16_t {
     None     = 0,
     IndexU32 = 1 << 0,   // индексы uint32 (иначе uint16)
+    HasUv1   = 1 << 1,   // есть второй UV-канал (uv1Offset)
 };
 
 } // namespace Fire2D::IO

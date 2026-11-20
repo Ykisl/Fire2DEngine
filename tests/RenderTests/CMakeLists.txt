@@ -1,11 +1,13 @@
 add_executable(TestRender
     src/Main.cpp
     src/LightingTests.cpp
+    src/SkinnedMeshTests.cpp
     src/TextTests.cpp
     src/DebugDrawTests.cpp
     src/CullingTests.cpp
     src/RayTracingTests.cpp
     src/DeviceFeatureTests.cpp
+    src/AsyncManifestTests.cpp
 )
 target_include_directories(TestRender PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -58,6 +60,13 @@ if(TARGET Fire2DMeshc)
             VERBATIM)
         list(APPEND _outs "${_out}/${_name}")
     endforeach()
+    add_custom_command(
+        OUTPUT  "${_out}/Skinned.fmesh"
+        COMMAND $<TARGET_FILE:Fire2DMeshc> --input "${_src}/Skinned.fbx" --output "${_out}/Skinned.fmesh"
+        DEPENDS "${_src}/Skinned.fbx" Fire2DMeshc
+        COMMENT "Fire2DMeshc: Skinned.fmesh (render test fixture)"
+        VERBATIM)
+    list(APPEND _outs "${_out}/Skinned.fmesh")
     add_custom_target(TestRender_Meshes DEPENDS ${_outs})
     add_dependencies(TestRender TestRender_Meshes)
     target_compile_definitions(TestRender PRIVATE FIRE2D_TEST_MESH_OUT="${_out}")

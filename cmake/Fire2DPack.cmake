@@ -24,8 +24,25 @@
 #   1. Регистрируется custom command: Fire2DPackc.exe собирает .fres из
 #      SOURCES в OUTPUT.
 #   2. .fres пересобирается если изменился любой файл в SOURCES (GLOB на
-#      configure-step) ИЛИ любой файл из FIRE2D_PACK_DEPS (явные пути).
+#      configure-step) ИЛИ любой файл из FIRE2D_PACK_DEPS (явные пути) ИЛИ
+#      сам список входов (ассет удалён / добавлен).
 #   3. .fres declared как dependency exe-target'а - собирается перед ним.
+#   4. Удалённый ассет уходит из .fres: выходы, которые конвейер
+#      регистрировал прошлой конфигурацией (FIRE2D_PACK_DEPS), а теперь нет,
+#      стираются из library/ - иначе сканирование папки запаковало бы их.
+
+# Записать строки в файл, только если содержимое другое: время файла меняется
+# ровно при смене списка (вход custom command'а - "список изменился").
+function(_fire2d_write_lines_if_changed _path)
+    list(JOIN ARGN "\n" _content)
+    set(_old "")
+    if(EXISTS "${_path}")
+        file(READ "${_path}" _old)
+    endif()
+    if(NOT _old STREQUAL _content)
+        file(WRITE "${_path}" "${_content}")
+    endif()
+endfunction()
 
 function(fire2d_add_pack)
     set(_opts EXTERNAL)
@@ -120,6 +137,27 @@ function(fire2d_add_pack)
         list(APPEND _cli "--strip-ext" "${_st}")
     endforeach()
 
+    # --- Удалённые ассеты ---
+    # Выход, который прошлая конфигурация регистрировала, а эта нет (исходник
+    # удалён, переименован, pack skip), стирается: library/ пакуется
+    # сканированием папки. Трогаются только файлы из FIRE2D_PACK_DEPS - то,
+    # что создал сам конвейер. До GLOB'а ниже - он не должен их увидеть.
+    get_target_property(_pack_extra_deps ${FP_TARGET} FIRE2D_PACK_DEPS)
+    if(NOT _pack_extra_deps)
+        set(_pack_extra_deps "")
+    endif()
+    set(_state_dir "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/fire2d_pack_${FP_TARGET}")
+    if(EXISTS "${_state_dir}/outputs.txt")
+        file(STRINGS "${_state_dir}/outputs.txt" _previous_outputs)
+        foreach(_old IN LISTS _previous_outputs)
+            if(NOT _old IN_LIST _pack_extra_deps AND EXISTS "${_old}")
+                file(REMOVE "${_old}")
+                message(STATUS "fire2d_add_pack(${FP_TARGET}): removed stale ${_old}")
+            endif()
+        endforeach()
+    endif()
+    _fire2d_write_lines_if_changed("${_state_dir}/outputs.txt" ${_pack_extra_deps})
+
     # --- Файловые зависимости ---
     # 1. GLOB по SOURCES (configure-step) - для static-source файлов
     #    (raw assets/, etc). CMake пересоберёт .fres при их изменении.
@@ -142,15 +180,18 @@ function(fire2d_add_pack)
         endif()
     endforeach()
 
-    get_target_property(_pack_extra_deps ${FP_TARGET} FIRE2D_PACK_DEPS)
-    if(_pack_extra_deps)
-        list(APPEND _deps ${_pack_extra_deps})
-    endif()
+    list(APPEND _deps ${_pack_extra_deps})
+    list(REMOVE_DUPLICATES _deps)
+    list(SORT _deps)
+    # 3. Сам список входов: пропавший вход ninja пересборкой не считает (нечему
+    #    стать новее .fres) - файл списка меняется и становится новее.
+    set(_inputs_file "${_state_dir}/inputs.txt")
+    _fire2d_write_lines_if_changed("${_inputs_file}" ${_deps})
 
     add_custom_command(
         OUTPUT  "${FP_OUTPUT}"
         COMMAND $<TARGET_FILE:Fire2DPackc> ${_cli}
-        DEPENDS Fire2DPackc ${_deps}
+        DEPENDS Fire2DPackc ${_deps} "${_inputs_file}"
         COMMENT "Fire2DPackc → ${FP_OUTPUT}"
         VERBATIM
     )

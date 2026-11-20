@@ -17,6 +17,8 @@ static float s_Dt = 1.0f / 50.0f;
 // Unity default maximumDeltaTime = 1/3 s.
 static float s_MaxDt = 1.0f / 3.0f;
 
+static uint64_t s_FrameCount = 0;
+
 void  SetFixedDeltaTime(float dt) { if (dt > 0.0f) s_FixedDt = dt; }
 float FixedDeltaTime()            { return s_FixedDt; }
 
@@ -28,5 +30,8 @@ float DeltaTime()            { return s_Dt; }
 
 void  SetMaximumDeltaTime(float seconds) { s_MaxDt = seconds > 0.0f ? seconds : 0.0f; }
 float MaximumDeltaTime()                { return s_MaxDt; }
+
+void     SetFrameCount(uint64_t frame) { s_FrameCount = frame; }
+uint64_t FrameCount()                  { return s_FrameCount; }
 
 } // namespace Fire2D::Time

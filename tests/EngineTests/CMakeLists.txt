@@ -44,6 +44,10 @@ add_executable(TestEngine
     src/SoundAssetTests.cpp
     src/AudioPlayTests.cpp
     src/MeshTests.cpp
+    src/SkinningTests.cpp
+    src/SpringBoneTests.cpp
+    src/ComponentTests.cpp
+    src/ManifestTests.cpp
     src/AtlasCookTests.cpp
     src/FontCookTests.cpp
     src/GamepadTests.cpp
@@ -144,10 +148,14 @@ if(TARGET Fire2DMeshc)
     fire2d_add_mesh(TARGET TestEngine ASSET meshes/Hierarchy.gltf      OUTPUT_DIR "${_mesh_out}")
     fire2d_add_mesh(TARGET TestEngine ASSET meshes/Cube.obj            OUTPUT_DIR "${_mesh_out}")
     fire2d_add_mesh(TARGET TestEngine ASSET meshes/ZUpCentimeters.fbx  OUTPUT_DIR "${_mesh_out}")
+    fire2d_add_mesh(TARGET TestEngine ASSET meshes/Skinned.fbx         OUTPUT_DIR "${_mesh_out}")
 
     set(_mesh_variants
         "Cube.obj|Cube_embed.fmesh|--embed-textures"
-        "ZUpCentimeters.fbx|ZUpCentimeters_x2.fmesh|--scale 2")
+        "ZUpCentimeters.fbx|ZUpCentimeters_x2.fmesh|--scale 2"
+        "Skinned.fbx|Skinned_hidden.fmesh|--include Strip --include Hidden"
+        "Skinned.fbx|Skinned_noshape.fmesh|--exclude-shape Smi*"
+        "Skinned.fbx|Skinned_weights.fmesh|--include Strip --include Collar --weights-from Collar=Strip")
     set(_mesh_variant_outs)
     foreach(_v IN LISTS _mesh_variants)
         string(REPLACE "|" ";" _parts "${_v}")
@@ -170,6 +178,21 @@ if(TARGET Fire2DMeshc)
     target_compile_definitions(TestEngine PRIVATE
         FIRE2D_TEST_MESH_SRC="${_mesh_src}"
         FIRE2D_TEST_MESH_OUT="${_mesh_out}")
+endif()
+
+# Манифест: настоящий Fire2DManifestc кукает фикстуру (параметры texture-записей).
+if(TARGET Fire2DManifestc)
+    set(_man_src "${CMAKE_CURRENT_SOURCE_DIR}/manifests/Options.manifest")
+    set(_man_out "${CMAKE_CURRENT_BINARY_DIR}/manifests")
+    add_custom_command(
+        OUTPUT  "${_man_out}/Options.fam"
+        COMMAND $<TARGET_FILE:Fire2DManifestc> --input "${_man_src}" --output "${_man_out}/Options.fam"
+        DEPENDS "${_man_src}" Fire2DManifestc
+        COMMENT "Fire2DManifestc: Options.fam (test fixture)"
+        VERBATIM)
+    add_custom_target(TestEngine_Manifests DEPENDS "${_man_out}/Options.fam")
+    add_dependencies(TestEngine TestEngine_Manifests)
+    target_compile_definitions(TestEngine PRIVATE FIRE2D_TEST_MANIFEST_OUT="${_man_out}")
 endif()
 
 # Шейдеры трассировки лучей RenderTests - фикстуры отражения .frt (RayTracingAssetTests).

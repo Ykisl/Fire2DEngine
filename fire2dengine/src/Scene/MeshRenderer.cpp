@@ -8,6 +8,7 @@
 #include "Fire2D/Math/Mat4.h"
 #include "Fire2D/Math/Quat.h"
 #include "Fire2D/Scene/GameObject.h"
+#include "Fire2D/Scene/SubMeshOrder.h"
 
 namespace Fire2D {
 
@@ -23,8 +24,9 @@ Graphics::Material* MeshRenderer::MaterialFor(uint32_t subMeshIndex) const {
 }
 
 int MeshRenderer::RenderQueue() const {
-    if (const Graphics::Material* m = MaterialFor(0)) return m->RenderQueue();
-    return Renderer::RenderQueue();
+    const uint32_t subMeshes = mesh ? mesh->SubMeshCount() : 1u;
+    const int queue = SubMeshMinRenderQueue(subMeshes, [this](uint32_t i) { return MaterialFor(i); });
+    return queue >= 0 ? queue : Renderer::RenderQueue();
 }
 
 Math::Mat4 MeshRenderer::ModelMatrix(float alpha) const {
@@ -63,8 +65,8 @@ void MeshRenderer::Render(Graphics::RenderContext& ctx) {
     if (subMeshes == 1 && materials.empty() && !material) {
         mesh->Draw();                       // материал, вшитый в сам Mesh
     } else {
-        for (uint32_t i = 0; i < subMeshes; ++i)
-            if (Graphics::Material* m = MaterialFor(i)) mesh->DrawSubMesh(i, *m);
+        SubMeshDrawOrder(subMeshes, [this](uint32_t i) { return MaterialFor(i); }, m_DrawOrder);
+        for (uint32_t i : m_DrawOrder) mesh->DrawSubMesh(i, *MaterialFor(i));
     }
     Graphics::SetModelMatrix(Math::Mat4::Identity());
 }

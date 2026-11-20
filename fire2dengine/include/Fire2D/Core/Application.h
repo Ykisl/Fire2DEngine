@@ -247,6 +247,7 @@ private:
     float  m_FixedAccum = 0.0f;
     bool   m_Running    = true;
     bool   m_Rendering  = false;
+    bool   m_WindowShown = false;   // окно показано после первого кадра (WindowDesc::visible)
 
     // Frame cap state (см. SetTargetFps).
     int    m_TargetFps      = 0;

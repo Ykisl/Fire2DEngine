@@ -1,10 +1,16 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/BlendShape.h"
+#include "Fire2D/Graphics/BlendShapeDelta.h"
+#include "Fire2D/Graphics/BoneWeight.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Graphics/VertexAttributes.h"
+#include "Fire2D/Graphics/VertexLit.h"
 #include "Fire2D/Math/Bounds.h"
+#include "Fire2D/Math/Mat4.h"
+#include "Fire2D/Math/Vec2.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 #include <cstdint>
 #include <memory>
@@ -134,6 +140,38 @@ public:
     const Math::Bounds& GetBounds() const          { return m_Bounds; }
     void                SetBounds(const Math::Bounds& b) { m_Bounds = b; }
 
+    // --- Скиннинг и шейпкеи (Unity Mesh.bindposes / boneWeights / blend shapes)
+    // Есть у скинированного .fmesh; рисует их SkinnedMeshRenderer. Индекс
+    // кости - индекс bindpose (= SkinnedMeshRenderer::bones, Model::skeleton).
+    // bindpose переводит вершину из пространства меша в пространство кости в
+    // позе привязки: skin = (мир кости) * bindpose.
+    bool HasBoneWeights() const { return !m_BoneWeights.empty(); }
+    std::span<const Math::Mat4> GetBindposes()   const { return m_Bindposes; }
+    std::span<const BoneWeight> GetBoneWeights() const { return m_BoneWeights; }
+
+    uint32_t         BlendShapeCount() const { return uint32_t(m_BlendShapes.size()); }
+    std::string_view GetBlendShapeName(uint32_t index) const;
+    int              GetBlendShapeIndex(std::string_view name) const;   // -1 - нет
+    std::span<const BlendShapeDelta> GetBlendShapeDeltas(uint32_t index) const;
+
+    // CPU-копии (Unity Read/Write) - есть у меша со скином или шейпкеями:
+    // вершины покоя ровно как в GPU-буфере (render-space: UV под бэкенд, цвет
+    // в рабочем пространстве), индексы, второй UV-канал (Unity uv2,
+    // TEXCOORD1; top-down, как в файле). Пусто - копий нет.
+    std::span<const VertexLit>  GetRestVertices() const { return m_RestVertices; }
+    std::span<const uint32_t>   GetIndices()      const { return m_Indices; }
+    std::span<const Math::Vec2> GetUV2()          const { return m_UV2; }
+
+    // Заменить индексы и сабмеши (Unity SetTriangles/SetSubMeshes): например
+    // убрать треугольники, которые скрывает одежда. Индексы < VertexCount();
+    // CPU-копия индексов (если была) обновляется. false - пусто/нет устройства.
+    bool SetIndices(std::span<const uint32_t> indices, std::vector<SubMesh> subMeshes);
+
+    // Меш для результата скиннинга: вершины покоя в Dynamic-буфере (их
+    // перезаписывает UpdateVertices), те же индексы, сабмеши, раскладка и
+    // границы. nullptr - нет CPU-копий вершин.
+    std::unique_ptr<Mesh> CreateSkinTarget(std::string_view debugName = {}) const;
+
     // --- Раскладка вершины (для чтения вершин шейдерами трассировки) -------
     const VertexAttributes& GetVertexAttributes() const { return m_VertexAttributes; }
     void SetVertexAttributes(const VertexAttributes& a) { m_VertexAttributes = a; }
@@ -161,6 +199,8 @@ private:
         RHI::BufferAccess access, std::string_view debugName);
 
     void UpdateVerticesRaw(const void* data, size_t bytes, size_t byteOffset);
+    // Скелет-независимые данные скиннинга из .fmesh (MeshSkin.cpp).
+    void LoadSkinData(const IO::FmeshView& view, std::span<const VertexLit> restVertices);
 
     std::unique_ptr<RHI::IBuffer> m_VB;
     std::unique_ptr<RHI::IBuffer> m_IB;
@@ -168,6 +208,13 @@ private:
     std::vector<SubMesh>          m_SubMeshes;
     Math::Bounds                  m_Bounds;
     VertexAttributes              m_VertexAttributes;
+    std::vector<Math::Mat4>       m_Bindposes;
+    std::vector<BoneWeight>       m_BoneWeights;
+    std::vector<BlendShape>       m_BlendShapes;
+    std::vector<BlendShapeDelta>  m_BlendShapeDeltas;
+    std::vector<VertexLit>        m_RestVertices;
+    std::vector<uint32_t>         m_Indices;
+    std::vector<Math::Vec2>       m_UV2;
     uint32_t         m_VertexCount = 0;
     uint32_t         m_IndexCount  = 0;
     RHI::IndexFormat m_IndexFormat = RHI::IndexFormat::UInt16;

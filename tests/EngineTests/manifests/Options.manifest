@@ -1,0 +1,6 @@
+// Фикстура ManifestTests: параметры texture-записей (wrap / mipmaps / filter).
+texture "Tex/Repeat"  wrap=repeat mipmaps=true priority=5 group=gameplay
+texture "Tex/Pixel"   filter=nearest
+texture "Tex/Plain"
+texture "Tex/Back"    wrap=repeat wrap=clamp
+model   "Models/Ship"

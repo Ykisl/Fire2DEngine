@@ -1,8 +1,10 @@
 #include "MeshWriter.h"
+#include "SkinWriter.h"
 
 #include "Fire2D/IO/Mesh/Fmesh.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -15,16 +17,23 @@ namespace Fire2D::Meshc {
 
 namespace {
 
+// Ключ сварки: вершина + второй UV + веса; при шейпкеях ещё исходная точка
+// (разные точки в одном месте двигаются шейпкеями по-разному).
 struct VertexKey {
     IO::FmeshVertex v;
-    bool operator==(const VertexKey& o) const { return std::memcmp(&v, &o.v, sizeof v) == 0; }
+    float    uv1[2];
+    uint16_t bones[4];
+    float    weights[4];
+    uint32_t point;
+    bool operator==(const VertexKey& o) const { return std::memcmp(this, &o, sizeof *this) == 0; }
 };
+static_assert(sizeof(VertexKey) == 84, "VertexKey must have no padding (memcmp/hash)");
 
 struct VertexHash {
     size_t operator()(const VertexKey& k) const {
-        const auto* p = reinterpret_cast<const uint8_t*>(&k.v);
+        const auto* p = reinterpret_cast<const uint8_t*>(&k);
         uint64_t h = 1469598103934665603ull;   // FNV-1a
-        for (size_t i = 0; i < sizeof k.v; ++i) { h ^= p[i]; h *= 1099511628211ull; }
+        for (size_t i = 0; i < sizeof k; ++i) { h ^= p[i]; h *= 1099511628211ull; }
         return size_t(h);
     }
 };
@@ -40,6 +49,17 @@ IO::FmeshVertex ToFmesh(const ImportVertex& s) {
     for (float& f : v.normal)   if (f == 0.0f) f = 0.0f;
     for (float& f : v.uv)       if (f == 0.0f) f = 0.0f;
     return v;
+}
+
+VertexKey MakeKey(const ImportVertex& s, bool keyPoint) {
+    VertexKey k;
+    std::memset(&k, 0, sizeof k);
+    k.v = ToFmesh(s);
+    for (int i = 0; i < 2; ++i) k.uv1[i] = s.uv1[i] == 0.0f ? 0.0f : s.uv1[i];
+    std::memcpy(k.bones,   s.bones,   sizeof k.bones);
+    std::memcpy(k.weights, s.weights, sizeof k.weights);
+    k.point = keyPoint ? s.point : 0;
+    return k;
 }
 
 bool ReadFile(const fs::path& p, std::vector<uint8_t>& out) {
@@ -75,6 +95,37 @@ void Align4(std::vector<uint8_t>& buf) { while (buf.size() % 4) buf.push_back(0)
 
 } // namespace
 
+namespace {
+
+// Путь с регистром, как на диске: на Windows "textures/x.png" находится и в
+// папке Textures, а ключи .fres регистрозависимы. Компонент без совпадения
+// (или ошибка обхода) остаётся как есть.
+fs::path WithDiskCase(const fs::path& p) {
+    std::error_code ec;
+    const fs::path abs = fs::absolute(p, ec).lexically_normal();
+    if (ec) return p;
+    fs::path out = abs.root_path();
+    for (const fs::path& part : abs.relative_path()) {
+        fs::path match = part;
+        const std::string want = part.string();
+        for (fs::directory_iterator it(out.empty() ? fs::path(".") : out, ec), end; !ec && it != end; it.increment(ec)) {
+            const std::string name = it->path().filename().string();
+            if (name.size() == want.size() &&
+                std::equal(name.begin(), name.end(), want.begin(), [](char a, char b) {
+                    return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+                })) {
+                match = it->path().filename();
+                if (name == want) break;   // точное совпадение важнее
+            }
+        }
+        ec.clear();
+        out /= match;
+    }
+    return out;
+}
+
+} // namespace
+
 fs::path ResolveTextureFile(const fs::path& modelDir, const std::vector<std::string>& candidates) {
     std::error_code ec;
     auto exists = [&](const fs::path& p) { return !p.empty() && fs::is_regular_file(p, ec); };
@@ -82,7 +133,7 @@ fs::path ResolveTextureFile(const fs::path& modelDir, const std::vector<std::str
         if (c.empty()) continue;
         fs::path p = fs::path(c);
         if (p.is_relative()) p = modelDir / p;
-        if (exists(p)) return p;
+        if (exists(p)) return WithDiskCase(p);
     }
     // Экспортёры часто пишут абсолютный путь с машины художника - ищем по
     // имени файла рядом с моделью.
@@ -93,7 +144,7 @@ fs::path ResolveTextureFile(const fs::path& modelDir, const std::vector<std::str
         const fs::path name = fs::path(s).filename();
         for (const fs::path& dir : { modelDir, modelDir / "textures", modelDir / "Textures",
                                      modelDir / ".." / "textures", modelDir / ".." / "Textures" }) {
-            if (exists(dir / name)) return dir / name;
+            if (exists(dir / name)) return WithDiskCase(dir / name);
         }
     }
     return {};
@@ -106,7 +157,9 @@ bool BuildFmesh(const ImportScene& scene, const fs::path& modelFile,
     std::vector<uint32_t>        indices;
     std::vector<IO::FmeshSubMesh> subMeshes;
     std::vector<int>             usedMaterials;      // fmesh-индекс → индекс в scene
+    std::vector<const ImportVertex*> sources;        // вершина → исходная (для скина)
     std::unordered_map<VertexKey, uint32_t, VertexHash> weld;
+    const bool keyPoint = !scene.blendShapes.empty();
 
     for (size_t m = 0; m < scene.materials.size(); ++m) {
         const auto& tris = scene.triangles[m];
@@ -115,9 +168,9 @@ bool BuildFmesh(const ImportScene& scene, const fs::path& modelFile,
         sm.indexStart    = uint32_t(indices.size());
         sm.materialIndex = uint32_t(usedMaterials.size());
         for (const ImportVertex& iv : tris) {
-            const VertexKey key{ ToFmesh(iv) };
+            const VertexKey key = MakeKey(iv, keyPoint);
             auto [it, inserted] = weld.try_emplace(key, uint32_t(vertices.size()));
-            if (inserted) vertices.push_back(key.v);
+            if (inserted) { vertices.push_back(key.v); sources.push_back(&iv); }
             indices.push_back(it->second);
         }
         sm.indexCount = uint32_t(indices.size()) - sm.indexStart;
@@ -193,6 +246,9 @@ bool BuildFmesh(const ImportScene& scene, const fs::path& modelFile,
         materials.push_back(fm);
     }
 
+    SkinSections skin;
+    BuildSkinSections(scene, sources, strings, skin);
+
     // --- Границы -------------------------------------------------------------
     float bmin[3] = { std::numeric_limits<float>::max(), std::numeric_limits<float>::max(),
                       std::numeric_limits<float>::max() };
@@ -209,7 +265,8 @@ bool BuildFmesh(const ImportScene& scene, const fs::path& modelFile,
     IO::FmeshHeader h{};
     std::memcpy(h.magic, IO::kFmeshBinaryMagic, 4);
     h.version       = IO::kFmeshBinaryVersion;
-    h.flags         = u32 ? uint16_t(IO::FmeshFlags::IndexU32) : 0;
+    h.flags         = uint16_t((u32 ? uint16_t(IO::FmeshFlags::IndexU32) : 0) |
+                               (skin.uv1.empty() ? 0 : uint16_t(IO::FmeshFlags::HasUv1)));
     h.vertexCount   = uint32_t(vertices.size());
     h.vertexStride  = sizeof(IO::FmeshVertex);
     h.indexCount    = uint32_t(indices.size());
@@ -242,12 +299,38 @@ bool BuildFmesh(const ImportScene& scene, const fs::path& modelFile,
     h.dataOffset = uint32_t(out.size());
     h.dataSize   = uint32_t(data.size());
     out.insert(out.end(), data.begin(), data.end());
+    Align4(out);
+    if (!skin.bones.empty()) {
+        h.boneCount  = uint32_t(skin.bones.size());
+        h.boneOffset = uint32_t(out.size());
+        Append(out, skin.bones.data(), skin.bones.size());
+        h.skinOffset = uint32_t(out.size());
+        Append(out, skin.skin.data(), skin.skin.size());
+    }
+    if (!skin.blendShapes.empty()) {
+        h.blendShapeCount  = uint32_t(skin.blendShapes.size());
+        h.blendShapeOffset = uint32_t(out.size());
+        Append(out, skin.blendShapes.data(), skin.blendShapes.size());
+    }
+    if (!skin.deltas.empty()) {
+        h.blendShapeDeltaCount  = uint32_t(skin.deltas.size());
+        h.blendShapeDeltaOffset = uint32_t(out.size());
+        Append(out, skin.deltas.data(), skin.deltas.size());
+    }
+    if (!skin.uv1.empty()) {
+        h.uv1Offset = uint32_t(out.size());
+        Append(out, skin.uv1.data(), skin.uv1.size());
+    }
     std::memcpy(out.data(), &h, sizeof h);
 
     stats.vertices  = h.vertexCount;
     stats.indices   = h.indexCount;
     stats.subMeshes = h.subMeshCount;
     stats.materials = h.materialCount;
+    stats.bones            = h.boneCount;
+    stats.blendShapes      = h.blendShapeCount;
+    stats.blendShapeDeltas = h.blendShapeDeltaCount;
+    stats.hasUv1           = !skin.uv1.empty();
     std::memcpy(stats.boundsMin, bmin, sizeof bmin);
     std::memcpy(stats.boundsMax, bmax, sizeof bmax);
 

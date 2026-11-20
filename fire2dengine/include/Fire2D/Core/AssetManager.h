@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -168,6 +169,9 @@ public:
     // через LoadTexture по пути относительно модели ("fres://Models/Ship" +
     // "Tex/hull.png" -> "fres://Models/Tex/hull", затем ".../hull.png").
     std::shared_ptr<Graphics::Model> LoadModel(const std::string& path);
+    // То же из уже прочитанных байтов .fmesh (async preload: чтение и распаковка
+    // - на worker'е); кэш - под path.
+    std::shared_ptr<Graphics::Model> LoadModel(const std::string& path, std::span<const uint8_t> bytes);
 
     // JSON-ассет (.json в .fres - упакован как есть, или файл на диске). Разбор
     // JSONC (комментарии, висячие запятые) - конфиги пишут руками. Кэш по path:
@@ -321,7 +325,8 @@ FIRE2D_EXPORT bool Unmount(IO::IMount* mount);
 
 // --- Manifest preload -------------------------------------------------------
 // Загружает все ассеты из .manifest blob'а в AssetManager-кэш. Удобный
-// shortcut вокруг IO::ManifestLoader для типичного case "preload everything".
+// shortcut вокруг IO::AssetManifest::Load + Preload (список в коде - сам
+// AssetManifest::Preload или IO::AsyncManifestLoader).
 // uri - путь к manifest blob'у (например "fres://main_scene").
 // groupFilter - пустой = все entries; иначе только указанная группа.
 // Возвращает кол-во успешно загруженных ассетов; 0 = либо манифест не

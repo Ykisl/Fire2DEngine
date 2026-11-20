@@ -13,6 +13,9 @@ namespace Fire2D {
 // (центр без затухания). Первый созданный listener активируется автоматически.
 class FIRE2D_EXPORT AudioListener : public Behaviour {
 public:
+    // Один на объект (Unity [DisallowMultipleComponent]).
+    using DisallowMultipleComponent = AudioListener;
+
     // Сделать этот listener активным (Unity-parity с Camera::MakeMain).
     void MakeActive();
     bool IsActive() const;

@@ -9,7 +9,7 @@
 #include "Fire2D/Graphics/SpriteAtlas.h"
 #include "Fire2D/Graphics/Text/Font.h"
 #include "Fire2D/Graphics/Texture.h"
-#include "Fire2D/IO/ManifestLoader.h"
+#include "Fire2D/IO/AssetManifest.h"
 #include "Fire2D/Shading/ShaderAsset.h"
 
 #include <algorithm>
@@ -31,11 +31,24 @@ bool AsyncManifestLoader::Begin(const std::string& manifestUri,
                                   std::string_view  groupFilter,
                                   ProgressCallback  onProgress)
 {
+    AssetManifest m;
+    if (!m.Load(manifestUri)) {
+        FIRE2D_ERROR(std::string("AsyncManifestLoader::Begin: cannot load ") + manifestUri);
+        return false;
+    }
+    return Begin(m, groupFilter, std::move(onProgress));
+}
+
+bool AsyncManifestLoader::Begin(const AssetManifest& manifest,
+                                  std::string_view     groupFilter,
+                                  ProgressCallback     onProgress)
+{
     m_Callback  = std::move(onProgress);
     m_Total     = 0;
     m_Loaded    = 0;
     m_Failed    = 0;
     m_Processed = 0;
+    m_DeferredModels.clear();
     m_State->cancelled = false;
     m_State->submitted = 0;
     m_State->workerDone = 0;
@@ -45,27 +58,15 @@ bool AsyncManifestLoader::Begin(const std::string& manifestUri,
         std::swap(m_State->queue, empty);
     }
 
-    ManifestLoader m;
-    if (!m.Load(manifestUri)) {
-        FIRE2D_ERROR(std::string("AsyncManifestLoader::Begin: cannot load ") + manifestUri);
-        return false;
-    }
-
     // Собираем relevant entries - фильтр по group, сорт по priority desc.
-    struct PendingEntry {
-        ManifestAssetType type;
-        std::string       path;
-        float             fontPixelSize;
-        uint16_t          priority;
-    };
-    std::vector<PendingEntry> pending;
-    pending.reserve(m.EntryCount());
-    for (const auto& e : m.Entries()) {
+    std::vector<AssetManifest::Entry> pending;
+    pending.reserve(manifest.EntryCount());
+    for (const auto& e : manifest.Entries()) {
         if (!groupFilter.empty() && e.group != groupFilter) continue;
-        pending.push_back({ e.type, std::string(e.path), e.fontPixelSize, e.priority });
+        pending.push_back(e);
     }
     std::stable_sort(pending.begin(), pending.end(),
-        [](const PendingEntry& a, const PendingEntry& b) { return a.priority > b.priority; });
+        [](const AssetManifest::Entry& a, const AssetManifest::Entry& b) { return a.priority > b.priority; });
 
     m_Total = static_cast<uint32_t>(pending.size());
 
@@ -85,13 +86,15 @@ bool AsyncManifestLoader::Begin(const std::string& manifestUri,
             item.type          = e.type;
             item.path          = std::move(e.path);
             item.fontPixelSize = e.fontPixelSize;
+            item.textureOptions = e.textureOptions;
 
             const bool gotBytes = AssetManager::ReadAssetBytes(item.path, item.rawBytes);
             if (gotBytes) {
                 if (e.type == ManifestAssetType::Texture) {
                     item.textureDecoded = Graphics::Texture::DecodeFromMemory(
                         item.rawBytes.data(), item.rawBytes.size(),
-                        Graphics::TextureOptions{});
+                        e.textureOptions);
+                    item.rawBytes = {};
                     item.decodeOk = item.textureDecoded.ok;
                 } else if (e.type == ManifestAssetType::Audio) {
                     item.clip = AudioClip::FromBytes(std::move(item.rawBytes), sampleRate);
@@ -126,10 +129,25 @@ void AsyncManifestLoader::Tick(uint32_t maxItems) {
             m_State->queue.pop();
         }
 
+        // Модель - последней: её внешние текстуры (отдельные записи) должны
+        // успеть попасть в кэш, иначе LoadModel грузил бы их сам на main.
+        if (item.type == ManifestAssetType::Model) {
+            m_DeferredModels.push_back(std::move(item));
+            continue;
+        }
         ProcessItem(item);
         ++m_Processed;
         ++processed;
 
+        if (m_Callback) m_Callback(ProgressFraction(), item.path);
+    }
+    // Остальное установлено - модели, по одной за Tick (их буферы тяжёлые).
+    if (processed < maxItems && !m_DeferredModels.empty()
+        && m_Processed + m_DeferredModels.size() == m_Total) {
+        LoadedItem item = std::move(m_DeferredModels.front());
+        m_DeferredModels.erase(m_DeferredModels.begin());
+        ProcessItem(item);
+        ++m_Processed;
         if (m_Callback) m_Callback(ProgressFraction(), item.path);
     }
 }
@@ -152,9 +170,10 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
     switch (item.type) {
         case ManifestAssetType::Texture: {
             auto tex = Graphics::Texture::CreateFromDecoded(
-                item.textureDecoded, Graphics::TextureOptions{});
+                item.textureDecoded, item.textureOptions);
             if (tex) {
                 mgr->CacheTexture(item.path, tex);
+                Hold(tex);
                 ok = true;
             }
             break;
@@ -169,6 +188,7 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
             if (font) {
                 const std::string key = item.path + "@" + std::to_string((int)pixelSize);
                 mgr->CacheFont(key, font);
+                Hold(font);
                 ok = true;
             }
             break;
@@ -176,6 +196,7 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
         case ManifestAssetType::Audio:
             // Распакован на worker'е - здесь только в кэш.
             mgr->CacheAudioClip(item.path, item.clip);
+            Hold(item.clip);
             ok = true;
             break;
         case ManifestAssetType::Shader: {
@@ -183,7 +204,7 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
                                                       item.rawBytes.size());
             if (asset) {
                 auto shader = Graphics::Shader::FromBinary(*asset, RHI::VertexLayout{});
-                if (shader) { mgr->CacheShader(item.path, shader); ok = true; }
+                if (shader) { mgr->CacheShader(item.path, shader); Hold(shader); ok = true; }
             }
             break;
         }
@@ -198,7 +219,7 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
             // кэш если atlas-texture entry уже preload'нут отдельно.
             auto atlas = Graphics::SpriteAtlas::FromMemory(
                 item.rawBytes.data(), item.rawBytes.size());
-            if (atlas) { mgr->CacheSpriteAtlas(item.path, atlas); ok = true; }
+            if (atlas) { mgr->CacheSpriteAtlas(item.path, atlas); Hold(atlas); ok = true; }
             break;
         }
         case ManifestAssetType::Sprite:
@@ -207,12 +228,14 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
             // делаем main-thread LoadSprite. Bytes уже прогреты воркером.
             ok = mgr->LoadSprite(item.path) != nullptr;
             break;
-        case ManifestAssetType::Model:
-            // Буферы меша, материалы и встроенные текстуры создаются на main
-            // (GL); bytes уже прогреты воркером. Внешние текстуры модели
-            // ускоряются своими texture-entries манифеста (кэш по пути).
-            ok = static_cast<bool>(mgr->LoadModel(item.path));
+        case ManifestAssetType::Model: {
+            // Байты прочитаны и распакованы worker'ом; на main - разбор, буферы
+            // меша, материалы. Внешние текстуры - из кэша (свои записи манифеста).
+            auto model = mgr->LoadModel(item.path, item.rawBytes);
+            Hold(model);
+            ok = static_cast<bool>(model);
             break;
+        }
         default:
             FIRE2D_WARN(std::string("AsyncManifestLoader: unknown type for ") + item.path);
             break;

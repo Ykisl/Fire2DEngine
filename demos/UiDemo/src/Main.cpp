@@ -680,43 +680,43 @@ public:
 // =============================================================================
 // LoadingScene - async preload c визуальным progress bar'ом.
 //
-// 1. Создаёт минимальный UI (Canvas + 2 rect'а - bar bg/fill).
-// 2. Создаёт AsyncManifestLoader, Begin'ит preload "fres://main".
+// 1. Game::OnInit Begin'ит preload "fres://main" - loader живёт в
+//    приложении: загруженное он держит, а сцена загрузки уничтожается ДО
+//    OnLoad следующей сцены (иначе ассеты протухли бы в слабом кэше).
+// 2. Минимальный UI (Canvas + 2 rect'а - bar bg/fill).
 // 3. Driver-GameObject в OnUpdate тикает loader, обновляет fill ширину.
 // 4. Когда loader done → application->LoadScene(make_unique<UiScene>()).
 // =============================================================================
 
 class LoadingDriver : public GameObject {
 public:
-    LoadingDriver(RectTransform* fillRt, float fullWidth)
-        : m_FillRt(fillRt), m_FullWidth(fullWidth)
-    {
-        m_Loader = std::make_unique<IO::AsyncManifestLoader>();
-        m_Loader->Begin("fres://main", {}, {});
-    }
+    LoadingDriver(IO::AsyncManifestLoader& loader, RectTransform* fillRt, float fullWidth)
+        : m_Loader(loader), m_FillRt(fillRt), m_FullWidth(fullWidth) {}
 
     void OnUpdate(float /*dt*/) override {
-        if (!m_Loader) return;
-        m_Loader->Tick();
-        const float p = m_Loader->ProgressFraction();
+        if (m_Switched) return;
+        m_Loader.Tick();
+        const float p = m_Loader.ProgressFraction();
         if (m_FillRt) m_FillRt->sizeDelta.x = m_FullWidth * p;
 
-        if (m_Loader->IsDone()) {
-            // Pre-load завершён - переключаемся на главную сцену.
-            // LoadScene applies в конце кадра; loader будет уничтожен вместе со сценой.
+        if (m_Loader.IsDone()) {
+            // Pre-load завершён - переключаемся на главную сцену (в конце кадра).
             GetScene()->GetApplication()->LoadScene(std::make_unique<UiScene>());
-            m_Loader.reset();
+            m_Switched = true;
         }
     }
 
 private:
-    std::unique_ptr<IO::AsyncManifestLoader> m_Loader;
+    IO::AsyncManifestLoader& m_Loader;
     RectTransform* m_FillRt;
     float          m_FullWidth;
+    bool           m_Switched = false;
 };
 
 class LoadingScene : public Scene {
 public:
+    explicit LoadingScene(IO::AsyncManifestLoader& loader) : m_Loader(loader) {}
+
     void OnLoad() override {
         auto* cam = Camera::CreateOrthographic(*this, 2.0f);
         cam->backgroundColor = { 0.03f, 0.03f, 0.05f, 1.0f };
@@ -760,8 +760,11 @@ public:
         }
 
         // Driver - GameObject, Tick'ает loader каждый кадр.
-        Instantiate<LoadingDriver>(fillRt, kBarW);
+        Instantiate<LoadingDriver>(m_Loader, fillRt, kBarW);
     }
+
+private:
+    IO::AsyncManifestLoader& m_Loader;
 };
 
 class Game : public Application {
@@ -789,8 +792,12 @@ public:
         // Стартуем с loading-сцены: показывает progress bar пока
         // AsyncManifestLoader грузит ассеты worker'ами + GL upload'ом на main.
         // Когда preload done - LoadingScene сама переключится на UiScene.
-        LoadScene(std::make_unique<LoadingScene>());
+        m_Preload.Begin("fres://main", {}, {});
+        LoadScene(std::make_unique<LoadingScene>(m_Preload));
     }
+
+private:
+    IO::AsyncManifestLoader m_Preload;   // держит загруженное до UiScene
 };
 
 int main(int, char**) { Game{}.Run(); return 0; }

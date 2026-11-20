@@ -21,7 +21,8 @@ Fire2D/
 │   │   ├── Graphics/       # BaseCamera, Texture, Shader, Material, Mesh,
 │   │   │                   # Model (импорт .fmesh), Primitives, Sprite,
 │   │   │                   # SpriteBatch, Vertex, VertexLit, VertexLayout,
-│   │   │                   # LightConstants, GraphicsContext
+│   │   │                   # LightConstants, GraphicsContext, Skeleton,
+│   │   │                   # Skinning (CPU LBS), BoneWeight, BlendShape
 │   │   │   └── Text/       # Font (Sdf/Bitmap, страницы: свой атлас + атласы спрайтов,
 │   │   │                       # кернинг), FontBinary (.fnt v3)
 │   │   ├── Input/          # Input, Keys, Gamepad (слот), GamepadTypes, GamepadDb,
@@ -37,6 +38,7 @@ Fire2D/
 │   │   ├── Platform/       # Window, PlatformPaths, FileDialog, SystemPreferences (язык и тема ОС)
 │   │   ├── Scene/          # Component, SpriteRenderer, MeshRenderer, Camera,
 │   │   │                   # Light, RenderSettings, TextRenderer (текст в мире),
+│   │   │                   # SkinnedMeshRenderer (кости-объекты, шейпкеи),
 │   │   │                   # GameObject (Transform+иерархия), Scene
 │   │   ├── Tilemap/        # TileBehavior, Tileset, Tilemap
 │   │   │                   # (chunked, per-tile properties/logic, MoveAABB)
@@ -252,8 +254,10 @@ struct WindowDesc {
     bool        vsync       = true;
     bool        resizable   = true;
     int         monitor     = 0;       // -1 = primary
-    bool        visible     = true;    // false = скрытое окно без фокуса (тулы, тесты,
-                                       // захват кадров через readback)
+    bool        visible     = true;    // окно всегда создаётся скрытым: true - Application
+                                       // показывает его после первого кадра (без белого
+                                       // окна на время OnInit/загрузки), false - не
+                                       // показывается вовсе (тулы, тесты, readback)
 };
 ```
 
@@ -269,6 +273,13 @@ w.SetTitle("New title");
 
 `Window::IsFullscreen()` / `IsVSync()` - текущее состояние. `IsFocused()` /
 `IsMinimized()` - фокус ввода и свёрнутость (пауза игры в фоне).
+
+**Окно появляется с готовым кадром**: создаётся скрытым и оконным, `Application`
+показывает его (`Window::Show()`) после первого нарисованного кадра и тут же выводит
+кадр ещё раз (Present в скрытое окно на части драйверов на экран не попадает).
+Fullscreen (из `WindowDesc` или `SetFullscreen` до показа) включается в `Show()` -
+окно на мониторе GLFW показывал бы сразу. Долгий `OnInit` = позже появившееся окно,
+а не белое: тяжёлую загрузку - в экран загрузки (async preload ниже). `IsVisible()`.
 
 ### Жизненный цикл Application
 
@@ -333,6 +344,11 @@ Time::SetMaximumDeltaTime(0.1f);   // default 1/3 s; 0 = без предела
 всплеск звука у игр, которые пишут звук из fixed-step'а). `Time::DeltaTime()` в
 `OnUpdate` остаётся измеренным dt. Часы кадров стартуют ПОСЛЕ `OnInit` - время
 загрузки не попадает в dt первого кадра.
+
+**Номер кадра** (Unity `Time.frameCount`): `Time::FrameCount()` - `Application::Frame`
+увеличивает его в начале кадра (до первого - 0). Для работы "раз за кадр" из
+нескольких мест (скиннинг меша, который рисуют несколько камер и трассировка).
+Свой цикл без Application (тулы, тесты) двигает его сам: `Time::SetFrameCount(n + 1)`.
 
 ### Фиксированное внутреннее разрешение (pixel-art / ретро)
 
@@ -447,9 +463,10 @@ std::string name;
 Transform   transform;     // local + world API (см. ниже)
 // sortingLayer/sortingOrder теперь на Renderer (Unity-parity), НЕ на GameObject.
 
-// Компоненты (один T на объект)
-T*  AddComponent<T>(args...)
-T*  GetComponent<T>()
+// Компоненты - сколько угодно одного типа (как в Unity), порядок добавления
+T*  AddComponent<T>(args...)       // nullptr + ошибка в лог - если T запрещён вторым (см. ниже)
+T*  GetComponent<T>()              // первый по порядку, с наследниками (dynamic_cast)
+std::vector<T*> GetComponents<T>() // все
 
 // Иерархия
 void SetParent(GameObject* parent)          // nullptr = корневой
@@ -461,6 +478,27 @@ void   Destroy()                            // каскадно - + все де�
 bool   IsAlive() const
 Scene* GetScene() const
 ```
+
+**Несколько компонентов одного типа** (Unity): два `AudioSource`, несколько
+коллайдеров, две цепи `SpringBone` на одной кости. Порядок - порядок добавления
+(`GetComponent` / `ForEachComponent` / порядок `OnUpdate` - детерминированы); добавить
+соседа из `OnStart` / колбэка во время обхода безопасно; уничтожение - в обратном
+порядке. Тип, которому второй экземпляр не имеет смысла, объявляет (аналог Unity
+`[DisallowMultipleComponent]`, наследуется):
+```cpp
+class Body2D : public Component {
+public:
+    using DisallowMultipleComponent = Body2D;   // ни Body2D, ни наследник не встанет вторым
+```
+`AddComponent` такого типа к объекту, где уже есть он или его наследник, - `nullptr` +
+ошибка в лог ("AddComponent<KinematicBody2D>: 'Player' already has Rigidbody2D -
+Body2D and its subclasses are one per object"). В движке - один на объект: `Body2D`
+(`Rigidbody2D` и `KinematicBody2D` - и друг с другом), `Camera`, `AudioListener`,
+`Light`, `Animator`, `SpriteAnimator`, `RectTransform`, `ContentSizeFitter`,
+`TilemapCollider`, `Selectable` (`Button` / `Toggle` / `Slider` / `Scrollbar`).
+Рендереры, коллайдеры, `AudioSource`, `SpringBone(Collider)`, `Graphic` (`Image` + `Text`
+на одном объекте) - без ограничения. **HARD BREAK (2026-11)**: второй `AddComponent<T>`
+того же типа раньше молча заменял первый (уничтожал его) - теперь добавляет второй.
 
 **Порядок рендера (Unity-parity tuple)** — Scene::Render собирает все `Renderer`
 и `stable_sort`'ит по `(Renderer.sortingLayer, Renderer.sortingOrder, depthKey,
@@ -1626,6 +1664,9 @@ target_link_libraries(DemoMyDemo PRIVATE Fire2D::Engine)
 # .gltf/.glb/.fbx/.obj → .fmesh).
 # Unknown extensions (.sf2/.mid/.json/etc) — auto-raw copy в library/.
 # Per-file overrides через `<file>.meta` (см. ниже).
+# Ключ в .fres - путь от SOURCE_DIR без расширения у ВСЕХ видов, включая
+# .shader/.raytrace: assets/Shaders/Toon.shader -> fres://Shaders/Toon
+# (HARD BREAK 2026-11: раньше шейдеры ложились в корень - fres://Toon).
 fire2d_add_assets(TARGET     DemoMyDemo
                   SOURCE_DIR assets
                   [EXCLUDE   <regex>])   # relative-path regex skip
@@ -1691,6 +1732,13 @@ Explicit регистрирует свой input в `FIRE2D_REGISTERED_ASSETS`, 
 
 `SOURCES` принимает несколько папок - мерж по relative path. Дубликаты
 overlay'ятся (последний выигрывает) - позволяет cooked'у перекрывать source.
+
+**Удалённый ассет уходит из `.fres`** (после reconfigure - как и новый): выход,
+который прошлая конфигурация регистрировала в `FIRE2D_PACK_DEPS`, а эта нет,
+стирается из `library/` (папка пакуется сканированием); список входов пака
+пишется в `CMakeFiles/fire2d_pack_<target>/inputs.txt` (только при изменении) и
+входит в DEPENDS - пропавший вход ninja сам пересборкой не считает. Раньше
+удалённый ассет оставался в `.fres` до чистой сборки.
 
 **STRIP_EXT** в `fire2d_add_pack` по умолчанию = `.fnt .ftex .fam .fsa .fgs
 .fspr .fsnd .fmesh .frt` - cooked
@@ -1854,14 +1902,39 @@ Fire2DPackc --input <dir> [--input <dir> ...] --output <file.fres>
             [--exclude-ext <.ext>] [--strip-ext <.ext>] [--verbose]
 ```
 
-### `.manifest` / `.fam` - prebake'нутый список ассетов для preload'а
+### Манифест предзагрузки - `IO::AssetManifest` (кодом или `.manifest` / `.fam`)
 
-Манифест - это список (asset path + type + group + priority + опции),
-который запекается отдельным `Fire2DManifestc` tool'ом и грузится в .fres
-наравне с обычными ассетами. На старте сцены / экрана один вызов
-`Assets::PreloadManifest("fres://main")` грузит все entries в кэш -
-дальнейшие `Assets::LoadX` мгновенные (cache-hit), никаких stutter'ов
-mid-gameplay.
+Манифест - список (asset path + type + group + priority + опции) для предзагрузки
+в кэш: дальнейшие `Assets::LoadX` мгновенные (cache-hit), без stutter'ов
+mid-gameplay. Один тип `IO::AssetManifest` (`IO/AssetManifest.h`), два источника,
+можно смешивать:
+
+```cpp
+// Кодом - из тех же данных, по которым ассеты потом возьмёт сцена (таблица
+// материалов, список уровня, конфиг), и с теми же TextureOptions:
+IO::AssetManifest m;
+m.Model("fres://Models/Ship")
+ .Texture("fres://Models/Tex/hull", repeatMips)          // параметры потребителя
+ .Audio("fres://Music/Stage1").Group("music")             // Priority/Group - последней записи
+ .Font("fres://Fonts/Hud", 32.0f).Priority(10);
+m.Load("fres://extra");                                   // + записи .fam (добавляются)
+m.Preload();                                              // сразу, или фоном (ниже)
+// + Shader / SpriteAtlas / Sprite / Raw / Add(Entry); Entries(), Clear()
+```
+- `Entry`: `type`, `path` (ключ кэша ровно как его запросит игра - `fres://...`),
+  `group`, `priority` (выше - раньше), `fontPixelSize`, `textureOptions`.
+- `Load(uri)` - запечённый `.fam`: VFS, при промахе файл на диске; false - нет файла
+  или битый (записи не добавляются). `Preload(group)` -> `{ loaded, failed, total }`.
+- Кодом удобнее, когда список выводится из данных игры: нет второго списка, который
+  расходится с кодом (Showcase: текстуры - из таблицы материалов аватара; файл
+  грузил лишнюю 87-МБ текстуру, которую ни один материал не брал).
+- **HARD BREAK (2026-11)**: `IO::ManifestLoader` (только из файла) удалён ->
+  `IO::AssetManifest`: `Load` то же, `Preload` возвращает `PreloadResult`, записи -
+  `Entry` с `std::string` и `TextureOptions` (вместо `textureFlags`).
+
+`.manifest` - тот же список файлом: запекается `Fire2DManifestc` и кладётся в
+.fres наравне с обычными ассетами. Shortcut `Assets::PreloadManifest("fres://main")`
+= `Load` + `Preload`.
 
 Source `.manifest` (text):
 ```
@@ -1874,7 +1947,15 @@ shader  "Sprite"
 model   "Models/Ship"      group=gameplay        // Assets::LoadModel
 // Types: texture | font | audio | shader | raw | spriteatlas | sprite | model
 // Options: priority=<int>, group=<ident>, pixel_size=<float>
+//          texture: wrap=repeat|clamp, mipmaps=true|false, filter=nearest|linear
 ```
+- **Параметры текстуры** - те, с которыми её загрузит потребитель: кэш по пути,
+  параметры решает первая загрузка (модели берут свои текстуры `wrap=repeat
+  mipmaps=true`). Хранятся в `ManifestEntry::textureFlags` (`ManifestTextureFlags`;
+  бывший `reserved0` - старые `.fam` совместимы), `IO::ManifestTextureOptions(flags)`.
+- **Ключи записей** манифеста из `.fres` - с `fres://` (`"Sprites/Player"` ->
+  `"fres://Sprites/Player"`, как ассет запросит игра); у манифеста с диска - как
+  записаны. Раньше preload клал в кэш под ключом без префикса и не ускорял ничего.
 
 CMake (через `fire2d_add_manifest` + дефолтный STRIP_EXT `.fam`):
 ```cmake
@@ -1898,31 +1979,33 @@ LoadScene(std::make_unique<MyScene>());
 
 #### Async preload + progress bar
 
-Для loading-сцен с прогресс-баром (фоновое декодирование текстур
-worker'ами + GL upload на main thread) - `IO::AsyncManifestLoader`:
+Для loading-сцен с прогресс-баром (чтение + распаковка + декод worker'ами,
+GPU upload на main thread) - `IO::AsyncManifestLoader`. **Loader держит
+загруженное (strong-ref), пока жив** - кэш AssetManager слабый; сцена загрузки
+уничтожается ДО `OnLoad` следующей, поэтому loader живёт в приложении:
 
 ```cpp
-class LoadingDriver : public GameObject {
-public:
-    LoadingDriver(RectTransform* fillRt, float fullW)
-        : m_FillRt(fillRt), m_FullW(fullW)
-    {
-        m_Loader = std::make_unique<IO::AsyncManifestLoader>();
-        m_Loader->Begin("fres://main", /*group=*/{}, /*callback=*/{});
+class Game : public Application {
+    void OnInit() override {
+        Assets::MountFres("Game.fres");
+        m_Preload.Begin("fres://main", /*group=*/{}, /*callback=*/{});   // .fam
+        // или кодом: IO::AssetManifest m; m.Model(...).Texture(...); m_Preload.Begin(m, {}, {});
+        LoadScene(std::make_unique<LoadingScene>(m_Preload));   // отдаёт ссылку драйверу
     }
-    void OnUpdate(float) override {
-        m_Loader->Tick();                                  // main: drain queue
-        m_FillRt->sizeDelta.x = m_FullW * m_Loader->ProgressFraction();
-        if (m_Loader->IsDone()) {
-            GetScene()->GetApplication()->LoadScene(std::make_unique<MainScene>());
-            m_Loader.reset();
-        }
-    }
-private:
-    std::unique_ptr<IO::AsyncManifestLoader> m_Loader;
-    RectTransform* m_FillRt; float m_FullW;
+    IO::AsyncManifestLoader m_Preload;   // держит ассеты до MainScene (ReleaseAssets - раньше)
 };
+// LoadingDriver::OnUpdate (объект LoadingScene):
+m_Loader.Tick(1);                                       // одна заливка в GPU за кадр
+m_FillRt->sizeDelta.x = m_FullW * m_Loader.ProgressFraction();
+if (m_Loader.IsDone()) GetScene()->GetApplication()->LoadScene(std::make_unique<MainScene>());
 ```
+- Текстуры - с параметрами записи (`wrap`/`mipmaps`/`filter`).
+- **Модели** - из байтов, прочитанных worker'ом (`AssetManager::LoadModel(path,
+  bytes)`: на main только разбор и буферы), и **последними**: их внешние текстуры -
+  отдельные записи манифеста, к установке модели они уже в кэше (тот же объект).
+- Большие ассеты (текстура 4096x4096 с мипами - 87 МБ в `.fpck`) - выигрыш в разы:
+  распаковка параллельно на всех ядрах. Showcase: 2.75 с синхронно -> 1.4 с фоном
+  под анимированным экраном загрузки.
 
 Архитектура:
 - ThreadPool из N workers (hw_concurrency - 1 по умолчанию).
@@ -1936,11 +2019,16 @@ private:
   без global state). FpckReader::ReadEntry - const. `FresMount::EnsureFpckOpen`
   защищён mutex'ом для cold-load конкуренции.
 
-`AsyncManifestLoader` API: `Begin(uri, group, cb)`, `Tick(maxItems=4)`,
-`IsDone()`, `ProgressFraction()`, `Loaded()/Failed()/Total()`, `Cancel()`.
+`AsyncManifestLoader` API: `Begin(manifest, group, cb)` (манифест копируется) /
+`Begin(uri, group, cb)` (`.fam`), `Tick(maxItems=4)`,
+`IsDone()`, `ProgressFraction()`, `Loaded()/Failed()/Total()`, `Cancel()`,
+`ReleaseAssets()`. Тесты: EngineTests `Manifest` (сборка кодом, кук настоящим
+Fire2DManifestc, флаги, ключи `fres://`, Load добавляет к собранному), RenderTests
+`AsyncManifest` (манифест кодом: модель последней с текстурой из кэша, удержание
+дольше кадра, `ReleaseAssets`).
 
 Layout `.fam` (F2DM blob): ManifestHeader (28 B) + ManifestEntry[N] (24 B
-каждая, с type/priority/path/group/fontPixelSize fields) + StringPool (UTF-8,
+каждая, с type/priority/path/group/textureFlags/fontPixelSize fields) + StringPool (UTF-8,
 deduped группы). Спека - `Fire2D/IO/Manifest/`.
 
 ### Fire2DManifestc CLI
@@ -2429,6 +2517,15 @@ Audio:
 **Easing:** Linear, In/Out/InOut Quad/Cubic/Sine/Expo, OutBack, OutElastic,
 OutBounce. Закрытые формы (easings.net стандарт).
 
+**`Animation::CubicBezier`** - кривая по двум контрольным точкам (CSS
+`cubic-bezier`, интерполяция ключей MMD / After Effects): `{ x1, y1, x2, y2 }`,
+`Evaluate(t)` - y при x = t (Ньютон + деление пополам), `IsLinear()`.
+
+**`Animation::HumanBodyBones`** - роли костей гуманоида в порядке Unity
+(Hips ... UpperChest, `Count`) + `HumanBodyBoneName(b)` / `HumanBodyBoneFromName(s)`
+с именами как в humanDescription Unity (`"Left Thumb Proximal"`): общий язык для
+переноса анимации между скелетами с разными именами костей.
+
 **Lifetime:** factories с GameObject/Component автоматически устанавливают
 owner. Если owner destroyed (`IsAlive() == false`) → tween auto-killed
 с onKill callback'ом. При смене сцены `TweenManager::KillAll()` вызывается
@@ -2539,7 +2636,7 @@ Vec2::Zero()  Vec2::One()  Vec2::Up()  Vec2::Down()  Vec2::Left()  Vec2::Right()
 
 ### Другие типы
 
-- `Vec3/4`, `Mat3/4`, `Quat` - как раньше
+- `Vec3/4`, `Mat3/4`, `Quat` (`AngleAxis`, `Euler`, `LookRotation`, `FromToRotation`, `Slerp`)
 - `Transform2D` - структура (position/rotation/scale). Используется низкоуровневыми API; `GameObject` использует обёртку `Transform` с иерархией.
 - `Rect` - (x, y, width, height), Y-вверх. `.Left()/.Right()/.Bottom()/.Top()/.Center()/.Size()/.Contains/.Intersects`
 - `Bounds` (Unity Bounds) - 3D AABB: центр + `extents`, `FromMinMax`, `Encapsulate`, `Contains`, `Intersects`, `Transformed(Mat4)`
@@ -3214,22 +3311,35 @@ fire2d_add_assets(TARGET MyGame SOURCE_DIR assets)   # .gltf/.glb/.fbx/.obj -> .
 fire2d_add_mesh  (TARGET MyGame ASSET assets/Ship.fbx [SCALE 0.01] [EMBED_TEXTURES] [ASSET_ROOT assets])
 fire2d_add_meshes(TARGET MyGame SOURCE_DIR assets/Models)
 ```
-`.meta`: `scale 0.01` (поверх перевода единиц), `embed_textures true`.
+`.meta`: `scale 0.01` (поверх перевода единиц), `embed_textures true`,
+`include` / `exclude` / `exclude_shape` / `uv_discard` / `weights_from` (см. "Скинированные модели").
 **depfile**: тул пишет зависимости (`.bin`, `.mtl`, файлы текстур) - правка
 любой перекукит модель (Ninja/Make, `DEPFILE` в add_custom_command).
+Путь найденной текстуры - с регистром как на диске (FBX пишет `textures/x.png`,
+папка - `Textures`: ключи `.fres` регистрозависимы).
 
 ```
 Fire2DMeshc --input <model.gltf|glb|fbx|obj> --output <out.fmesh>
             [--scale <f>] [--embed-textures] [--asset-root <dir>]
-            [--depfile <path>] [--verbose]
+            [--include <pattern>]... [--exclude <pattern>]...      # меши по имени узла, * ?
+            [--exclude-shape <pattern>]... [--uv-discard <mesh>=<u>,<v>]...
+            [--weights-from <mesh>=<source>[,<m>]]...                 # веса одежды - с кожи
+            [--depfile <path>] [--verbose]                         # verbose: меши, кости, шейпкеи
 ```
 
-Формат (`Fire2D/IO/Mesh/{Fmesh.h, FmeshHeader.h}`, header-only, общий с тулом):
-`FmeshHeader` (96 B, magic `F2MS`) + `FmeshVertex[]` (= `VertexLit`, 48 B) +
+Формат v2 (`Fire2D/IO/Mesh/{Fmesh.h, FmeshHeader.h}`, header-only, общий с тулом):
+`FmeshHeader` (128 B, magic `F2MS`) + `FmeshVertex[]` (= `VertexLit`, 48 B) +
 индексы u16/u32 + `FmeshSubMesh[]` + `FmeshMaterial[]` (60 B: имя, baseColor,
 emission, smoothness, metallic, specular, alphaCutoff, alphaMode, doubleSided,
-индекс текстуры) + `FmeshTexture[]` + пул строк + встроенные картинки.
-`IO::ParseFmesh` валидирует ВСЁ (секции, индексы < vertexCount, сабмеши, ссылки).
+индекс текстуры) + `FmeshTexture[]` + пул строк + встроенные картинки; у
+скинированной модели ещё `FmeshBone[]` (116 B: имя, родитель, локальная TRS
+покоя, inverseBind по столбцам), `FmeshSkin[vertexCount]` (24 B: 4 кости + веса),
+`FmeshBlendShape[]` + `FmeshBlendShapeDelta[]` (28 B: вершина, смещения позиции
+и нормали) и второй UV (`FmeshFlags::HasUv1`, float2 на вершину).
+`IO::ParseFmesh` валидирует ВСЁ (секции, индексы < vertexCount, сабмеши, ссылки,
+родитель кости раньше неё, кости весов и вершины шейпкеев в диапазоне).
+**HARD BREAK (2026-11)**: v1 → v2 (заголовок 96 → 128 B) - `.fmesh` перекукиваются
+(в дереве - сами при сборке), старые бандлы - перепаковать.
 Структуры формата - на голых `float[]`, не `Color`/`Vec3`: раскладка файла
 заморожена независимо от рантайм-типов (как у остальных форматов IO).
 
@@ -3239,6 +3349,7 @@ emission, smoothness, metallic, specular, alphaCutoff, alphaMode, doubleSided,
 auto mesh  = Assets::LoadMesh ("fres://Models/Ship");   // только геометрия (Graphics::Mesh)
 auto model = Assets::LoadModel("fres://Models/Ship");   // + materials (по сабмешам) + importedMaterials
 model->importedMaterials[0].baseColor;                  // описание из файла (Graphics::ImportedMaterial)
+model->importedMaterials[model->subMeshMaterials[i]];   // материал файла сабмеша i
 auto mat = Graphics::Model::CreateLitMaterial(info);    // свой SimpleLit по описанию
 
 mesh->SubMeshCount(); mesh->GetSubMesh(i);              // Unity SubMeshDescriptor
@@ -3250,6 +3361,9 @@ mr->mesh      = mesh;
 mr->materials = { matA, matB };   // Unity sharedMaterials; null/пусто -> общий mr->material
 mr->Bounds();                     // мировой AABB (Unity Renderer.bounds)
 ```
+- Сабмеши рисуются по очереди своего материала (непрозрачные, затем
+  полупрозрачные - `Scene/SubMeshOrder.h`); очередь рендерера - наименьшая из
+  материалов: румянец (Transparent) поверх лица (Geometry) того же меша.
 - `LoadModel` и `LoadMesh` по одному пути делят меш; материалы модели **общие** для
   всех, кто взял её из кэша - для своего цвета скопируй материал.
 - Внешняя текстура модели: `"fres://Models/Ship"` + `"Tex/hull.png"` →
@@ -3259,6 +3373,117 @@ mr->Bounds();                     // мировой AABB (Unity Renderer.bounds)
 - `Math::Bounds` (Unity Bounds): `FromMinMax`, `Encapsulate`, `Contains`,
   `Intersects`, `Transformed(Mat4)` (Arvo).
 - Manifest: `model "Models/Ship"` → `LoadModel` (sync и async preload).
+
+### Скинированные модели (SkinnedMeshRenderer, Unity-parity)
+
+FBX со скином (аватар, персонаж) Fire2DMeshc пекёт со скелетом, весами (до 4
+костей на вершину, по убыванию, сумма 1) и шейпкеями (blend shapes); вершины - в
+позе покоя. Рисует **`SkinnedMeshRenderer`**: кости - объекты сцены.
+```cpp
+auto model = Assets::LoadModel("fres://Avatar/Glaceon");   // model->skeleton (Graphics::Skeleton)
+auto* go   = Instantiate<GameObject>();
+auto* smr  = go->AddComponent<SkinnedMeshRenderer>();
+smr->SetModel(*model);              // sharedMesh + materials + кости-объекты под go (поза покоя)
+smr->materials = myMaterials;       // по сабмешам, как у MeshRenderer
+smr->FindBone("Head")->transform.localRotation = Quat::Euler(0, 30, 0);   // поза
+smr->SetBlendShapeWeight("Blink", 100.0f);                                 // 0..100 (Unity)
+smr->sharedMesh->GetBlendShapeIndex("vrc.v_aa");   // + BlendShapeCount / GetBlendShapeName
+smr->bones; smr->rootBone;                          // кость i = bindpose i
+auto posed = smr->SkinnedMesh();                    // Mesh позы кадра (трассировка, свои проходы)
+```
+- **Скиннинг на CPU** (`Graphics::Skinning.h`: `ApplyBlendShape` + `SkinVertices`,
+  linear blend skinning), раз за кадр (`Time::FrameCount`) при первом обращении
+  (отсечение, Render, трассировка), в Dynamic-буфер `Mesh::CreateSkinTarget()`.
+  Вершины - в пространстве объекта рендерера: skin = inv(мир рендерера) * мир
+  кости * bindpose; рисуется с `u_Model` = мир объекта (как MeshRenderer).
+  Границы - по позе кадра. Формат вершины - `VertexLit`: SimpleLit и любые
+  lit-шейдеры без правок.
+- **Mesh** (Unity Mesh): `GetBindposes()`, `GetBoneWeights()` (`Graphics::BoneWeight`),
+  шейпкеи (`Graphics::BlendShape` + `GetBlendShapeDeltas(i)`), CPU-копии
+  `GetRestVertices()` / `GetIndices()` / `GetUV2()` (второй UV, top-down - у меша
+  со скином/шейпкеями/вторым UV), `SetIndices(indices, subMeshes)` (Unity
+  SetTriangles: убрать треугольники).
+- **Model**: `skeleton` (`Graphics::Skeleton`: `bones[]` - имя, родитель,
+  локальная TRS покоя; `FindBone`), `subMeshMaterials`.
+- **Трассировка**: `AddRayTracingInstance(structure, smr)` / `AddRayTracingInstances`
+  берут меш позы кадра; BLAS пересобирается каждый кадр.
+- **Импорт** (FBX/ufbx): кости = поддеревья арматур, на которые ссылаются
+  кластеры включённых мешей (с костями без весов - концевые, узел арматуры);
+  родитель раньше ребёнка. Меш без скина под костью - целиком на эту кость.
+  Перевод единиц - в переносы (кости без масштаба). Тул сверяет позу покоя с
+  позой привязки (warning при расхождении - verbose называет кость). Шейпкеи -
+  каналы по имени (одноимённые из разных мешей сливаются, в-between формы
+  игнорируются), смещения < 0.01 мм отбрасываются (шум экспорта).
+- **Фильтры** (`.meta` / `fire2d_add_mesh` / CLI) - аватары VRChat с несколькими
+  нарядами в одном FBX:
+  ```
+  include       Body Blush "Sporty_*"        // меши по имени узла; невидимый - если назван явно
+  exclude       "Debug_*"
+  exclude_shape VagOpen AnusOpen             // не запекать шейпкеи
+  uv_discard    Body=0,2 Body=0,1 Sporty_Thighhighs=1,0   // UDIM discard (Poiyomi)
+  weights_from  Sporty_Accessories=Body      // веса скина ошейника - с кожи шеи
+  ```
+  `uv_discard <mesh>=<u>,<v>` - треугольник меша выпадает, если любая его вершина
+  во втором UV в плитке (floor(u), floor(v)) исходника (v вверх); одна плитка на
+  значение (`;` режет список CMake).
+  `weights_from <mesh>=<source>[,<метры>]` - перенос весов (Blender Data Transfer):
+  вершина меша берёт веса ближайшей точки поверхности source (интерполяция по
+  треугольнику, 4 крупнейших) - одежда гнётся вместе с кожей и не протыкается ею
+  (у автора веса чуть разные, зазор - миллиметры). Не трогаются вершины дальше
+  `<метры>` (по умолчанию 0.01) и с весом в основном на костях, которых у source нет
+  (ленты, юбка на своих цепях физики). Итог - в `--verbose` ("168 of 656 points").
+- Тесты: EngineTests `Skinning` (фикстура `tests/EngineTests/meshes/Skinned.fbx`:
+  скелет, веса, шейпкей, uv1, фильтры, перенос весов, битые секции, CPU-скиннинг), RenderTests
+  `SkinnedMesh` (кости-объекты, поза меняет пиксели и границы, шейпкей, SetIndices).
+- v1 нет: GPU-скиннинг, анимационных клипов (позу задаёт код / ретаргетинг),
+  dual quaternion, glTF skins, in-between шейпкеев, нормалей шейпкеев "Calculate".
+
+### Вторичная анимация - SpringBone (уши, хвост, волосы, ленты)
+
+Модель PhysBone VRChat (Advanced) / DynamicBone: компонент на корневой кости цепи
+качает её и потомков поверх анимации; значения PhysBone из Unity переносятся как есть.
+```cpp
+auto* ear = smr->FindBone("EarUp_1_L")->AddComponent<SpringBone>();
+ear->pull = 0.209f; ear->momentum = 0.722f; ear->stiffness = 0.18f; ear->immobile = 0.65f;
+ear->radius = 0.07f; ear->endpoint = { 0, 0.06f, 0 };
+ear->maxAngle = 180.0f; ear->maxAngleCurve = { { 0, 0.153f }, { 0.011f, 0.268f } };   // корень ~27, дальше ~48
+ear->radiusCurve = { { 0, 0.32f }, { 1, 0.18f } };
+auto* head = smr->FindBone("Head")->AddComponent<SpringBoneCollider>();
+head->shape = SpringBoneColliderShape::Capsule;          // или Sphere
+head->center = { 0, 0.09f, 0.03f }; head->radius = 0.12f; head->height = 0.34f;
+head->rotation = Quat::AngleAxis(-90, { 1, 0, 0 });      // ось капсулы - rotation * Y
+ear->colliders.push_back(head);
+ear->ResetSimulation();                                  // телепорт / перемотка
+```
+- Кончик каждой кости - частица (verlet), за шаг: `momentum` (доля скорости - PhysBone
+  Momentum / Spring), `gravity` (в g вдоль `gravityDirection`), `pull` (доля пути к
+  позе), `stiffness` (кончик не дальше `2 * (1 - stiffness)` длины кости от позы, как
+  DynamicBone), `maxAngle` (конус от позы, >= 180 - без предела), длина кости,
+  `colliders` с `radius`. Поворот кости - на свою частицу (`Quat::FromToRotation`).
+- **Поза - повороты анимации от начала цепи** (как DynamicBone): каждое звено тянется
+  к своему направлению из анимации, приложенному к уже рассчитанной позиции звена;
+  предел угла - тоже от него. Изгибы звеньев не складываются - цепь не "тряпичная".
+- `maxAngleCurve` / `radiusCurve` - множители по положению в цепи (x: 0 у корня ..
+  1 у дальнего кончика по длине костей; ломаная, вне точек - крайние значения).
+  Угол - по началу кости, радиус - по её кончику.
+- `immobile` - доля движения РОДИТЕЛЯ цепи (перенос и поворот), которую частицы
+  повторяют без инерции (VRChat Immobile, All Motion): 0 - полная инерция, 1 - как
+  приклеена.
+- Кость с одним ребёнком тянется к нему; концевая - к `endpoint` (локально, ноль -
+  не качается); с несколькими детьми - ветвление (не поворачивается, ветви качаются
+  каждая сама; PhysBone multiChildType Ignore). Поза - локальные повороты на `OnStart`.
+- `SpringBoneCollider` (как коллайдер PhysBone / Unity CapsuleCollider): шар в
+  `center` или капсула с центром `center`, осью `rotation * Y` и ПОЛНОЙ длиной
+  `height` (с полусферами). Перенос из Unity (левая система): `x` локальной позиции и
+  `y`, `z` кватерниона - с обратным знаком.
+- Несколько PhysBone на одной кости - несколько компонентов `SpringBone` с разными
+  `ignore` (Hair.Root: задние пряди без ExtBangs + ExtBangs без задних прядей).
+- Параметры - за шаг 1/60 с, пересчитываются по dt (не зависит от FPS, dt <= 0.05).
+  Работает в `OnLateUpdate`: после анимации из `OnUpdate`; цепь-родитель создавай
+  раньше вложенной.
+- Тесты: EngineTests `SpringBone` (гравитация, предел угла и его кривая, изгибы не
+  складываются, stiffness, immobile, коллайдеры шар / капсула / повёрнутая капсула,
+  ветвление/ignore, сброс).
 
 ### Свет и ambient
 
@@ -3315,14 +3540,16 @@ P::LitPlane({ 10, 10 }, color, { 5, 5 });   // XZ, нормаль +Y, tiles - п
 
 ### Ограничения v1
 
-- Нет теней, normal-map/тангентов, скелетной анимации и морфов (glTF skins
-  игнорируются - меш в bind-позе), Draco/meshopt (тул отказывается).
+- Нет теней, normal-map/тангентов, анимационных клипов (скелет + шейпкеи FBX есть -
+  SkinnedMeshRenderer; glTF skins игнорируются - меш в bind-позе), Draco/meshopt
+  (тул отказывается).
 - Материал: только base color texture (+факторы); `Blend` рисуется как Opaque,
   `doubleSided` игнорируется (SimpleLit - Cull Back).
 - Иерархия модели запекается в один меш (нет префаба с узлами).
 - Свет: один набор на кадр (не per-object), без cullingMask/теней; 16 источников.
-- MeshRenderer: очередь рендера - по первому материалу (смесь opaque/transparent
-  сабмешей в одном рендерере сортируется как opaque). Отсекается по `Bounds()`.
+- MeshRenderer: очередь рендера - наименьшая из материалов; полупрозрачные
+  сабмеши рисуются сразу за непрозрачными того же рендерера (не в общем
+  прозрачном проходе). Отсекается по `Bounds()`.
 
 **Демо**: `demos/ModelDemo` - колонна (ASCII FBX, Z-up/см), тор (OBJ + текстура
 по ссылке), кристаллы (glTF + .bin, иерархия, эмиссия), солнце + три цветных
@@ -4635,7 +4862,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - RHI: Buffer, Texture, Shader, Pipeline (GLES3)
 - Graphics: BaseCamera, Texture, Shader, Material, Mesh, SpriteBatch, Primitives
 - Input: клавиатура, мышь, геймпады (см. ниже)
-- **Компонентная система**: Component с OnAttach/OnStart/OnFixedUpdate/OnUpdate/OnLateUpdate (per-component lifecycle, как у GameObject), SpriteRenderer, Camera
+- **Компонентная система**: Component с OnAttach/OnStart/OnFixedUpdate/OnUpdate/OnLateUpdate (per-component lifecycle, как у GameObject), SpriteRenderer, Camera; несколько компонентов одного типа на объекте (порядок добавления), запрет второго - `using DisallowMultipleComponent = T` (Unity [DisallowMultipleComponent])
 - **SpriteRenderer.material (Unity-style кастом-материал на спрайте)**: `sr->material` (shared_ptr<Material>, default null → встроенный Sprite-шейдер, поведение не меняется). SpriteBatch уважает как flush-key (texture + occluder + material) - спрайт с кастом-материалом = отдельный draw call. Стандартный sprite vertex-layout (pos/uv/color), движковые built-in'ы (u_ViewProj/u_Time/...) + текстура спрайта в `_MainTex` (engine-driven каждый кадр); `a_Pos` = world-позиция (батч строит world-space quad'ы, 2D fast-path) - VS прокидывает варьингом для world.y-эффектов. premul-override применяется только к built-in пути (кастом сам рулит blend). Material::SetPostFxOccluder тоже метит спрайт occluder'ом (унифицировано с Mesh). Демо: `demos/SpriteMaterialDemo` (SpriteWave.shader)
 - **Scene как сущность**: OnLoad/OnUnload, `Application::LoadScene(unique_ptr)` (фон экрана - на камере: `Camera::backgroundColor`, не на Scene)
 - **Transform иерархия**: Unity-style local/world API (`localPosition` + `position()/SetPosition()`), каскадный Destroy
@@ -4660,6 +4887,8 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **3D-модели + освещение (этап 1 3D)**: тул Fire2DMeshc (glTF/GLB через cgltf, FBX + OBJ через ufbx → `.fmesh`: запечённая иерархия, оси/единицы → Y-up/метры, сабмеши по материалам, нормали, UV top-down, текстуры вшитые/ссылкой, depfile) + `fire2d_add_mesh(es)`/`fire2d_add_assets`; `VertexLit`, `Mesh` сабмеши + `Math::Bounds`, `Assets::LoadMesh/LoadModel` (`Graphics::Model` + `ImportedMaterial`), `MeshRenderer.materials` (sharedMaterials) + `SetModel`/`Bounds`; `Light` (Directional/Point/Spot, 1/d^2 + range, конус) + `Scene::renderSettings` (ambient Trilight/Flat) → UBO `LightConstants` (b3); built-in `SimpleLit` (metallic/smoothness/specular, нормированный Blinn-Phong, ALPHA_TEST, авто-`INSTANCING_ON` в DrawMeshInstanced); инжект GetLight/SampleAmbient/Lighting*/ObjectToWorldNormal/GetWorldSpaceViewDir; `u_CameraPos` стал float3 (layout тот же); `Primitives::LitCube/LitSphere/LitPlane`; manifest `model`. Демо `demos/ModelDemo`
 - **Сжатие - свой LZ4** (`IO::Compression::Lz4`, без сторонних библиотек): блоки и стандартные кадры `.lz4`, уровни Fast/High/Max, распаковка ~3.7 ГБ/с строго в границах буферов, `IO::XxHash32`; `Fire2DCompression` линкуют движок (PUBLIC, для игр), Fire2DPackc и программы без движка; вшитая lz4 удалена
 - **Язык и тема ОС + Localization**: `Platform::GetSystemLanguage/GetSystemLocale/GetSystemTheme` (Windows - язык отображения + AppsUseLightTheme; Linux - язык из окружения; web/Android/macOS - Unsupported), `Localization::Language` (все ISO 639-1 + Filipino + ChineseSimplified/Traditional, PortugueseBrazil, SpanishLatinAmerica; коды, английские имена и самоназвания по CLDR, BaseLanguage), `Locale::Parse` (BCP 47 + POSIX)
+- **Скинированные модели**: `.fmesh` v2 (скелет, веса, шейпкеи, второй UV), Fire2DMeshc из FBX (кости арматуры, сверка позы привязки, фильтры `include`/`exclude`/`exclude_shape`, UDIM `uv_discard`, перенос весов одежды `weights_from`), `SkinnedMeshRenderer` (Unity: bones-объекты, `SetBlendShapeWeight` 0..100, CPU LBS раз за кадр, меш позы для трассировки), `Graphics::Skeleton` / `BoneWeight` / `BlendShape`, `Mesh::SetIndices` / CPU-копии, `Time::FrameCount`; сабмеши по очереди материала
+- **Вторичная анимация**: `SpringBone` (модель PhysBone/DynamicBone - значения из Unity как есть: momentum/pull/stiffness-предел/immobile по родителю/гравитация/предел угла, поза от анимации без накопления изгибов, кривые угла и радиуса по цепи, ветвление и ignore) + `SpringBoneCollider` (шар/капсула как у PhysBone: центр, поворот, полная высота); `Quat::FromToRotation`; `Animation::CubicBezier`, `Animation::HumanBodyBones` (имена Unity)
 - **Трассировка лучей (DXR)**: `.raytrace` (HLSL raygen/miss/closest-hit/any-hit) -> Fire2DShaderc -> `.frt` (DXIL-библиотека + отражение, payload из RDAT); RHI: ускоряющие структуры, конвейер с таблицей шейдеров, `DispatchRays`, storage-текстуры/буферы; `Graphics::RayTracingShader` (параметры по имени, Unity RayTracingShader) + `RayTracingAccelerationStructure` (BLAS-кэш по сабмешам, данные сцены для `GetHitSurface`) + `AddRayTracingInstances(scene)`; запасной путь без DXR; демо RayTracingDemo, RenderTests `RayTracing/*`
 - **Direct3D 12** (бэкенд по умолчанию на Windows, откат на GL): свой D3D12-бэкенд RHI (кольцо загрузки, кэш PSO, корневая сигнатура b0-b3 + таблицы t/s, отложенное освобождение, swapchain flip-model), DXIL-цель Fire2DShaderc через вшитый DXC, экранные UV-хелперы (`ClipToScreenUV` / `ScreenToTargetUV`), выбор бэкенда с откатом (`FIRE2D_RHI_BACKENDS`, `FIRE2D_RHI`); RenderTests 238/238 и все демо на D3D12
 - **JSON - `IO::Serialization::Json`** (свой, без сторонних библиотек): `Value` (точные int64/uint64, порядок ключей, хеш-индекс с 16 ключей, чтение без исключений и вставок), строгий разбор RFC 8259 + JSONC (без рекурсии, проверка UTF-8, строка/столбец ошибки), запись (отступы, sortKeys, escapeUnicode), JSON Pointer + Merge Patch, структуры через `FIRE2D_JSON` / `_NAMED` / `_ENUM` (все стандартные контейнеры + типы движка, ошибки с путём, requireAll / rejectUnknown, политика имён snake/camel/Pascal), `SaveFile` (атомарно, опционально LZ4) / `LoadFile`, `Assets::LoadJson`; библиотека `Fire2DSerialization`
@@ -4667,7 +4896,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 
 ### Не реализовано
 
-- 3D (этапы 2-3): автобатчинг MeshRenderer'ов (Phase X), skybox (hook в clearFlags), тени (directional shadow map), normal-map/тангенты, PBR, скелетная анимация, 3D-физика, воксели (Phase 3)
+- 3D (этапы 2-3): автобатчинг MeshRenderer'ов (Phase X), skybox (hook в clearFlags), тени (directional shadow map), normal-map/тангенты, PBR, анимационные клипы / GPU-скиннинг, 3D-физика твёрдых тел, воксели (Phase 3)
 - **Rigidbody + collision response** (пока только триггеры, нет физ-отклика)
 - Layer masks / collision matrix
 - Raycast broadphase для ОБЫЧНЫХ колайдеров - Raycast/RaycastAll по ним всё ещё O(N) (тайлы уже grid-DDA)

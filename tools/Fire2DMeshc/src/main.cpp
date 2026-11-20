@@ -4,12 +4,22 @@
 //               [--scale <f>]            множитель поверх перевода в метры
 //               [--embed-textures]       вшить и внешние текстуры
 //               [--asset-root <dir>]     на текстуры внутри можно ссылаться
+//               [--include <pattern>]    только меши с подходящим именем узла (* ?),
+//                                        можно несколько; невидимые - тоже
+//               [--exclude <pattern>]    кроме подходящих (поверх --include)
+//               [--exclude-shape <pattern>]  не запекать шейпкеи с подходящим именем
+//               [--uv-discard <mesh>=<u>,<v>]  скрыть треугольники меша в плитке
+//                                        второго UV (UDIM discard), можно несколько
+//               [--weights-from <mesh>=<source>[,<m>]]  веса скина меша - с
+//                                        поверхности source (одежда по коже), до <m>
+//                                        метров (по умолчанию 0.01), можно несколько
 //               [--depfile <path>]       Make-style depfile (для CMake DEPFILE)
 //               [--verbose]
 //
 // Иерархия узлов запекается в одну геометрию пространства модели (Y вверх,
 // метры, правая система); треугольники группируются по материалам в сабмеши;
-// отсутствующие нормали достраиваются. Формат - Fire2D/IO/Mesh/Fmesh.h.
+// отсутствующие нормали достраиваются. Скинированный FBX - вершины в позе
+// покоя + скелет, веса и шейпкеи. Формат - Fire2D/IO/Mesh/Fmesh.h.
 
 #include "ImportScene.h"
 #include "MeshWriter.h"
@@ -30,6 +40,9 @@ void PrintUsage() {
     std::fprintf(stderr,
         "Usage: Fire2DMeshc --input <model.gltf|glb|fbx|obj> --output <out.fmesh>\n"
         "                   [--scale <f>] [--embed-textures] [--asset-root <dir>]\n"
+        "                   [--include <pattern>]... [--exclude <pattern>]...\n"
+        "                   [--exclude-shape <pattern>]... [--uv-discard <mesh>=<u>,<v>]...\n"
+        "                   [--weights-from <mesh>=<source>[,<meters>]]...\n"
         "                   [--depfile <path>] [--verbose]\n");
 }
 
@@ -62,6 +75,27 @@ int main(int argc, char** argv) {
         else if (a == "--asset-root")     wr.assetRoot = fs::path(next());
         else if (a == "--scale")          imp.scale = std::strtof(next(), nullptr);
         else if (a == "--embed-textures") wr.embedTextures = true;
+        else if (a == "--include")        imp.include.emplace_back(next());
+        else if (a == "--exclude")        imp.exclude.emplace_back(next());
+        else if (a == "--exclude-shape")  imp.excludeShapes.emplace_back(next());
+        else if (a == "--uv-discard") {
+            UvDiscard d;
+            const char* text = next();
+            if (!UvDiscard::Parse(text, d)) {
+                std::fprintf(stderr, "Fire2DMeshc: --uv-discard '%s': expected <mesh>=<u>,<v>\n", text);
+                return 2;
+            }
+            imp.uvDiscards.push_back(std::move(d));
+        }
+        else if (a == "--weights-from") {
+            WeightTransfer t;
+            const char* text = next();
+            if (!WeightTransfer::Parse(text, t)) {
+                std::fprintf(stderr, "Fire2DMeshc: --weights-from '%s': expected <mesh>=<source>[,<meters>]\n", text);
+                return 2;
+            }
+            imp.weightTransfers.push_back(std::move(t));
+        }
         else if (a == "--verbose")        imp.verbose = wr.verbose = true;
         else { std::fprintf(stderr, "Fire2DMeshc: unknown option '%s'\n", a.c_str()); PrintUsage(); return 2; }
     }
@@ -80,6 +114,10 @@ int main(int argc, char** argv) {
         return 1;
     }
     if (!ok) return 1;
+    if (!TransferWeights(imp, scene)) return 1;
+    if (imp.verbose)
+        for (const ImportBlendShape& s : scene.blendShapes)
+            std::printf("  blend shape %-32s %zu points\n", s.name.c_str(), s.deltas.size());
 
     std::vector<uint8_t> blob;
     WriteStats stats;
@@ -113,6 +151,10 @@ int main(int argc, char** argv) {
                     input.filename().string().c_str(), output.filename().string().c_str(),
                     stats.vertices, stats.indices / 3, stats.subMeshes, stats.materials,
                     stats.embeddedTextures, stats.referencedTextures, blob.size());
+        if (stats.bones || stats.blendShapes || stats.hasUv1)
+            std::printf("  skinned: %u bones, %u blend shapes (%u deltas)%s\n",
+                        stats.bones, stats.blendShapes, stats.blendShapeDeltas,
+                        stats.hasUv1 ? ", uv1" : "");
         if (imp.verbose)
             std::printf("  bounds (%.3f %.3f %.3f) .. (%.3f %.3f %.3f)\n",
                         stats.boundsMin[0], stats.boundsMin[1], stats.boundsMin[2],

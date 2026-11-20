@@ -1,4 +1,5 @@
 #include "Fire2D/Graphics/Model.h"
+#include "Fire2D/Graphics/Skeleton.h"
 
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Graphics/BuiltinShaders.h"
@@ -31,6 +32,8 @@ std::shared_ptr<Model> Model::FromFmesh(const IO::FmeshView& view, std::shared_p
     if (!mesh) return nullptr;
     auto model  = std::make_shared<Model>();
     model->mesh = std::move(mesh);
+    if (view.header.boneCount > 0)
+        model->skeleton = std::make_shared<const Skeleton>(Skeleton::FromFmesh(view));
 
     const IO::FmeshHeader& h = view.header;
     std::vector<std::shared_ptr<Texture>> textures(h.textureCount);
@@ -65,8 +68,12 @@ std::shared_ptr<Model> Model::FromFmesh(const IO::FmeshView& view, std::shared_p
     }
 
     model->materials.reserve(h.subMeshCount);
-    for (uint32_t s = 0; s < h.subMeshCount; ++s)
-        model->materials.push_back(byFileMaterial[view.SubMesh(s).materialIndex]);
+    model->subMeshMaterials.reserve(h.subMeshCount);
+    for (uint32_t s = 0; s < h.subMeshCount; ++s) {
+        const uint32_t m = view.SubMesh(s).materialIndex;
+        model->materials.push_back(byFileMaterial[m]);
+        model->subMeshMaterials.push_back(m);
+    }
     return model;
 }
 

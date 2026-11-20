@@ -31,6 +31,9 @@ class Tilemap;
 class FIRE2D_EXPORT TilemapCollider : public Collider,
                                        public ICompositeCollider {
 public:
+    // Один на тайлмап: второй удвоил бы контакты (Unity [DisallowMultipleComponent]).
+    using DisallowMultipleComponent = TilemapCollider;
+
     TilemapCollider() {
         // Тайлы - solid поверхность мира, не триггер.
         isTrigger = false;

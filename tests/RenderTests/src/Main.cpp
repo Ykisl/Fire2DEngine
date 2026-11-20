@@ -57,6 +57,7 @@ int g_Checks   = 0;
 
 // LightingTests.cpp - SimpleLit + Light + .fmesh-модели.
 void RunLightingTests(Fire2D::RHI::IRenderDevice* device);
+void RunSkinnedMeshTests(Fire2D::RHI::IRenderDevice* device);
 // TextTests.cpp - шрифты .fnt v3, вёрстка, мировой TextRenderer, UI Text.
 void RunTextTests(Fire2D::RHI::IRenderDevice* device);
 void RunDebugDrawTests(Fire2D::RHI::IRenderDevice* device);
@@ -65,6 +66,7 @@ void RunCullingTests(Fire2D::RHI::IRenderDevice* device);
 void RunRayTracingTests(Fire2D::RHI::IRenderDevice* device);
 // DeviceFeatureTests.cpp - IsFeatureSupported совпадает с поведением устройства.
 void RunDeviceFeatureTests(Fire2D::RHI::IRenderDevice* device);
+void RunAsyncManifestTests(Fire2D::RHI::IRenderDevice* device);
 
 using namespace Fire2D;
 
@@ -1059,10 +1061,12 @@ int main(int, char**) {
     RunRenderQueueTest(device.get());
     RunSharpPresentTest(device.get());
     RunLightingTests(device.get());
+    RunSkinnedMeshTests(device.get());
     RunTextTests(device.get());
     RunDebugDrawTests(device.get());
     RunCullingTests(device.get());
     RunDeviceFeatureTests(device.get());
+    RunAsyncManifestTests(device.get());
     RunRayTracingTests(device.get());
 
     // Teardown: GPU-ресурсы (rt/mesh/material) уже умерли в RunDepthClearTest

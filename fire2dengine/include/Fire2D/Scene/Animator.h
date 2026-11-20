@@ -42,6 +42,9 @@ class SpriteAnimator;
 //   fsm->SetFloat("speed", std::abs(velocity.x));
 class FIRE2D_EXPORT Animator : public Component {
 public:
+    // Один на объект: ведёт соседний SpriteAnimator (Unity [DisallowMultipleComponent]).
+    using DisallowMultipleComponent = Animator;
+
     using ConditionFn = std::function<bool(const Animator&)>;
 
     // --- States -------------------------------------------------------------

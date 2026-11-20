@@ -168,7 +168,7 @@ bool GltfImporter::Run() {
 }
 
 void GltfImporter::ImportNode(const cgltf_node* node) {
-    if (node->mesh) {
+    if (node->mesh && m_Opts.IncludesMesh(node->name ? node->name : "")) {
         Mat4 world;
         cgltf_node_transform_world(node, world.m);
         for (cgltf_size p = 0; p < node->mesh->primitives_count; ++p)

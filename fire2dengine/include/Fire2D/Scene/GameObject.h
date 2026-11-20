@@ -12,8 +12,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
-#include <typeindex>
-#include <unordered_map>
+#include <typeinfo>
 #include <vector>
 
 namespace Fire2D {
@@ -129,15 +128,29 @@ public:
     // Z или custom axis). Старый GameObject::sortingLayer удалён.
 
     // --- Компоненты --------------------------------------------------------
+    // Как в Unity: компонентов одного типа на объекте может быть сколько угодно
+    // (два AudioSource, несколько коллайдеров, две цепи SpringBone на одной
+    // кости). Тип, которому второй экземпляр не имеет смысла, объявляет
+    //     using DisallowMultipleComponent = MyType;      // Unity [DisallowMultipleComponent]
+    // - тогда ни он, ни его наследники не добавятся к объекту, где уже есть
+    // MyType или наследник (Rigidbody2D и KinematicBody2D - оба Body2D): ошибка
+    // в лог и nullptr. Порядок компонентов - порядок добавления.
     template<typename T, typename... Args>
     T* AddComponent(Args&&... args) {
         static_assert(std::is_base_of_v<Component, T>,
                       "T must derive from Fire2D::Component");
+        if constexpr (requires { typename T::DisallowMultipleComponent; }) {
+            using Unique = typename T::DisallowMultipleComponent;
+            if (const Unique* existing = GetComponent<Unique>()) {
+                ReportDisallowedComponent(typeid(T), typeid(Unique), *existing);
+                return nullptr;
+            }
+        }
         auto comp = std::make_unique<T>(std::forward<Args>(args)...);
         T* ptr = comp.get();
         comp->gameObject = this;
+        m_Components.push_back(std::move(comp));
         ptr->OnAttach(); // например, Collider регистрируется в PhysicsWorld
-        m_Components[std::type_index(typeid(T))] = std::move(comp);
         return ptr;
     }
 
@@ -153,7 +166,7 @@ public:
     // GetComponents<T>() - std::vector<T*> ВСЕХ компонентов проходящих
     //   dynamic_cast<T*>. Если на объекте Image + Text + Button, то
     //   GetComponents<Graphic>() вернёт {Image, Text} (и не Button, у него нет
-    //   Graphic). Порядок implementation-defined (unordered_map).
+    //   Graphic). Порядок - порядок добавления; GetComponent - первый из них.
     //
     // **Внимание:** typeid-exact lookup'а больше нет. Раньше `GetComponent<T>`
     // искал по typeid → возвращал nullptr для абстрактных баз → silent bugs
@@ -166,7 +179,7 @@ public:
     // single inheritance, что у нас и есть). N обычно ≤10, так что O(N) ≈ O(1).
     template<typename T>
     T* GetComponent() const {
-        for (const auto& [tid, c] : m_Components) {
+        for (const auto& c : m_Components) {
             if (auto* p = dynamic_cast<T*>(c.get())) return p;
         }
         return nullptr;
@@ -175,22 +188,23 @@ public:
     template<typename T>
     std::vector<T*> GetComponents() const {
         std::vector<T*> result;
-        for (const auto& [tid, c] : m_Components) {
+        for (const auto& c : m_Components) {
             if (auto* p = dynamic_cast<T*>(c.get())) result.push_back(p);
         }
         return result;
     }
 
-    // Итерация по всем компонентам объекта. Порядок - implementation-defined
-    // (unordered_map). Используется Scene::Update для рассылки OnUpdate/
-    // OnLateUpdate каждому Component'у.
+    // Итерация по всем компонентам объекта в порядке добавления. Используется
+    // Scene::Update для рассылки OnUpdate/OnLateUpdate каждому Component'у.
+    // Компонент, добавленный изнутри fn (OnStart добавил соседа), тоже будет
+    // пройден - по индексу, без инвалидации.
     template<typename F>
     void ForEachComponent(F&& fn) {
-        for (auto& [tid, c] : m_Components) fn(*c);
+        for (std::size_t i = 0; i < m_Components.size(); ++i) fn(*m_Components[i]);
     }
     template<typename F>
     void ForEachComponent(F&& fn) const {
-        for (const auto& [tid, c] : m_Components) fn(*c);
+        for (std::size_t i = 0; i < m_Components.size(); ++i) fn(*m_Components[i]);
     }
 
     // Render-time world position/rotation. Walk components - если какой-то
@@ -337,13 +351,21 @@ public:
     bool   IsAlive()  const { return !m_PendingDestroy; }
     Scene* GetScene() const { return m_Scene; }
 
-    virtual ~GameObject() = default;
+    // Компоненты уничтожаются в обратном порядке добавления: добавленный позже
+    // (тело поверх коллайдера) уходит раньше того, на что опирается.
+    virtual ~GameObject() {
+        while (!m_Components.empty()) m_Components.pop_back();
+    }
 
     GameObject() { transform.m_Owner = this; }
 
 private:
     friend class Scene;
     friend class Transform;
+
+    // Ошибка AddComponent для типа с DisallowMultipleComponent (имена типов - в лог).
+    void ReportDisallowedComponent(const std::type_info& added, const std::type_info& unique,
+                                   const Component& existing) const;
 
     // Cascade обхода активности: вызывает OnHierarchyActivityChanged для всех
     // компонентов ЭТОГО объекта, затем рекурсивно для детей у которых
@@ -370,7 +392,7 @@ private:
     GameObject*              m_Parent = nullptr;
     std::vector<GameObject*> m_Children;
 
-    std::unordered_map<std::type_index, std::unique_ptr<Component>> m_Components;
+    std::vector<std::unique_ptr<Component>> m_Components;   // в порядке добавления
 };
 
 // --- Реализация Transform ---------------------------------------------------

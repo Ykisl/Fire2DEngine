@@ -15,6 +15,7 @@ namespace Fire2D::Graphics {
 
 class Material;
 class Mesh;
+class Skeleton;
 class Texture;
 
 // Материал так, как он описан в файле модели (glTF / FBX / OBJ) - до выбора
@@ -35,8 +36,9 @@ struct ImportedMaterial {
 };
 
 // Импортированная модель (Unity: префаб из FBX без иерархии) - меш +
-// материалы, созданные по описанию из файла. Обычно грузится через
-// Assets::LoadModel и надевается на MeshRenderer:
+// материалы, созданные по описанию из файла (+ скелет у скинированной
+// модели). Обычно грузится через Assets::LoadModel и надевается на
+// MeshRenderer (скинированная - на SkinnedMeshRenderer, он создаёт кости):
 //
 //   auto model = Assets::LoadModel("fres://Models/Ship");
 //   auto* mr   = AddComponent<MeshRenderer>();
@@ -50,6 +52,10 @@ public:
     std::shared_ptr<Mesh>                  mesh;
     std::vector<std::shared_ptr<Material>> materials;          // по сабмешам
     std::vector<ImportedMaterial>          importedMaterials;  // по материалам файла
+    // Материал файла сабмеша i (индекс в importedMaterials): свои материалы
+    // по описанию из файла - importedMaterials[subMeshMaterials[i]].
+    std::vector<uint32_t>                  subMeshMaterials;
+    std::shared_ptr<const Skeleton>        skeleton;           // null - без костей
 
     // Материал built-in SimpleLit по описанию из файла: _MainTex, _Tint,
     // _Metallic, _Smoothness, _Specular, _EmissionColor; Mask → ALPHA_TEST +

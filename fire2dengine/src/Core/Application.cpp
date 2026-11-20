@@ -477,6 +477,7 @@ void Application::Frame() {
     m_TotalDtReturned += (double)dt;
     // Экспортируем dt как Time::DeltaTime() - Unity-equivalent для game-code'а.
     Time::SetDeltaTime(dt);
+    Time::SetFrameCount(Time::FrameCount() + 1);
     // Передаём dt в GraphicsContext, чтобы Shader::Bind мог заполнить
     // u_DeltaTime в EngineConstants UBO.
     Graphics::SetFrameDeltaTime(dt);
@@ -552,6 +553,17 @@ void Application::Frame() {
     m_Scene->Update(dt);
 
     RenderOnly();
+
+    // Окно создано скрытым: показываем, когда первый кадр уже нарисован, - без
+    // пустого белого окна на время OnInit и загрузки сцены. Кадр выводится ещё
+    // раз: Present в скрытое окно на части драйверов на экран не попадает.
+    if (!m_WindowShown) {
+        m_WindowShown = true;
+        if (m_PendingDesc.visible) {
+            m_Window->Show();
+            RenderOnly();
+        }
+    }
 
     // Смена сцены - в конце кадра, после рендера.
     ApplyPendingSceneSwap();

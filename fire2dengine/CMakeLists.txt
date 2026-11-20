@@ -15,7 +15,10 @@ set(FIRE2D_SOURCES
     src/Graphics/GraphicsContext.cpp
     src/Graphics/Material.cpp
     src/Graphics/Mesh.cpp
+    src/Graphics/MeshSkin.cpp
     src/Graphics/Model.cpp
+    src/Graphics/Skeleton.cpp
+    src/Graphics/Skinning.cpp
     src/Graphics/LightConstants.cpp
     src/Graphics/OccluderStencil.cpp
     src/Graphics/Primitives.cpp
@@ -80,6 +83,7 @@ set(FIRE2D_SOURCES
     src/Tilemap/TilemapRenderer.cpp
     src/Tilemap/TilemapCollider.cpp
     src/Scene/Scene.cpp
+    src/Scene/GameObject.cpp
     src/Scene/Camera.cpp
     src/Scene/AudioListener.cpp
     src/Scene/AudioSource.cpp
@@ -92,6 +96,9 @@ set(FIRE2D_SOURCES
     src/Scene/SpriteRenderer.cpp
     src/Scene/LineRenderer.cpp
     src/Scene/MeshRenderer.cpp
+    src/Scene/SkinnedMeshRenderer.cpp
+    src/Scene/SpringBone.cpp
+    src/Scene/SpringBoneCollider.cpp
     src/Scene/RayTracingInstances.cpp
     src/Scene/Light.cpp
     src/Scene/TextRenderer.cpp
@@ -136,13 +143,15 @@ set(FIRE2D_SOURCES
     src/IO/FileSystem.cpp
     src/IO/FresMount.cpp
     src/IO/FpckReader.cpp
-    src/IO/ManifestLoader.cpp
+    src/IO/AssetManifest.cpp
     src/IO/AsyncManifestLoader.cpp
     src/IO/ThreadPool.cpp
     src/Graphics/SpriteAtlas.cpp
     src/Graphics/SpriteAnimation.cpp
     src/Scene/SpriteAnimator.cpp
+    src/Animation/CubicBezier.cpp
     src/Animation/Easing.cpp
+    src/Animation/HumanBodyBones.cpp
     src/Animation/TweenHandle.cpp
     src/Animation/TweenManager.cpp
     src/Animation/Tween.cpp
@@ -297,7 +306,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/IO/FpckReader.h
     include/Fire2D/IO/FresMount.h
     include/Fire2D/IO/IMount.h
-    include/Fire2D/IO/ManifestLoader.h
+    include/Fire2D/IO/AssetManifest.h
     include/Fire2D/IO/AsyncManifestLoader.h
     include/Fire2D/IO/ThreadPool.h
     include/Fire2D/IO/SpriteAtlas/Fsa.h
@@ -342,6 +351,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/IO/Manifest/Manifest.h
     include/Fire2D/IO/Manifest/ManifestAssetType.h
     include/Fire2D/IO/Manifest/ManifestEntry.h
+    include/Fire2D/IO/Manifest/ManifestTextureFlags.h
     include/Fire2D/IO/Manifest/ManifestHeader.h
     include/Fire2D/Audio/AudioBus.h
     include/Fire2D/Audio/AudioEngine.h
@@ -489,6 +499,11 @@ if(MSVC)
     target_compile_options(Fire2DEngine PRIVATE /W4 /permissive-)
 else()
     target_compile_options(Fire2DEngine PRIVATE -Wall -Wextra -Wpedantic)
+    # Реализации вендорных single-header библиотек - без предупреждений движка.
+    set_source_files_properties(
+        src/ThirdParty/stb_image.cpp src/ThirdParty/stb_image_write.cpp
+        src/ThirdParty/miniaudio_impl.cpp src/ThirdParty/tsf_impl.cpp
+        PROPERTIES COMPILE_OPTIONS "-w")
 endif()
 
 # Сжатие движка (IO::Compression, свой LZ4; см. cmake/Fire2DCompression.cmake).

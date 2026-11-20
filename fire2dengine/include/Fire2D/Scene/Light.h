@@ -42,6 +42,9 @@ enum class LightType : uint8_t {
 // ближайшие к камере), без теней и без cullingMask.
 class FIRE2D_EXPORT Light : public Component, public IEnabled {
 public:
+    // Один на объект (Unity [DisallowMultipleComponent]).
+    using DisallowMultipleComponent = Light;
+
     LightType type           = LightType::Directional;
     Color     color          = Color::White();   // author-цвет (sRGB)
     float     intensity      = 1.0f;

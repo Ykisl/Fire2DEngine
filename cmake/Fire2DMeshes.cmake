@@ -6,7 +6,13 @@
 #                   [REL_DIR <subdir>]          # relative dir внутри cooked-dir
 #                   [SCALE <f>]                 # множитель поверх перевода в метры
 #                   [ASSET_ROOT <dir>]          # на текстуры внутри можно ссылаться
-#                   [EMBED_TEXTURES])           # вшить и внешние текстуры
+#                   [EMBED_TEXTURES]            # вшить и внешние текстуры
+#                   [INCLUDE <pattern>...]      # только меши с такими именами узлов (* ?)
+#                   [EXCLUDE <pattern>...]      # кроме этих мешей
+#                   [EXCLUDE_SHAPE <pattern>...]   # не запекать эти шейпкеи
+#                   [UV_DISCARD <mesh>=<u>,<v>...]   # скрыть плитки второго UV, по одной
+#                   [WEIGHTS_FROM <mesh>=<source>[,<m>]...])  # веса скина меша - с
+#                                               # поверхности source (одежда по коже)
 #
 # Usage (bulk, scan SOURCE_DIR):
 #   fire2d_add_meshes(TARGET <exe> SOURCE_DIR <dir>
@@ -27,6 +33,12 @@
 # (путь от папки модели) - положи их в assets/ рядом, fire2d_add_assets
 # запечёт их как обычные текстуры (для linear-пайплайна: `srgb true` в .meta).
 # Файл вне ASSET_ROOT (или с EMBED_TEXTURES) вшивается в .fmesh.
+#
+# Скинированный FBX (аватар, персонаж) запекается со скелетом, весами и
+# шейпкеями - рисует его SkinnedMeshRenderer. INCLUDE выбирает меши по имени
+# узла (невидимый в исходнике меш берётся, если INCLUDE назвал его явно):
+#   fire2d_add_mesh(TARGET Game ASSET assets/Avatar.fbx
+#                   INCLUDE Body "Outfit_*" EXCLUDE_SHAPE "Debug_*")
 
 macro(_fire2d_mesh_option_lists)
     set(_FIRE2D_MESH_OPTS EMBED_TEXTURES)
@@ -36,7 +48,8 @@ endmacro()
 function(fire2d_add_mesh)
     _fire2d_mesh_option_lists()
     cmake_parse_arguments(FM "${_FIRE2D_MESH_OPTS}"
-                          "TARGET;ASSET;OUTPUT_DIR;REL_DIR;${_FIRE2D_MESH_ONE}" "" ${ARGN})
+                          "TARGET;ASSET;OUTPUT_DIR;REL_DIR;${_FIRE2D_MESH_ONE}"
+                          "INCLUDE;EXCLUDE;EXCLUDE_SHAPE;UV_DISCARD;WEIGHTS_FROM" ${ARGN})
 
     if(NOT FM_TARGET OR NOT FM_ASSET)
         message(FATAL_ERROR "fire2d_add_mesh: TARGET и ASSET обязательны")
@@ -84,6 +97,21 @@ function(fire2d_add_mesh)
     if(FM_EMBED_TEXTURES)
         list(APPEND _extra --embed-textures)
     endif()
+    foreach(_p IN LISTS FM_INCLUDE)
+        list(APPEND _extra --include "${_p}")
+    endforeach()
+    foreach(_p IN LISTS FM_EXCLUDE)
+        list(APPEND _extra --exclude "${_p}")
+    endforeach()
+    foreach(_p IN LISTS FM_EXCLUDE_SHAPE)
+        list(APPEND _extra --exclude-shape "${_p}")
+    endforeach()
+    foreach(_p IN LISTS FM_UV_DISCARD)
+        list(APPEND _extra --uv-discard "${_p}")
+    endforeach()
+    foreach(_p IN LISTS FM_WEIGHTS_FROM)
+        list(APPEND _extra --weights-from "${_p}")
+    endforeach()
 
     add_custom_command(
         OUTPUT  "${_out}"

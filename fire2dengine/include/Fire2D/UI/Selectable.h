@@ -21,6 +21,10 @@ class Image;
 // custom-поведения и OnPointerClick / OnPointerDown для основной логики.
 class FIRE2D_EXPORT Selectable : public Component, public IPointerHandler {
 public:
+    // Один интерактивный элемент на объект: Button, Toggle, Slider, Scrollbar -
+    // и друг с другом (Unity [DisallowMultipleComponent]).
+    using DisallowMultipleComponent = Selectable;
+
     // Unity-style: Pressed > Hover > Selected > Normal (Disabled overrides all).
     // Selected - эксклюзивный фокус, который EventSystem держит ровно на одном
     // Selectable в сцене (как Unity EventSystem.currentSelectedGameObject).

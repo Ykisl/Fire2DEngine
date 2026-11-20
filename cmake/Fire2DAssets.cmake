@@ -63,6 +63,11 @@
 #   3D-модели (gltf/glb/fbx/obj → .fmesh, см. Fire2DMeshes.cmake):
 #   scale          0.01   # множитель поверх перевода единиц исходника в метры
 #   embed_textures true   # вшить и внешние текстуры (по умолчанию - ссылки)
+#   include  Body Blush "Outfit_*"   # только эти меши (имена узлов, * ?; пробел - разделитель)
+#   exclude  "Debug_*"               # кроме этих мешей
+#   exclude_shape "Test*"            # не запекать эти шейпкеи
+#   uv_discard Body=0,1 Body=1,0     # скрыть треугольники меша в плитках второго UV
+#   weights_from "Outfit_*=Body"     # веса скина одежды - с кожи под ней (не протыкается)
 #
 # Этот же файл будет расширяться under demand: per-cooker options для
 # других форматов (font pixel_size override, etc).
@@ -271,10 +276,21 @@ function(fire2d_add_assets)
         endif()
 
         # pack: cook → dispatch по расширению.
-        if(_ext STREQUAL ".shader")
-            fire2d_add_shader(TARGET ${FAA_TARGET} SHADER "${_file}" MODE EXTERNAL)
-        elseif(_ext STREQUAL ".raytrace")
-            fire2d_add_raytracing_shader(TARGET ${FAA_TARGET} SHADER "${_file}" MODE EXTERNAL)
+        if(_ext STREQUAL ".shader" OR _ext STREQUAL ".raytrace")
+            # Ключ в .fres - путь от SOURCE_DIR без расширения, как у остальных
+            # ассетов: assets/Shaders/Toon.shader -> fres://Shaders/Toon.
+            get_filename_component(_rel_dir "${_rel}" DIRECTORY)
+            set(_shader_out "${_lib_dir}")
+            if(_rel_dir)
+                set(_shader_out "${_lib_dir}/${_rel_dir}")
+            endif()
+            if(_ext STREQUAL ".shader")
+                fire2d_add_shader(TARGET ${FAA_TARGET} SHADER "${_file}" MODE EXTERNAL
+                                  OUTPUT_DIR "${_shader_out}")
+            else()
+                fire2d_add_raytracing_shader(TARGET ${FAA_TARGET} SHADER "${_file}" MODE EXTERNAL
+                                             OUTPUT_DIR "${_shader_out}")
+            endif()
         elseif(_ext STREQUAL ".font")
             get_filename_component(_rel_dir "${_rel}" DIRECTORY)
             if(_rel_dir)
@@ -402,6 +418,14 @@ function(fire2d_add_assets)
             if(_val STREQUAL "true")
                 list(APPEND _opts EMBED_TEXTURES)
             endif()
+            foreach(_key include exclude exclude_shape uv_discard weights_from)
+                _fire2d_read_meta(_val "${_meta_path}" "${_key}")
+                if(NOT "${_val}" STREQUAL "")
+                    separate_arguments(_names UNIX_COMMAND "${_val}")
+                    string(TOUPPER "${_key}" _kw)
+                    list(APPEND _opts ${_kw} ${_names})
+                endif()
+            endforeach()
             get_filename_component(_rel_dir "${_rel}" DIRECTORY)
             if(_rel_dir)
                 fire2d_add_mesh(TARGET ${FAA_TARGET} ASSET "${_file}"

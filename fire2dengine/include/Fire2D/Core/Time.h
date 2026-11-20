@@ -2,6 +2,8 @@
 
 #include "Fire2D/Fire2DExport.h"
 
+#include <cstdint>
+
 namespace Fire2D::Time {
 
 // Unity-style глобальный access к time-настройкам движка. Все значения -
@@ -65,5 +67,12 @@ FIRE2D_EXPORT float DeltaTime();
 // SmoothDeltaTime для VISUAL smoothing, не для simulation.
 FIRE2D_EXPORT void  SetSmoothDeltaTime(float dt);
 FIRE2D_EXPORT float SmoothDeltaTime();
+
+// Номер текущего кадра (Unity `Time.frameCount`): Application::Frame
+// увеличивает его в начале каждого кадра, до первого кадра - 0. Для работы
+// "раз за кадр" из нескольких мест (скиннинг меша, который рисуют несколько
+// камер и трассировка лучей).
+FIRE2D_EXPORT void     SetFrameCount(uint64_t frame);
+FIRE2D_EXPORT uint64_t FrameCount();
 
 } // namespace Fire2D::Time

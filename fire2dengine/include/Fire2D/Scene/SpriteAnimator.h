@@ -30,6 +30,9 @@ class SpriteRenderer;
 //   sa->onComplete = []{ FIRE2D_INFO("Animation done"); }; // для Once
 class FIRE2D_EXPORT SpriteAnimator : public Component {
 public:
+    // Один на объект: ведёт соседний Image / SpriteRenderer (Unity [DisallowMultipleComponent]).
+    using DisallowMultipleComponent = SpriteAnimator;
+
     // Скорость воспроизведения (multiplier). 2.0 = в 2 раза быстрее,
     // 0 = пауза без потери позиции, отрицательная = реверс (TODO).
     float speed   = 1.0f;

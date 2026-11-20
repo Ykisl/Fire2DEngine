@@ -29,6 +29,10 @@ namespace Fire2D {
 // в начале своего override'а чтобы initial snapshot не потерять.
 class FIRE2D_EXPORT Body2D : public Component {
 public:
+    // Одно тело на объект: Rigidbody2D и KinematicBody2D - и друг с другом
+    // (оба двигают transform) (Unity [DisallowMultipleComponent]).
+    using DisallowMultipleComponent = Body2D;
+
     // Текущая скорость в мировых единицах в секунду.
     Math::Vec2 velocity { 0.0f, 0.0f };
 

@@ -3,7 +3,7 @@
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/IO/DirMount.h"
 #include "Fire2D/IO/FileSystem.h"
-#include "Fire2D/IO/ManifestLoader.h"
+#include "Fire2D/IO/AssetManifest.h"
 #include "Fire2D/IO/Serialization/Json/Parse.h"
 #include "Fire2D/IO/Mesh/Fmesh.h"
 #include "Fire2D/Graphics/ColorPipeline.h"
@@ -119,7 +119,7 @@ void AssetManager::CacheSpriteAtlas(const std::string& key, std::shared_ptr<Grap
     }
 
     // Auto-register все sprite'ы атласа в global registry (Unity-style).
-    // Этот путь хитов из manifest preload через ManifestLoader/Async - без
+    // Этот путь хитов из manifest preload (AssetManifest / AsyncManifestLoader) - без
     // него GetSprite("name") вернёт nullptr.
     for (const auto& [name, sprite] : a->Sprites()) {
         // КАНОНИЧЕСКОЕ имя - всегда "<atlas>/<sprite>". Атласы разных существ
@@ -216,6 +216,13 @@ std::shared_ptr<Graphics::Model> AssetManager::LoadModel(const std::string& path
         FIRE2D_WARN(("AssetManager::LoadModel: cannot read " + path).c_str());
         return nullptr;
     }
+    return LoadModel(path, bytes);
+}
+
+std::shared_ptr<Graphics::Model> AssetManager::LoadModel(const std::string& path, std::span<const uint8_t> bytes) {
+    if (auto it = m_Models.find(path); it != m_Models.end())
+        if (auto existing = it->second.lock()) return existing;
+
     IO::FmeshView view;
     const char* why = nullptr;
     if (!IO::ParseFmesh(bytes.data(), bytes.size(), view, &why)) {
@@ -749,7 +756,7 @@ bool Unmount(IO::IMount* mount) {
 }
 
 uint32_t PreloadManifest(const std::string& uri, std::string_view groupFilter) {
-    IO::ManifestLoader m;
+    IO::AssetManifest m;
     if (!m.Load(uri)) return 0;
     const auto r = m.Preload(groupFilter);
     FIRE2D_INFO((std::string("PreloadManifest: ") + std::to_string(r.loaded) +

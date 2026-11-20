@@ -28,8 +28,9 @@ namespace Fire2D {
 //
 // Материалы (Unity sharedMaterials): сабмеш i рисуется materials[i]; если
 // materials пуст или materials[i] == null - общим `material`. Без материала
-// сабмеш не рисуется. sortingLayer/sortingOrder/renderQueue - как у любого
-// Renderer'а; очередь (opaque/transparent) - по первому материалу.
+// сабмеш не рисуется. sortingLayer/sortingOrder - как у любого Renderer'а.
+// Очередь рендерера - наименьшая из материалов сабмешей; сабмеши рисуются по
+// очереди своего материала (непрозрачные, затем полупрозрачные - SubMeshOrder.h).
 class FIRE2D_EXPORT MeshRenderer : public Renderer {
 public:
     std::shared_ptr<Graphics::Mesh> mesh;
@@ -56,6 +57,8 @@ public:
     void Render(Graphics::RenderContext& ctx) override;
 
 private:
+    std::vector<uint32_t> m_DrawOrder;
+
     // TRS объекта в позе кадра (RenderPosition/RenderRotation при alpha) -
     // одна матрица и для u_Model, и для Bounds().
     Math::Mat4 ModelMatrix(float alpha) const;

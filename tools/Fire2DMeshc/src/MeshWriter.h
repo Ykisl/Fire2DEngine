@@ -23,6 +23,8 @@ struct WriteOptions {
 struct WriteStats {
     uint32_t vertices = 0, indices = 0, subMeshes = 0, materials = 0;
     uint32_t embeddedTextures = 0, referencedTextures = 0;
+    uint32_t bones = 0, blendShapes = 0, blendShapeDeltas = 0;
+    bool     hasUv1 = false;
     float boundsMin[3] = {}, boundsMax[3] = {};
 };
 

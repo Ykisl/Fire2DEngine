@@ -19,6 +19,10 @@
 //
 // Types: texture | font | audio | shader | raw | spriteatlas | sprite | model
 // Options: priority=<int>, group=<ident>, pixel_size=<float>
+//          texture: wrap=repeat|clamp, mipmaps=true|false, filter=nearest|linear
+//          (параметры, с которыми текстуру загрузит потребитель: кэш - по пути,
+//          первая загрузка решает; модели грузят свои текстуры wrap=repeat
+//          mipmaps=true)
 //
 // Usage:
 //   Fire2DManifestc --input <file.manifest> --output <out.fam>
@@ -164,6 +168,8 @@ struct StagedEntry {
     std::string       group;
     uint16_t          priority  = 0;
     float             pixelSize = 0.0f;
+    uint16_t          textureFlags = 0;   // ManifestTextureFlags
+    bool              textureOptions = false;   // задан wrap/mipmaps/filter
     int               lineNumber = 0;
 };
 
@@ -185,6 +191,19 @@ bool ParseOption(const std::string& tok, StagedEntry& e, std::string& err) {
     } else if (key == "pixel_size") {
         try { e.pixelSize = std::stof(val); }
         catch (...) { err = "bad pixel_size value: " + val; return false; }
+    } else if (key == "wrap" || key == "mipmaps" || key == "filter") {
+        e.textureOptions = true;
+        auto flag = [&](uint16_t bit, bool on) {
+            e.textureFlags = static_cast<uint16_t>(on ? (e.textureFlags | bit) : (e.textureFlags & ~bit));
+        };
+        if (key == "wrap" && (val == "repeat" || val == "clamp"))         flag(kManifestTextureRepeat, val == "repeat");
+        else if (key == "mipmaps" && (val == "true" || val == "false"))   flag(kManifestTextureMipmaps, val == "true");
+        else if (key == "filter" && (val == "nearest" || val == "linear")) flag(kManifestTextureNearest, val == "nearest");
+        else {
+            err = "bad " + key + " value: " + val + (key == "wrap" ? " (repeat | clamp)"
+                : key == "mipmaps" ? " (true | false)" : " (nearest | linear)");
+            return false;
+        }
     } else {
         err = "unknown option key: " + key;
         return false;
@@ -273,6 +292,10 @@ bool ParseEntries(const std::string& source,
                 return false;
             }
         }
+        if (e.textureOptions && e.type != ManifestAssetType::Texture) {
+            err = "line " + std::to_string(lineNum) + ": wrap/mipmaps/filter apply to texture entries only";
+            return false;
+        }
         out.push_back(std::move(e));
     }
     return true;
@@ -310,6 +333,7 @@ std::vector<uint8_t> BuildBlob(const std::vector<StagedEntry>& entries) {
         me.groupOffset   = static_cast<uint16_t>(internGroup(e.group));
         me.groupLen      = static_cast<uint16_t>(e.group.size());
         me.fontPixelSize = e.pixelSize;
+        me.textureFlags  = e.textureFlags;
         bin.push_back(me);
     }
 

@@ -2,6 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Texture.h"
+#include "Fire2D/IO/AssetManifest.h"
 #include "Fire2D/IO/Manifest/ManifestAssetType.h"
 #include "Fire2D/IO/ThreadPool.h"
 
@@ -20,17 +21,29 @@ namespace Fire2D { class AudioClip; }
 namespace Fire2D::IO {
 
 // Асинхронная preload-обёртка над .manifest. Worker'ы читают bytes из VFS
-// + decode'ят Texture и Audio entries (stb_image / распаковка .fsnd - самое
-// дорогое). Main thread в
-// Tick() забирает готовые items, делает GL upload и install в AssetManager
-// cache. Прогресс-callback вызывается из Tick() (на main thread → UI-safe).
+// (распаковка .fpck - самое дорогое у больших ассетов) + decode'ят Texture и
+// Audio entries. Main thread в Tick() забирает готовые items, делает GPU
+// upload и install в AssetManager cache. Прогресс-callback вызывается из
+// Tick() (на main thread → UI-safe).
+//
+// - Текстуры - с параметрами записи (wrap=repeat / mipmaps / filter, см.
+//   ManifestTextureFlags), как их потом загрузит потребитель.
+// - Модели - из байтов, прочитанных worker'ом (на main - только разбор и
+//   буферы), и последними: их внешние текстуры - отдельные записи манифеста,
+//   к моменту установки модели они уже в кэше.
+// - Загруженное loader ДЕРЖИТ (strong-ref), пока жив: кэш AssetManager слабый,
+//   без этого ассеты, загруженные на кадр раньше, протухли бы до следующей
+//   сцены. Держи loader, пока сцена не взяла ассеты (например, в Application).
+//   ReleaseAssets() - отпустить раньше.
 //
 // Использование (типично - в loading-сцене):
 //
 //   Application::OnInit():
-//       m_Loader.Begin("fres://main", [](float p, std::string_view name) {
+//       m_Loader.Begin("fres://main", {}, [](float p, std::string_view name) {
 //           // UI thread; обновить progress bar
 //       });
+//       // или список из кода: IO::AssetManifest m; m.Model(...).Texture(...);
+//       //                     m_Loader.Begin(m, {}, {});
 //
 //   Application::OnUpdate(dt):
 //       m_Loader.Tick();
@@ -46,9 +59,12 @@ public:
     AsyncManifestLoader(const AsyncManifestLoader&)            = delete;
     AsyncManifestLoader& operator=(const AsyncManifestLoader&) = delete;
 
-    // Парсит manifest blob, для каждой entry submits decode-job в pool.
-    // Возвращает false если manifest не загрузился. groupFilter - пустой
-    // = все entries.
+    // Для каждой записи манифеста (groupFilter пустой - все) submits
+    // read+decode-job в pool. Манифест копируется - его можно не держать.
+    bool Begin(const AssetManifest& manifest,
+                std::string_view     groupFilter,
+                ProgressCallback     onProgress);
+    // То же для .fam по uri (AssetManifest::Load). false - не загрузился.
     bool Begin(const std::string& manifestUri,
                 std::string_view  groupFilter,
                 ProgressCallback   onProgress);
@@ -60,6 +76,8 @@ public:
     void Tick(uint32_t maxItems = 4);
 
     bool     IsDone()           const;
+    // Отпустить удержанные ассеты (остаются в кэше, пока их держит кто-то ещё).
+    void     ReleaseAssets() { m_Held.clear(); }
     float    ProgressFraction() const;          // 0..1
     uint32_t Loaded()           const;
     uint32_t Failed()           const;
@@ -74,6 +92,7 @@ private:
         ManifestAssetType    type      = ManifestAssetType::Unknown;
         std::string          path;
         float                fontPixelSize = 0.0f;
+        Graphics::TextureOptions textureOptions;   // Texture
 
         // true если worker успешно прочитал/распарсил.
         bool                 decodeOk  = false;
@@ -84,7 +103,7 @@ private:
         // Для Audio - клип, распакованный на worker'е (main только кладёт в кэш).
         std::shared_ptr<AudioClip> clip;
 
-        // Для Font/Shader/Raw - raw bytes, install идёт на main через
+        // Для Font/Shader/Raw/Model - raw bytes, install идёт на main через
         // соответствующий FromMemory.
         std::vector<uint8_t> rawBytes;
     };
@@ -100,6 +119,7 @@ private:
     };
 
     void ProcessItem(LoadedItem& item);
+    void Hold(std::shared_ptr<void> asset) { if (asset) m_Held.push_back(std::move(asset)); }
 
     std::shared_ptr<State>   m_State;
     std::unique_ptr<ThreadPool> m_Pool;
@@ -110,6 +130,8 @@ private:
     uint32_t                 m_Processed = 0; // обработано в main thread
 
     ProgressCallback         m_Callback;
+    std::vector<LoadedItem>  m_DeferredModels;   // ставятся последними
+    std::vector<std::shared_ptr<void>> m_Held;   // загруженное - до ReleaseAssets/деструктора
 };
 
 } // namespace Fire2D::IO

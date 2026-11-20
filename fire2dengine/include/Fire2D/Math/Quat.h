@@ -91,6 +91,25 @@ struct Quat {
         return q.Normalized();
     }
 
+    // Unity-parity: Quaternion.FromToRotation(from, to) - кратчайший поворот
+    // направления from в направление to. Нулевой вектор -> Identity;
+    // противоположные - разворот на 180 вокруг любого перпендикуляра.
+    static Quat FromToRotation(Vec3 from, Vec3 to) {
+        const float lf = Math::Length(from), lt = Math::Length(to);
+        if (lf < 1e-8f || lt < 1e-8f) return Identity();
+        const Vec3  a = from / lf, b = to / lt;
+        const float d = Math::Dot(a, b);
+        if (d > 0.999999f) return Identity();
+        if (d < -0.999999f) {
+            Vec3 axis = Math::Cross(Vec3{ 1.0f, 0.0f, 0.0f }, a);
+            if (Math::Length(axis) < 1e-4f) axis = Math::Cross(Vec3{ 0.0f, 1.0f, 0.0f }, a);
+            return FromAxisAngle(axis, 3.14159265358979f);
+        }
+        // Половинный угол без тригонометрии: q = (a x b, 1 + a.b), нормированный.
+        const Vec3 c = Math::Cross(a, b);
+        return Quat{ c.x, c.y, c.z, 1.0f + d }.Normalized();
+    }
+
     Quat operator*(const Quat& b) const {
         return {
             w * b.x + x * b.w + y * b.z - z * b.y,

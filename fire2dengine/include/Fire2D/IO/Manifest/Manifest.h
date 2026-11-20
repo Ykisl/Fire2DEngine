@@ -3,6 +3,7 @@
 #include "Fire2D/IO/Manifest/ManifestAssetType.h"
 #include "Fire2D/IO/Manifest/ManifestEntry.h"
 #include "Fire2D/IO/Manifest/ManifestHeader.h"
+#include "Fire2D/IO/Manifest/ManifestTextureFlags.h"
 
 #include <cstdint>
 

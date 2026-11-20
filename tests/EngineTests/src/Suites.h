@@ -4,7 +4,7 @@
 // в своём .cpp, вызывается из Main.cpp. Добавляешь suite -> объявляешь тут +
 // вызываешь в Main + добавляешь .cpp в CMakeLists.
 
-void RunEasingTests();      // Animation::Easing - 16 кривых
+void RunEasingTests();      // Animation::Easing - 16 кривых + CubicBezier + HumanBodyBones
 void RunTileShapeTests();   // Tilemap TileShape surface-height/edge-interval math
 void RunMathTests();        // Vec2/3/4, Mat3/4, Quat, Rect, Mathf
 void RunColorTests();       // Color hex/lerp + sRGB<->linear + ColorPipeline
@@ -20,6 +20,8 @@ void RunRayTracingAssetTests();   // .frt: формат, отражение фи
 void RunShaderBinaryTests();// ParseShaderBinary (.fgs) + VertexLayout reflection
 void RunTextureDecodeTests();// .ftex DecodeFromMemory + PngDecode/FlipPixelsY
 void RunAssetCacheTests();  // AssetManager keep-alive + sprite registry + ReadAssetBytes
+void RunManifestTests();    // параметры texture-записей манифеста (кук + чтение)
+void RunComponentTests();   // несколько компонентов одного типа, DisallowMultipleComponent, порядок
 void RunSceneGraphTests();  // Transform chain, component, Destroy cascade, lifecycle
 void RunBehaviourTests();   // Behaviour : Component (Unity-parity) - IsEnabled() + lifecycle skip
 void RunGameObjectActiveTests(); // GameObject.SetActive / activeSelf / activeInHierarchy cascade
@@ -49,6 +51,8 @@ void RunAudioStreamTests(); // Resampler (DC/frequency/anti-aliasing/frame count
 void RunAudioPlayTests();   // pitch (voice/bus/live), Resampler kernel cache, AudioPlayParams (random/delay/scheduled/start/fades/limits/cooldown), audible Time, Tween::Pitch
 void RunAtlasCookTests();
 void RunFontCookTests();    // Fire2DFontc fixtures: лист (mono/color/monospace), BMFont, TTF pixel/sdf - .fnt v3   // Fire2DAtlasc fixtures: готовый лист (image + rect + grid) как есть и с repack
+void RunSpringBoneTests();  // SpringBone: гравитация, immobile, предел угла, коллайдеры, сброс
+void RunSkinningTests();    // .fmesh v2 (скелет/веса/шейпкеи/uv1) из Skinned.fbx + CPU-скиннинг
 void RunMeshTests();        // .fmesh parse + Fire2DMeshc fixtures (glTF/OBJ/FBX) + Bounds + Light/LightConstants + MeshRenderer materials + SimpleLit reflection
 void RunSoundAssetTests();  // .fsnd: ParseFsnd + AudioClip decode (PCM16/QOA/Vorbis, rate at load, loop) + voice resample + Fire2DSoundc fixtures
 void RunGamepadTests();     // GamepadDb (VID/PID, подписи, LED, GUID) + протокол DualSense (вход/калибровка/выход/CRC/эффекты) + слоты (защёлки, deadzone, вибрация, переподключение)

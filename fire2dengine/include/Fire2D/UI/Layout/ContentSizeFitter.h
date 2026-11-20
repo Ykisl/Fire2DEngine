@@ -27,6 +27,9 @@ namespace Fire2D::UI {
 // детей.
 class FIRE2D_EXPORT ContentSizeFitter : public Component {
 public:
+    // Один на объект: два писали бы один sizeDelta (Unity [DisallowMultipleComponent]).
+    using DisallowMultipleComponent = ContentSizeFitter;
+
     enum class Fit : uint8_t {
         Unconstrained,   // не трогать ось
         PreferredSize,   // sizeDelta = PreferredSize по этой оси

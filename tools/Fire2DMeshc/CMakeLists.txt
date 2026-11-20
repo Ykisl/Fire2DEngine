@@ -10,6 +10,10 @@ add_executable(Fire2DMeshc
     src/ImportGltf.cpp
     src/ImportUfbx.cpp
     src/MeshWriter.cpp
+    src/SkinWriter.cpp
+    src/UfbxSkin.cpp
+    src/WeightTransfer.cpp
+    src/ImportOptions.cpp
     src/cgltf_impl.c
     external/ufbx/ufbx.c
 )

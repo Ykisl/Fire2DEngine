@@ -15,6 +15,8 @@ namespace Fire2D::IO {
 // preload entries сортируются по убыванию priority.
 //
 // fontPixelSize - only для type == Font. Иначе 0.
+// textureFlags  - only для type == Texture: ManifestTextureFlags (0 - параметры
+//                 по умолчанию; в старых манифестах здесь 0 - совместимо).
 struct ManifestEntry {
     ManifestAssetType type;
     uint16_t          priority;       // 0..65535 (выше = раньше)
@@ -22,7 +24,7 @@ struct ManifestEntry {
     uint16_t          pathLen;
     uint16_t          groupOffset;    // 0 если no group
     uint16_t          groupLen;
-    uint16_t          reserved0;
+    uint16_t          textureFlags;
     float             fontPixelSize;  // type == Font: размер атласа (info-only)
     uint32_t          reserved1;
 };

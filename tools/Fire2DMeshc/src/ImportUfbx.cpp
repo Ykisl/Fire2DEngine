@@ -4,17 +4,21 @@
 // метры), триангулирует полигоны и достраивает отсутствующие нормали. Мы
 // запекаем geometry_to_world каждого узла в вершины и группируем треугольники
 // по материалам. UV у FBX/OBJ bottom-up - переворачиваем в top-down движка.
+// Скинированные меши дают ещё скелет, веса и шейпкеи (UfbxSkin).
 
 #include "ImportScene.h"
+#include "UfbxSkin.h"
 
 #include "ufbx.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <memory>
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -34,12 +38,15 @@ public:
 private:
     int MaterialIndex(const ufbx_material* mat);
     int TextureIndex(const ufbx_texture* tex);
-    void ImportNode(const ufbx_node* node);
+    bool SelectMeshes(const ufbx_scene* scene);
+    void ImportNode(const ufbx_node* node, uint32_t pointBase);
 
     fs::path             m_Input, m_Dir;
     const ImportOptions& m_Opts;
     ImportScene&         m_Out;
     int                  m_DefaultMaterial = -1;
+    std::vector<const ufbx_node*> m_MeshNodes;
+    UfbxSkeleton         m_Skeleton;
     std::unordered_map<const ufbx_material*, int> m_Materials;
     std::unordered_map<const ufbx_texture*,  int> m_Textures;
 };
@@ -48,6 +55,10 @@ bool UfbxImporter::Run() {
     ufbx_load_opts o{};
     o.target_axes                   = ufbx_axes_right_handed_y_up;
     o.target_unit_meters            = 1.0f;
+    // Перевод единиц - в геометрию и переносы узлов, без масштаба на корне:
+    // кости остаются с единичным масштабом.
+    o.space_conversion              = UFBX_SPACE_CONVERSION_MODIFY_GEOMETRY;
+    o.clean_skin_weights            = true;
     o.generate_missing_normals      = true;
     o.ignore_animation              = true;
     o.load_external_files           = true;    // .mtl у OBJ
@@ -79,8 +90,49 @@ bool UfbxImporter::Run() {
             std::fprintf(stderr, "Fire2DMeshc: warning: %s\n", w.description.data);
     }
 
-    for (size_t i = 0; i < scene->nodes.count; ++i) ImportNode(scene->nodes.data[i]);
+    if (!SelectMeshes(scene)) return false;
+    m_Skeleton.Build(m_MeshNodes, m_Opts.scale, m_Opts.verbose, m_Out);
+    for (const ufbx_node* n : m_MeshNodes)
+        if (n->mesh->uv_sets.count > 1) m_Out.hasUv1 = true;
+
+    std::unordered_map<std::string, int> shapesByName;
+    uint32_t pointBase = 0;
+    for (const ufbx_node* n : m_MeshNodes) {
+        m_Out.meshes.push_back({ Str(n->name), pointBase, uint32_t(n->mesh->num_vertices) });
+        ImportNode(n, pointBase);
+        ImportUfbxBlendShapes(n, pointBase, m_Opts, m_Out, shapesByName);
+        pointBase += uint32_t(n->mesh->num_vertices);
+    }
     return true;
+}
+
+// Меши по фильтру имён. Невидимый узел берётся, только если его явно назвал
+// include (у аватаров одежда бывает скрыта до включения анимацией).
+bool UfbxImporter::SelectMeshes(const ufbx_scene* scene) {
+    std::vector<bool> patternUsed(m_Opts.include.size(), false);
+    for (const ufbx_node* node : scene->nodes) {
+        if (!node->mesh) continue;
+        const std::string name = Str(node->name);
+        bool named = false;
+        for (size_t p = 0; p < m_Opts.include.size(); ++p)
+            if (MatchesPattern(name, m_Opts.include[p])) { named = true; patternUsed[p] = true; }
+        const bool keep = m_Opts.IncludesMesh(name) && (node->visible || named);
+        if (m_Opts.verbose)
+            std::printf("  mesh %-32s %s\n", name.c_str(), keep ? "imported" : "skipped");
+        if (keep) m_MeshNodes.push_back(node);
+    }
+    bool ok = true;
+    for (size_t p = 0; p < patternUsed.size(); ++p)
+        if (!patternUsed[p]) {
+            std::fprintf(stderr, "Fire2DMeshc: --include '%s' matches no mesh\n", m_Opts.include[p].c_str());
+            ok = false;
+        }
+    if (!ok) {
+        std::fprintf(stderr, "Fire2DMeshc: meshes in '%s':\n", m_Input.filename().string().c_str());
+        for (const ufbx_node* node : scene->nodes)
+            if (node->mesh) std::fprintf(stderr, "  %s\n", node->name.data);
+    }
+    return ok;
 }
 
 int UfbxImporter::TextureIndex(const ufbx_texture* tex) {
@@ -159,9 +211,20 @@ int UfbxImporter::MaterialIndex(const ufbx_material* mat) {
     return idx;
 }
 
-void UfbxImporter::ImportNode(const ufbx_node* node) {
+void UfbxImporter::ImportNode(const ufbx_node* node, uint32_t pointBase) {
     const ufbx_mesh* mesh = node->mesh;
-    if (!mesh || !node->visible) return;
+    const ufbx_vertex_vec2* uv1 = mesh->uv_sets.count > 1 ? &mesh->uv_sets.data[1].vertex_uv : nullptr;
+    // Плитки второго UV, чьи треугольники скрыты (UDIM discard).
+    std::vector<std::pair<int, int>> discard;
+    for (const UvDiscard& d : m_Opts.uvDiscards)
+        if (MatchesPattern(Str(node->name), d.mesh)) discard.insert(discard.end(), d.tiles.begin(), d.tiles.end());
+    auto discarded = [&](uint32_t ci) {
+        if (discard.empty() || !uv1 || !uv1->exists) return false;
+        const ufbx_vec2 uv = ufbx_get_vertex_vec2(uv1, ci);
+        const std::pair<int, int> tile{ int(std::floor(uv.x)), int(std::floor(uv.y)) };
+        return std::find(discard.begin(), discard.end(), tile) != discard.end();
+    };
+    size_t droppedTriangles = 0;
 
     const ufbx_matrix toWorld = node->geometry_to_world;
     const ufbx_matrix nrmMat  = ufbx_matrix_for_normals(&toWorld);
@@ -188,6 +251,10 @@ void UfbxImporter::ImportNode(const ufbx_node* node) {
             const uint32_t n = ufbx_triangulate_face(tri.data(), tri.size(), mesh, face);
             for (uint32_t t = 0; t < n; ++t) {
                 uint32_t corner[3] = { tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2] };
+                if (discarded(corner[0]) || discarded(corner[1]) || discarded(corner[2])) {
+                    ++droppedTriangles;
+                    continue;
+                }
                 if (mirror) std::swap(corner[1], corner[2]);
                 for (uint32_t ci : corner) {
                     ImportVertex v;
@@ -213,11 +280,23 @@ void UfbxImporter::ImportNode(const ufbx_node* node) {
                         v.color[0] = float(col.x); v.color[1] = float(col.y);
                         v.color[2] = float(col.z); v.color[3] = float(col.w);
                     }
+                    // Нет второго UV у меша - (0, 0) исходника (как у Unity).
+                    v.uv1[1] = 1.0f;
+                    if (uv1 && uv1->exists) {
+                        const ufbx_vec2 uv = ufbx_get_vertex_vec2(uv1, ci);
+                        v.uv1[0] = float(uv.x);
+                        v.uv1[1] = 1.0f - float(uv.y);
+                    }
+                    const uint32_t point = mesh->vertex_indices.data[ci];
+                    v.point = pointBase + point;
+                    if (!m_Skeleton.Empty()) m_Skeleton.VertexWeights(node, point, v);
                     dst.push_back(v);
                 }
             }
         }
     }
+    if (!discard.empty() && m_Opts.verbose)
+        std::printf("  mesh %s: %zu triangles hidden by uv discard\n", node->name.data, droppedTriangles);
 }
 
 } // namespace

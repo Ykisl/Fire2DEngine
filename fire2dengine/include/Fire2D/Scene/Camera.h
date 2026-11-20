@@ -33,6 +33,9 @@ class Scene;
 //   mm->targetTexture = rt;                                  // мини-карта
 class FIRE2D_EXPORT Camera : public Component, public Graphics::BaseCamera {
 public:
+    // Одна на объект: поза камеры - transform объекта (Unity [DisallowMultipleComponent]).
+    using DisallowMultipleComponent = Camera;
+
     Camera() = default;
     explicit Camera(float viewSize) : Graphics::BaseCamera(viewSize) {}
 

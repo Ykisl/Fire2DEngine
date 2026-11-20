@@ -167,7 +167,7 @@ public:
 
     void OnStart() override {
         m_Supported = Graphics::IsFeatureSupported(RHI::DeviceFeature::RayTracing);
-        m_Shader    = Assets::LoadRayTracingShader("fres://RayTraced");
+        m_Shader    = Assets::LoadRayTracingShader("fres://Shaders/RayTraced");
         if (!m_Shader) m_Supported = false;
         if (m_Shader) {
             m_Shader->SetColor("_SkyTop", Color::Hex(0x4F7FC0FF));

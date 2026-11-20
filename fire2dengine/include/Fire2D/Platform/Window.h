@@ -32,9 +32,11 @@ struct WindowDesc {
     bool        resizable   = true;
     int         monitor     = 0;       // -1 = текущий primary monitor
 
-    // false: окно создаётся скрытым и не забирает фокус - для инструментов,
-    // тестов и захвата кадров через readback, которые не должны появляться на
-    // рабочем столе и перехватывать ввод пользователя.
+    // Окно всегда создаётся скрытым. true: Application показывает его, когда
+    // первый кадр уже нарисован - без пустого белого окна на время OnInit и
+    // загрузки сцены (fullscreen включается там же). false: не показывается
+    // вовсе и не забирает фокус - инструменты, тесты, захват кадров через
+    // readback, которым нельзя появляться на рабочем столе и перехватывать ввод.
     bool        visible     = true;
 
     // Allow maximize state (Win+↑ / title bar maximize button / double-click
@@ -104,7 +106,8 @@ public:
     float    Aspect() const {
         return (m_Height > 0) ? (float)m_Width / (float)m_Height : 1.0f;
     }
-    bool        IsFullscreen() const { return m_Fullscreen; }
+    // Fullscreen, запрошенный до показа окна, считается включённым.
+    bool        IsFullscreen() const { return m_Fullscreen || m_FullscreenOnShow; }
     bool        IsVSync()      const { return m_VsyncMode != VsyncMode::Off; }
     VsyncMode   GetVsyncMode() const { return m_VsyncMode; }
     GLFWwindow* Native()       const { return m_Handle; }
@@ -113,6 +116,11 @@ public:
     // игру на паузу, когда окно неактивно.
     bool IsFocused()   const;
     bool IsMinimized() const;
+
+    // Показать окно (с фокусом) и включить отложенный fullscreen. Application
+    // зовёт после первого кадра при WindowDesc::visible; повторный вызов - no-op.
+    void Show();
+    bool IsVisible() const;
 
     // Wall-время последнего SwapBuffers (swap + опц. DwmFlush), сек.
     // Полевая телеметрия: атрибуция кадровых стопов - блокирует present-путь
@@ -149,6 +157,9 @@ private:
     uint32_t       m_Width       = 0;
     uint32_t       m_Height      = 0;
     bool           m_Fullscreen  = false;
+    bool           m_FullscreenOnShow = false;   // запрошен до показа: включится в Show()
+
+    void ApplyFullscreen(bool fullscreen);
     VsyncMode      m_VsyncMode   = VsyncMode::Hardware;
     bool           m_AllowMaximize = true;
     // Сохраняем geometry windowed-режима - чтобы восстановить при

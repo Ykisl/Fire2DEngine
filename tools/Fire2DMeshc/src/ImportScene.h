@@ -7,7 +7,8 @@
 //
 // Геометрия - "треугольный суп" по материалам: вершины уже в пространстве
 // модели (трансформы узлов запечены). Сварку вершин и упаковку в .fmesh
-// делает MeshWriter.
+// делает MeshWriter. Скинированная модель (FBX) - вершины в позе покоя + кости,
+// веса вершин и шейпкеи.
 
 #include <cmath>
 #include <cstdint>
@@ -22,6 +23,38 @@ struct ImportVertex {
     float normal[3]   = { 0, 1, 0 };
     float uv[2]       = { 0, 0 };
     float color[4]    = { 1, 1, 1, 1 };
+    float uv1[2]      = { 0, 0 };   // второй UV-канал (top-down), если есть
+    // Скиннинг: до 4 костей по убыванию веса, сумма 1; все нули - без кости.
+    uint16_t bones[4]   = { 0, 0, 0, 0 };
+    float    weights[4] = { 0, 0, 0, 0 };
+    // Исходная точка (control point) - сквозной номер по всем мешам; к ней
+    // привязаны смещения шейпкеев.
+    uint32_t point = 0;
+};
+
+// Кость: поза покоя - локальная TRS относительно родителя (корень - модели);
+// inverseBind - пространство модели -> пространство кости в позе привязки,
+// по столбцам.
+struct ImportBone {
+    std::string name;
+    int   parent         = -1;
+    float position[3]    = { 0, 0, 0 };
+    float rotation[4]    = { 0, 0, 0, 1 };
+    float scale[3]       = { 1, 1, 1 };
+    float inverseBind[16] = { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1 };
+};
+
+struct ImportBlendShapeDelta {
+    uint32_t point = 0;
+    float    position[3] = { 0, 0, 0 };   // пространство модели
+    float    normal[3]   = { 0, 0, 0 };
+};
+
+// Шейпкей: смещения точек при весе 1. Одноимённые каналы разных мешей
+// сливаются в один (их двигает один вес).
+struct ImportBlendShape {
+    std::string name;
+    std::vector<ImportBlendShapeDelta> deltas;
 };
 
 // Текстура материала: встроенная картинка (bytes) либо файл на диске (file -
@@ -45,11 +78,24 @@ struct ImportMaterial {
     bool    doubleSided      = false;
 };
 
+// Меш исходника (узел): имя и диапазон его точек в сквозной нумерации
+// ImportVertex::point.
+struct ImportMesh {
+    std::string name;
+    uint32_t    firstPoint = 0;
+    uint32_t    pointCount = 0;
+};
+
 struct ImportScene {
+    std::vector<ImportMesh>     meshes;      // заполняет импортёр FBX (для переноса весов)
     std::vector<ImportMaterial> materials;
     std::vector<ImportTexture>  textures;
     // triangles[m] - вершины треугольников материала m (по 3 на треугольник).
     std::vector<std::vector<ImportVertex>> triangles;
+
+    std::vector<ImportBone>       bones;         // родитель раньше ребёнка
+    std::vector<ImportBlendShape> blendShapes;
+    bool hasUv1 = false;
 
     // Файлы, прочитанные при импорте (кроме самого исходника) - для depfile.
     std::vector<std::filesystem::path> dependencies;
@@ -61,10 +107,51 @@ struct ImportScene {
     }
 };
 
+// Скрытие треугольников по плиткам второго UV (UDIM discard, как у Poiyomi):
+// у мешей с подходящим именем узла треугольник выпадает, если хоть одна его
+// вершина лежит в плитке (floor(u), floor(v)) исходника (v вверх).
+struct UvDiscard {
+    std::string                      mesh;    // шаблон имени узла
+    std::vector<std::pair<int, int>> tiles;   // (u, v)
+
+    // "Mesh=u,v" (несколько плиток - повтором правила или через ';').
+    // false - синтаксис неверен.
+    static bool Parse(const std::string& text, UvDiscard& out);
+};
+
+// Перенос весов скина (как Data Transfer в Blender): вершины мешей mesh берут
+// веса ближайшей точки поверхности мешей source (по треугольнику, с
+// интерполяцией) - одежда гнётся вместе с кожей под ней и не протыкается ею.
+// Вершина дальше maxDistance от source или с весом в основном (>= половины) на
+// костях, которых у source нет (свои цепи лент, юбки), остаётся со своими.
+struct WeightTransfer {
+    std::string mesh, source;     // шаблоны имён узлов
+    float       maxDistance = 0.01f;   // метры (после перевода единиц и scale)
+
+    // "Mesh=Source" или "Mesh=Source,<метры>". false - синтаксис неверен.
+    static bool Parse(const std::string& text, WeightTransfer& out);
+};
+
 struct ImportOptions {
     float scale   = 1.0f;   // поверх перевода единиц исходника в метры
     bool  verbose = false;
+    // Фильтр мешей по имени узла (шаблоны с * и ?, регистр важен): пусто -
+    // все; include - только подходящие, exclude - кроме подходящих.
+    std::vector<std::string> include, exclude;
+    // Шейпкеи с подходящим именем не запекаются.
+    std::vector<std::string> excludeShapes;
+    std::vector<UvDiscard>   uvDiscards;
+    std::vector<WeightTransfer> weightTransfers;
+
+    bool IncludesMesh(const std::string& nodeName) const;
 };
+
+// Сопоставление с шаблоном: '*' - любая подстрока, '?' - один символ.
+bool MatchesPattern(const std::string& text, const std::string& pattern);
+
+// Перенос весов по opts.weightTransfers (после импорта). false - ошибка
+// (шаблон не нашёл меш, модель без скелета); сообщение уже напечатано.
+bool TransferWeights(const ImportOptions& opts, ImportScene& scene);
 
 // Импортёры. false - фатальная ошибка (сообщение уже напечатано).
 bool ImportGltf(const std::filesystem::path& input, const ImportOptions& opts, ImportScene& out);

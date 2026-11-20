@@ -218,6 +218,7 @@ std::unique_ptr<Mesh> Mesh::FromFmesh(const IO::FmeshView& view, std::string_vie
     mesh->SetBounds(Math::Bounds::FromMinMax(
         { h.boundsMin[0], h.boundsMin[1], h.boundsMin[2] },
         { h.boundsMax[0], h.boundsMax[1], h.boundsMax[2] }));
+    mesh->LoadSkinData(view, vertices);
     return mesh;
 }
 

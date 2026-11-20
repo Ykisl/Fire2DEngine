@@ -36,6 +36,9 @@ class Canvas; // forward
 // RectTransform ищет parent rect через GameObject::GetParent()->GetComponent<RectTransform>().
 class FIRE2D_EXPORT RectTransform : public Component, public ITransform {
 public:
+    // Один на объект, как Transform (Unity [DisallowMultipleComponent]).
+    using DisallowMultipleComponent = RectTransform;
+
     Math::Vec2  anchorMin        = { 0.5f, 0.5f };
     Math::Vec2  anchorMax        = { 0.5f, 0.5f };
     Math::Vec2  anchoredPosition = { 0.0f, 0.0f };

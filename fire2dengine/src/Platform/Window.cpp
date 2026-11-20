@@ -136,7 +136,7 @@ static bool PinLocalAngleDlls() {
 
 Window::Window(const WindowDesc& desc, WindowSurface surface)
     : m_Width(desc.width), m_Height(desc.height),
-      m_Fullscreen(desc.fullscreen),
+      m_Fullscreen(false), m_FullscreenOnShow(desc.fullscreen),
       m_VsyncMode(desc.vsync ? desc.vsyncMode : VsyncMode::Off),
       m_AllowMaximize(desc.allowMaximize),
       m_WindowedW(desc.width), m_WindowedH(desc.height) {
@@ -151,32 +151,18 @@ Window::Window(const WindowDesc& desc, WindowSurface surface)
     ++s_GlfwInitRefCount;
 
     // --- Общие (не зависящие от провайдера) хинты --------------------------
+    // Окно всегда скрытое и оконное: показывает его Application после первого
+    // кадра (Show), там же включается fullscreen - окно на мониторе GLFW
+    // показывает сразу при создании, мимо GLFW_VISIBLE.
     auto applyCommonHints = [&desc]() {
         glfwWindowHint(GLFW_RESIZABLE,      desc.resizable ? GLFW_TRUE : GLFW_FALSE);
-        glfwWindowHint(GLFW_VISIBLE,        desc.visible   ? GLFW_TRUE : GLFW_FALSE);
-        glfwWindowHint(GLFW_FOCUSED,        desc.visible   ? GLFW_TRUE : GLFW_FALSE);
-        glfwWindowHint(GLFW_FOCUS_ON_SHOW,  desc.visible   ? GLFW_TRUE : GLFW_FALSE);
+        glfwWindowHint(GLFW_VISIBLE,        GLFW_FALSE);
+        glfwWindowHint(GLFW_FOCUSED,        GLFW_FALSE);
+        glfwWindowHint(GLFW_FOCUS_ON_SHOW,  desc.visible ? GLFW_TRUE : GLFW_FALSE);
     };
 
-    GLFWmonitor* monitor = nullptr;
-    int          createW = (int)desc.width;
-    int          createH = (int)desc.height;
-    // Borderless fullscreen: берём video mode primary monitor'а, окно
-    // создаётся в его разрешении без декораций.
-    auto applyFullscreenHints = [&]() {
-        if (!desc.fullscreen) return;
-        monitor = glfwGetPrimaryMonitor();
-        if (monitor) {
-            if (const GLFWvidmode* mode = glfwGetVideoMode(monitor)) {
-                createW = mode->width;
-                createH = mode->height;
-                glfwWindowHint(GLFW_RED_BITS,     mode->redBits);
-                glfwWindowHint(GLFW_GREEN_BITS,   mode->greenBits);
-                glfwWindowHint(GLFW_BLUE_BITS,    mode->blueBits);
-                glfwWindowHint(GLFW_REFRESH_RATE, mode->refreshRate);
-            }
-        }
-    };
+    const int createW = (int)desc.width;
+    const int createH = (int)desc.height;
 
     // --- Провайдеры контекста: порядок = приоритет -------------------------
     // native (WGL/GLX драйвера) → ANGLE (EGL поверх D3D11, Windows).
@@ -230,12 +216,11 @@ Window::Window(const WindowDesc& desc, WindowSurface surface)
         }
 
         applyCommonHints();
-        applyFullscreenHints();
         if (glSurface) ApplyGLContextHints(useEGL);
         else           glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 
         m_Handle = glfwCreateWindow(createW, createH, desc.title.c_str(),
-                                    monitor, nullptr);
+                                    nullptr, nullptr);
         if (m_Handle && glSurface) {
             m_ContextApi = useEGL ? GLContextApi::EGL : GLContextApi::Native;
         }
@@ -436,7 +421,29 @@ bool Window::IsMinimized() const {
     return m_Handle && glfwGetWindowAttrib(m_Handle, GLFW_ICONIFIED) != 0;
 }
 
+void Window::Show() {
+    if (!m_Handle) return;
+    if (m_FullscreenOnShow) {
+        m_FullscreenOnShow = false;
+        ApplyFullscreen(true);
+    }
+    glfwShowWindow(m_Handle);   // GLFW_FOCUS_ON_SHOW - с фокусом
+}
+
+bool Window::IsVisible() const {
+    return m_Handle && glfwGetWindowAttrib(m_Handle, GLFW_VISIBLE) != 0;
+}
+
 void Window::SetFullscreen(bool fullscreen) {
+    // До показа окна - только запомнить: включится в Show().
+    if (m_Handle && !IsVisible()) {
+        m_FullscreenOnShow = fullscreen;
+        return;
+    }
+    ApplyFullscreen(fullscreen);
+}
+
+void Window::ApplyFullscreen(bool fullscreen) {
     if (!m_Handle || fullscreen == m_Fullscreen) return;
 
     if (fullscreen) {
