@@ -2,28 +2,27 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Text/FontGlyph.h"
+#include "Fire2D/Graphics/Text/FontType.h"
 #include "Fire2D/Graphics/Texture.h"
 
 #include <cstdint>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <unordered_map>
 #include <vector>
+
+namespace Fire2D::IO {
+struct FontData;
+}
 
 namespace Fire2D::Graphics {
 
 class SpriteAtlas;
 
-// Тип шрифта (значения = kFontType_* в .fnt).
-enum class FontType : uint8_t {
-    Sdf    = 0,   // поле расстояний из TTF/OTF: любой размер, поворот, <b> толщиной
-    Bitmap = 1,   // растр: свой атлас и/или глифы из атласов спрайтов
-};
-
-// Шрифт. Метрики, глифы и кернинг пекутся offline инструментом tools/Fire2DFontc
-// и хранятся в .fnt (см. Graphics/Text/FontBinary.h); runtime только загружает
-// blob.
+// Шрифт (Unity Font / TMP font asset). О файлах не знает: создаётся из данных
+// (IO::FontData - запечённый ассет или собранные кодом), загрузка по пути -
+// Assets::LoadFont. Метрики, глифы и кернинг пекутся offline инструментом
+// tools/Fire2DFontc.
 //
 // Страницы: глиф рисуется текстурой своей страницы. Страница 0 - собственный
 // атлас шрифта (TTF / листы / BMFont / отдельные картинки, пиксели скопированы
@@ -37,14 +36,10 @@ class FIRE2D_EXPORT Font {
 public:
     using Glyph = FontGlyph;
 
-    // Загрузка .fnt-файла. pixelSize игнорируется - он определяется при bake.
-    // Аргумент оставлен для симметрии с AssetManager::LoadFont (ключ кэша).
+    // Из данных ассета; свой атлас заливается в текстуру (главный поток).
     // Заимствованные атласы не грузятся - их привязывает AssetManager::LoadFont
-    // (или BindAtlas вручную).
-    static std::shared_ptr<Font> FromFile  (std::string_view path,
-                                            float pixelSize = 64.0f);
-    static std::shared_ptr<Font> FromMemory(const void* data, size_t size,
-                                            float pixelSize = 64.0f);
+    // (или BindAtlas вручную). nullptr (+ лог) - данные битые.
+    static std::shared_ptr<Font> Create(const IO::FontData& data);
 
     const FontGlyph* GetGlyph(uint32_t codepoint) const;
 

@@ -111,7 +111,7 @@ std::shared_ptr<Mesh> Cube(Vec3 hs, Fire2D::Color base) {
 namespace {
 
 // Общая финализация освещаемых примитивов - те же правила, что у .fmesh
-// (Mesh::FromFmesh): top-down UV переворачиваются на бэкенде с IsYFlipped,
+// (Mesh::Create(MeshData)): top-down UV переворачиваются на бэкенде с IsYFlipped,
 // цвет вершин - в render-space; bounds - по вершинам.
 std::shared_ptr<Mesh> MakeLitMesh(std::vector<VertexLit>& v, const std::vector<uint16_t>& idx,
                                   const char* name) {

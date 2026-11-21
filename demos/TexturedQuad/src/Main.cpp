@@ -3,6 +3,7 @@
 // и отображается на квадрате с помощью Material + стандартного Vertex-layout.
 
 #include <Fire2D/Fire2D.h>
+#include <Fire2D/IO/Shader/ShaderSerialization.h>
 #include <cstdint>
 #include <vector>
 
@@ -50,10 +51,10 @@ public:
         m_Camera.MakeMain();
 
         // Авторинг шейдера через .shader (HLSL) → Fire2DShaderc → .fgs blob.
-        // Тот же путь, что у движковых built-in'ов: ParseShaderBinary+FromBinary.
-        auto asset = Shading::ParseShaderBinary(
-            Shading::kShader_TexturedQuad, Shading::kShader_TexturedQuad_Size);
-        auto shader = asset ? Graphics::Shader::FromBinary(*asset) : nullptr;
+        // Тот же путь, что у движковых built-in'ов: IO::ReadShaderData + Shader::Create.
+        IO::ShaderData data;
+        auto shader = IO::ReadShaderData(Shading::kShader_TexturedQuad, Shading::kShader_TexturedQuad_Size, data)
+                          ? Graphics::Shader::Create(data) : nullptr;
 
         auto material = std::make_shared<Graphics::Material>(shader);
         material->SetTexture("_MainTex", MakeCheckerboard(), /*unit=*/0);

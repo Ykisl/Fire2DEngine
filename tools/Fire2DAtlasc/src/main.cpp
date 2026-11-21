@@ -63,6 +63,8 @@
 
 #include "AtlasBuild.h"
 
+#include "Fire2D/IO/Sprite/SpriteAtlasSerialization.h"
+
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -170,8 +172,13 @@ int main(int argc, char** argv) {
         }
     }
 
-    const auto texBlob = SerializeTextureBlob(atlas);
-    const auto fsaBlob = SerializeFsaBlob(atlas, args.textureUri);
+    const auto  texBlob = SerializeTextureBlob(atlas);
+    std::string why;
+    const auto  fsaBlob = Fire2D::IO::WriteSpriteAtlasData(MakeSpriteAtlasData(atlas, args.textureUri), &why);
+    if (fsaBlob.empty()) {
+        std::cerr << "Fire2DAtlasc: " << args.input.filename().string() << ": " << why << "\n";
+        return 1;
+    }
 
     if (!WriteFile(args.outTexture, texBlob.data(), texBlob.size())) {
         std::cerr << "Cannot write " << args.outTexture << "\n"; return 1;

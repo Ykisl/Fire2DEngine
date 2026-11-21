@@ -10,6 +10,7 @@
 //   TAB    - переключаться между Sprite и Outline материалами на mesh.
 
 #include <Fire2D/Fire2D.h>
+#include <Fire2D/IO/Shader/ShaderSerialization.h>
 
 #include <cmath>
 #include <cstdint>
@@ -67,10 +68,10 @@ public:
         }
 
         // ---- Outline (multi-pass) - встроенный байт-массив ----
-        if (auto asset = Shading::ParseShaderBinary(
-                Shading::kShader_Outline, Shading::kShader_Outline_Size))
+        if (IO::ShaderData data;
+            IO::ReadShaderData(Shading::kShader_Outline, Shading::kShader_Outline_Size, data))
         {
-            auto shader = Graphics::Shader::FromBinary(*asset);
+            auto shader = Graphics::Shader::Create(data);
             if (shader) {
                 m_OutlineMaterial = std::make_shared<Graphics::Material>(shader);
                 m_OutlineMaterial->SetTexture("_MainTex", texture);

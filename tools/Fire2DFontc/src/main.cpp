@@ -33,7 +33,7 @@
 //   }
 //
 // Полный синтаксис - CLAUDE.md, секция "Шрифты". Формат .fnt -
-// Fire2D/Graphics/Text/FontBinary.h.
+// Fire2D/IO/Font/FontSerialization.h (данные - IO::FontData).
 
 #include "FontAsset.h"
 #include "FontBuild.h"

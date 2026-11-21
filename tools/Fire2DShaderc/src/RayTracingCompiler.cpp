@@ -16,7 +16,7 @@ namespace Fire2D::Shaderc {
 
 namespace {
 
-using Shading::RayTracingBindingKind;
+using RayTracingBindingKind = IO::RayTracingBinding::Kind;
 
 // D3D_SHADER_INPUT_TYPE / D3D_SRV_DIMENSION (d3dcommon.h) - числа, чтобы файл
 // собирался и без заголовков Windows.
@@ -32,7 +32,7 @@ struct Pragmas {
     uint32_t maxAttribute = 0;
     std::string target    = "lib_6_3";
     std::vector<std::string> rayGeneration, miss;
-    std::vector<Shading::RayTracingHitGroup> hitGroups;
+    std::vector<IO::RayTracingHitGroup> hitGroups;
     std::vector<std::string> hitGroupLocations;
 };
 
@@ -93,7 +93,7 @@ std::expected<Pragmas, RayTracingCompileError> ParsePragmas(const std::string& t
             list.insert(list.end(), args.begin(), args.end());
         } else if (name == "hitgroup") {
             if (args.size() < 2) return fail("'#pragma hitgroup' expects: Name closesthit=Func [anyhit=Func]");
-            Shading::RayTracingHitGroup g;
+            IO::RayTracingHitGroup g;
             g.name = args[0];
             for (std::size_t i = 1; i < args.size(); ++i) {
                 const std::size_t eq = args[i].find('=');
@@ -144,7 +144,7 @@ const std::set<std::string>& EngineNames() {
 
 } // namespace
 
-std::expected<Shading::RayTracingShaderAsset, RayTracingCompileError>
+std::expected<IO::RayTracingShaderData, RayTracingCompileError>
 CompileRayTracingShader(const std::string& source, const std::string& path, std::string& warning) {
     auto fail = [&](const std::string& what) {
         return std::unexpected(RayTracingCompileError{ Error(path, what) });
@@ -155,7 +155,7 @@ CompileRayTracingShader(const std::string& source, const std::string& path, std:
     if (!pragmas) return std::unexpected(pragmas.error());
     const Pragmas& P = *pragmas;
 
-    Shading::RayTracingShaderAsset asset;
+    IO::RayTracingShaderData asset;
     asset.name              = std::filesystem::path(path).stem().string();
     asset.sourcePath        = path;
     asset.dependencies      = pre->includedFiles;
@@ -210,7 +210,7 @@ CompileRayTracingShader(const std::string& source, const std::string& path, std:
 
     if (!P.hitGroups.empty()) {
         for (std::size_t i = 0; i < P.hitGroups.size(); ++i) {
-            const Shading::RayTracingHitGroup& g = P.hitGroups[i];
+            const IO::RayTracingHitGroup& g = P.hitGroups[i];
             auto bad = [&](const std::string& what) {
                 return std::unexpected(RayTracingCompileError{ Error(P.hitGroupLocations[i], what) });
             };
@@ -265,7 +265,7 @@ CompileRayTracingShader(const std::string& source, const std::string& path, std:
         }
         if (r.bindCount != 1)
             return fail("resource array '" + r.name + "' - arrays are not supported in space0 yet");
-        Shading::RayTracingBinding b;
+        IO::RayTracingBinding b;
         b.name = r.name;
         b.slot = r.bindPoint;
         uint32_t limit = 0;
@@ -304,18 +304,18 @@ CompileRayTracingShader(const std::string& source, const std::string& path, std:
     });
 
     // --- Поля cbuffer'ов space0 ---------------------------------------------
-    for (const Shading::RayTracingBinding& b : asset.bindings) {
+    for (const IO::RayTracingBinding& b : asset.bindings) {
         if (b.kind != RayTracingBindingKind::ConstantBuffer) continue;
         for (const DxilConstantBuffer& cb : info->constantBuffers) {
             if (cb.name != b.name) continue;
             for (const DxilVariable& v : cb.variables) {
                 if (v.baseType == DxilBaseType::Other) continue;
-                Shading::RayTracingConstant c;
+                IO::RayTracingConstant c;
                 c.name     = v.name;
                 c.buffer   = b.slot;
                 c.offset   = v.offset;
                 c.size     = v.size;
-                c.baseType = Shading::RayTracingConstantBaseType(uint8_t(v.baseType));
+                c.baseType = IO::RayTracingConstant::BaseType(uint8_t(v.baseType));
                 c.rows     = uint8_t(v.rows);
                 c.columns  = uint8_t(v.columns);
                 c.elements = v.elements;

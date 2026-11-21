@@ -7,6 +7,7 @@
 
 #include "TestHarness.h"
 
+#include <Fire2D/Core/AssetManager.h>
 #include <Fire2D/Graphics/BuiltinShaders.h>
 #include <Fire2D/Graphics/GraphicsContext.h>
 #include <Fire2D/Graphics/Material.h>
@@ -14,6 +15,7 @@
 #include <Fire2D/Graphics/RenderTexture.h>
 #include <Fire2D/Graphics/Text/Font.h>
 #include <Fire2D/Graphics/Texture.h>
+#include <Fire2D/IO/Font/FontSerialization.h>
 #include <Fire2D/Math/Quat.h>
 #include <Fire2D/RHI/IRenderDevice.h>
 #include <Fire2D/Scene/Camera.h>
@@ -38,6 +40,14 @@ using namespace Fire2D;
 using namespace Fire2D::Math;
 
 namespace {
+
+// Шрифт из файла .fnt мимо кэша AssetManager (свой объект на каждый вызов).
+[[maybe_unused]] std::shared_ptr<Graphics::Font> FontFromFile(const std::string& path) {
+    std::vector<uint8_t> bytes;
+    IO::FontData         data;
+    if (!AssetManager::ReadAssetBytes(path, bytes) || !IO::ReadFontData(std::move(bytes), data)) return nullptr;
+    return Graphics::Font::Create(data);
+}
 
 constexpr int kW = 128, kH = 96;
 
@@ -152,7 +162,7 @@ void RunCullingTests(RHI::IRenderDevice* device) {
 
     std::shared_ptr<Graphics::Font> font;
 #if defined(FIRE2D_TEST_FONT_OUT)
-    font = Graphics::Font::FromFile(std::string(FIRE2D_TEST_FONT_OUT) + "/MiniColor.fnt");   // не пиксельный
+    font = FontFromFile(std::string(FIRE2D_TEST_FONT_OUT) + "/MiniColor.fnt");   // не пиксельный
     CHECK(font != nullptr && !font->IsPixel());
 #endif
 

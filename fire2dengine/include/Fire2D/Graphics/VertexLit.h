@@ -28,7 +28,7 @@ struct VertexLit {
     Math::Vec2 uv     = { 0.0f, 0.0f };
     Color      color  = Color::White();
 };
-static_assert(sizeof(VertexLit) == 48, "VertexLit must be 48 bytes (= IO::FmeshVertex)");
+static_assert(sizeof(VertexLit) == 48, "VertexLit must be 48 bytes (= IO::FmeshVertex, раскладка .fmesh)");
 
 template <>
 struct VertexAttributesOf<VertexLit> {

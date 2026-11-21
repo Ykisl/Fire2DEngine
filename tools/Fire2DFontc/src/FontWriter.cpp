@@ -1,10 +1,11 @@
-// Общий хвост Fire2DFontc: поправки из .font, упаковка своего атласа, .fnt v3.
-// Глифы из атласов спрайтов в свой атлас не попадают: их UV - прямоугольники в
-// текстуре атласа, в .fnt - путь к атласу (заимствованная страница).
+// Общий хвост Fire2DFontc: поправки из .font, упаковка своего атласа, данные
+// шрифта (IO::FontData) и их запись в .fnt (IO::WriteFontData). Глифы из атласов
+// спрайтов в свой атлас не попадают: их UV - прямоугольники в текстуре атласа, в
+// данных - путь к атласу (заимствованная страница).
 
 #include "FontBuild.h"
 
-#include "Fire2D/Graphics/Text/FontBinary.h"
+#include "Fire2D/IO/Font/FontSerialization.h"
 #include "Fire2D/IO/Image/PngDecode.h"
 
 #include "stb_rect_pack.h"
@@ -17,7 +18,6 @@
 #include <unordered_map>
 
 namespace fs = std::filesystem;
-using namespace Fire2D::Graphics;
 
 namespace Fire2D::Fontc {
 
@@ -186,12 +186,21 @@ bool BuildFnt(const FontAsset& a, FontBuild& b, WriteResult& out, std::string& e
     }
     if (b.sdf && side == 0) { err = "no glyph pixels"; return false; }
 
-    // --- Таблица глифов (по кодовой точке - детерминированно) -----------------
-    std::vector<FontBinaryGlyph> table;
+    // --- Данные шрифта ----------------------------------------------------------
+    IO::FontData font;
+    font.type       = b.sdf ? Graphics::FontType::Sdf : Graphics::FontType::Bitmap;
+    font.baseSize   = b.baseSize;
+    font.ascent     = b.ascent;
+    font.descent    = b.descent;
+    font.lineGap    = b.lineGap;
+    font.pixel      = b.pixel;
+    font.sdfPadding = b.sdfPadding;
+
+    // Символы - по кодовой точке (детерминированно).
     for (const auto& g : b.glyphs) {
-        FontBinaryGlyph fg{};
-        fg.codepoint = g.codepoint;
-        fg.xadvance  = g.xadvance;
+        IO::FontCharacter c;
+        c.codepoint      = g.codepoint;
+        c.glyph.xadvance = g.xadvance;
         const int src = g.aliasOf >= 0 ? g.aliasOf : int(&g - b.glyphs.data());
         const GlyphBitmap& pix = b.glyphs[size_t(src)];
         auto it = place.find(src);
@@ -199,72 +208,43 @@ bool BuildFnt(const FontAsset& a, FontBuild& b, WriteResult& out, std::string& e
             const int pw = pix.page == 0 ? side : b.atlases[size_t(pix.page - 1)].w;
             const int ph = pix.page == 0 ? side : b.atlases[size_t(pix.page - 1)].h;
             const float invW = 1.0f / float(pw), invH = 1.0f / float(ph);
-            fg.u0 = it->second.first * invW;
-            fg.v0 = it->second.second * invH;              // top-down: v0 - верх глифа
-            fg.u1 = (it->second.first + pix.w) * invW;
-            fg.v1 = (it->second.second + pix.h) * invH;
-            fg.w  = float(pix.w);
-            fg.h  = float(pix.h);
-            fg.xoff = g.xoff;
-            fg.yoff = g.yoff;
-            fg.page = uint16_t(pix.page);
+            c.glyph.u0 = it->second.first * invW;
+            c.glyph.v0 = it->second.second * invH;         // top-down: v0 - верх глифа
+            c.glyph.u1 = (it->second.first + pix.w) * invW;
+            c.glyph.v1 = (it->second.second + pix.h) * invH;
+            c.glyph.w  = float(pix.w);
+            c.glyph.h  = float(pix.h);
+            c.glyph.xoff = g.xoff;
+            c.glyph.yoff = g.yoff;
+            c.glyph.page = uint16_t(pix.page);
         }
-        table.push_back(fg);
+        font.characters.push_back(c);
     }
-    std::sort(table.begin(), table.end(),
-              [](const FontBinaryGlyph& x, const FontBinaryGlyph& y) { return x.codepoint < y.codepoint; });
+    std::sort(font.characters.begin(), font.characters.end(),
+              [](const IO::FontCharacter& x, const IO::FontCharacter& y) { return x.codepoint < y.codepoint; });
 
-    std::vector<FontBinaryKerning> kerning;
     for (const auto& [pair, amount] : kern)
-        if (amount != 0.0f) kerning.push_back({ pair.first, pair.second, amount });
+        if (amount != 0.0f) font.kerning.push_back({ pair.first, pair.second, amount });
 
-    // --- Заимствованные атласы: таблица + пул путей ---------------------------
-    std::vector<FontBinaryAtlasRef> refs;
-    std::string pool;
-    for (const auto& at : b.atlases) {
-        FontBinaryAtlasRef r{};
-        r.width      = uint32_t(at.w);
-        r.height     = uint32_t(at.h);
-        r.pathOffset = uint32_t(pool.size());
-        r.pathLength = uint32_t(at.ref.size());
-        pool += at.ref;
-        refs.push_back(r);
+    for (const auto& at : b.atlases)
+        font.spriteAtlases.push_back({ at.ref, uint32_t(at.w), uint32_t(at.h) });
+
+    font.atlasTexture.format = rgba ? IO::TextureFormat::RGBA8 : IO::TextureFormat::R8;
+    if (side > 0) {
+        font.atlasTexture.width  = uint32_t(side);
+        font.atlasTexture.height = uint32_t(side);
+        font.atlasTexture.AddLevel(atlas);
     }
 
-    FontBinaryHeader h{};
-    std::memcpy(h.magic, kFontBinaryMagic, 8);
-    h.version        = kFontBinaryVersion;
-    h.atlasWidth     = uint32_t(side);
-    h.atlasHeight    = uint32_t(side);
-    h.pixelSize      = b.baseSize;
-    h.ascent         = b.ascent;
-    h.descent        = b.descent;
-    h.lineGap        = b.lineGap;
-    h.glyphCount     = uint32_t(table.size());
-    h.flags          = (rgba ? kFontFlag_RGBA : 0u) | (b.pixel ? kFontFlag_Pixel : 0u);
-    h.sdfPadding     = b.sdfPadding;
-    h.kerningCount   = uint32_t(kerning.size());
-    h.type           = b.sdf ? kFontType_Sdf : kFontType_Bitmap;
-    h.atlasRefCount  = uint32_t(refs.size());
-    h.stringPoolSize = uint32_t(pool.size());
-
-    auto& blob = out.blob;
-    blob.clear();
-    auto put = [&](const void* p, size_t n) {
-        const auto* c = static_cast<const uint8_t*>(p); blob.insert(blob.end(), c, c + n);
-    };
-    put(&h, sizeof h);
-    put(table.data(), table.size() * sizeof(FontBinaryGlyph));
-    if (!kerning.empty()) put(kerning.data(), kerning.size() * sizeof(FontBinaryKerning));
-    if (!refs.empty())    put(refs.data(), refs.size() * sizeof(FontBinaryAtlasRef));
-    if (!pool.empty())    put(pool.data(), pool.size());
-    if (!atlas.empty())   put(atlas.data(), atlas.size());
+    std::string why;
+    out.blob = IO::WriteFontData(font, &why);
+    if (out.blob.empty()) { err = why; return false; }
 
     out.atlasW  = side;
     out.atlasH  = side;
     out.rgba    = rgba;
-    out.glyphs  = table.size();
-    out.kerning = kerning.size();
+    out.glyphs  = font.characters.size();
+    out.kerning = font.kerning.size();
     return true;
 }
 

@@ -5,7 +5,7 @@
 #include "Fire2D/IO/Sound/SoundCook.h"
 
 #include "Fire2D/Audio/Resampler.h"
-#include "Fire2D/IO/Sound/Fsnd.h"
+#include "Fire2D/IO/Sound/AudioClipSerialization.h"
 
 #include "qoa.h"
 // Декларации stb_vorbis ДО miniaudio - как в реализации miniaudio движка
@@ -308,7 +308,7 @@ SoundCookResult CookSound(const void* source, std::size_t size, const SoundCookO
     const bool       processing = o.mono || o.trim || o.sampleRate || o.normalizeDb;
 
     SoundCookResult r;
-    FsndHeader&          h = r.header;
+    AudioClipData&       h = r.data;
     h.codec = codec;
     std::vector<uint8_t> payload;
     LoopRegion           loop;
@@ -335,7 +335,7 @@ SoundCookResult CookSound(const void* source, std::size_t size, const SoundCookO
                         std::to_string(info.channels) + " channels; use codec qoa)");
         }
         if (frames == 0) return Fail("cannot determine the Ogg stream length");
-        h.channels   = static_cast<uint8_t>(info.channels);
+        h.channels   = static_cast<uint32_t>(info.channels);
         h.sampleRate = info.sample_rate;
         h.frameCount = frames;
         payload.assign(bytes, bytes + size);
@@ -392,7 +392,7 @@ SoundCookResult CookSound(const void* source, std::size_t size, const SoundCookO
             }
         }
 
-        h.channels   = static_cast<uint8_t>(pcm.channels);
+        h.channels   = static_cast<uint32_t>(pcm.channels);
         h.sampleRate = pcm.rate;
         h.frameCount = pcm.Frames();
         if (codec == SoundCodec::Pcm16) {
@@ -409,28 +409,36 @@ SoundCookResult CookSound(const void* source, std::size_t size, const SoundCookO
     }
 
     if (const auto clamped = ClampLoop(loop, h.frameCount)) {
-        h.flags    |= static_cast<uint16_t>(SoundFlags::HasLoop);
+        h.hasLoop   = true;
         h.loopStart = clamped->start;
         h.loopEnd   = clamped->end;
     }
     const double seconds = static_cast<double>(h.frameCount) / h.sampleRate;
     h.loadType = o.load.value_or(AutoLoad(seconds));
+    h.SetPayload(std::move(payload));
 
-    std::memcpy(h.magic, kFsndBinaryMagic, sizeof(h.magic));
-    h.version       = kFsndBinaryVersion;
-    h.payloadOffset = sizeof(FsndHeader);
-    h.payloadSize   = payload.size();
-
-    r.fsnd.resize(sizeof(FsndHeader) + payload.size());
-    std::memcpy(r.fsnd.data(), &h, sizeof(FsndHeader));
-    if (!payload.empty()) {
-        std::memcpy(r.fsnd.data() + sizeof(FsndHeader), payload.data(), payload.size());
-    }
     if (!r.notes.empty() && r.notes.front() == ' ') {
         r.notes.erase(0, 1);
     }
+    std::string why;
+    if (!h.IsValid(&why)) return Fail("internal error, invalid sound data: " + why);
     r.ok = true;
     return r;
+}
+
+bool ReadAudioClipOrSource(std::vector<uint8_t>&& bytes, AudioClipData& out, std::string* error) {
+    if (IsSerializedAudioClip(bytes.data(), bytes.size())) return ReadAudioClipData(std::move(bytes), out, error);
+    // Исходник: PCM16 в родных каналах и частоте, распаковка при загрузке.
+    SoundCookOptions o;
+    o.codec = SoundCodec::Pcm16;
+    o.load  = SoundLoadType::DecompressOnLoad;
+    SoundCookResult r = CookSound(bytes.data(), bytes.size(), o);
+    if (!r.ok) {
+        if (error) *error = r.error;
+        return false;
+    }
+    out = std::move(r.data);
+    return true;
 }
 
 } // namespace Fire2D::IO

@@ -9,16 +9,16 @@ namespace Fire2D::Graphics {
 
 namespace {
 
-// Перевод Serialized*-enum'ов в RHI-enum'ы для опций загрузки текстуры.
-RHI::TextureFilter ToRhiFilter(Shading::SerializedTextureFilter f) {
-    return (f == Shading::SerializedTextureFilter::Nearest)
+// Опции загрузки текстуры свойства -> RHI-перечисления.
+RHI::TextureFilter ToRhiFilter(IO::ShaderTextureOptions::Filter f) {
+    return (f == IO::ShaderTextureOptions::Filter::Nearest)
         ? RHI::TextureFilter::Nearest : RHI::TextureFilter::Linear;
 }
-RHI::TextureWrap ToRhiWrap(Shading::SerializedTextureWrap w) {
+RHI::TextureWrap ToRhiWrap(IO::ShaderTextureOptions::Wrap w) {
     switch (w) {
-        case Shading::SerializedTextureWrap::ClampToEdge:    return RHI::TextureWrap::ClampToEdge;
-        case Shading::SerializedTextureWrap::Repeat:         return RHI::TextureWrap::Repeat;
-        case Shading::SerializedTextureWrap::MirroredRepeat: return RHI::TextureWrap::MirroredRepeat;
+        case IO::ShaderTextureOptions::Wrap::ClampToEdge:    return RHI::TextureWrap::ClampToEdge;
+        case IO::ShaderTextureOptions::Wrap::Repeat:         return RHI::TextureWrap::Repeat;
+        case IO::ShaderTextureOptions::Wrap::MirroredRepeat: return RHI::TextureWrap::MirroredRepeat;
     }
     return RHI::TextureWrap::ClampToEdge;
 }
@@ -29,7 +29,7 @@ RHI::TextureWrap ToRhiWrap(Shading::SerializedTextureWrap w) {
 //   • любое другое (или пусто) - трактуем как путь, применяя opts из .shader.
 std::shared_ptr<Texture> ResolveTextureDefault(
     std::string_view name,
-    const std::optional<Shading::TextureLoadOptions>& opts)
+    const std::optional<IO::ShaderTextureOptions>& opts)
 {
     if (name == "white"  || name.empty())  return Texture::White();
     if (name == "black")                    return Texture::Black();
@@ -57,7 +57,7 @@ namespace {
 // Записать значение в CPU-side байт-буфер по offset'у. Размер берётся
 // из field metadata, поэтому это safe для любой типа (Float/Vec2/Vec4/Mat4).
 void WriteField(std::vector<uint8_t>& buf,
-                const Shading::UboField& f,
+                const IO::ShaderUboField& f,
                 const void* src, size_t srcSize)
 {
     if (f.offset + f.size > buf.size()) return;            // safety
@@ -65,7 +65,7 @@ void WriteField(std::vector<uint8_t>& buf,
     std::memcpy(buf.data() + f.offset, src, toCopy);
 }
 
-const Shading::UboField* FindField(const std::vector<Shading::UboField>& fields,
+const IO::ShaderUboField* FindField(const std::vector<IO::ShaderUboField>& fields,
                                     std::string_view name)
 {
     for (const auto& f : fields) {
@@ -74,7 +74,7 @@ const Shading::UboField* FindField(const std::vector<Shading::UboField>& fields,
     return nullptr;
 }
 
-const Shading::SamplerBinding* FindSampler(const std::vector<Shading::SamplerBinding>& samplers,
+const IO::ShaderSamplerBinding* FindSampler(const std::vector<IO::ShaderSamplerBinding>& samplers,
                                             std::string_view name)
 {
     for (const auto& s : samplers) {
@@ -110,7 +110,7 @@ Material::Material(std::shared_ptr<Shader> shader) : m_Shader(std::move(shader))
     // равен дефолту из properties).
     if (m_Shader) {
         for (const auto& p : m_Shader->Properties()) {
-            using PT = Shading::SerializedPropertyType;
+            using PT = IO::ShaderProperty::Type;
             switch (p.type) {
                 case PT::Float:
                 case PT::Range:

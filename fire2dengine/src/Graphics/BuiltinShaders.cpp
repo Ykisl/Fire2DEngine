@@ -1,5 +1,7 @@
 #include "Fire2D/Graphics/BuiltinShaders.h"
 #include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Core/Log.h"
+#include "Fire2D/IO/Shader/ShaderSerialization.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -27,11 +29,23 @@ namespace Fire2D::Shading {
 namespace Fire2D::Graphics::BuiltinShaders {
 namespace {
 
+// Встроенный .fgs-массив -> шейдер.
+std::shared_ptr<Shader> FromBlob(const std::uint8_t* blob, std::size_t size,
+                                 const RHI::VertexLayout& vertexLayout = {}) {
+    IO::ShaderData data;
+    std::string    error;
+    if (!IO::ReadShaderData(blob, size, data, &error)) {
+        FIRE2D_ERROR("BuiltinShaders: " + error);
+        return nullptr;
+    }
+    return Shader::Create(data, vertexLayout);
+}
+
 // weak_ptr-кэш: переиспользуем живой экземпляр, пересоздаём после релиза.
 std::shared_ptr<Shader> Cached(std::weak_ptr<Shader>& slot,
                                const std::uint8_t* blob, std::size_t size) {
     if (auto s = slot.lock()) return s;
-    auto s = Shader::FromMemory(blob, size);
+    auto s = FromBlob(blob, size);
     slot = s;
     return s;
 }
@@ -61,8 +75,7 @@ std::shared_ptr<Shader> MaskResolve() {
 std::shared_ptr<Shader> SDFText(const RHI::VertexLayout& vertexLayout) {
     // Без кэша: layout - параметр (разные callers могли бы передать разный),
     // а конструируется он редко (раз на Canvas).
-    return Shader::FromMemory(Shading::kShader_SDF_Text,
-                              Shading::kShader_SDF_Text_Size, vertexLayout);
+    return FromBlob(Shading::kShader_SDF_Text, Shading::kShader_SDF_Text_Size, vertexLayout);
 }
 
 std::shared_ptr<Shader> Standard() {

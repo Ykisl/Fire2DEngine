@@ -4,14 +4,19 @@
 //     прямоугольникам в пикселях с верхнего левого угла, пропуск пустых клеток,
 //     приоритет pivot'ов, текстура = исходная картинка без переворота;
 //   * SheetRepack.spriteatlas - нарезка листа + отдельный файл, перепаковка с
-//     padding/extrude: пиксели кусков переехали без искажений.
+//     padding/extrude: пиксели кусков переехали без искажений;
+//   * данные атласа: чтение -> запись байт в байт, битые файлы, дубли имён;
+//   * отдельный спрайт (tests/EngineTests/sprites/Hero.sprite, Fire2DSpritec ->
+//     FIRE2D_TEST_SPRITE_OUT): имя, путь текстуры, размер, pivot, запись обратно.
 
 #include "TestHarness.h"
 
-#include "Fire2D/IO/SpriteAtlas/Fsa.h"
+#include "Fire2D/IO/Sprite/SpriteAtlasSerialization.h"
+#include "Fire2D/IO/Sprite/SpriteSerialization.h"
 #include "Fire2D/IO/Texture/TextureSerialization.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -37,6 +42,8 @@ struct CookedSprite {
 
 struct CookedAtlas {
     bool ok = false;
+    std::vector<uint8_t> file;          // .fsa как есть
+    IO::SpriteAtlasData  data;
     std::string texturePath;
     std::map<std::string, CookedSprite> sprites;
     uint32_t texW = 0, texH = 0;
@@ -52,21 +59,17 @@ struct CookedAtlas {
 
 CookedAtlas Load(const std::string& fsaPath, const std::string& ftexPath) {
     CookedAtlas a;
-    const auto fsa = ReadBytes(fsaPath);
+    a.file = ReadBytes(fsaPath);
     const auto tex = ReadBytes(ftexPath);
-    if (fsa.size() < sizeof(IO::FsaHeader)) return a;
-
-    IO::FsaHeader h;
-    std::memcpy(&h, fsa.data(), sizeof h);
-    if (std::memcmp(h.magic, IO::kFsaBinaryMagic, 4) != 0) return a;
-    const char* pool = reinterpret_cast<const char*>(fsa.data() + h.stringPoolOffset);
-    a.texturePath.assign(pool + h.texturePathOffset, h.texturePathLen);
-    for (uint32_t i = 0; i < h.spriteCount; ++i) {
-        IO::FsaSpriteEntry e;
-        std::memcpy(&e, fsa.data() + sizeof(IO::FsaHeader) + i * sizeof e, sizeof e);
-        a.sprites[std::string(pool + e.nameOffset, e.nameLen)] =
-            { e.uvX, e.uvY, e.uvW, e.uvH, e.pixelW, e.pixelH, e.pivotX, e.pivotY };
+    std::string error;
+    if (!IO::ReadSpriteAtlasData(a.file.data(), a.file.size(), a.data, &error)) {
+        std::printf("    %s: %s\n", fsaPath.c_str(), error.c_str());
+        return a;
     }
+    a.texturePath = a.data.texturePath;
+    for (const auto& r : a.data.sprites)
+        a.sprites[r.name] = { r.uvRect.x, r.uvRect.y, r.uvRect.width, r.uvRect.height,
+                              r.width, r.height, r.pivot.x, r.pivot.y };
 
     IO::TextureData td;
     if (!IO::ReadTextureData(tex.data(), tex.size(), td) || td.format != IO::TextureFormat::RGBA8) return a;
@@ -168,7 +171,77 @@ void RunAtlasCookTests() {
             }
         }
     }
+
+    // ---------- Данные атласа: чтение / запись ----------
+    {
+        for (const char* name : { "Sheet", "SheetRepack" }) {
+            const CookedAtlas a = Load(out + "/" + name + ".fsa", out + "/" + name + "_atlas.ftex");
+            CHECK_MSG(a.ok && IO::WriteSpriteAtlasData(a.data) == a.file, name);   // байт в байт как тул
+        }
+        const CookedAtlas a = Load(out + "/Sheet.fsa", out + "/Sheet_atlas.ftex");
+        std::string error;
+        IO::SpriteAtlasData broken;
+        std::vector<uint8_t> cut(a.file.begin(), a.file.end() - 1);
+        CHECK(!IO::ReadSpriteAtlasData(cut.data(), cut.size(), broken, &error) &&
+              error.find("out of bounds") != std::string::npos);
+        std::vector<uint8_t> old = a.file;
+        old[4] = 9;                                                  // version 9
+        CHECK(!IO::ReadSpriteAtlasData(old.data(), old.size(), broken, &error) &&
+              error.find("re-cook") != std::string::npos);
+        std::vector<uint8_t> farName = a.file;
+        uint32_t bigOffset = 0xFFFF0000u;                            // имя первого спрайта за пулом
+        std::memcpy(farName.data() + sizeof(IO::FsaHeader), &bigOffset, 4);
+        CHECK(!IO::ReadSpriteAtlasData(farName.data(), farName.size(), broken, &error) &&
+              error.find("string pool") != std::string::npos);
+        IO::SpriteAtlasData dup = a.data;
+        dup.sprites.push_back(dup.sprites[0]);
+        CHECK(!dup.IsValid(&error) && error.find("duplicate") != std::string::npos);
+        CHECK(IO::WriteSpriteAtlasData(dup).empty());
+    }
 #else
     std::printf("    (Fire2DAtlasc not built - atlas cook fixtures skipped)\n");
+#endif
+
+    // ---------- Атлас, собранный кодом ----------
+    {
+        IO::SpriteAtlasData d;
+        d.texturePath = "UI/icons_atlas";
+        d.sprites.push_back({ "heart", { 0.0f, 0.0f, 0.5f, 1.0f }, 8, 8, { 0.5f, 0.0f } });
+        d.sprites.push_back({ "coin",  { 0.5f, 0.0f, 0.5f, 1.0f }, 8, 8, { 0.5f, 0.5f } });
+        const std::vector<uint8_t> file = IO::WriteSpriteAtlasData(d);
+        IO::SpriteAtlasData back;
+        CHECK(!file.empty() && IO::IsSerializedSpriteAtlas(file.data(), file.size()));
+        CHECK(IO::ReadSpriteAtlasData(file.data(), file.size(), back));
+        CHECK(back.texturePath == "UI/icons_atlas" && back.sprites.size() == 2);
+        if (back.sprites.size() == 2) {
+            CHECK(back.sprites[1].name == "coin" && back.sprites[1].uvRect.x == 0.5f);
+            CHECK(back.sprites[0].pivot.y == 0.0f && back.sprites[0].width == 8);
+        }
+        CHECK(IO::WriteSpriteAtlasData(back) == file);
+        IO::SpriteAtlasData noTexture = d;
+        noTexture.texturePath.clear();
+        CHECK(!noTexture.IsValid());
+    }
+
+    // ---------- Отдельный спрайт ----------
+#if defined(FIRE2D_TEST_SPRITE_OUT)
+    {
+        const std::vector<uint8_t> file = ReadBytes(std::string(FIRE2D_TEST_SPRITE_OUT) + "/Hero.fspr");
+        IO::SpriteData sp;
+        std::string    error;
+        CHECK_MSG(IO::ReadSpriteData(file.data(), file.size(), sp, &error), error.c_str());
+        CHECK(sp.name == "Hero" && sp.texturePath == "Hero_image");
+        CHECK(sp.width == 8 && sp.height == 8);                       // Single.png
+        CHECK(sp.pivot.x == 0.5f && sp.pivot.y == 0.0f);              // pivot 0.5 0.0
+        CHECK(IO::WriteSpriteData(sp) == file);                       // байт в байт как тул
+        std::vector<uint8_t> cut(file.begin(), file.end() - 1);
+        CHECK(!IO::ReadSpriteData(cut.data(), cut.size(), sp));
+        CHECK(!IO::ReadSpriteData(file.data(), 10, sp));
+        IO::SpriteData unnamed;
+        unnamed.texturePath = "x";
+        CHECK(!unnamed.IsValid() && IO::WriteSpriteData(unnamed).empty());
+    }
+#else
+    std::printf("    (Fire2DSpritec not built - sprite cook fixture skipped)\n");
 #endif
 }

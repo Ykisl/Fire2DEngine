@@ -5,7 +5,6 @@
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Audio/Resampler.h"
 #include "Fire2D/Core/Log.h"
-#include "Fire2D/IO/Sound/Fsnd.h"
 
 #include "Audio/SoundDecoder.h"
 
@@ -35,9 +34,7 @@ OneShotVoice::OneShotVoice(std::shared_ptr<AudioClip> clip, float vol, uint32_t 
         m_BaseRatio = static_cast<double>(m_Clip->sampleRate) / outputRate;
 
     if (m_Clip && m_Clip->IsCompressed()) {
-        IO::FsndView view;
-        const auto* blob = m_Clip->EncodedBlob();
-        if (IO::ParseFsnd(blob->data(), blob->size(), view)) m_Decoder = SoundDecoder::Create(view);
+        m_Decoder = SoundDecoder::Create(*m_Clip->CompressedData());
         if (m_Decoder) m_DecBuf.resize(static_cast<std::size_t>(kDecBlock) * m_Decoder->Channels());
         else FIRE2D_ERROR("OneShotVoice: cannot decode the compressed clip");
     }

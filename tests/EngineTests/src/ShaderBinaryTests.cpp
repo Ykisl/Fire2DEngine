@@ -1,12 +1,15 @@
-// ParseShaderBinary (.fgs reflection) против ВСТРОЕННЫХ blob'ов движка -
-// реальные фикстуры, без hand-assembly. + StandardVertexLayout reflection.
+// IO::ReadShaderData (.fgs reflection) против ВСТРОЕННЫХ blob'ов движка -
+// реальные фикстуры, без hand-assembly; запись прочитанного = те же байты (тул
+// пишет через IO::WriteShaderData); битые файлы. + StandardVertexLayout reflection.
 #include "TestHarness.h"
 #include "Suites.h"
-#include <Fire2D/Shading/ShaderAsset.h>
+#include <Fire2D/IO/Shader/ShaderSerialization.h>
 #include <Fire2D/Graphics/VertexLayout.h>
 #include <Fire2D/Graphics/Vertex.h>
 #include <Fire2D/RHI/BlendState.h>
 #include <cstdint>
+#include <optional>
+#include <vector>
 
 namespace Fire2D::Shading {
     extern const std::uint8_t kShader_Sprite[]; extern const std::size_t kShader_Sprite_Size;
@@ -18,6 +21,22 @@ namespace Fire2D::Shading {
 
 using namespace Fire2D;
 
+namespace {
+
+std::optional<IO::ShaderData> ParseShaderBinary(const std::uint8_t* data, std::size_t size) {
+    IO::ShaderData out;
+    if (!IO::ReadShaderData(data, size, out)) return std::nullopt;
+    return out;
+}
+
+// Чтение -> запись даёт ровно встроенные байты.
+bool RoundTrips(const std::uint8_t* data, std::size_t size) {
+    auto d = ParseShaderBinary(data, size);
+    return d && IO::WriteShaderData(*d) == std::vector<std::uint8_t>(data, data + size);
+}
+
+} // namespace
+
 void RunShaderBinaryTests() {
     Test::Suite s("ShaderBinary");
 
@@ -27,7 +46,7 @@ void RunShaderBinaryTests() {
     CHECK(sizeof(Graphics::Vertex) == 36);
 
     // ---------- Sprite built-in ----------
-    auto sprite = Shading::ParseShaderBinary(Shading::kShader_Sprite, Shading::kShader_Sprite_Size);
+    auto sprite = ParseShaderBinary(Shading::kShader_Sprite, Shading::kShader_Sprite_Size);
     CHECK(sprite.has_value());
     if (sprite) {
         CHECK(sprite->name == "Sprite");
@@ -47,7 +66,7 @@ void RunShaderBinaryTests() {
     }
 
     // ---------- Line built-in ----------
-    auto line = Shading::ParseShaderBinary(Shading::kShader_Line, Shading::kShader_Line_Size);
+    auto line = ParseShaderBinary(Shading::kShader_Line, Shading::kShader_Line_Size);
     CHECK(line.has_value());
     if (line) CHECK(line->name == "Line");
 
@@ -56,12 +75,12 @@ void RunShaderBinaryTests() {
     // stride защищает от регрессии обратно в float2 (которую ни сборка, ни RenderTests
     // не ловят - Mesh layout-agnostic, mismatch = тихий GPU-мусор). Кормятся
     // Primitives::Quad (Vertex/vec3), поэтому ДОЛЖНЫ быть 36.
-    auto present = Shading::ParseShaderBinary(Shading::kShader_LinearPresent, Shading::kShader_LinearPresent_Size);
+    auto present = ParseShaderBinary(Shading::kShader_LinearPresent, Shading::kShader_LinearPresent_Size);
     CHECK(present.has_value());
     if (present && !present->subShaders.empty() && !present->subShaders[0].passes.empty())
         CHECK(present->subShaders[0].passes[0].vertexLayout.stride == 36);
 
-    auto mask = Shading::ParseShaderBinary(Shading::kShader_MaskResolve, Shading::kShader_MaskResolve_Size);
+    auto mask = ParseShaderBinary(Shading::kShader_MaskResolve, Shading::kShader_MaskResolve_Size);
     CHECK(mask.has_value());
     if (mask && !mask->subShaders.empty() && !mask->subShaders[0].passes.empty())
         CHECK(mask->subShaders[0].passes[0].vertexLayout.stride == 36);
@@ -72,7 +91,7 @@ void RunShaderBinaryTests() {
     // доезжают до RHI::RenderState через parser->packager->reader.
     using BF = RHI::BlendFactor;
     using BO = RHI::BlendOp;
-    auto bop = Shading::ParseShaderBinary(Shading::kShader_BlendOpTest, Shading::kShader_BlendOpTest_Size);
+    auto bop = ParseShaderBinary(Shading::kShader_BlendOpTest, Shading::kShader_BlendOpTest_Size);
     CHECK(bop.has_value());
     if (bop) {
         CHECK(bop->name == "BlendOpTest");
@@ -104,8 +123,35 @@ void RunShaderBinaryTests() {
         }
     }
 
+    // ---------- запись = файл тула ----------
+    CHECK(RoundTrips(Shading::kShader_Sprite, Shading::kShader_Sprite_Size));
+    CHECK(RoundTrips(Shading::kShader_Line, Shading::kShader_Line_Size));
+    CHECK(RoundTrips(Shading::kShader_LinearPresent, Shading::kShader_LinearPresent_Size));
+    CHECK(RoundTrips(Shading::kShader_MaskResolve, Shading::kShader_MaskResolve_Size));
+    CHECK(RoundTrips(Shading::kShader_BlendOpTest, Shading::kShader_BlendOpTest_Size));
+    if (bop && bop->subShaders.size() == 1) {
+        // Не заданные автором zwrite / ztest остаются пустыми (устройство берёт свои).
+        const auto& st = bop->subShaders[0].passes[0].state;
+        const RHI::RenderState rs = st.ToRenderState();
+        CHECK(rs.depth.testEnabled == st.depthTest.has_value());
+        CHECK(rs.blend.enabled && rs.blend.opColor == RHI::BlendOp::Min);
+    }
+
     // ---------- rejection ----------
     const std::uint8_t bad[16] = { 'X','X','X','X','X','X','X','X', 0,0,0,0,0,0,0,0 };
-    CHECK(!Shading::ParseShaderBinary(bad, 16).has_value());   // bad magic
-    CHECK(!Shading::ParseShaderBinary(bad, 3).has_value());    // too short for magic
+    CHECK(!ParseShaderBinary(bad, 16).has_value());   // bad magic
+    CHECK(!ParseShaderBinary(bad, 3).has_value());    // too short for magic
+    {
+        const std::vector<std::uint8_t> line(Shading::kShader_Line, Shading::kShader_Line + Shading::kShader_Line_Size);
+        bool truncatedOk = true;   // любой обрезок - ошибка, не мусор
+        for (std::size_t n = 0; n < line.size(); n += 97)
+            if (ParseShaderBinary(line.data(), n)) truncatedOk = false;
+        CHECK_MSG(truncatedOk, "every truncated .fgs must be rejected");
+        std::vector<std::uint8_t> old = line;
+        old[8] = 12;                                    // версия 12
+        IO::ShaderData data;
+        std::string    error;
+        CHECK(!IO::ReadShaderData(old.data(), old.size(), data, &error) &&
+              error.find("re-cook") != std::string::npos);
+    }
 }

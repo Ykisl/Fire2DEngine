@@ -19,6 +19,8 @@
 #include "SpirvCompiler.h"
 #include "SpirvTranspiler.h"
 
+#include "Fire2D/IO/Shader/RayTracingShaderSerialization.h"
+
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -159,7 +161,7 @@ int main(int argc, char** argv) {
             std::cerr << asset.error().message << "\n";
             return 1;
         }
-        const std::vector<uint8_t> bin = Fire2D::Shading::SerializeRayTracingShader(*asset);
+        const std::vector<uint8_t> bin = Fire2D::IO::WriteRayTracingShaderData(*asset);
         const std::string text = emitBin
             ? std::string(reinterpret_cast<const char*>(bin.data()), bin.size())
             : Fire2D::Shaderc::EmitCppByteArray(asset->name, bin, "kRayTracingShader_");

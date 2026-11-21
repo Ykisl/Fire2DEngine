@@ -20,10 +20,10 @@ constexpr float kInt16ToFloat = 1.0f / 32767.0f;   // симметрично э�
 // --- Pcm16: interleaved int16 LE --------------------------------------------
 class Pcm16Decoder final : public SoundDecoder {
 public:
-    explicit Pcm16Decoder(const IO::FsndView& v) : m_Data(v.payload) {
-        m_Channels   = v.header.channels;
-        m_SampleRate = v.header.sampleRate;
-        m_FrameCount = v.header.frameCount;
+    explicit Pcm16Decoder(const IO::AudioClipData& v) : m_Data(v.Payload().data()) {
+        m_Channels   = v.channels;
+        m_SampleRate = v.sampleRate;
+        m_FrameCount = v.frameCount;
     }
 
     uint32_t Read(float* out, uint32_t frames) override {
@@ -52,16 +52,16 @@ private:
 // --- Qoa: кадры по QOA_FRAME_LEN сэмплов, каждый несёт LMS-состояние --------
 class QoaDecoder final : public SoundDecoder {
 public:
-    bool Init(const IO::FsndView& v) {
-        m_Data = v.payload;
+    bool Init(const IO::AudioClipData& v) {
+        m_Data = v.Payload().data();
         m_Size = v.payloadSize;
         if (m_Size > 0x7fffffffu || !qoa_decode_header(m_Data, static_cast<int>(m_Size), &m_Desc)) {
             FIRE2D_ERROR("SoundDecoder: bad QOA payload");
             return false;
         }
-        if (m_Desc.channels != v.header.channels || m_Desc.samplerate != v.header.sampleRate ||
-            m_Desc.samples != v.header.frameCount) {
-            FIRE2D_ERROR("SoundDecoder: QOA payload does not match .fsnd header");
+        if (m_Desc.channels != v.channels || m_Desc.samplerate != v.sampleRate ||
+            m_Desc.samples != v.frameCount) {
+            FIRE2D_ERROR("SoundDecoder: QOA payload does not match the sound data");
             return false;
         }
         m_Channels   = m_Desc.channels;
@@ -128,23 +128,23 @@ class VorbisDecoder final : public SoundDecoder {
 public:
     ~VorbisDecoder() override { if (m_Vorbis) stb_vorbis_close(m_Vorbis); }
 
-    bool Init(const IO::FsndView& v) {
+    bool Init(const IO::AudioClipData& v) {
         if (v.payloadSize > 0x7fffffffu) return false;
         int err = 0;
-        m_Vorbis = stb_vorbis_open_memory(v.payload, static_cast<int>(v.payloadSize), &err, nullptr);
+        m_Vorbis = stb_vorbis_open_memory(v.Payload().data(), static_cast<int>(v.payloadSize), &err, nullptr);
         if (!m_Vorbis) {
             FIRE2D_ERROR("SoundDecoder: bad Vorbis payload (stb_vorbis error " + std::to_string(err) + ")");
             return false;
         }
         const stb_vorbis_info info = stb_vorbis_get_info(m_Vorbis);
-        if (static_cast<uint32_t>(info.channels) != v.header.channels ||
-            info.sample_rate != v.header.sampleRate) {
-            FIRE2D_ERROR("SoundDecoder: Vorbis payload does not match .fsnd header");
+        if (static_cast<uint32_t>(info.channels) != v.channels ||
+            info.sample_rate != v.sampleRate) {
+            FIRE2D_ERROR("SoundDecoder: Vorbis payload does not match the sound data");
             return false;
         }
-        m_Channels   = v.header.channels;
-        m_SampleRate = v.header.sampleRate;
-        m_FrameCount = v.header.frameCount;
+        m_Channels   = v.channels;
+        m_SampleRate = v.sampleRate;
+        m_FrameCount = v.frameCount;
         return true;
     }
 
@@ -177,8 +177,8 @@ private:
 
 } // namespace
 
-std::unique_ptr<SoundDecoder> SoundDecoder::Create(const IO::FsndView& view) {
-    switch (view.header.codec) {
+std::unique_ptr<SoundDecoder> SoundDecoder::Create(const IO::AudioClipData& view) {
+    switch (view.codec) {
         case IO::SoundCodec::Pcm16:
             return std::make_unique<Pcm16Decoder>(view);
         case IO::SoundCodec::Qoa: {

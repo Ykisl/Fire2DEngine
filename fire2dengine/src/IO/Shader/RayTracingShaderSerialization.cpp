@@ -1,10 +1,10 @@
-// .frt: сериализация и разбор. Только std - файл собирается и в Fire2DShaderc.
+// .frt <-> IO::RayTracingShaderData. Только std - файл собирается и в Fire2DShaderc.
 
-#include "Fire2D/Shading/RayTracingShaderAsset.h"
+#include "Fire2D/IO/Shader/RayTracingShaderSerialization.h"
 
 #include <cstring>
 
-namespace Fire2D::Shading {
+namespace Fire2D::IO {
 
 namespace {
 
@@ -74,7 +74,7 @@ private:
 
 } // namespace
 
-std::vector<uint8_t> SerializeRayTracingShader(const RayTracingShaderAsset& a) {
+std::vector<uint8_t> WriteRayTracingShaderData(const RayTracingShaderData& a) {
     Writer w;
     w.Bytes(kRayTracingShaderMagic, 8);
     w.U32(kRayTracingShaderVersion);
@@ -107,45 +107,49 @@ std::vector<uint8_t> SerializeRayTracingShader(const RayTracingShaderAsset& a) {
     return w.Take();
 }
 
-std::optional<RayTracingShaderAsset> ParseRayTracingShader(const uint8_t* data, std::size_t size) {
-    if (!data) return std::nullopt;
-    Reader r(data, size);
+bool ReadRayTracingShaderData(const void* data, std::size_t size, RayTracingShaderData& a, std::string* error) {
+    auto fail = [&](const char* why) {
+        if (error) *error = why;
+        return false;
+    };
+    if (!IsSerializedRayTracingShader(data, size)) return fail("not a cooked ray tracing shader (no F2DRTSHD header)");
+    Reader r(static_cast<const uint8_t*>(data), size);
     uint32_t version = 0;
-    if (!r.Magic(kRayTracingShaderMagic) || !r.U32(version) || version != kRayTracingShaderVersion)
-        return std::nullopt;
+    if (!r.Magic(kRayTracingShaderMagic) || !r.U32(version)) return fail(".frt is truncated");
+    if (version != kRayTracingShaderVersion) return fail("unsupported .frt version - re-cook the shader (Fire2DShaderc)");
 
-    RayTracingShaderAsset a;
+    a = RayTracingShaderData{};
     uint32_t n = 0;
     if (!r.Str(a.name) || !r.U32(a.maxPayloadSize) || !r.U32(a.maxAttributeSize) || !r.U32(a.maxRecursionDepth) ||
         !r.Strs(a.rayGeneration) || !r.Strs(a.miss) || !r.Count(n))
-        return std::nullopt;
+        return fail(".frt is truncated");
     a.hitGroups.resize(n);
     for (auto& h : a.hitGroups)
-        if (!r.Str(h.name) || !r.Str(h.closestHit) || !r.Str(h.anyHit)) return std::nullopt;
+        if (!r.Str(h.name) || !r.Str(h.closestHit) || !r.Str(h.anyHit)) return fail(".frt is truncated");
 
-    if (!r.Count(n)) return std::nullopt;
+    if (!r.Count(n)) return fail(".frt is truncated");
     a.bindings.resize(n);
     for (auto& b : a.bindings) {
         uint8_t kind = 0;
-        if (!r.Str(b.name) || !r.U8(kind) || !r.U32(b.slot) || !r.U32(b.size)) return std::nullopt;
-        if (kind > uint8_t(RayTracingBindingKind::Sampler)) return std::nullopt;
-        b.kind = RayTracingBindingKind(kind);
+        if (!r.Str(b.name) || !r.U8(kind) || !r.U32(b.slot) || !r.U32(b.size)) return fail(".frt is truncated");
+        if (kind > uint8_t(RayTracingBinding::Kind::Sampler)) return fail("unknown resource kind in .frt");
+        b.kind = RayTracingBinding::Kind(kind);
     }
 
-    if (!r.Count(n)) return std::nullopt;
+    if (!r.Count(n)) return fail(".frt is truncated");
     a.constants.resize(n);
     for (auto& c : a.constants) {
         uint8_t base = 0, rowMajor = 0;
         if (!r.Str(c.name) || !r.U32(c.buffer) || !r.U32(c.offset) || !r.U32(c.size) || !r.U8(base) ||
             !r.U8(c.rows) || !r.U8(c.columns) || !r.U32(c.elements) || !r.U8(rowMajor))
-            return std::nullopt;
-        if (base > uint8_t(RayTracingConstantBaseType::Bool)) return std::nullopt;
-        c.baseType = RayTracingConstantBaseType(base);
+            return fail(".frt is truncated");
+        if (base > uint8_t(RayTracingConstant::BaseType::Bool)) return fail("unknown constant type in .frt");
+        c.baseType = RayTracingConstant::BaseType(base);
         c.rowMajor = rowMajor != 0;
     }
 
-    if (!r.Bytes(a.library) || !r.Str(a.sourcePath) || !r.Strs(a.dependencies)) return std::nullopt;
-    return a;
+    if (!r.Bytes(a.library) || !r.Str(a.sourcePath) || !r.Strs(a.dependencies)) return fail(".frt is truncated");
+    return true;
 }
 
-} // namespace Fire2D::Shading
+} // namespace Fire2D::IO

@@ -21,7 +21,7 @@ add_executable(Fire2DFontc
 target_include_directories(Fire2DFontc PRIVATE
     src
     ${PROJECT_SOURCE_DIR}/fire2dengine/src/ThirdParty/stb  # vendored stb_truetype/rect_pack
-    ${PROJECT_SOURCE_DIR}/fire2dengine/include             # для Fire2D/Graphics/FontBinary.h
+    ${PROJECT_SOURCE_DIR}/fire2dengine/include             # Fire2D/IO/Font/FontSerialization.h (только заголовки)
 )
 target_compile_features(Fire2DFontc PRIVATE cxx_std_20)
 target_link_libraries(Fire2DFontc PRIVATE Fire2DAtlasBuild)

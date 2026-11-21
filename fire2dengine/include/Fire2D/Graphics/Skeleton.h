@@ -6,8 +6,6 @@
 #include <string_view>
 #include <vector>
 
-namespace Fire2D::IO { struct FmeshView; }
-
 namespace Fire2D::Graphics {
 
 // Скелет импортированной модели (то, что в Unity - иерархия Transform'ов
@@ -20,9 +18,6 @@ public:
 
     // Индекс кости по имени, -1 - нет (у одинаковых имён - первая).
     int FindBone(std::string_view name) const;
-
-    // Из разобранного .fmesh; пустой скелет - у модели нет костей.
-    static Skeleton FromFmesh(const IO::FmeshView& view);
 };
 
 } // namespace Fire2D::Graphics

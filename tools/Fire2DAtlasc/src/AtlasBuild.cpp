@@ -1,9 +1,7 @@
 #include "AtlasBuild.h"
 
 #include "Fire2D/IO/Image/PngDecode.h"
-#include "Fire2D/IO/SpriteAtlas/Fsa.h"
-#include "Fire2D/IO/SpriteAtlas/FsaHeader.h"
-#include "Fire2D/IO/SpriteAtlas/FsaSpriteEntry.h"
+#include "Fire2D/IO/Sprite/SpriteAtlasData.h"
 #include "Fire2D/IO/Texture/TextureSerialization.h"
 
 #include "stb_rect_pack.h"
@@ -598,9 +596,9 @@ std::vector<uint8_t> SerializeTextureBlob(const AtlasResult& atlas) {
     return WriteTextureData(data);
 }
 
-// --- Сериализация .fsa (F2DA) -----------------------------------------------
+// --- Данные атласа (IO::SpriteAtlasData) --------------------------------------
 
-std::vector<uint8_t> SerializeFsaBlob(const AtlasResult& atlas, const std::string& textureUri) {
+SpriteAtlasData MakeSpriteAtlasData(const AtlasResult& atlas, const std::string& textureUri) {
     // Half-texel inset чтобы избежать texel-bleeding между sprites при
     // Linear-фильтрации. Для pixel-art (Nearest + padding) выключается
     // директивой `inset false` - inset сжимает выборку 32px-арта до 31
@@ -610,60 +608,23 @@ std::vector<uint8_t> SerializeFsaBlob(const AtlasResult& atlas, const std::strin
     const float insetU = atlas.insetUv ? 0.5f * invW : 0.0f;
     const float insetV = atlas.insetUv ? 0.5f * invH : 0.0f;
 
-    // String pool: texturePath + все sprite names.
-    std::vector<char> pool;
-    auto intern = [&](const std::string& s) -> uint32_t {
-        const uint32_t off = (uint32_t)pool.size();
-        pool.insert(pool.end(), s.begin(), s.end());
-        return off;
-    };
-    const uint32_t textureOff = intern(textureUri);
-    const uint16_t textureLen = (uint16_t)textureUri.size();
-
-    std::vector<FsaSpriteEntry> entries;
-    entries.reserve(atlas.placements.size());
+    SpriteAtlasData data;
+    data.texturePath = textureUri;
+    data.sprites.reserve(atlas.placements.size());
     for (const auto& p : atlas.placements) {
-        FsaSpriteEntry e{};
-        e.nameOffset = intern(p.name);
-        e.nameLen    = (uint16_t)p.name.size();
-        // UV в **top-down V** convention (engine-wide): uvY = top edge of
+        SpriteRect s;
+        s.name = p.name;
+        // UV в **top-down V** convention (engine-wide): y = top edge of
         // sprite cell (p.y из rect packer'а тоже top-down PNG coords).
         // SpriteBatch конвертирует в GL bottom-up через gl.v = 1 - top_down.v.
-        e.uvX = float(p.x)       * invW + insetU;
-        e.uvY = float(p.y)       * invH + insetV;
-        e.uvW = float(p.w)       * invW - 2.0f * insetU;
-        e.uvH = float(p.h)       * invH - 2.0f * insetV;
-        e.pixelW = (uint32_t)p.w;
-        e.pixelH = (uint32_t)p.h;
-        e.pivotX = p.pivotX;
-        e.pivotY = p.pivotY;
-        entries.push_back(e);
+        s.uvRect = { float(p.x) * invW + insetU, float(p.y) * invH + insetV,
+                     float(p.w) * invW - 2.0f * insetU, float(p.h) * invH - 2.0f * insetV };
+        s.width  = uint32_t(p.w);
+        s.height = uint32_t(p.h);
+        s.pivot  = { p.pivotX, p.pivotY };
+        data.sprites.push_back(std::move(s));
     }
-
-    const uint64_t entriesOff = sizeof(FsaHeader);
-    const uint64_t entriesSize = entries.size() * sizeof(FsaSpriteEntry);
-    const uint64_t poolOff    = entriesOff + entriesSize;
-    const uint32_t poolSize   = (uint32_t)pool.size();
-    const uint64_t total      = poolOff + poolSize;
-
-    std::vector<uint8_t> blob(total, 0);
-
-    FsaHeader header{};
-    std::memcpy(header.magic, kFsaBinaryMagic, 4);
-    header.version           = kFsaBinaryVersion;
-    header.flags             = 0;
-    header.spriteCount       = (uint32_t)entries.size();
-    header.texturePathOffset = textureOff;
-    header.texturePathLen    = textureLen;
-    header.stringPoolOffset  = poolOff;
-    header.stringPoolSize    = poolSize;
-    std::memcpy(blob.data(), &header, sizeof(header));
-
-    if (!entries.empty())
-        std::memcpy(blob.data() + entriesOff, entries.data(), entriesSize);
-    if (poolSize > 0)
-        std::memcpy(blob.data() + poolOff, pool.data(), poolSize);
-    return blob;
+    return data;
 }
 
 } // namespace Fire2D::Atlasc

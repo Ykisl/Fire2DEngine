@@ -279,7 +279,7 @@ struct VsIn {
 };
 ```
 
-Stride рассчитывается auto-tight-pack (sum of attribute sizes). Если нужно padding - передавай custom `VertexLayout` вторым аргументом в `Shader::FromBinary`.
+Stride рассчитывается auto-tight-pack (sum of attribute sizes). Если нужно padding - передавай custom `VertexLayout` вторым аргументом в `Shader::Create`.
 
 ---
 
@@ -612,8 +612,9 @@ namespace Fire2D::Shading {
     extern const uint8_t kShader_Sprite[];
     extern const size_t  kShader_Sprite_Size;
 }
-auto asset  = Shading::ParseShaderBinary(kShader_Sprite, kShader_Sprite_Size);
-auto shader = Shader::FromBinary(*asset);
+IO::ShaderData data;   // #include <Fire2D/IO/Shader/ShaderSerialization.h>
+auto shader = IO::ReadShaderData(Shading::kShader_Sprite, Shading::kShader_Sprite_Size, data)
+                  ? Shader::Create(data) : nullptr;
 ```
 
 ### `MODE EXTERNAL`
@@ -662,9 +663,8 @@ uint32_t passCount = material->PassCount();
 
 ```cpp
 // Создание (выбирай нужный конструктор):
-auto s1 = Shader::FromBinary(*asset);                      // bin → pipeline
-auto s2 = Shader::FromFile  ("MyShader.fgs");       // file → bin → pipeline
-auto s4 = Assets::LoadShader("MyShader.fgs");       // через кэш AssetManager
+auto s1 = Shader::Create(data);                             // IO::ShaderData → pipeline
+auto s2 = Assets::LoadShader("MyShader.fgs");       // файл / .fres → данные → pipeline (кэш AssetManager)
 
 // Inspector
 shader->PassCount();                                       // multi-pass
@@ -720,10 +720,10 @@ auto shader = Assets::LoadShader("Path.fgs");        // кэширован че�
                                           .fgs
                                                 │
                                                 ▼
-                                       ShaderBinaryReader
+                                     IO::ReadShaderData → IO::ShaderData
                                                 │
                                                 ▼
-                                  Shader::FromBinary → N Pipelines
+                                    Shader::Create → N Pipelines
                                                 │
                                                 ▼
                                             Material

@@ -15,6 +15,7 @@
 #include <Fire2D/Graphics/Primitives.h>
 #include <Fire2D/Graphics/RayTracing/RayTracingAccelerationStructure.h>
 #include <Fire2D/Graphics/RayTracing/RayTracingShader.h>
+#include <Fire2D/IO/Shader/RayTracingShaderSerialization.h>
 #include <Fire2D/Graphics/RenderTexture.h>
 #include <Fire2D/Graphics/Texture.h>
 #include <Fire2D/Math/Quat.h>
@@ -40,6 +41,13 @@ using namespace Fire2D::Graphics;
 using namespace Fire2D::Math;
 
 namespace {
+
+// Встроенный .frt-массив -> шейдер.
+std::shared_ptr<RayTracingShader> RtShaderFromBlob(const uint8_t* blob, std::size_t size) {
+    IO::RayTracingShaderData data;
+    if (!IO::ReadRayTracingShaderData(blob, size, data)) return nullptr;
+    return RayTracingShader::Create(std::move(data));
+}
 
 constexpr uint32_t kSize = 32;
 
@@ -88,7 +96,7 @@ void RunSupportTest(RHI::IRenderDevice* device) {
     Test::Suite suite("RayTracing/Support");
     const bool supported = device->IsFeatureSupported(RHI::DeviceFeature::RayTracing);
     CHECK(IsFeatureSupported(RHI::DeviceFeature::RayTracing) == supported);
-    auto shader = RayTracingShader::FromMemory(Shading::kRayTracingShader_RtBasic, Shading::kRayTracingShader_RtBasic_Size);
+    auto shader = RtShaderFromBlob(Shading::kRayTracingShader_RtBasic, Shading::kRayTracingShader_RtBasic_Size);
     CHECK(shader != nullptr);
     if (!shader) return;
     CHECK(shader->Asset().rayGeneration.size() == 1 && shader->Asset().miss.size() == 1);
@@ -109,7 +117,7 @@ void RunSupportTest(RHI::IRenderDevice* device) {
 // Ориентация выхода (строка 0 - верх), лицевая сторона, InstanceID, направление луча.
 void RunBasicTest() {
     Test::Suite suite("RayTracing/Basic");
-    auto shader = RayTracingShader::FromMemory(Shading::kRayTracingShader_RtBasic, Shading::kRayTracingShader_RtBasic_Size);
+    auto shader = RtShaderFromBlob(Shading::kRayTracingShader_RtBasic, Shading::kRayTracingShader_RtBasic_Size);
     auto out    = Output();
     CHECK(shader && out);
     if (!shader || !out) return;
@@ -162,7 +170,7 @@ void RunBasicTest() {
 // GetHitSurface: материал, нормаль (с поворотом экземпляра), UV + глобальные переменные.
 void RunSurfaceTest() {
     Test::Suite suite("RayTracing/HitSurface");
-    auto shader = RayTracingShader::FromMemory(Shading::kRayTracingShader_RtSurface, Shading::kRayTracingShader_RtSurface_Size);
+    auto shader = RtShaderFromBlob(Shading::kRayTracingShader_RtSurface, Shading::kRayTracingShader_RtSurface_Size);
     auto out    = Output();
     CHECK(shader && out);
     if (!shader || !out) return;
@@ -239,7 +247,7 @@ void RunSurfaceTest() {
 // Теневой луч из closest-hit (рекурсия 2), второй miss, SKIP_CLOSEST_HIT_SHADER.
 void RunShadowTest() {
     Test::Suite suite("RayTracing/Shadows");
-    auto shader = RayTracingShader::FromMemory(Shading::kRayTracingShader_RtShadow, Shading::kRayTracingShader_RtShadow_Size);
+    auto shader = RtShaderFromBlob(Shading::kRayTracingShader_RtShadow, Shading::kRayTracingShader_RtShadow_Size);
     auto out    = Output();
     CHECK(shader && out);
     if (!shader || !out) return;

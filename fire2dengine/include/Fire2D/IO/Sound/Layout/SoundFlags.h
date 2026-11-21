@@ -4,7 +4,7 @@
 
 namespace Fire2D::IO {
 
-// Битовые флаги FsndHeader::flags.
+// Биты FsndHeader::flags (поля AudioClipData).
 //
 // HasLoop - loopStart/loopEnd заданы: зацикленный голос прыгает с loopEnd на
 //           loopStart (интро + петля). Без флага петля = весь клип.

@@ -1,16 +1,11 @@
 #include "Fire2D/Audio/AudioClip.h"
 #include "Fire2D/Audio/Resampler.h"
 #include "Fire2D/Core/Log.h"
-#include "Fire2D/IO/Sound/Fsnd.h"
 
 #include "Audio/SoundDecoder.h"
 
-#include "miniaudio.h"
-
 #include <algorithm>
 #include <cmath>
-#include <fstream>
-#include <iterator>
 #include <limits>
 
 namespace Fire2D {
@@ -53,122 +48,56 @@ std::shared_ptr<AudioClip> BuildClip(std::vector<float> pcm, uint32_t channels, 
     return clip;
 }
 
-std::shared_ptr<AudioClip> DecodeFsnd(const IO::FsndView& view, uint32_t target) {
-    if (view.header.frameCount > std::numeric_limits<uint32_t>::max()) {
-        FIRE2D_ERROR("AudioClip: .fsnd is too long to decompress into memory");
+// Распаковка потока целиком (DecompressOnLoad) -> PCM16 в частоте `target`.
+std::shared_ptr<AudioClip> Decompress(const IO::AudioClipData& data, uint32_t target) {
+    if (data.frameCount > std::numeric_limits<uint32_t>::max()) {
+        FIRE2D_ERROR("AudioClip: the sound is too long to decompress into memory");
         return nullptr;
     }
-    auto dec = SoundDecoder::Create(view);
+    auto dec = SoundDecoder::Create(data);
     if (!dec) return nullptr;
 
-    const uint32_t frames = static_cast<uint32_t>(view.header.frameCount);
+    const uint32_t frames = static_cast<uint32_t>(data.frameCount);
     std::vector<float> pcm(static_cast<std::size_t>(frames) * dec->Channels());
     const uint32_t got = dec->Read(pcm.data(), frames);
     if (got < frames) {
-        FIRE2D_WARN("AudioClip: .fsnd payload ended early (" + std::to_string(got) + " of " +
+        FIRE2D_WARN("AudioClip: the sound stream ended early (" + std::to_string(got) + " of " +
                     std::to_string(frames) + " frames)");
         pcm.resize(static_cast<std::size_t>(got) * dec->Channels());
     }
-    const bool loop = view.HasLoop();
     return BuildClip(std::move(pcm), dec->Channels(), dec->SampleRate(), target,
-                     loop ? view.header.loopStart : 0, loop ? view.header.loopEnd : 0);
-}
-
-// Исходный файл (dev-итерация): miniaudio декодирует в родных каналах и
-// частоте (больше двух каналов - сводит в стерео), частоту приводит наш sinc.
-std::shared_ptr<AudioClip> DecodeSource(const void* data, std::size_t size, uint32_t target) {
-    ma_decoder dec;
-    ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 0, 0);
-    if (ma_decoder_init_memory(data, size, &cfg, &dec) != MA_SUCCESS) {
-        FIRE2D_ERROR("AudioClip::FromMemory: unknown audio format (not .fsnd/wav/ogg/mp3/flac)");
-        return nullptr;
-    }
-    if (dec.outputChannels > 2) {
-        ma_decoder_uninit(&dec);
-        cfg = ma_decoder_config_init(ma_format_f32, 2, 0);
-        if (ma_decoder_init_memory(data, size, &cfg, &dec) != MA_SUCCESS) return nullptr;
-    }
-    const uint32_t channels = dec.outputChannels;
-    const uint32_t rate     = dec.outputSampleRate;
-
-    std::vector<float> pcm;
-    constexpr ma_uint64 kChunk = 4096;
-    for (;;) {
-        const std::size_t before = pcm.size();
-        pcm.resize(before + kChunk * channels);
-        ma_uint64 got = 0;
-        ma_decoder_read_pcm_frames(&dec, pcm.data() + before, kChunk, &got);
-        pcm.resize(before + static_cast<std::size_t>(got) * channels);
-        if (got < kChunk) break;
-    }
-    ma_decoder_uninit(&dec);
-    return BuildClip(std::move(pcm), channels, rate, target, 0, 0);
+                     data.hasLoop ? data.loopStart : 0, data.hasLoop ? data.loopEnd : 0);
 }
 
 } // namespace
 
-std::shared_ptr<AudioClip> AudioClip::FromFile(const std::string& path, uint32_t targetSampleRate) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) {
-        FIRE2D_ERROR("AudioClip::FromFile: cannot open " + path);
+std::shared_ptr<AudioClip> AudioClip::Create(IO::AudioClipData data, uint32_t targetSampleRate) {
+    std::string error;
+    if (!data.IsValid(&error)) {
+        FIRE2D_ERROR("AudioClip::Create: " + error);
         return nullptr;
     }
-    const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-    auto clip = FromMemory(bytes.data(), bytes.size(), targetSampleRate);
-    if (!clip) FIRE2D_ERROR("AudioClip::FromFile failed: " + path);
-    return clip;
-}
+    if (data.loadType == IO::SoundLoadType::DecompressOnLoad) return Decompress(data, targetSampleRate);
 
-std::shared_ptr<AudioClip> AudioClip::FromFsnd(const void* data, std::size_t size,
-                                                std::vector<uint8_t>* owned,
-                                                uint32_t targetSampleRate) {
-    IO::FsndView view;
-    const char* why = nullptr;
-    if (!IO::ParseFsnd(data, size, view, &why)) {
-        FIRE2D_ERROR(std::string("AudioClip: ") + why);
+    if (data.frameCount > std::numeric_limits<uint32_t>::max()) {
+        FIRE2D_ERROR("AudioClip::Create: the sound is too long");
         return nullptr;
     }
-    if (view.header.loadType == IO::SoundLoadType::DecompressOnLoad)
-        return DecodeFsnd(view, targetSampleRate);
-
-    if (view.header.frameCount > std::numeric_limits<uint32_t>::max()) {
-        FIRE2D_ERROR("AudioClip: .fsnd is too long");
-        return nullptr;
-    }
-    // Сжатый: blob живёт в клипе (забираем буфер без копии, если он наш).
-    auto blob = owned
-        ? std::make_shared<const std::vector<uint8_t>>(std::move(*owned))
-        : std::make_shared<const std::vector<uint8_t>>(static_cast<const uint8_t*>(data),
-                                                       static_cast<const uint8_t*>(data) + size);
-    IO::FsndView own;
-    IO::ParseFsnd(blob->data(), blob->size(), own);
-    if (!SoundDecoder::Create(own)) return nullptr;   // битый payload - отказ при загрузке, не тишина в игре
+    // Сжатый: данные живут в клипе, голоса декодируют их сами.
+    auto compressed = std::make_shared<const IO::AudioClipData>(std::move(data));
+    if (!SoundDecoder::Create(*compressed)) return nullptr;   // битый поток - отказ при загрузке, не тишина в игре
 
     auto clip = std::make_shared<AudioClip>();
-    clip->sampleRate = own.header.sampleRate;
-    clip->channels   = own.header.channels;
-    clip->frames     = static_cast<uint32_t>(own.header.frameCount);
-    if (own.HasLoop()) {
-        clip->loopStart = static_cast<uint32_t>(own.header.loopStart);
-        clip->loopEnd   = static_cast<uint32_t>(own.header.loopEnd);
+    clip->sampleRate = compressed->sampleRate;
+    clip->channels   = compressed->channels;
+    clip->frames     = static_cast<uint32_t>(compressed->frameCount);
+    if (compressed->hasLoop) {
+        clip->loopStart = static_cast<uint32_t>(compressed->loopStart);
+        clip->loopEnd   = static_cast<uint32_t>(compressed->loopEnd);
     }
-    clip->loadType  = static_cast<AudioClipLoadType>(own.header.loadType);
-    clip->m_Encoded = std::move(blob);
+    clip->loadType     = static_cast<AudioClipLoadType>(compressed->loadType);
+    clip->m_Compressed = std::move(compressed);
     return clip;
-}
-
-std::shared_ptr<AudioClip> AudioClip::FromMemory(const void* data, std::size_t size,
-                                                  uint32_t targetSampleRate) {
-    if (!data || size == 0) return nullptr;
-    if (IO::IsFsnd(data, size)) return FromFsnd(data, size, nullptr, targetSampleRate);
-    return DecodeSource(data, size, targetSampleRate);
-}
-
-std::shared_ptr<AudioClip> AudioClip::FromBytes(std::vector<uint8_t> bytes, uint32_t targetSampleRate) {
-    if (bytes.empty()) return nullptr;
-    if (IO::IsFsnd(bytes.data(), bytes.size()))
-        return FromFsnd(bytes.data(), bytes.size(), &bytes, targetSampleRate);
-    return DecodeSource(bytes.data(), bytes.size(), targetSampleRate);
 }
 
 std::shared_ptr<AudioClip> AudioClip::FromPCM(const std::vector<float>& pcm,

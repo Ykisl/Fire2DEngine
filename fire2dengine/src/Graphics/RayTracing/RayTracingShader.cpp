@@ -21,8 +21,8 @@ namespace Fire2D::Graphics {
 
 namespace {
 
-using Shading::RayTracingBindingKind;
-using Shading::RayTracingConstantBaseType;
+using RayTracingBindingKind = IO::RayTracingBinding::Kind;
+using RayTracingConstantBaseType = IO::RayTracingConstant::BaseType;
 
 // Inline-сэмплер по имени (Unity): point / linear / trilinear + clamp / repeat / mirror.
 RHI::SamplerDesc SamplerFromName(std::string_view name) {
@@ -42,7 +42,7 @@ RHI::SamplerDesc SamplerFromName(std::string_view name) {
 }
 
 // Наибольший регистр вида + 1.
-uint32_t RegisterCount(const Shading::RayTracingShaderAsset& a, std::initializer_list<RayTracingBindingKind> kinds) {
+uint32_t RegisterCount(const IO::RayTracingShaderData& a, std::initializer_list<RayTracingBindingKind> kinds) {
     uint32_t n = 0;
     for (const auto& b : a.bindings)
         if (std::find(kinds.begin(), kinds.end(), b.kind) != kinds.end()) n = std::max(n, b.slot + 1);
@@ -51,26 +51,11 @@ uint32_t RegisterCount(const Shading::RayTracingShaderAsset& a, std::initializer
 
 } // namespace
 
-std::shared_ptr<RayTracingShader> RayTracingShader::FromMemory(const uint8_t* data, std::size_t size) {
-    auto asset = Shading::ParseRayTracingShader(data, size);
-    if (!asset) {
-        FIRE2D_ERROR("RayTracingShader: not a .frt blob (or an old version - re-cook with Fire2DShaderc)");
-        return nullptr;
-    }
-    return std::make_shared<RayTracingShader>(std::move(*asset));
+std::shared_ptr<RayTracingShader> RayTracingShader::Create(IO::RayTracingShaderData data) {
+    return std::make_shared<RayTracingShader>(std::move(data));
 }
 
-std::shared_ptr<RayTracingShader> RayTracingShader::FromFile(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) {
-        FIRE2D_ERROR("RayTracingShader: cannot open " + path);
-        return nullptr;
-    }
-    const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-    return FromMemory(bytes.data(), bytes.size());
-}
-
-RayTracingShader::RayTracingShader(Shading::RayTracingShaderAsset asset) : m_Asset(std::move(asset)) {
+RayTracingShader::RayTracingShader(IO::RayTracingShaderData data) : m_Asset(std::move(data)) {
     m_Slots.resize(m_Asset.bindings.size());
     m_ConstantData.resize(RegisterCount(m_Asset, { RayTracingBindingKind::ConstantBuffer }));
     for (const auto& b : m_Asset.bindings)
@@ -147,7 +132,7 @@ RayTracingShader::Slot* RayTracingShader::FindSlot(std::string_view name, const 
     return nullptr;
 }
 
-const Shading::RayTracingConstant* RayTracingShader::FindConstant(std::string_view name) {
+const IO::RayTracingConstant* RayTracingShader::FindConstant(std::string_view name) {
     for (const auto& c : m_Asset.constants)
         if (c.name == name) return &c;
     WarnOnce("no variable '" + std::string(name) + "' in the shader (or the compiler removed it as unused)");
@@ -156,7 +141,7 @@ const Shading::RayTracingConstant* RayTracingShader::FindConstant(std::string_vi
 
 void RayTracingShader::WriteConstant(std::string_view name, const void* data, std::size_t size,
                                      RayTracingConstantBaseType type) {
-    const Shading::RayTracingConstant* c = FindConstant(name);
+    const IO::RayTracingConstant* c = FindConstant(name);
     if (!c || c->buffer >= m_ConstantData.size()) return;
     std::vector<uint8_t>& buf = m_ConstantData[c->buffer];
     if (c->offset >= buf.size()) return;
@@ -182,7 +167,7 @@ void RayTracingShader::SetColor(std::string_view name, Fire2D::Color c) {
 }
 
 void RayTracingShader::SetMatrix(std::string_view name, const Math::Mat4& m) {
-    const Shading::RayTracingConstant* c = FindConstant(name);
+    const IO::RayTracingConstant* c = FindConstant(name);
     if (!c) return;
     if (c->rows != 4 || c->columns != 4) {
         WarnOnce("'" + std::string(name) + "' is not a float4x4");
@@ -253,7 +238,7 @@ bool RayTracingShader::Dispatch(std::string_view rayGeneration, uint32_t width, 
     std::vector<RHI::ITexture*>   storage(RegisterCount(m_Asset, { RayTracingBindingKind::StorageTexture }), nullptr);
     std::vector<RHI::SamplerDesc> samplers(RegisterCount(m_Asset, { RayTracingBindingKind::Sampler }));
     for (std::size_t i = 0; i < m_Asset.bindings.size(); ++i) {
-        const Shading::RayTracingBinding& b = m_Asset.bindings[i];
+        const IO::RayTracingBinding& b = m_Asset.bindings[i];
         const Slot& s = m_Slots[i];
         switch (b.kind) {
             case RayTracingBindingKind::ConstantBuffer:

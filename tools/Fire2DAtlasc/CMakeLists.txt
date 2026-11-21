@@ -14,9 +14,9 @@ add_library(Fire2DAtlasBuild STATIC
 target_include_directories(Fire2DAtlasBuild
     PUBLIC
         src
+        ${PROJECT_SOURCE_DIR}/fire2dengine/include             # Fire2D/IO/Sprite/* + Texture/* (только заголовки; AtlasBuild.h отдаёт IO::SpriteAtlasData)
     PRIVATE
         ${PROJECT_SOURCE_DIR}/fire2dengine/src/ThirdParty/stb  # vendored stb headers
-        ${PROJECT_SOURCE_DIR}/fire2dengine/include             # для Fire2D/IO/SpriteAtlas/* + Texture/*
 )
 target_compile_features(Fire2DAtlasBuild PUBLIC cxx_std_20)
 

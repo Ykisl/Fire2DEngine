@@ -11,7 +11,7 @@ class Shader;
 
 // Движковые встроенные шейдеры (.fgs вкомпилированы в Fire2DEngine как
 // kShader_*). Гетеры дают проектному коду готовый built-in без ручного
-// `extern kShader_...` + ParseShaderBinary + FromBinary.
+// `extern kShader_...` + IO::ReadShaderData + Shader::Create.
 //
 // Возвращают ОБЩИЙ кэшированный экземпляр (weak_ptr-кэш): повторные вызовы
 // переиспользуют тот же pipeline, он освобождается когда последний держатель

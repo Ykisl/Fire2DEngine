@@ -8,7 +8,8 @@
 #include <Fire2D/Graphics/RayTracing/RayTracingSceneLayout.h>
 #include <Fire2D/Graphics/Vertex.h>
 #include <Fire2D/Graphics/VertexLit.h>
-#include <Fire2D/Shading/RayTracingShaderAsset.h>
+#include <Fire2D/IO/Shader/RayTracingShaderSerialization.h>
+#include <optional>
 
 #include <algorithm>
 #include <cstdint>
@@ -22,12 +23,25 @@ extern const std::size_t  kRayTracingShader_RtShadow_Size;
 }
 
 using namespace Fire2D;
-using namespace Fire2D::Shading;
+using namespace Fire2D::IO;
+using Fire2D::Shading::kRayTracingShader_RtSurface;
+using Fire2D::Shading::kRayTracingShader_RtSurface_Size;
+using Fire2D::Shading::kRayTracingShader_RtShadow;
+using Fire2D::Shading::kRayTracingShader_RtShadow_Size;
+using RayTracingBindingKind      = RayTracingBinding::Kind;
+using RayTracingConstantBaseType = RayTracingConstant::BaseType;
 
 namespace {
 
-RayTracingShaderAsset Sample() {
-    RayTracingShaderAsset a;
+// Чтение в optional - короче проверки.
+std::optional<RayTracingShaderData> ParseRayTracingShader(const void* data, std::size_t size) {
+    RayTracingShaderData out;
+    if (!ReadRayTracingShaderData(data, size, out)) return std::nullopt;
+    return out;
+}
+
+RayTracingShaderData Sample() {
+    RayTracingShaderData a;
     a.name              = "Sample";
     a.maxPayloadSize    = 48;
     a.maxAttributeSize  = 8;
@@ -47,12 +61,12 @@ RayTracingShaderAsset Sample() {
     return a;
 }
 
-const RayTracingConstant* Constant(const RayTracingShaderAsset& a, const char* name) {
+const RayTracingConstant* Constant(const RayTracingShaderData& a, const char* name) {
     for (const auto& c : a.constants) if (c.name == name) return &c;
     return nullptr;
 }
 
-const RayTracingBinding* Binding(const RayTracingShaderAsset& a, const char* name) {
+const RayTracingBinding* Binding(const RayTracingShaderData& a, const char* name) {
     for (const auto& b : a.bindings) if (b.name == name) return &b;
     return nullptr;
 }
@@ -63,8 +77,8 @@ void RunRayTracingAssetTests() {
     Test::Suite s("RayTracingAsset");
 
     // --- Туда-обратно -------------------------------------------------------
-    const RayTracingShaderAsset a = Sample();
-    const std::vector<uint8_t> bin = SerializeRayTracingShader(a);
+    const RayTracingShaderData a = Sample();
+    const std::vector<uint8_t> bin = WriteRayTracingShaderData(a);
     auto b = ParseRayTracingShader(bin.data(), bin.size());
     CHECK(b.has_value());
     if (b) {
@@ -77,6 +91,7 @@ void RunRayTracingAssetTests() {
         CHECK(b->constants.size() == 1 && b->constants[0].offset == 32 && b->constants[0].rowMajor &&
               b->constants[0].rows == 4 && b->constants[0].columns == 4);
         CHECK(b->library == a.library && b->sourcePath == a.sourcePath && b->dependencies == a.dependencies);
+        CHECK(WriteRayTracingShaderData(*b) == bin);                   // запись прочитанного - те же байты
     }
 
     // --- Битые данные: любой обрезок, чужие magic / версия, огромный счётчик -
@@ -111,6 +126,9 @@ void RunRayTracingAssetTests() {
     // --- Настоящие фикстуры (Fire2DShaderc + DXC) ---------------------------
     auto surface = ParseRayTracingShader(kRayTracingShader_RtSurface, kRayTracingShader_RtSurface_Size);
     CHECK(surface.has_value());
+    if (surface)   // тул пишет через ту же запись - встроенные байты воспроизводятся
+        CHECK(WriteRayTracingShaderData(*surface) ==
+              std::vector<uint8_t>(kRayTracingShader_RtSurface, kRayTracingShader_RtSurface + kRayTracingShader_RtSurface_Size));
     if (surface && !surface->library.empty()) {   // без DXC (не Windows) библиотеки нет
         CHECK(surface->name == "RtSurface");
         CHECK(surface->rayGeneration.size() == 1 && surface->rayGeneration[0] == "Raygen");

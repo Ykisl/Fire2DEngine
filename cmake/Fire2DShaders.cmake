@@ -19,7 +19,8 @@
 #         extern const uint8_t kShader_<SYMBOL>[];
 #         extern const size_t  kShader_<SYMBOL>_Size;
 #     }
-#     auto asset = ParseShaderBinary(kShader_<SYMBOL>, kShader_<SYMBOL>_Size);
+#     IO::ShaderData data;   // IO::ReadShaderData + Graphics::Shader::Create
+#     IO::ReadShaderData(kShader_<SYMBOL>, kShader_<SYMBOL>_Size, data);
 #
 # MODE EXTERNAL:
 #   • Шейдер компилируется в .fgs через --emit-bin
@@ -135,7 +136,7 @@ endfunction()
 #
 # EXTERNAL (дефолт): <OUTPUT_DIR|library>/<stem>.frt - пакуется в .fres, runtime
 #   Assets::LoadRayTracingShader("fres://<stem>").
-# EMBED: .cpp с kRayTracingShader_<SYMBOL>[] / _Size (RayTracingShader::FromMemory).
+# EMBED: .cpp с kRayTracingShader_<SYMBOL>[] / _Size (IO::ReadRayTracingShaderData + RayTracingShader::Create).
 # DXIL-библиотеку собирает вшитый DXC (только Windows-хост; иначе .frt без
 # библиотеки - трассировки в рантайме не будет, сборка не падает).
 function(fire2d_add_raytracing_shader)

@@ -6,34 +6,32 @@
 namespace Fire2D::Meshc {
 
 void BuildSkinSections(const ImportScene& scene, const std::vector<const ImportVertex*>& sources,
-                       std::string& strings, SkinSections& out) {
-    auto addString = [&](const std::string& s, uint32_t& off, uint32_t& len) {
-        off = uint32_t(strings.size()); len = uint32_t(s.size());
-        strings.append(s);
-    };
-
+                       IO::ModelData& out) {
+    IO::MeshData& mesh = out.mesh;
     for (const ImportBone& ib : scene.bones) {
-        IO::FmeshBone b{};
-        addString(ib.name, b.nameOffset, b.nameLength);
-        b.parent = ib.parent;
-        std::memcpy(b.position,    ib.position,    sizeof b.position);
-        std::memcpy(b.rotation,    ib.rotation,    sizeof b.rotation);
-        std::memcpy(b.scale,       ib.scale,       sizeof b.scale);
-        std::memcpy(b.inverseBind, ib.inverseBind, sizeof b.inverseBind);
-        out.bones.push_back(b);
+        Graphics::SkeletonBone b;
+        b.name          = ib.name;
+        b.parent        = ib.parent;
+        b.localPosition = { ib.position[0], ib.position[1], ib.position[2] };
+        b.localRotation = { ib.rotation[0], ib.rotation[1], ib.rotation[2], ib.rotation[3] };
+        b.localScale    = { ib.scale[0], ib.scale[1], ib.scale[2] };
+        out.bones.push_back(std::move(b));
+        Math::Mat4 bind;
+        std::memcpy(bind.m, ib.inverseBind, sizeof bind.m);
+        mesh.bindposes.push_back(bind);
     }
     if (!scene.bones.empty()) {
-        out.skin.reserve(sources.size());
+        mesh.boneWeights.reserve(sources.size());
         for (const ImportVertex* v : sources) {
-            IO::FmeshSkin s{};
-            std::memcpy(s.bones,   v->bones,   sizeof s.bones);
-            std::memcpy(s.weights, v->weights, sizeof s.weights);
-            out.skin.push_back(s);
+            Graphics::BoneWeight w;
+            std::memcpy(w.boneIndex, v->bones,   sizeof w.boneIndex);
+            std::memcpy(w.weight,    v->weights, sizeof w.weight);
+            mesh.boneWeights.push_back(w);
         }
     }
     if (scene.hasUv1) {
-        out.uv1.reserve(sources.size() * 2);
-        for (const ImportVertex* v : sources) { out.uv1.push_back(v->uv1[0]); out.uv1.push_back(v->uv1[1]); }
+        mesh.uv2.reserve(sources.size());
+        for (const ImportVertex* v : sources) mesh.uv2.push_back({ v->uv1[0], v->uv1[1] });
     }
     if (scene.blendShapes.empty()) return;
 
@@ -46,35 +44,32 @@ void BuildSkinSections(const ImportScene& scene, const std::vector<const ImportV
     std::vector<uint32_t> fill(first.begin(), first.end() - 1);
     for (uint32_t i = 0; i < sources.size(); ++i) list[fill[sources[i]->point]++] = i;
 
-    std::vector<IO::FmeshBlendShapeDelta> deltas;
+    std::vector<Graphics::BlendShapeDelta> deltas;
     for (const ImportBlendShape& shape : scene.blendShapes) {
         deltas.clear();
         for (const ImportBlendShapeDelta& d : shape.deltas) {
             if (d.point >= pointCount) continue;   // точка без треугольников
-            for (uint32_t k = first[d.point]; k < first[d.point + 1]; ++k) {
-                IO::FmeshBlendShapeDelta fd{};
-                fd.vertex = list[k];
-                std::memcpy(fd.position, d.position, sizeof fd.position);
-                std::memcpy(fd.normal,   d.normal,   sizeof fd.normal);
-                deltas.push_back(fd);
-            }
+            for (uint32_t k = first[d.point]; k < first[d.point + 1]; ++k)
+                deltas.push_back({ list[k], { d.position[0], d.position[1], d.position[2] },
+                                            { d.normal[0],   d.normal[1],   d.normal[2] } });
         }
         std::sort(deltas.begin(), deltas.end(),
                   [](const auto& a, const auto& b) { return a.vertex < b.vertex; });
-        IO::FmeshBlendShape bs{};
-        addString(shape.name, bs.nameOffset, bs.nameLength);
-        bs.deltaStart = uint32_t(out.deltas.size());
+        Graphics::BlendShape bs;
+        bs.name       = shape.name;
+        bs.deltaStart = uint32_t(mesh.blendShapeDeltas.size());
         for (const auto& d : deltas) {
             // Одна вершина дважды - смещения складываются.
-            if (out.deltas.size() > bs.deltaStart && out.deltas.back().vertex == d.vertex) {
-                auto& last = out.deltas.back();
-                for (int c = 0; c < 3; ++c) { last.position[c] += d.position[c]; last.normal[c] += d.normal[c]; }
+            if (mesh.blendShapeDeltas.size() > bs.deltaStart && mesh.blendShapeDeltas.back().vertex == d.vertex) {
+                auto& last = mesh.blendShapeDeltas.back();
+                last.deltaPosition = last.deltaPosition + d.deltaPosition;
+                last.deltaNormal   = last.deltaNormal + d.deltaNormal;
             } else {
-                out.deltas.push_back(d);
+                mesh.blendShapeDeltas.push_back(d);
             }
         }
-        bs.deltaCount = uint32_t(out.deltas.size()) - bs.deltaStart;
-        out.blendShapes.push_back(bs);
+        bs.deltaCount = uint32_t(mesh.blendShapeDeltas.size()) - bs.deltaStart;
+        mesh.blendShapes.push_back(std::move(bs));
     }
 }
 

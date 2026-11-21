@@ -1,28 +1,18 @@
 #pragma once
 
-// Секции .fmesh v2 скинированной модели: кости, веса вершин, шейпкеи и второй
-// UV - по сваренным вершинам MeshWriter'а.
+// Скелет, веса вершин, шейпкеи и второй UV скинированной модели - по сваренным
+// вершинам MeshWriter'а, сразу в IO::ModelData.
 
 #include "ImportScene.h"
 
-#include "Fire2D/IO/Mesh/FmeshHeader.h"
+#include "Fire2D/IO/Mesh/ModelData.h"
 
-#include <string>
 #include <vector>
 
 namespace Fire2D::Meshc {
 
-struct SkinSections {
-    std::vector<IO::FmeshBone>            bones;
-    std::vector<IO::FmeshSkin>            skin;      // по вершине (если есть кости)
-    std::vector<IO::FmeshBlendShape>      blendShapes;
-    std::vector<IO::FmeshBlendShapeDelta> deltas;
-    std::vector<float>                    uv1;       // 2 на вершину (если есть)
-};
-
-// sources[i] - исходная вершина, сварившаяся в вершину i; имена костей и
-// шейпкеев дописываются в strings.
+// sources[i] - исходная вершина, сварившаяся в вершину i.
 void BuildSkinSections(const ImportScene& scene, const std::vector<const ImportVertex*>& sources,
-                       std::string& strings, SkinSections& out);
+                       IO::ModelData& out);
 
 } // namespace Fire2D::Meshc

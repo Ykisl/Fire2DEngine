@@ -3,7 +3,7 @@
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/OccluderStencil.h"
 #include "Fire2D/Graphics/VertexLit.h"
-#include "Fire2D/IO/Mesh/Fmesh.h"
+#include "Fire2D/IO/Mesh/MeshData.h"
 #include "Fire2D/Core/Log.h"
 
 #include <cstddef>
@@ -161,37 +161,24 @@ void Mesh::SetSubMeshes(std::vector<SubMesh> subMeshes) {
     m_SubMeshes = std::move(subMeshes);
 }
 
-// --- .fmesh ---------------------------------------------------------------
+// --- Из MeshData --------------------------------------------------------------
 
-static_assert(sizeof(VertexLit) == sizeof(IO::FmeshVertex), "VertexLit must mirror FmeshVertex");
-static_assert(offsetof(VertexLit, normal) == offsetof(IO::FmeshVertex, normal), "normal offset");
-static_assert(offsetof(VertexLit, uv)     == offsetof(IO::FmeshVertex, uv),     "uv offset");
-static_assert(offsetof(VertexLit, color)  == offsetof(IO::FmeshVertex, color),  "color offset");
-
-std::unique_ptr<Mesh> Mesh::FromMemory(const void* data, size_t size, std::string_view debugName) {
-    IO::FmeshView view;
-    const char* why = nullptr;
-    if (!IO::ParseFmesh(data, size, view, &why)) {
-        FIRE2D_ERROR(("Mesh::FromMemory: " + std::string(why ? why : "invalid .fmesh") +
-                      (debugName.empty() ? "" : " (" + std::string(debugName) + ")")).c_str());
-        return nullptr;
-    }
-    return FromFmesh(view, debugName);
-}
-
-std::unique_ptr<Mesh> Mesh::FromFmesh(const IO::FmeshView& view, std::string_view debugName) {
+std::unique_ptr<Mesh> Mesh::Create(const IO::MeshData& data, std::string_view debugName) {
     auto* device = CurrentDevice();
     if (!device) {
-        FIRE2D_ERROR("Mesh::FromFmesh: no active render device");
+        FIRE2D_ERROR("Mesh::Create: no active render device");
         return nullptr;
     }
-    const IO::FmeshHeader& h = view.header;
+    std::string error;
+    if (!data.IsValid(&error)) {
+        FIRE2D_ERROR("Mesh::Create: " + error + (debugName.empty() ? "" : " (" + std::string(debugName) + ")"));
+        return nullptr;
+    }
 
-    // UV в файле top-down (конвенция движка) - на GL-бэкенде (flip-on-upload)
+    // UV данных сверху вниз (конвенция движка) - на GL-бэкенде (flip-on-upload)
     // переворачиваем, ровно как SpriteBatch для спрайтов. Цвет вершин -
     // author-значения: в render-space на границе записи в GPU.
-    std::vector<VertexLit> vertices(h.vertexCount);
-    std::memcpy(vertices.data(), view.vertices, vertices.size() * sizeof(VertexLit));
+    std::vector<VertexLit> vertices = data.vertices;
     const bool flipV  = device->IsYFlipped();
     const bool linear = ColorPipeline::LinearEnabled();
     if (flipV || linear) {
@@ -201,24 +188,26 @@ std::unique_ptr<Mesh> Mesh::FromFmesh(const IO::FmeshView& view, std::string_vie
         }
     }
 
-    const RHI::IndexFormat fmt = view.IndexU32() ? RHI::IndexFormat::UInt32
-                                                 : RHI::IndexFormat::UInt16;
-    auto mesh = CreateIndexedRaw(vertices.data(), vertices.size() * sizeof(VertexLit), h.vertexCount,
-                                 view.indices, size_t(h.indexCount) * view.IndexBytes(), h.indexCount,
-                                 fmt, RHI::BufferAccess::Static, debugName);
-    if (mesh) mesh->m_VertexAttributes = VertexAttributesOf<VertexLit>::Get();
-    if (!mesh) return nullptr;
-
-    std::vector<SubMesh> subs(h.subMeshCount);
-    for (uint32_t i = 0; i < h.subMeshCount; ++i) {
-        const IO::FmeshSubMesh s = view.SubMesh(i);
-        subs[i] = { s.indexStart, s.indexCount };
+    const uint32_t vertexCount = uint32_t(vertices.size());
+    const uint32_t indexCount  = uint32_t(data.indices.size());
+    std::unique_ptr<Mesh> mesh;
+    if (vertexCount > 65536u) {
+        mesh = CreateIndexedRaw(vertices.data(), vertices.size() * sizeof(VertexLit), vertexCount,
+                                data.indices.data(), data.indices.size() * sizeof(uint32_t), indexCount,
+                                RHI::IndexFormat::UInt32, RHI::BufferAccess::Static, debugName);
+    } else {
+        std::vector<uint16_t> i16;   // вершин <= 65536 - индексы влезают
+        i16.reserve(data.indices.size());
+        for (uint32_t i : data.indices) i16.push_back(static_cast<uint16_t>(i));
+        mesh = CreateIndexedRaw(vertices.data(), vertices.size() * sizeof(VertexLit), vertexCount,
+                                i16.data(), i16.size() * sizeof(uint16_t), indexCount,
+                                RHI::IndexFormat::UInt16, RHI::BufferAccess::Static, debugName);
     }
-    mesh->SetSubMeshes(std::move(subs));
-    mesh->SetBounds(Math::Bounds::FromMinMax(
-        { h.boundsMin[0], h.boundsMin[1], h.boundsMin[2] },
-        { h.boundsMax[0], h.boundsMax[1], h.boundsMax[2] }));
-    mesh->LoadSkinData(view, vertices);
+    if (!mesh) return nullptr;
+    mesh->m_VertexAttributes = VertexAttributesOf<VertexLit>::Get();
+    mesh->SetSubMeshes(data.subMeshes);
+    mesh->SetBounds(data.bounds);
+    mesh->KeepSkinData(data, std::move(vertices));
     return mesh;
 }
 

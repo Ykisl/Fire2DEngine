@@ -59,7 +59,7 @@ void RunAsyncManifestTests(RHI::IRenderDevice* device) {
             auto t = assets.LoadTexture(tex);
             auto m = assets.LoadModel(model);
             CHECK(t && m);
-            CHECK_MSG(m && !m->importedMaterials.empty() && m->importedMaterials[0].baseColorTexture == t,
+            CHECK_MSG(m && !m->importedMaterials.empty() && m->TextureAt(m->importedMaterials[0].baseColorTexture) == t,
                       "model texture comes from the texture entry (cache), not a second load");
             texWeak   = t;
             modelWeak = m;

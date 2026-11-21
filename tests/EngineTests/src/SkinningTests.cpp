@@ -1,17 +1,18 @@
 // SkinningTests - скинированные модели без GPU:
-//   * .fmesh v2 из настоящего Fire2DMeshc (tests/EngineTests/meshes/Skinned.fbx):
-//     скелет (кости без весов тоже), поза покоя == привязка, веса, шейпкей,
-//     второй UV, фильтры --include / --exclude-shape;
-//   * ParseFmesh отвергает битые секции скелета / весов / шейпкеев;
-//   * Skeleton::FromFmesh, CPU-скиннинг (SkinVertices) и шейпкеи (ApplyBlendShape).
-// GPU-часть (SkinnedMeshRenderer, Mesh::FromFmesh) - в RenderTests.
+//   * модель из настоящего Fire2DMeshc (tests/EngineTests/meshes/Skinned.fbx),
+//     прочитанная IO::ReadModelData: скелет (кости без весов тоже), поза покоя ==
+//     привязка, веса, шейпкей, второй UV, фильтры --include / --exclude-shape;
+//     запись -> файл импортёра байт в байт;
+//   * ReadModelData отвергает битые секции скелета / весов / шейпкеев;
+//   * CPU-скиннинг (SkinVertices) и шейпкеи (ApplyBlendShape).
+// GPU-часть (SkinnedMeshRenderer, Mesh::Create) - в RenderTests.
 
 #include "TestHarness.h"
 #include "Suites.h"
 
 #include "Fire2D/Graphics/Skeleton.h"
 #include "Fire2D/Graphics/Skinning.h"
-#include "Fire2D/IO/Mesh/Fmesh.h"
+#include "Fire2D/IO/Mesh/ModelSerialization.h"
 #include "Fire2D/Math/Mat4.h"
 #include "Fire2D/Math/Quat.h"
 
@@ -40,18 +41,11 @@ Math::Mat4 LocalMatrix(const Graphics::SkeletonBone& b) {
     return Math::Mat4::Translation(b.localPosition) * b.localRotation.ToMat4() * Math::Mat4::Scale(b.localScale);
 }
 
-std::vector<Math::Mat4> WorldMatrices(const Graphics::Skeleton& s) {
-    std::vector<Math::Mat4> w(s.bones.size());
-    for (size_t i = 0; i < s.bones.size(); ++i)
-        w[i] = s.bones[i].parent < 0 ? LocalMatrix(s.bones[i])
-                                     : w[size_t(s.bones[i].parent)] * LocalMatrix(s.bones[i]);
+std::vector<Math::Mat4> WorldMatrices(const std::vector<Graphics::SkeletonBone>& bones) {
+    std::vector<Math::Mat4> w(bones.size());
+    for (size_t i = 0; i < bones.size(); ++i)
+        w[i] = bones[i].parent < 0 ? LocalMatrix(bones[i]) : w[size_t(bones[i].parent)] * LocalMatrix(bones[i]);
     return w;
-}
-
-Math::Mat4 InverseBind(const IO::FmeshView& v, uint32_t bone) {
-    Math::Mat4 m;
-    std::memcpy(m.m, v.Bone(bone).inverseBind, sizeof m.m);
-    return m;
 }
 
 double MaxDeviationFromIdentity(const Math::Mat4& m) {
@@ -60,28 +54,17 @@ double MaxDeviationFromIdentity(const Math::Mat4& m) {
     return d;
 }
 
-uint32_t FindVertex(const IO::FmeshView& v, float x, float y) {
-    for (uint32_t i = 0; i < v.header.vertexCount; ++i) {
-        const IO::FmeshVertex fv = v.Vertex(i);
-        if (std::fabs(fv.position[0] - x) < 1e-5f && std::fabs(fv.position[1] - y) < 1e-5f) return i;
+uint32_t FindVertex(const IO::MeshData& m, float x, float y) {
+    for (uint32_t i = 0; i < m.vertices.size(); ++i) {
+        const Math::Vec3 p = m.vertices[i].position;
+        if (std::fabs(p.x - x) < 1e-5f && std::fabs(p.y - y) < 1e-5f) return i;
     }
     return ~0u;
 }
 
-std::vector<Graphics::VertexLit> Vertices(const IO::FmeshView& v) {
-    std::vector<Graphics::VertexLit> out(v.header.vertexCount);
-    std::memcpy(out.data(), v.vertices, out.size() * sizeof(Graphics::VertexLit));
-    return out;
-}
-
-std::vector<Graphics::BoneWeight> Weights(const IO::FmeshView& v) {
-    std::vector<Graphics::BoneWeight> out(v.header.vertexCount);
-    for (uint32_t i = 0; i < v.header.vertexCount; ++i) {
-        const IO::FmeshSkin s = v.Skin(i);
-        std::memcpy(out[i].boneIndex, s.bones, sizeof s.bones);
-        std::memcpy(out[i].weight, s.weights, sizeof s.weights);
-    }
-    return out;
+// Прочитать фикстуру; false - нет файла / битая.
+bool Load(const std::vector<uint8_t>& blob, IO::ModelData& m, std::string* why = nullptr) {
+    return !blob.empty() && IO::ReadModelData(blob.data(), blob.size(), m, why);
 }
 
 bool Near(Math::Vec3 a, Math::Vec3 b, float eps = 1e-5f) {
@@ -132,18 +115,20 @@ void RunSkinningTests() {
     }
 
 #if defined(FIRE2D_TEST_MESH_OUT)
-    // ---------- Fire2DMeshc: Skinned.fbx -> .fmesh v2 ----------
+    // ---------- Fire2DMeshc: Skinned.fbx -> модель со скелетом ----------
     auto blob = ReadBytes(Out("Skinned.fmesh"));
-    IO::FmeshView v;
-    const char* why = nullptr;
-    CHECK_MSG(IO::ParseFmesh(blob.data(), blob.size(), v, &why), why ? why : "Skinned.fmesh");
-    if (blob.empty() || !IO::ParseFmesh(blob.data(), blob.size(), v)) return;
+    IO::ModelData model;
+    std::string why;
+    CHECK_MSG(Load(blob, model, &why), why.empty() ? "Skinned.fmesh" : why.c_str());
+    if (model.mesh.vertices.empty()) return;
+    const IO::MeshData& mesh = model.mesh;
+    CHECK(IO::WriteModelData(model) == blob);   // запись == кук импортёра байт в байт
 
-    CHECK(v.header.vertexCount == 4);   // Hidden (невидимый) не импортирован
-    CHECK(v.header.indexCount == 6);
-    CHECK(v.header.boneCount == 4);
-    const Graphics::Skeleton sk = Graphics::Skeleton::FromFmesh(v);
-    CHECK(sk.bones.size() == 4);
+    CHECK(mesh.vertices.size() == 4);   // Hidden (невидимый) не импортирован
+    CHECK(mesh.indices.size() == 6);
+    CHECK(model.bones.size() == 4 && mesh.bindposes.size() == 4);
+    Graphics::Skeleton sk;
+    sk.bones = model.bones;
     if (sk.bones.size() == 4) {
         // Арматура (Null) и концевая кость без весов - тоже кости.
         CHECK(sk.bones[0].name == "Armature" && sk.bones[0].parent == -1);
@@ -155,40 +140,40 @@ void RunSkinningTests() {
         CHECK(sk.FindBone("Tip") == 2 && sk.FindBone("Nope") == -1);
 
         // Поза покоя = поза привязки: мир кости * bindpose = единичная.
-        const auto world = WorldMatrices(sk);
+        const auto world = WorldMatrices(sk.bones);
         double dev = 0.0;
-        for (uint32_t i = 0; i < 4; ++i) dev = std::fmax(dev, MaxDeviationFromIdentity(world[i] * InverseBind(v, i)));
+        for (uint32_t i = 0; i < 4; ++i) dev = std::fmax(dev, MaxDeviationFromIdentity(world[i] * mesh.bindposes[i]));
         CHECK_NEAR(dev, 0.0, 1e-5);
 
         // Веса: низ - Root (1), верх - Tip (2).
-        const uint32_t bottom = FindVertex(v, 1, 0), top = FindVertex(v, 1, 2), topLeft = FindVertex(v, 0, 2);
+        const uint32_t bottom = FindVertex(mesh, 1, 0), top = FindVertex(mesh, 1, 2), topLeft = FindVertex(mesh, 0, 2);
         CHECK(bottom != ~0u && top != ~0u && topLeft != ~0u);
-        if (bottom != ~0u && top != ~0u && topLeft != ~0u) {
-            const IO::FmeshSkin sb = v.Skin(bottom), st = v.Skin(top);
-            CHECK(sb.bones[0] == 1 && std::fabs(sb.weights[0] - 1.0f) < 1e-6f && sb.weights[1] == 0.0f);
-            CHECK(st.bones[0] == 2 && std::fabs(st.weights[0] - 1.0f) < 1e-6f);
+        CHECK(mesh.boneWeights.size() == 4);
+        if (bottom != ~0u && top != ~0u && topLeft != ~0u && mesh.boneWeights.size() == 4) {
+            const Graphics::BoneWeight& sb = mesh.boneWeights[bottom];
+            const Graphics::BoneWeight& st = mesh.boneWeights[top];
+            CHECK(sb.boneIndex[0] == 1 && std::fabs(sb.weight[0] - 1.0f) < 1e-6f && sb.weight[1] == 0.0f);
+            CHECK(st.boneIndex[0] == 2 && std::fabs(st.weight[0] - 1.0f) < 1e-6f);
 
             // Шейпкей Smile: два верхних, +0.5 по Z.
-            CHECK(v.header.blendShapeCount == 1 && v.header.blendShapeDeltaCount == 2);
-            if (v.header.blendShapeCount == 1) {
-                const IO::FmeshBlendShape bs = v.BlendShape(0);
-                CHECK(v.String(bs.nameOffset, bs.nameLength) == "Smile");
+            CHECK(mesh.blendShapes.size() == 1 && mesh.blendShapeDeltas.size() == 2);
+            if (mesh.blendShapes.size() == 1) {
+                const Graphics::BlendShape& bs = mesh.blendShapes[0];
+                CHECK(bs.name == "Smile");
                 CHECK(bs.deltaCount == 2);
                 for (uint32_t k = 0; k < bs.deltaCount; ++k) {
-                    const IO::FmeshBlendShapeDelta d = v.BlendShapeDelta(bs.deltaStart + k);
+                    const Graphics::BlendShapeDelta& d = mesh.blendShapeDeltas[bs.deltaStart + k];
                     CHECK(d.vertex == top || d.vertex == topLeft);
-                    CHECK_NEAR(d.position[2], 0.5, 1e-6);
+                    CHECK_NEAR(d.deltaPosition.z, 0.5, 1e-6);
                 }
             }
 
             // Второй UV: top-down (v -> 1 - v), за пределами 0..1 - как есть.
-            CHECK(v.HasUv1());
-            if (v.HasUv1()) {
-                float a[2], c[2];
-                v.Uv1(FindVertex(v, 0, 0), a);
-                v.Uv1(top, c);
-                CHECK_NEAR(a[0], 0.5, 1e-6); CHECK_NEAR(a[1], 0.5, 1e-6);
-                CHECK_NEAR(c[0], 1.5, 1e-6); CHECK_NEAR(c[1], -0.5, 1e-6);
+            CHECK(mesh.uv2.size() == 4);
+            if (mesh.uv2.size() == 4) {
+                const Math::Vec2 a = mesh.uv2[FindVertex(mesh, 0, 0)], c = mesh.uv2[top];
+                CHECK_NEAR(a.x, 0.5, 1e-6); CHECK_NEAR(a.y, 0.5, 1e-6);
+                CHECK_NEAR(c.x, 1.5, 1e-6); CHECK_NEAR(c.y, -0.5, 1e-6);
             }
 
             // Скиннинг: Tip повёрнут на 90° вокруг Z у своего начала (0, 1, 0).
@@ -196,9 +181,9 @@ void RunSkinningTests() {
             world2[2] = world[1] * Math::Mat4::Translation({ 0, 1, 0 })
                       * Math::Quat::AngleAxis(90.0f, { 0, 0, 1 }).ToMat4();
             std::vector<Math::Mat4> skin(4);
-            for (uint32_t i = 0; i < 4; ++i) skin[i] = world2[i] * InverseBind(v, i);
-            auto in = Vertices(v), out = in;
-            Graphics::SkinVertices(in, Weights(v), skin, out);
+            for (uint32_t i = 0; i < 4; ++i) skin[i] = world2[i] * mesh.bindposes[i];
+            auto out = mesh.vertices;
+            Graphics::SkinVertices(mesh.vertices, mesh.boneWeights, skin, out);
             CHECK(Near(out[top].position, { -1, 2, 0 }));      // (1,2) -> (-1,2)
             CHECK(Near(out[topLeft].position, { -1, 1, 0 }));  // (0,2) -> (-1,1)
             CHECK(Near(out[bottom].position, { 1, 0, 0 }));
@@ -208,74 +193,61 @@ void RunSkinningTests() {
 
     // --include называет и невидимый меш; --exclude-shape убирает шейпкей.
     {
-        auto hb = ReadBytes(Out("Skinned_hidden.fmesh"));
-        IO::FmeshView h;
-        CHECK(IO::ParseFmesh(hb.data(), hb.size(), h));
-        if (!hb.empty() && IO::ParseFmesh(hb.data(), hb.size(), h)) {
-            CHECK(h.header.vertexCount == 7);
-            const uint32_t hidden = FindVertex(h, 6, 0);   // меш без скина и не под костью
-            CHECK(hidden != ~0u);
-            if (hidden != ~0u) {
-                const IO::FmeshSkin hs = h.Skin(hidden);
-                CHECK(hs.weights[0] == 0.0f && hs.weights[1] == 0.0f);
-            }
-        }
-        auto nb = ReadBytes(Out("Skinned_noshape.fmesh"));
-        IO::FmeshView n;
-        CHECK(IO::ParseFmesh(nb.data(), nb.size(), n));
-        if (!nb.empty() && IO::ParseFmesh(nb.data(), nb.size(), n)) {
-            CHECK(n.header.blendShapeCount == 0 && n.header.blendShapeDeltaCount == 0);
-            CHECK(n.header.boneCount == 4);
-        }
+        IO::ModelData h;
+        CHECK(Load(ReadBytes(Out("Skinned_hidden.fmesh")), h));
+        CHECK(h.mesh.vertices.size() == 7);
+        const uint32_t hidden = FindVertex(h.mesh, 6, 0);   // меш без скина и не под костью
+        CHECK(hidden != ~0u && hidden < h.mesh.boneWeights.size());
+        if (hidden != ~0u && hidden < h.mesh.boneWeights.size())
+            CHECK(h.mesh.boneWeights[hidden].weight[0] == 0.0f && h.mesh.boneWeights[hidden].weight[1] == 0.0f);
+        IO::ModelData n;
+        CHECK(Load(ReadBytes(Out("Skinned_noshape.fmesh")), n));
+        CHECK(n.mesh.blendShapes.empty() && n.mesh.blendShapeDeltas.empty());
+        CHECK(n.bones.size() == 4);
     }
 
     // --weights-from Collar=Strip: вершина у полосы берёт её веса (интерполяция
     // по треугольнику), вершина на своей кости (End, у полосы нет) и дальняя -
     // со своими.
     {
-        auto wb = ReadBytes(Out("Skinned_weights.fmesh"));
-        IO::FmeshView w;
-        CHECK(IO::ParseFmesh(wb.data(), wb.size(), w));
-        if (!wb.empty() && IO::ParseFmesh(wb.data(), wb.size(), w)) {
-            auto boneIndex = [&](std::string_view name) {
-                for (uint32_t i = 0; i < w.header.boneCount; ++i) {
-                    const IO::FmeshBone b = w.Bone(i);
-                    if (w.String(b.nameOffset, b.nameLength) == name) return int(i);
-                }
-                return -1;
-            };
-            auto weightOf = [](const IO::FmeshSkin& s, int bone) {
+        IO::ModelData w;
+        CHECK(Load(ReadBytes(Out("Skinned_weights.fmesh")), w));
+        if (!w.mesh.vertices.empty()) {
+            Graphics::Skeleton ws;
+            ws.bones = w.bones;
+            auto weightOf = [](const Graphics::BoneWeight& s, int bone) {
                 float sum = 0.0f;
-                for (int k = 0; k < 4; ++k) if (s.weights[k] > 0.0f && s.bones[k] == bone) sum += s.weights[k];
+                for (int k = 0; k < 4; ++k) if (s.weight[k] > 0.0f && s.boneIndex[k] == bone) sum += s.weight[k];
                 return sum;
             };
-            const int root = boneIndex("Root"), tip = boneIndex("Tip"), end = boneIndex("End");
+            const int root = ws.FindBone("Root"), tip = ws.FindBone("Tip"), end = ws.FindBone("End");
             CHECK(root >= 0 && tip >= 0 && end >= 0);
-            const uint32_t nearV = FindVertex(w, 0.5f, 1.0f);    // 5 мм перед центром полосы
-            const uint32_t ownV  = FindVertex(w, 0.25f, 1.5f);   // 5 мм, но на End
-            const uint32_t farV  = FindVertex(w, 0.5f, 0.5f);    // 0.5 м
+            const uint32_t nearV = FindVertex(w.mesh, 0.5f, 1.0f);    // 5 мм перед центром полосы
+            const uint32_t ownV  = FindVertex(w.mesh, 0.25f, 1.5f);   // 5 мм, но на End
+            const uint32_t farV  = FindVertex(w.mesh, 0.5f, 0.5f);    // 0.5 м
             CHECK(nearV != ~0u && ownV != ~0u && farV != ~0u);
             if (nearV != ~0u && ownV != ~0u && farV != ~0u) {
-                const IO::FmeshSkin n = w.Skin(nearV);
+                const Graphics::BoneWeight& n = w.mesh.boneWeights[nearV];
                 CHECK_NEAR(weightOf(n, root), 0.5, 1e-4);   // центр квада: середина диагонали Root - Tip
                 CHECK_NEAR(weightOf(n, tip), 0.5, 1e-4);
-                CHECK_NEAR(weightOf(w.Skin(ownV), end), 1.0, 1e-6);
-                CHECK(w.Skin(farV).weights[0] == 0.0f);
+                CHECK_NEAR(weightOf(w.mesh.boneWeights[ownV], end), 1.0, 1e-6);
+                CHECK(w.mesh.boneWeights[farV].weight[0] == 0.0f);
             }
-            const uint32_t strip = FindVertex(w, 1.0f, 2.0f);   // сама полоса не тронута
-            CHECK(strip != ~0u && weightOf(w.Skin(strip), tip) > 0.999f);
+            const uint32_t strip = FindVertex(w.mesh, 1.0f, 2.0f);   // сама полоса не тронута
+            CHECK(strip != ~0u && weightOf(w.mesh.boneWeights[strip], tip) > 0.999f);
         }
     }
 
-    // ---------- ParseFmesh: битые секции v2 ----------
+    // ---------- ReadModelData: битые секции скелета / весов / шейпкеев ----------
     {
+        IO::FmeshHeader h;
+        std::memcpy(&h, blob.data(), sizeof h);
         auto patched = [&](auto patch) {
             std::vector<uint8_t> b = blob;
             patch(b);
-            IO::FmeshView pv;
-            return IO::ParseFmesh(b.data(), b.size(), pv);
+            IO::ModelData pm;
+            return IO::ReadModelData(b.data(), b.size(), pm);
         };
-        const IO::FmeshHeader& h = v.header;
         CHECK(!patched([&](std::vector<uint8_t>& b) {          // кость - сама себе родитель
             const int32_t self = 1;
             std::memcpy(b.data() + h.boneOffset + sizeof(IO::FmeshBone) + offsetof(IO::FmeshBone, parent), &self, 4);

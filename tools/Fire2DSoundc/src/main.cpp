@@ -15,7 +15,7 @@
 //                [--verbose]
 
 #include "Fire2D/IO/Sound/SoundCook.h"
-#include "Fire2D/IO/Sound/SoundFlags.h"
+#include "Fire2D/IO/Sound/AudioClipSerialization.h"
 
 #include <algorithm>
 #include <cmath>
@@ -154,23 +154,24 @@ int main(int argc, char** argv) {
         std::cerr << "Fire2DSoundc: " << a.input.string() << ": " << r.error << "\n";
         return 1;
     }
-    if (!WriteFile(a.output, r.fsnd)) {
+    const std::vector<uint8_t> file = WriteAudioClipData(r.data);   // раскладку знает только он
+    if (file.empty() || !WriteFile(a.output, file)) {
         std::cerr << "Fire2DSoundc: cannot write " << a.output.string() << "\n";
         return 1;
     }
 
     if (a.verbose) {
-        const FsndHeader& h        = r.header;
-        const double      seconds  = static_cast<double>(h.frameCount) / h.sampleRate;
-        const std::size_t outBytes = r.fsnd.size();
+        const AudioClipData& h        = r.data;
+        const double         seconds  = h.LengthSeconds();
+        const std::size_t    outBytes = file.size();
         std::cout << "Fire2DSoundc: " << a.input.filename().string() << " -> "
                   << a.output.filename().string() << "\n"
-                  << "  " << int(h.channels) << " ch, " << h.sampleRate << " Hz, " << h.frameCount
+                  << "  " << h.channels << " ch, " << h.sampleRate << " Hz, " << h.frameCount
                   << " frames (" << seconds << " s)\n"
                   << "  codec " << SoundCodecName(h.codec) << ", load " << SoundLoadTypeName(h.loadType)
                   << ", " << outBytes << " bytes ("
                   << (h.frameCount * h.channels * 2.0 / std::max<std::size_t>(outBytes, 1)) << ":1 vs pcm16)\n";
-        if (h.flags & static_cast<uint16_t>(SoundFlags::HasLoop))
+        if (h.hasLoop)
             std::cout << "  loop [" << h.loopStart << ", " << h.loopEnd << ")\n";
         if (!r.notes.empty()) std::cout << "  " << r.notes << "\n";
     }

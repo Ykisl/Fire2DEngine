@@ -53,7 +53,8 @@ add_executable(Fire2DShaderc
     src/DxilRuntimeData.cpp
     src/RayTracingCompiler.cpp
     src/RayTracingInjector.cpp
-    ${PROJECT_SOURCE_DIR}/fire2dengine/src/Shading/RayTracingShaderAsset.cpp   # формат .frt - общий с движком
+    ${PROJECT_SOURCE_DIR}/fire2dengine/src/IO/Shader/RayTracingShaderSerialization.cpp   # .frt - общий с движком
+    ${PROJECT_SOURCE_DIR}/fire2dengine/src/IO/Shader/ShaderSerialization.cpp             # .fgs - общий с движком
     src/main.cpp
     src/ShaderParser.cpp
     src/AstJsonDump.cpp
@@ -69,10 +70,10 @@ add_executable(Fire2DShaderc
 
 target_include_directories(Fire2DShaderc PRIVATE
     src
-    ${PROJECT_SOURCE_DIR}/fire2dengine/include  # для Fire2D/Shading/ShaderBinary.h
+    ${PROJECT_SOURCE_DIR}/fire2dengine/include  # Fire2D/IO/Shader/* (данные и формат .fgs / .frt)
     ${PROJECT_BINARY_DIR}/fire2dengine/include  # сгенерированный Fire2DExport.h
 )
-# RayTracingShaderAsset.cpp собирается внутрь тула - FIRE2D_EXPORT пустой.
+# Чтение/запись .fgs и .frt собираются внутрь тула - FIRE2D_EXPORT пустой.
 target_compile_definitions(Fire2DShaderc PRIVATE FIRE2D_STATIC_DEFINE)
 target_compile_features(Fire2DShaderc PRIVATE cxx_std_23)
 

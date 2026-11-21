@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
-#include "Fire2D/IO/Sound/FsndHeader.h"
+#include "Fire2D/IO/Sound/AudioClipData.h"
 #include "Fire2D/IO/Sound/SoundCodec.h"
 #include "Fire2D/IO/Sound/SoundLoadType.h"
 
@@ -13,15 +13,16 @@
 
 namespace Fire2D::IO {
 
-// Запекание звука в .fsnd в памяти - то же, что делает Fire2DSoundc (тул - CLI
-// поверх этой функции). Для редакторов и тулов, которые пекут сами (импорт
-// ассета, экспорт уровня), без запуска внешнего процесса.
+// Запекание звука в памяти - то же, что делает Fire2DSoundc (тул - CLI поверх
+// этой функции). Для редакторов и тулов, которые пекут сами (импорт ассета,
+// экспорт уровня), без запуска внешнего процесса. Результат - данные ассета.
 //
 //   SoundCookOptions o;
 //   o.loopStartSec = 12.48;                  // интро 12.48 с, дальше петля до конца
 //   o.load = SoundLoadType::Streaming;
 //   SoundCookResult r = CookSound(bytes.data(), bytes.size(), o);
-//   if (r.ok) WriteFile("Stage1.fsnd", r.fsnd);   // AudioClip::FromMemory читает
+//   if (r.ok) WriteFile("Stage1.fsnd", IO::WriteAudioClipData(r.data));   // файл ассета
+//   auto clip = AudioClip::Create(std::move(r.data));                     // или сразу клип
 //
 // Конвейер:
 //   1. Исходник (wav/flac/mp3/ogg) декодируется в родных каналах и частоте
@@ -50,15 +51,19 @@ struct SoundCookOptions {
 };
 
 struct SoundCookResult {
-    bool                 ok = false;
-    std::string          error;      // причина, если !ok
-    std::vector<uint8_t> fsnd;       // готовый .fsnd (header + payload)
-    FsndHeader           header{};   // его заголовок (частота, длина, петля, ...)
-    std::string          notes;      // что сделала обработка ("mono trim(...)") - для лога
+    bool          ok = false;
+    std::string   error;      // причина, если !ok
+    AudioClipData data;       // звук: кодек, частота, длина, петля, поток (IO::WriteAudioClipData - в файл)
+    std::string   notes;      // что сделала обработка ("mono trim(...)") - для лога
 };
 
 FIRE2D_EXPORT SoundCookResult CookSound(const void* source, std::size_t size,
                                         const SoundCookOptions& options);
+
+// Байты из ассетов: запечённый звук (поток без копии) или исходник wav/ogg/mp3/
+// flac (dev-итерация без запекания: PCM16, DecompressOnLoad, петля из исходника).
+FIRE2D_EXPORT bool ReadAudioClipOrSource(std::vector<uint8_t>&& bytes, AudioClipData& out,
+                                         std::string* error = nullptr);
 
 // Имена для CLI/лога/текстовых настроек: "pcm16" | "qoa" | "vorbis",
 // "decompress" | "compressed" | "stream". Parse* - без учёта регистра.

@@ -59,6 +59,6 @@ void RunShadowCascadeTests(); // каскады карты теней: срез�
 void RunSpringBoneTests();  // SpringBone: гравитация, immobile, предел угла, коллайдеры, сброс
 void RunSkinningTests();    // .fmesh v2 (скелет/веса/шейпкеи/uv1) из Skinned.fbx + CPU-скиннинг
 void RunMeshTests();        // .fmesh parse + Fire2DMeshc fixtures (glTF/OBJ/FBX) + Bounds + Light/LightConstants + MeshRenderer materials + SimpleLit reflection
-void RunSoundAssetTests();  // .fsnd: ParseFsnd + AudioClip decode (PCM16/QOA/Vorbis, rate at load, loop) + voice resample + Fire2DSoundc fixtures
+void RunSoundAssetTests();  // .fsnd <-> AudioClipData + AudioClip::Create (PCM16/QOA/Vorbis, rate at load, loop) + voice resample + Fire2DSoundc fixtures
 void RunGamepadTests();     // GamepadDb (VID/PID, подписи, LED, GUID) + протокол DualSense (вход/калибровка/выход/CRC/эффекты) + слоты (защёлки, deadzone, вибрация, переподключение)
 void RunInputActionTests(); // действия: InputControl текст/имена/иконки, клавиатура и виртуальные геймпады, составные привязки, схемы, переназначения (save/load, InputRebind), UI-навигация (FindSelectable, EventSystem)

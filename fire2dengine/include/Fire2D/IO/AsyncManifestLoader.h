@@ -2,6 +2,11 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Texture.h"
+#include "Fire2D/IO/Font/FontData.h"
+#include "Fire2D/IO/Mesh/ModelData.h"
+#include "Fire2D/IO/Shader/ShaderData.h"
+#include "Fire2D/IO/Sprite/SpriteAtlasData.h"
+#include "Fire2D/IO/Sprite/SpriteData.h"
 #include "Fire2D/IO/Texture/TextureData.h"
 #include "Fire2D/IO/AssetManifest.h"
 #include "Fire2D/IO/Manifest/ManifestAssetType.h"
@@ -101,11 +106,24 @@ private:
         // Для Texture entries - pre-decoded на worker'е (mip levels).
         TextureData textureData;   // разобрана и подготовлена к устройству на worker-е
 
+        // Для Model - данные, разобранные на worker'е (main - буферы и материалы).
+        ModelData modelData;
+
         // Для Audio - клип, распакованный на worker'е (main только кладёт в кэш).
         std::shared_ptr<AudioClip> clip;
 
-        // Для Font/Shader/Raw/Model - raw bytes, install идёт на main через
-        // соответствующий FromMemory.
+        // Для Font - данные, разобранные на worker'е (main - текстура атласа).
+        FontData fontData;
+
+        // Для Shader - данные, разобранные на worker'е (main - конвейеры).
+        ShaderData shaderData;
+
+        // Для SpriteAtlas / Sprite - описание, разобранное на worker'е (main -
+        // текстура из кэша и регистрация спрайтов).
+        SpriteAtlasData atlasData;
+        SpriteData      spriteData;
+
+        // Для Raw - байты (прогретый кэш ОС - это и есть смысл preload'а).
         std::vector<uint8_t> rawBytes;
     };
 

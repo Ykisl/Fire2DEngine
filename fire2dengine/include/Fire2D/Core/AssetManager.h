@@ -11,6 +11,10 @@
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Graphics/SpriteAtlas.h"
 #include "Fire2D/Graphics/Texture.h"
+#include "Fire2D/IO/Mesh/ModelData.h"
+#include "Fire2D/IO/Shader/ShaderData.h"
+#include "Fire2D/IO/Sprite/SpriteAtlasData.h"
+#include "Fire2D/IO/Sprite/SpriteData.h"
 #include "Fire2D/IO/Serialization/Json/Value.h"
 #include "Fire2D/RHI/VertexTypes.h"
 
@@ -134,33 +138,38 @@ public:
     bool BindFontAtlases(Graphics::Font& font, const std::string& fontPath);
 
     // --- Sprite atlases ------------------------------------------------------
-    // Грузит .fsa blob через VFS; внутри atlas сам подтянет свою attached
-    // texture (Assets::LoadTexture с stem из .fsa). После - GetSprite(name)
-    // даёт AtlasSprite в O(1).
+    // Грузит запечённый атлас через VFS и его текстуру (LoadTexture по пути из
+    // данных атласа, "fres://" добавляется). После - GetSprite(name) даёт
+    // AtlasSprite в O(1).
     //
     // ВАЖНО: после успешной загрузки все sprite'ы атласа авто-регистрируются
     // в global sprite registry. Дальше `GetSprite("name")` даёт sprite без
     // знания, в каком атласе он лежит (Unity-style). Имена унифицированы
     // globally - дубликаты выдают warning и перезаписываются last-win.
     std::shared_ptr<Graphics::SpriteAtlas> LoadSpriteAtlas(const std::string& path);
+    // Из уже прочитанных данных (async preload: разбор на worker'е) - текстура,
+    // атлас, кэш по path.
+    std::shared_ptr<Graphics::SpriteAtlas> LoadSpriteAtlas(const std::string& path,
+                                                           const IO::SpriteAtlasData& data);
 
-    // --- Standalone sprite (.fspr) -----------------------------------------
-    // Грузит .fspr blob через VFS - внутри один sprite с pivot/pixelSize,
-    // ссылающийся на отдельную `.ftex` по URI. Загружает texture через
-    // LoadTexture(texturePath), регистрирует AtlasSprite в global sprite
-    // registry под именем из .fspr. После - Assets::GetSprite("Hero") даёт
-    // sprite в O(1), точно так же как для атласных.
+    // --- Standalone sprite -------------------------------------------------
+    // Грузит запечённый спрайт через VFS - один спрайт с pivot/размером на своей
+    // текстуре. Загружает текстуру (LoadTexture по пути из данных), регистрирует
+    // AtlasSprite в global sprite registry под его именем. После -
+    // Assets::GetSprite("Hero") даёт sprite в O(1), точно так же как для атласных.
     //
-    // Возвращает nullptr на error (битый .fspr / failed texture load).
+    // Возвращает nullptr на error (битые данные / failed texture load).
     // Иначе - указатель на запись в registry (тот же, что вернёт GetSprite).
     const Graphics::AtlasSprite* LoadSprite(const std::string& path);
+    // Из уже прочитанных данных (async preload); path - для сообщений.
+    const Graphics::AtlasSprite* LoadSprite(const std::string& path, const IO::SpriteData& data);
 
     // Lookup в global sprite registry - заполняется автоматически при
     // LoadSpriteAtlas / LoadSprite. nullptr если не найден.
     const Graphics::AtlasSprite* GetSprite(std::string_view name) const;
 
-    // 3D-геометрия из .fmesh (Fire2DMeshc: glTF/GLB, FBX, OBJ) - только меш
-    // (VertexLit + сабмеши + bounds), материалы ставит вызывающий.
+    // 3D-геометрия запечённой модели (Fire2DMeshc: glTF/GLB, FBX, OBJ) - только
+    // меш (VertexLit + сабмеши + bounds), материалы ставит вызывающий.
     std::shared_ptr<Graphics::Mesh> LoadMesh(const std::string& path);
 
     // Модель целиком: меш (общий с LoadMesh по тому же пути) + материалы
@@ -169,9 +178,9 @@ public:
     // через LoadTexture по пути относительно модели ("fres://Models/Ship" +
     // "Tex/hull.png" -> "fres://Models/Tex/hull", затем ".../hull.png").
     std::shared_ptr<Graphics::Model> LoadModel(const std::string& path);
-    // То же из уже прочитанных байтов .fmesh (async preload: чтение и распаковка
-    // - на worker'е); кэш - под path.
-    std::shared_ptr<Graphics::Model> LoadModel(const std::string& path, std::span<const uint8_t> bytes);
+    // То же из уже разобранных данных (async preload: чтение, распаковка и
+    // разбор - на worker'е, здесь - буферы и материалы); кэш - под path.
+    std::shared_ptr<Graphics::Model> LoadModel(const std::string& path, const IO::ModelData& data);
 
     // JSON-ассет (.json в .fres - упакован как есть, или файл на диске). Разбор
     // JSONC (комментарии, висячие запятые) - конфиги пишут руками. Кэш по path:
@@ -251,7 +260,7 @@ private:
     bool        TryHotReload(WatchedShader& w);
     void        TrackShaderForHotReload(const std::string& binPath,
                                           const std::shared_ptr<Graphics::Shader>& shader,
-                                          const Shading::ShaderAsset& asset);
+                                          const IO::ShaderData& data);
 };
 
 // --- Глобальный доступ (current asset manager) ------------------------------

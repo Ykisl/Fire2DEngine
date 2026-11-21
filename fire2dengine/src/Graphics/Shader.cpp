@@ -30,10 +30,10 @@ std::unordered_set<std::string>& GlobalKeywords() {
 // Unity-parity render-queue из `tags { "Queue" = ... }`: именованные очереди +
 // оффсет ("Geometry+10") + сырой int. НЕТ тега → Geometry(2000) (Unity-дефолт,
 // opaque). Граница opaque/transparent в Scene::Render - 2500.
-int ParseRenderQueue(const std::unordered_map<std::string, std::string>& tags) {
-    auto it = tags.find("Queue");
-    if (it == tags.end()) return 2000;          // нет тега → Geometry (Unity)
-    const std::string& raw = it->second;
+int ParseRenderQueue(const IO::SubShader& subShader) {
+    const std::string* queue = subShader.FindTag("Queue");
+    if (!queue) return 2000;                    // нет тега → Geometry (Unity)
+    const std::string& raw = *queue;
 
     std::string name = raw;
     int offset = 0;
@@ -59,16 +59,16 @@ int ParseRenderQueue(const std::unordered_map<std::string, std::string>& tags) {
     return name.empty() ? 2000 : std::atoi(name.c_str());
 }
 
-Shading::ShaderBinaryTarget TargetForDevice(const RHI::IRenderDevice& d) {
+IO::ShaderBinaryTarget TargetForDevice(const RHI::IRenderDevice& d) {
     switch (d.API()) {
-        case RHI::GraphicsAPI::OpenGLES3:  return Shading::ShaderBinaryTarget::GLSL_ES_300;
-        case RHI::GraphicsAPI::Direct3D12: return Shading::ShaderBinaryTarget::DXIL;
+        case RHI::GraphicsAPI::OpenGLES3:  return IO::ShaderBinaryTarget::GLSL_ES_300;
+        case RHI::GraphicsAPI::Direct3D12: return IO::ShaderBinaryTarget::DXIL;
     }
-    return Shading::ShaderBinaryTarget::Unknown;
+    return IO::ShaderBinaryTarget::Unknown;
 }
 
-const Shading::CompiledBlobs*
-PickBlobsForTarget(const Shading::ShaderVariant& v, Shading::ShaderBinaryTarget t) {
+const IO::ShaderProgramBlobs*
+PickBlobsForTarget(const IO::ShaderVariant& v, IO::ShaderBinaryTarget t) {
     for (const auto& b : v.blobsPerTarget) {
         if (b.target == t) return &b;
     }
@@ -78,21 +78,21 @@ PickBlobsForTarget(const Shading::ShaderVariant& v, Shading::ShaderBinaryTarget 
 } // namespace
 
 // =========================================================================
-// FromBinary - UBO-путь. Multi-pass × multi-variant.
+// Create - UBO-путь. Multi-pass × multi-variant.
 // =========================================================================
 
-std::shared_ptr<Shader> Shader::FromBinary(
-    const Shading::ShaderAsset& asset,
-    const RHI::VertexLayout&    overrideLayout)
+std::shared_ptr<Shader> Shader::Create(
+    const IO::ShaderData&    asset,
+    const RHI::VertexLayout& overrideLayout)
 {
     auto* device = CurrentDevice();
     if (!device) {
-        FIRE2D_ERROR("Shader::FromBinary: no active render device");
+        FIRE2D_ERROR("Shader::Create: no active render device");
         return nullptr;
     }
 
     if (asset.subShaders.empty() || asset.subShaders[0].passes.empty()) {
-        FIRE2D_ERROR("Shader::FromBinary: '" + asset.name + "' has no passes");
+        FIRE2D_ERROR("Shader::Create: '" + asset.name + "' has no passes");
         return nullptr;
     }
     const bool useOverride = !overrideLayout.attributes.empty();
@@ -107,7 +107,7 @@ std::shared_ptr<Shader> Shader::FromBinary(
     s->m_PassPipelines.resize(subShader.passes.size());
 
     // Keywords/UBO-reflection берём из первого pass'а - MVP допущение,
-    // что они общие (см. ShaderAsset::keywords / materialFields комментарии).
+    // что они общие (см. IO::ShaderPass::keywords / materialFields).
     s->m_Keywords        = subShader.passes[0].keywords;
     s->m_MaterialUboSize = subShader.passes[0].materialUboSize;
     s->m_MaterialFields  = subShader.passes[0].materialFields;
@@ -119,15 +119,15 @@ std::shared_ptr<Shader> Shader::FromBinary(
             for (const auto& have : s->m_Samplers) known = known || have.name == sb.name;
             if (!known) s->m_Samplers.push_back(sb);
         }
-        s->m_PassCull.push_back(pass.state.cull.mode);
+        s->m_PassCull.push_back(pass.state.cull);
     }
     s->m_Properties      = asset.properties;
-    s->m_RenderQueue     = ParseRenderQueue(subShader.tags);  // Unity Queue-тег → int
+    s->m_RenderQueue     = ParseRenderQueue(subShader);   // Unity Queue-тег → int
 
     for (size_t passIdx = 0; passIdx < subShader.passes.size(); ++passIdx) {
         const auto& pass = subShader.passes[passIdx];
         if (pass.variants.empty()) {
-            FIRE2D_ERROR("Shader::FromBinary: '" + asset.name +
+            FIRE2D_ERROR("Shader::Create: '" + asset.name +
                          "' pass " + std::to_string(passIdx) + " has no variants");
             return nullptr;
         }
@@ -141,7 +141,7 @@ std::shared_ptr<Shader> Shader::FromBinary(
             if (v.keywordMask >= variantCount) continue;
             const auto* blobs = PickBlobsForTarget(v, target);
             if (!blobs) {
-                FIRE2D_WARN(("Shader::FromBinary: pass " + std::to_string(passIdx) +
+                FIRE2D_WARN(("Shader::Create: pass " + std::to_string(passIdx) +
                              " variant 0x" + std::to_string(v.keywordMask) +
                              " has no blob for active backend").c_str());
                 continue;
@@ -164,7 +164,7 @@ std::shared_ptr<Shader> Shader::FromBinary(
             auto vs = device->CreateShader(vsDesc);
             auto fs = device->CreateShader(fsDesc);
             if (!vs || !fs) {
-                FIRE2D_ERROR("Shader::FromBinary: '" + asset.name + "' pass " +
+                FIRE2D_ERROR("Shader::Create: '" + asset.name + "' pass " +
                              std::to_string(passIdx) + " variant " +
                              std::to_string(v.keywordMask) + " compile failed");
                 continue;
@@ -175,12 +175,12 @@ std::shared_ptr<Shader> Shader::FromBinary(
             pipe.fragment     = fs.get();
             pipe.vertexLayout = useOverride ? overrideLayout : pass.vertexLayout;
             pipe.primitive    = RHI::PrimitiveType::Triangles;
-            pipe.state        = pass.state;
+            pipe.state        = pass.state.ToRenderState();
             pipe.debugName    = asset.name;
 
             auto pipeline = device->CreatePipeline(pipe);
             if (!pipeline) {
-                FIRE2D_ERROR("Shader::FromBinary: '" + asset.name + "' pass " +
+                FIRE2D_ERROR("Shader::Create: '" + asset.name + "' pass " +
                              std::to_string(passIdx) + " variant " +
                              std::to_string(v.keywordMask) + " pipeline link failed");
                 continue;
@@ -192,7 +192,7 @@ std::shared_ptr<Shader> Shader::FromBinary(
         }
 
         if (!s->m_PassPipelines[passIdx][0]) {
-            FIRE2D_ERROR("Shader::FromBinary: '" + asset.name + "' pass " +
+            FIRE2D_ERROR("Shader::Create: '" + asset.name + "' pass " +
                          std::to_string(passIdx) + " baseline variant failed");
             return nullptr;
         }
@@ -201,24 +201,12 @@ std::shared_ptr<Shader> Shader::FromBinary(
     return s;
 }
 
-std::shared_ptr<Shader> Shader::FromFile(
-    const std::string&       path,
-    const RHI::VertexLayout& overrideLayout)
-{
-    auto asset = Shading::LoadShaderBinaryFile(path);
-    if (!asset) {
-        FIRE2D_ERROR("Shader::FromFile: cannot load " + path);
-        return nullptr;
-    }
-    return FromBinary(*asset, overrideLayout);
-}
-
 Shader::~Shader() = default;
 
-bool Shader::ReloadPipelines(const Shading::ShaderAsset& asset) {
-    // Пересоздаём через тот же путь, что FromBinary, но в temporary Shader.
+bool Shader::ReloadPipelines(const IO::ShaderData& data) {
+    // Пересоздаём через тот же путь, что Create, но в temporary Shader.
     // При успехе - swap'аем его в this; при ошибке оставляем старое.
-    auto fresh = FromBinary(asset);
+    auto fresh = Create(data);
     if (!fresh) return false;
 
     m_PassVertexShaders   = std::move(fresh->m_PassVertexShaders);
@@ -298,17 +286,6 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
         // вне Scene::Render (освещаемый шейдер не читает непривязанный блок).
         (void)LightConstantsUbo();
     }
-}
-
-std::shared_ptr<Shader> Shader::FromMemory(const std::uint8_t* data, std::size_t size,
-                                           const RHI::VertexLayout& overrideLayout)
-{
-    auto asset = Shading::ParseShaderBinary(data, size);
-    if (!asset) {
-        FIRE2D_ERROR("Shader::FromMemory: failed to parse .fgs blob");
-        return nullptr;
-    }
-    return FromBinary(*asset, overrideLayout);
 }
 
 // Единственный per-name uniform: sampler-юнит (UBO не покрывает sampler'ы на GLES3).

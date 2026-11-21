@@ -122,8 +122,8 @@ set(FIRE2D_SOURCES
     src/Scene/Animator.cpp
     src/Scene/KinematicBody2D.cpp
     src/Scene/ShapeRenderer.cpp
-    src/Shading/RayTracingShaderAsset.cpp
-    src/Shading/ShaderAsset.cpp
+    src/IO/Shader/RayTracingShaderSerialization.cpp
+    src/IO/Shader/ShaderSerialization.cpp
     src/UI/RectTransform.cpp
     src/UI/Canvas.cpp
     src/UI/GraphicContext.cpp
@@ -196,10 +196,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/Color.h
     include/Fire2D/Graphics/Text/Font.h
     include/Fire2D/Graphics/Text/FontGlyph.h
-    include/Fire2D/Graphics/Text/FontBinary.h
-    include/Fire2D/Graphics/Text/FontBinaryHeader.h
-    include/Fire2D/Graphics/Text/FontBinaryGlyph.h
-    include/Fire2D/Graphics/Text/FontBinaryFlags.h
+    include/Fire2D/Graphics/Text/FontType.h
     include/Fire2D/Graphics/GraphicsContext.h
     include/Fire2D/Graphics/Material.h
     include/Fire2D/Graphics/Mesh.h
@@ -332,15 +329,29 @@ set(FIRE2D_HEADERS
     include/Fire2D/IO/AssetManifest.h
     include/Fire2D/IO/AsyncManifestLoader.h
     include/Fire2D/IO/ThreadPool.h
-    include/Fire2D/IO/SpriteAtlas/Fsa.h
-    include/Fire2D/IO/Sound/Fsnd.h
-    include/Fire2D/IO/Sound/FsndHeader.h
+    include/Fire2D/IO/Sprite/SpriteRect.h
+    include/Fire2D/IO/Sprite/SpriteAtlasData.h
+    include/Fire2D/IO/Sprite/SpriteAtlasSerialization.h
+    include/Fire2D/IO/Sprite/SpriteData.h
+    include/Fire2D/IO/Sprite/SpriteSerialization.h
+    include/Fire2D/IO/Sprite/Layout/FsaHeader.h
+    include/Fire2D/IO/Sprite/Layout/FsaSpriteEntry.h
+    include/Fire2D/IO/Sprite/Layout/FsprHeader.h
+    include/Fire2D/IO/Sound/AudioClipData.h
+    include/Fire2D/IO/Sound/AudioClipSerialization.h
+    include/Fire2D/IO/Sound/Layout/FsndHeader.h
+    include/Fire2D/IO/Sound/Layout/SoundFlags.h
     include/Fire2D/IO/Sound/SoundCodec.h
-    include/Fire2D/IO/Sound/SoundFlags.h
     include/Fire2D/IO/Sound/SoundLoadType.h
     include/Fire2D/IO/Sound/SoundCook.h
-    include/Fire2D/IO/SpriteAtlas/FsaHeader.h
-    include/Fire2D/IO/SpriteAtlas/FsaSpriteEntry.h
+    include/Fire2D/IO/Font/FontAtlasReference.h
+    include/Fire2D/IO/Font/FontCharacter.h
+    include/Fire2D/IO/Font/FontData.h
+    include/Fire2D/IO/Font/FontKerningPair.h
+    include/Fire2D/IO/Font/FontSerialization.h
+    include/Fire2D/IO/Font/Layout/FntFlags.h
+    include/Fire2D/IO/Font/Layout/FntGlyph.h
+    include/Fire2D/IO/Font/Layout/FntHeader.h
     include/Fire2D/Graphics/AtlasSprite.h
     include/Fire2D/Graphics/SpriteAtlas.h
     include/Fire2D/Graphics/AnimationLoopMode.h
@@ -374,6 +385,12 @@ set(FIRE2D_HEADERS
     include/Fire2D/IO/Texture/ImageConversion.h
     include/Fire2D/IO/Texture/Layout/TextureFlags.h
     include/Fire2D/IO/Texture/Layout/TextureHeader.h
+    include/Fire2D/IO/Mesh/MeshData.h
+    include/Fire2D/IO/Mesh/ModelData.h
+    include/Fire2D/IO/Mesh/ModelMaterial.h
+    include/Fire2D/IO/Mesh/ModelTexture.h
+    include/Fire2D/IO/Mesh/ModelSerialization.h
+    include/Fire2D/IO/Mesh/Layout/FmeshHeader.h
     include/Fire2D/IO/Texture/Codec/BlockCompression.h
     include/Fire2D/IO/Texture/Codec/Bc7.h
     include/Fire2D/IO/Texture/Codec/Bc6h.h
@@ -417,9 +434,25 @@ set(FIRE2D_HEADERS
     include/Fire2D/Particles/SizeOverLifetime.h
     include/Fire2D/Particles/SubEmitterModule.h
     include/Fire2D/Particles/VelocityOverLifetime.h
-    include/Fire2D/Shading/ShaderBinary.h
-    include/Fire2D/Shading/ShaderAsset.h
-    include/Fire2D/Shading/RayTracingShaderAsset.h
+    include/Fire2D/IO/Shader/ShaderBinaryTarget.h
+    include/Fire2D/IO/Shader/ShaderData.h
+    include/Fire2D/IO/Shader/ShaderPass.h
+    include/Fire2D/IO/Shader/ShaderProgramBlobs.h
+    include/Fire2D/IO/Shader/ShaderProperty.h
+    include/Fire2D/IO/Shader/ShaderRenderState.h
+    include/Fire2D/IO/Shader/ShaderSamplerBinding.h
+    include/Fire2D/IO/Shader/ShaderSerialization.h
+    include/Fire2D/IO/Shader/ShaderTextureOptions.h
+    include/Fire2D/IO/Shader/ShaderUboField.h
+    include/Fire2D/IO/Shader/ShaderVariant.h
+    include/Fire2D/IO/Shader/SubShader.h
+    include/Fire2D/IO/Shader/Layout/SerializedRenderState.h
+    include/Fire2D/IO/Shader/Layout/SerializedVertexFormat.h
+    include/Fire2D/IO/Shader/RayTracingBinding.h
+    include/Fire2D/IO/Shader/RayTracingConstant.h
+    include/Fire2D/IO/Shader/RayTracingHitGroup.h
+    include/Fire2D/IO/Shader/RayTracingShaderData.h
+    include/Fire2D/IO/Shader/RayTracingShaderSerialization.h
     include/Fire2D/RHI/RHITypes.h
     include/Fire2D/RHI/TextureOrigin.h
     include/Fire2D/RHI/IShader.h

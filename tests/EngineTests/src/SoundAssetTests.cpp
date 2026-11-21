@@ -1,6 +1,7 @@
-// SoundAssetTests - запечённый звук .fsnd: формат (ParseFsnd), декод в
-// AudioClip (PCM16, частота при загрузке, петля), голос (моно, петля, ресемплинг
-// на лету) и end-to-end по фикстурам, которые при билде кукает НАСТОЯЩИЙ
+// SoundAssetTests - запечённый звук (.fsnd) <-> IO::AudioClipData: чтение
+// (валидный + битые), запись (чтение -> запись = исходные байты), AudioClip из
+// данных (PCM16, частота при загрузке, петля), голос (моно, петля, ресемплинг на
+// лету) и end-to-end по фикстурам, которые при билде кукает НАСТОЯЩИЙ
 // Fire2DSoundc (tests/EngineTests/sounds -> FIRE2D_TEST_SOUND_OUT).
 
 #include "TestHarness.h"
@@ -12,7 +13,7 @@
 #include "Fire2D/Audio/AudioHandle.h"
 #include "Fire2D/Audio/OneShotVoice.h"
 #include "Fire2D/Audio/Resampler.h"
-#include "Fire2D/IO/Sound/Fsnd.h"
+#include "Fire2D/IO/Sound/AudioClipSerialization.h"
 #include "Fire2D/IO/Sound/SoundCook.h"
 
 #include <algorithm>
@@ -72,6 +73,17 @@ IO::FsndHeader& HeaderOf(std::vector<uint8_t>& blob) {
 }
 
 float SampleF(const AudioClip& c, std::size_t i) { return c.samples[i] / 32767.0f; }
+
+bool ReadData(const std::vector<uint8_t>& b, IO::AudioClipData& d) {
+    return IO::ReadAudioClipData(b.data(), b.size(), d);
+}
+
+// Клип из байтов ассета (запечённый или исходник) - как Assets::LoadAudioClip.
+std::shared_ptr<AudioClip> ClipOf(std::vector<uint8_t> bytes, uint32_t target = 0) {
+    IO::AudioClipData d;
+    if (!IO::ReadAudioClipOrSource(std::move(bytes), d)) return nullptr;
+    return AudioClip::Create(std::move(d), target);
+}
 
 // Отношение сигнал/шум b относительно a (по общему числу сэмплов), dB.
 double SnrDb(const AudioClip& a, const AudioClip& b) {
@@ -153,23 +165,33 @@ std::vector<uint8_t> MakeWav(const std::vector<float>& pcm, uint16_t channels, u
 void RunSoundAssetTests() {
     Test::Suite suite("SoundAsset");
 
-    // ---- ParseFsnd: валидный blob и отказы на битых ----
+    // ---- ReadAudioClipData / WriteAudioClipData: валидный blob и отказы на битых ----
     {
         const std::vector<int16_t> s = { 0, 100, -100, 200, -200, 300 };
         auto good = MakePcmFsnd(s, 2, 48000, 1, 3);
-        IO::FsndView v;
-        CHECK(IO::ParseFsnd(good.data(), good.size(), v));
-        CHECK(v.header.channels == 2 && v.header.frameCount == 3 && v.HasLoop());
+        IO::AudioClipData v;
+        CHECK(ReadData(good, v));
+        CHECK(v.channels == 2 && v.frameCount == 3 && v.hasLoop && v.loopStart == 1 && v.loopEnd == 3);
         CHECK(v.payloadSize == s.size() * 2);
-        CHECK(v.payload == good.data() + sizeof(IO::FsndHeader));
+        CHECK(IO::WriteAudioClipData(v) == good);   // чтение -> запись = те же байты
+        // Передача буфера - без копии: поток за заголовком того же буфера.
+        std::vector<uint8_t> copy = good;
+        const uint8_t* where = copy.data();
+        IO::AudioClipData moved;
+        CHECK(IO::ReadAudioClipData(std::move(copy), moved));
+        CHECK(moved.Payload().data() == where + sizeof(IO::FsndHeader));
+        IO::AudioClipData bad = v;
+        bad.channels = 3;
+        std::string error;
+        CHECK(IO::WriteAudioClipData(bad, &error).empty() && !error.empty());   // битые не пишутся
 
         auto fails = [&](auto mutate, const char* what) {
             auto b = good;
             mutate(b);
-            IO::FsndView x;
-            const char* why = nullptr;
-            CHECK_MSG(!IO::ParseFsnd(b.data(), b.size(), x, &why), what);
-            CHECK_MSG(why != nullptr, what);
+            IO::AudioClipData x;
+            std::string why;
+            CHECK_MSG(!IO::ReadAudioClipData(b.data(), b.size(), x, &why), what);
+            CHECK_MSG(!why.empty(), what);
         };
         fails([](auto& b) { b[0] = 'X'; },                                  "bad magic");
         fails([](auto& b) { HeaderOf(b).version = 99; },                    "bad version");
@@ -188,7 +210,7 @@ void RunSoundAssetTests() {
         const std::vector<int16_t> s = { 0, 1000, -1000, 32767, -32767, 5 };
         auto blob = MakePcmFsnd(s, 1, 48000, 1, 4);
         for (uint32_t target : { 0u, 48000u }) {
-            auto c = AudioClip::FromMemory(blob.data(), blob.size(), target);
+            auto c = ClipOf(blob, target);
             CHECK(c != nullptr);
             if (!c) continue;
             CHECK(c->channels == 1 && c->frames == 6 && c->sampleRate == 48000);
@@ -197,7 +219,7 @@ void RunSoundAssetTests() {
             CHECK_NEAR(c->Length(), 6.0 / 48000.0, 1e-9);
         }
         HeaderOf(blob).version = 99;
-        CHECK(AudioClip::FromMemory(blob.data(), blob.size()) == nullptr);   // битый -> nullptr
+        CHECK(ClipOf(blob) == nullptr);   // битый -> nullptr
     }
 
     // ---- Частота приводится при загрузке (sinc): длина, петля, форма ----
@@ -207,7 +229,7 @@ void RunSoundAssetTests() {
         for (uint32_t i = 0; i < frames; ++i)
             s[i] = static_cast<int16_t>(std::lrint(0.5 * 32767.0 * std::sin(kTwoPi * 1000.0 * i / 24000.0)));
         auto blob = MakePcmFsnd(s, 1, 24000, 600, 1800);
-        auto c = AudioClip::FromMemory(blob.data(), blob.size(), 48000);
+        auto c = ClipOf(blob, 48000);
         CHECK(c != nullptr);
         if (c) {
             CHECK(c->sampleRate == 48000 && c->frames == 4800);
@@ -329,42 +351,42 @@ void RunSoundAssetTests() {
 
 #ifdef FIRE2D_HAS_SOUND_FIXTURES
     // ---- End-to-end: фикстуры, запечённые Fire2DSoundc при билде ----
-    auto rawTone = AudioClip::FromFile(Src("ToneLoop.wav"));          // dev-путь (miniaudio)
+    auto rawTone = ClipOf(ReadBytes(Src("ToneLoop.wav")));            // dev-путь: исходник -> PCM16
     CHECK(rawTone && rawTone->channels == 1 && rawTone->frames == 8820 && rawTone->sampleRate == 22050);
 
     // QOA по умолчанию; петля из WAV-чанка smpl
     {
         auto bytes = ReadBytes(Out("ToneLoop.fsnd"));
-        IO::FsndView v;
-        CHECK(IO::ParseFsnd(bytes.data(), bytes.size(), v));
-        CHECK(v.header.codec == IO::SoundCodec::Qoa);
-        CHECK(v.header.loadType == IO::SoundLoadType::DecompressOnLoad);
-        CHECK(v.header.channels == 1 && v.header.sampleRate == 22050 && v.header.frameCount == 8820);
-        CHECK(v.HasLoop() && v.header.loopStart == 3305 && v.header.loopEnd == 5505);
+        IO::AudioClipData v;
+        CHECK(ReadData(bytes, v));
+        CHECK(v.codec == IO::SoundCodec::Qoa);
+        CHECK(v.loadType == IO::SoundLoadType::DecompressOnLoad);
+        CHECK(v.channels == 1 && v.sampleRate == 22050 && v.frameCount == 8820);
+        CHECK(v.hasLoop && v.loopStart == 3305 && v.loopEnd == 5505);
         CHECK_MSG(v.payloadSize * 4 < 8820 * 2, "QOA ~5:1 vs pcm16");
+        CHECK(IO::WriteAudioClipData(v) == bytes);   // запись == кук тула
 
-        auto c = AudioClip::FromMemory(bytes.data(), bytes.size());
+        auto c = ClipOf(bytes);
         CHECK(c && c->frames == 8820 && c->loopStart == 3305 && c->loopEnd == 5505);
         if (c && rawTone) CHECK_MSG(SnrDb(*rawTone, *c) > 30.0, "QOA close to source");
     }
     // pcm16: payload == исходник (тот же путь декода, что dev-загрузка)
     {
-        auto bytes = ReadBytes(Out("ToneLoop_pcm16.fsnd"));
-        auto c = AudioClip::FromMemory(bytes.data(), bytes.size());
+        auto c = ClipOf(ReadBytes(Out("ToneLoop_pcm16.fsnd")));
         CHECK(c != nullptr);
         if (c && rawTone) CHECK(c->samples == rawTone->samples);
     }
     // обработка: trim + 48 кГц + нормализация -1 dBFS + stream; петля сдвинута/масштабирована
     {
         auto bytes = ReadBytes(Out("ToneLoop_processed.fsnd"));
-        IO::FsndView v;
-        CHECK(IO::ParseFsnd(bytes.data(), bytes.size(), v));
-        CHECK(v.header.sampleRate == 48000);
-        CHECK(v.header.loadType == IO::SoundLoadType::Streaming);
-        CHECK_NEAR(static_cast<double>(v.header.frameCount), 4409.0 * 48000.0 / 22050.0, 2.0);
-        CHECK(v.HasLoop());
-        CHECK_NEAR(static_cast<double>(v.header.loopEnd - v.header.loopStart), 2200.0 * 48000.0 / 22050.0, 2.0);
-        auto c = AudioClip::FromMemory(bytes.data(), bytes.size());
+        IO::AudioClipData v;
+        CHECK(ReadData(bytes, v));
+        CHECK(v.sampleRate == 48000);
+        CHECK(v.loadType == IO::SoundLoadType::Streaming);
+        CHECK_NEAR(static_cast<double>(v.frameCount), 4409.0 * 48000.0 / 22050.0, 2.0);
+        CHECK(v.hasLoop);
+        CHECK_NEAR(static_cast<double>(v.loopEnd - v.loopStart), 2200.0 * 48000.0 / 22050.0, 2.0);
+        auto c = ClipOf(bytes);
         CHECK(c && c->IsCompressed());                 // stream -> сжатый, звук - через голос
         if (c) {
             OneShotVoice voice(c, 1.0f, 48000);
@@ -381,16 +403,16 @@ void RunSoundAssetTests() {
     {
         auto ogg   = ReadBytes(Src("StereoLoop.ogg"));
         auto bytes = ReadBytes(Out("StereoLoop.fsnd"));
-        IO::FsndView v;
-        CHECK(IO::ParseFsnd(bytes.data(), bytes.size(), v));
-        CHECK(v.header.codec == IO::SoundCodec::Vorbis);
-        CHECK(v.header.channels == 2 && v.header.sampleRate == 44100 && v.header.frameCount == 44100);
-        CHECK(v.HasLoop() && v.header.loopStart == 11025 && v.header.loopEnd == 33075);
+        IO::AudioClipData v;
+        CHECK(ReadData(bytes, v));
+        CHECK(v.codec == IO::SoundCodec::Vorbis);
+        CHECK(v.channels == 2 && v.sampleRate == 44100 && v.frameCount == 44100);
+        CHECK(v.hasLoop && v.loopStart == 11025 && v.loopEnd == 33075);
         CHECK(v.payloadSize == ogg.size() &&
-              std::memcmp(v.payload, ogg.data(), ogg.size()) == 0);    // байт-в-байт исходник
+              std::memcmp(v.Payload().data(), ogg.data(), ogg.size()) == 0);    // байт-в-байт исходник
 
-        auto cooked = AudioClip::FromMemory(bytes.data(), bytes.size());
-        auto raw    = AudioClip::FromMemory(ogg.data(), ogg.size());
+        auto cooked = ClipOf(bytes);
+        auto raw    = ClipOf(ogg);
         CHECK_MSG(raw != nullptr, "raw .ogg decodes (Vorbis backend enabled)");
         CHECK(cooked && cooked->channels == 2 && cooked->frames == 44100);
         if (cooked && raw) CHECK_MSG(SnrDb(*raw, *cooked) > 60.0, "same Vorbis stream");
@@ -398,24 +420,23 @@ void RunSoundAssetTests() {
     // Ogg -> QOA моно, петля из CLI перекрывает теги (loop_start 0.5 с, до конца)
     {
         auto bytes = ReadBytes(Out("StereoLoop_mono.fsnd"));
-        IO::FsndView v;
-        CHECK(IO::ParseFsnd(bytes.data(), bytes.size(), v));
-        CHECK(v.header.codec == IO::SoundCodec::Qoa && v.header.channels == 1);
-        CHECK(v.HasLoop() && v.header.loopStart == 22050 && v.header.loopEnd == 44100);
-        auto c = AudioClip::FromMemory(bytes.data(), bytes.size(), 48000);
+        IO::AudioClipData v;
+        CHECK(ReadData(bytes, v));
+        CHECK(v.codec == IO::SoundCodec::Qoa && v.channels == 1);
+        CHECK(v.hasLoop && v.loopStart == 22050 && v.loopEnd == 44100);
+        auto c = ClipOf(bytes, 48000);
         CHECK(c && c->channels == 1 && c->sampleRate == 48000);
         if (c) CHECK(c->loopStart == 24000 && c->LoopEndFrame() == c->frames);   // петля до конца
     }
-    // CompressedInMemory (QOA): .fsnd в клипе, каждый голос декодирует сам;
+    // CompressedInMemory (QOA): данные в клипе, каждый голос декодирует сам;
     // выход идентичен распакованному клипу - целиком, с петлёй, после seek
     {
-        auto decBytes = ReadBytes(Out("ToneLoop.fsnd"));
-        auto a = AudioClip::FromMemory(decBytes.data(), decBytes.size());          // decompress, 22050
-        auto b = AudioClip::FromBytes(ReadBytes(Out("ToneLoop_compressed.fsnd")), 48000);
+        auto a = ClipOf(ReadBytes(Out("ToneLoop.fsnd")));                       // decompress, 22050
+        auto b = ClipOf(ReadBytes(Out("ToneLoop_compressed.fsnd")), 48000);
         CHECK(a && b);
         if (a && b) {
             CHECK(b->loadType == AudioClipLoadType::CompressedInMemory);
-            CHECK(b->IsCompressed() && b->samples.empty() && b->EncodedBlob() != nullptr);
+            CHECK(b->IsCompressed() && b->samples.empty() && b->CompressedData() != nullptr);
             CHECK(b->sampleRate == 22050 && b->channels == 1 && b->frames == 8820);   // родная частота
             CHECK(b->loopStart == 3305 && b->loopEnd == 5505);
             CHECK(a->loadType == AudioClipLoadType::DecompressOnLoad && !a->IsCompressed());
@@ -446,9 +467,8 @@ void RunSoundAssetTests() {
     }
     // Streaming (Vorbis): голос декодирует .ogg сам, петля через seek Vorbis
     {
-        auto decBytes = ReadBytes(Out("StereoLoop.fsnd"));
-        auto a = AudioClip::FromMemory(decBytes.data(), decBytes.size());          // decompress, 44100
-        auto b = AudioClip::FromBytes(ReadBytes(Out("StereoLoop_stream.fsnd")));
+        auto a = ClipOf(ReadBytes(Out("StereoLoop.fsnd")));                     // decompress, 44100
+        auto b = ClipOf(ReadBytes(Out("StereoLoop_stream.fsnd")));
         CHECK(a && b);
         if (a && b) {
             CHECK(b->loadType == AudioClipLoadType::Streaming && b->IsCompressed());
@@ -485,13 +505,12 @@ void RunSoundAssetTests() {
         auto r = IO::CookSound(wav.data(), wav.size(), o);
         CHECK_MSG(r.ok, r.error.c_str());
         if (r.ok) {
-            IO::FsndView v;
-            CHECK(IO::ParseFsnd(r.fsnd.data(), r.fsnd.size(), v));
-            CHECK(v.header.channels == 1 && v.header.sampleRate == rate);
-            CHECK(v.header.frameCount == pad + body + pad);
-            CHECK(v.HasLoop() && v.header.loopStart == rate / 2 && v.header.loopEnd == rate);
-            CHECK(v.header.loadType == IO::SoundLoadType::DecompressOnLoad);   // < 10 с
-            auto c = AudioClip::FromMemory(r.fsnd.data(), r.fsnd.size());
+            const IO::AudioClipData& v = r.data;
+            CHECK(v.channels == 1 && v.sampleRate == rate);
+            CHECK(v.frameCount == pad + body + pad);
+            CHECK(v.hasLoop && v.loopStart == rate / 2 && v.loopEnd == rate);
+            CHECK(v.loadType == IO::SoundLoadType::DecompressOnLoad);   // < 10 с
+            auto c = AudioClip::Create(r.data);
             CHECK(c && c->channels == 1 && c->loopStart == rate / 2 && c->loopEnd == rate);
         }
 
@@ -503,14 +522,14 @@ void RunSoundAssetTests() {
         r = IO::CookSound(wav.data(), wav.size(), o);
         CHECK_MSG(r.ok, r.error.c_str());
         if (r.ok) {
-            CHECK(r.header.codec == IO::SoundCodec::Qoa && r.header.channels == 2);
+            CHECK(r.data.codec == IO::SoundCodec::Qoa && r.data.channels == 2);
             // Начальная тишина срезана; хвост остаётся - петля идёт до конца, а
             // обрезка в петлю не заходит.
-            CHECK_MSG(r.header.frameCount >= body + pad - 2 && r.header.frameCount <= body + pad,
+            CHECK_MSG(r.data.frameCount >= body + pad - 2 && r.data.frameCount <= body + pad,
                       "trim cut the lead silence, kept the looped tail");
-            CHECK(r.header.loopStart + pad >= rate / 2 - 2 && r.header.loopStart + pad <= rate / 2 + 2);
-            CHECK(r.header.loopEnd == r.header.frameCount);
-            auto c = AudioClip::FromMemory(r.fsnd.data(), r.fsnd.size());
+            CHECK(r.data.loopStart + pad >= rate / 2 - 2 && r.data.loopStart + pad <= rate / 2 + 2);
+            CHECK(r.data.loopEnd == r.data.frameCount);
+            auto c = AudioClip::Create(r.data);
             CHECK(c != nullptr);
             if (c) {
                 float peak = 0.0f;
@@ -523,11 +542,11 @@ void RunSoundAssetTests() {
         const auto looped = MakeWav(st, 2, rate, 1000, 1999);
         o = {};
         r = IO::CookSound(looped.data(), looped.size(), o);
-        CHECK(r.ok && (r.header.flags & static_cast<uint16_t>(IO::SoundFlags::HasLoop)));
-        CHECK(r.header.loopStart == 1000 && r.header.loopEnd == 2000);
+        CHECK(r.ok && r.data.hasLoop);
+        CHECK(r.data.loopStart == 1000 && r.data.loopEnd == 2000);
         o.noLoop = true;
         r = IO::CookSound(looped.data(), looped.size(), o);
-        CHECK(r.ok && !(r.header.flags & static_cast<uint16_t>(IO::SoundFlags::HasLoop)));
+        CHECK(r.ok && !r.data.hasLoop);
 
         // Отказы: vorbis из wav, пустой вход, мусор.
         o = {};
@@ -552,7 +571,8 @@ void RunSoundAssetTests() {
         o.load = IO::SoundLoadType::Streaming;
         const auto r = IO::CookSound(ogg.data(), ogg.size(), o);
         CHECK_MSG(r.ok, r.error.c_str());
-        CHECK_MSG(r.fsnd == ReadBytes(Out("StereoLoop_stream.fsnd")), "in-process cook == Fire2DSoundc");
+        CHECK_MSG(IO::WriteAudioClipData(r.data) == ReadBytes(Out("StereoLoop_stream.fsnd")),
+                  "in-process cook == Fire2DSoundc");
     }
 #endif
 }

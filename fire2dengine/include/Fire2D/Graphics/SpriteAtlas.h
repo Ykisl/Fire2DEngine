@@ -11,20 +11,23 @@
 #include <string_view>
 #include <unordered_map>
 
+namespace Fire2D::IO {
+struct SpriteAtlasData;
+}
+
 namespace Fire2D::Graphics {
 
-// SpriteAtlas - рантайм-обёртка над .fsa blob'ом (F2DA). Парсит mета-инфо
-// о наборе спрайтов, держит shared_ptr на их общую atlas texture (загружена
-// через Assets::LoadTexture(texturePath) при FromMemory).
+// Атлас спрайтов (Unity SpriteAtlas): общая текстура + спрайты в ней. О файлах не
+// знает - создаётся из данных (IO::SpriteAtlasData) и уже загруженной текстуры;
+// загрузка по пути - Assets::LoadSpriteAtlas (она же грузит текстуру атласа).
 //
 // Один атлас - один draw call для всех спрайтов внутри него (потому что
 // общая texture). Это и есть смысл атласа.
 class FIRE2D_EXPORT SpriteAtlas {
 public:
-    // Парсит F2DA blob, загружает связанную atlas texture через
-    // Assets::LoadTexture (texture path хранится в blob'е). На failure
-    // вернёт nullptr.
-    static std::shared_ptr<SpriteAtlas> FromMemory(const void* data, std::size_t size);
+    // nullptr (+ лог) - нет текстуры или данные битые.
+    static std::shared_ptr<SpriteAtlas> Create(const IO::SpriteAtlasData& data,
+                                               std::shared_ptr<Texture> texture);
 
     // O(1) lookup. nullptr если не найден.
     const AtlasSprite* GetSprite(std::string_view name) const;

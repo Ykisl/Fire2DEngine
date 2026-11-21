@@ -2,7 +2,7 @@
 
 #include "SpirvCompiler.h"
 #include "Fire2D/RHI/VertexTypes.h"
-#include "Fire2D/Shading/ShaderBinary.h"
+#include "Fire2D/IO/Shader/ShaderUboField.h"
 
 #include <expected>
 #include <string>
@@ -12,7 +12,7 @@ namespace Fire2D::Shaderc {
 
 struct UboField {
     std::string                     name;
-    Shading::SerializedUboFieldType type;
+    IO::ShaderUboField::Type        type;
     uint32_t                        offset; // байт от начала блока
     uint32_t                        size;   // размер в байтах
 };
@@ -35,7 +35,7 @@ ExtractMaterialUbo(const SpirvBlob& spirv);
 // атрибуты с location'ами и SPIRType'ом; offset'ы и stride рассчитываются
 // автоматически (tight pack по возрастанию location). Если пользователь
 // хочет custom packing (padding, interleaved data) - может передать свой
-// VertexLayout в Shader::FromBinary как override.
+// VertexLayout в Shader::Create как override.
 std::expected<RHI::VertexLayout, SpirvError>
 ExtractVertexLayout(const SpirvBlob& vertexSpirv);
 

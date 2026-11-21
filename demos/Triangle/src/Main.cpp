@@ -1,6 +1,7 @@
 // Демо «Классический треугольник» с Material.
 
 #include <Fire2D/Fire2D.h>
+#include <Fire2D/IO/Shader/ShaderSerialization.h>
 #include <cmath>
 
 using namespace Fire2D;
@@ -20,10 +21,10 @@ public:
         m_Camera.MakeMain();
 
         // Авторинг шейдера через .shader (HLSL) → Fire2DShaderc → .fgs blob.
-        // Тот же путь, что у движковых built-in'ов: ParseShaderBinary+FromBinary.
-        auto asset = Shading::ParseShaderBinary(
-            Shading::kShader_Triangle, Shading::kShader_Triangle_Size);
-        auto shader = asset ? Graphics::Shader::FromBinary(*asset) : nullptr;
+        // Тот же путь, что у движковых built-in'ов: IO::ReadShaderData + Shader::Create.
+        IO::ShaderData data;
+        auto shader = IO::ReadShaderData(Shading::kShader_Triangle, Shading::kShader_Triangle_Size, data)
+                          ? Graphics::Shader::Create(data) : nullptr;
 
         m_Material = std::make_shared<Graphics::Material>(shader);
         m_Material->SetColor("_Tint", Color::White());

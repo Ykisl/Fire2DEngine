@@ -1,18 +1,18 @@
 #pragma once
 
-#include "Fire2D/IO/Sound/Fsnd.h"
+#include "Fire2D/IO/Sound/AudioClipData.h"
 
 #include <cstdint>
 #include <memory>
 
 namespace Fire2D {
 
-// Потоковый декодер payload'а .fsnd: выдаёт interleaved float32 в родных
+// Потоковый декодер потока кодека звука (IO::AudioClipData): выдаёт interleaved float32 в родных
 // каналах и частоте звука. Внутренний (src/), общий для всех способов
 // загрузки: DecompressOnLoad вычитывает его целиком при загрузке,
 // CompressedInMemory/Streaming держат по декодеру на голос.
 //
-// Payload не копируется - его владелец (AudioClip / blob загрузки) обязан
+// Поток не копируется - его владелец (AudioClip / данные загрузки) обязан
 // пережить декодер. Create аллоцирует (stb_vorbis, буфер кадра QOA) - звать
 // НЕ из audio-thread'а; Read/Seek не аллоцируют.
 class SoundDecoder {
@@ -29,8 +29,8 @@ public:
     uint32_t SampleRate() const { return m_SampleRate; }
     uint64_t FrameCount() const { return m_FrameCount; }
 
-    // nullptr - payload битый/не совпадает с заголовком (причина - в лог).
-    static std::unique_ptr<SoundDecoder> Create(const IO::FsndView& view);
+    // nullptr - поток битый / не совпадает с полями данных (причина - в лог).
+    static std::unique_ptr<SoundDecoder> Create(const IO::AudioClipData& data);
 
 protected:
     uint32_t m_Channels   = 0;

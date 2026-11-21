@@ -35,8 +35,7 @@
 //                 [--texture-uri   <stem>]   default = stem of --output-texture
 //                 [--verbose]
 
-#include "Fire2D/IO/Sprite/Fspr.h"
-#include "Fire2D/IO/Sprite/FsprHeader.h"
+#include "Fire2D/IO/Sprite/SpriteSerialization.h"
 #include "Fire2D/IO/Texture/TextureSerialization.h"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -256,46 +255,17 @@ std::vector<uint8_t> SerializeTextureBlob(uint32_t w, uint32_t h,
     return WriteTextureData(data);
 }
 
-// --- .fspr serialization ---
+// --- Данные спрайта -> файл (IO::WriteSpriteData) ---
 std::vector<uint8_t> SerializeFsprBlob(const Decl& d, const std::string& textureUri,
-                                        uint32_t pixelW, uint32_t pixelH)
+                                        uint32_t pixelW, uint32_t pixelH, std::string& why)
 {
-    // String pool: name + textureUri.
-    std::vector<char> pool;
-    auto intern = [&](const std::string& s) -> uint32_t {
-        const uint32_t off = (uint32_t)pool.size();
-        pool.insert(pool.end(), s.begin(), s.end());
-        return off;
-    };
-    const uint32_t nameOff    = intern(d.name);
-    const uint16_t nameLen    = (uint16_t)d.name.size();
-    const uint32_t textureOff = intern(textureUri);
-    const uint16_t textureLen = (uint16_t)textureUri.size();
-
-    const uint64_t poolOff  = sizeof(FsprHeader);
-    const uint32_t poolSize = (uint32_t)pool.size();
-    const uint64_t total    = poolOff + poolSize;
-
-    std::vector<uint8_t> blob(total, 0);
-
-    FsprHeader h{};
-    std::memcpy(h.magic, kFsprBinaryMagic, 4);
-    h.version           = kFsprBinaryVersion;
-    h.flags             = 0;
-    h.nameOffset        = nameOff;
-    h.nameLen           = nameLen;
-    h.texturePathOffset = textureOff;
-    h.texturePathLen    = textureLen;
-    h.pivotX            = d.pivotX;
-    h.pivotY            = d.pivotY;
-    h.pixelW            = pixelW;
-    h.pixelH            = pixelH;
-    h.stringPoolOffset  = poolOff;
-    h.stringPoolSize    = poolSize;
-    std::memcpy(blob.data(), &h, sizeof(h));
-    if (poolSize > 0)
-        std::memcpy(blob.data() + poolOff, pool.data(), poolSize);
-    return blob;
+    SpriteData data;
+    data.name        = d.name;
+    data.texturePath = textureUri;
+    data.width       = pixelW;
+    data.height      = pixelH;
+    data.pivot       = { d.pivotX, d.pivotY };
+    return WriteSpriteData(data, &why);
 }
 
 bool WriteFile(const fs::path& path, const void* data, std::size_t size) {
@@ -371,7 +341,12 @@ int main(int argc, char** argv) {
 
     // Serialize & write.
     const auto texBlob  = SerializeTextureBlob(w, h, mips, decl);
-    const auto fsprBlob = SerializeFsprBlob(decl, args.textureUri, w, h);
+    std::string why;
+    const auto  fsprBlob = SerializeFsprBlob(decl, args.textureUri, w, h, why);
+    if (fsprBlob.empty()) {
+        std::cerr << "Fire2DSpritec: " << args.input.filename().string() << ": " << why << "\n";
+        return 1;
+    }
 
     if (!WriteFile(args.outTexture, texBlob.data(), texBlob.size())) {
         std::cerr << "Cannot write " << args.outTexture << "\n"; return 1;

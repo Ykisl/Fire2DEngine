@@ -2,6 +2,7 @@
 
 #include "Fire2D/Core/AssetManager.h"
 #include "Fire2D/Core/Log.h"
+#include "Fire2D/IO/Shader/RayTracingShaderSerialization.h"
 
 namespace Fire2D {
 
@@ -13,11 +14,14 @@ std::shared_ptr<Graphics::RayTracingShader> AssetManager::LoadRayTracingShader(c
         FIRE2D_WARN(("AssetManager::LoadRayTracingShader: cannot read " + path).c_str());
         return nullptr;
     }
-    auto shader = Graphics::RayTracingShader::FromMemory(bytes.data(), bytes.size());
-    if (!shader) {
-        FIRE2D_WARN(("AssetManager::LoadRayTracingShader: cannot parse " + path).c_str());
+    IO::RayTracingShaderData data;
+    std::string              error;
+    if (!IO::ReadRayTracingShaderData(bytes.data(), bytes.size(), data, &error)) {
+        FIRE2D_WARN(("AssetManager::LoadRayTracingShader: " + path + ": " + error).c_str());
         return nullptr;
     }
+    auto shader = Graphics::RayTracingShader::Create(std::move(data));
+    if (!shader) return nullptr;
     m_RayTracingShaders[path] = shader;
     m_FrameKeepAlive.push_back(shader);
     return shader;

@@ -1,4 +1,10 @@
 #include "Fire2D/IO/AsyncManifestLoader.h"
+#include "Fire2D/IO/Font/FontSerialization.h"
+#include "Fire2D/IO/Mesh/ModelSerialization.h"
+#include "Fire2D/IO/Shader/ShaderSerialization.h"
+#include "Fire2D/IO/Sprite/SpriteAtlasSerialization.h"
+#include "Fire2D/IO/Sprite/SpriteSerialization.h"
+#include "Fire2D/IO/Sound/SoundCook.h"
 #include "Fire2D/IO/Texture/ImageConversion.h"
 
 #include "Fire2D/Audio/AudioClip.h"
@@ -11,7 +17,6 @@
 #include "Fire2D/Graphics/Text/Font.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/IO/AssetManifest.h"
-#include "Fire2D/Shading/ShaderAsset.h"
 
 #include <algorithm>
 #include <string>
@@ -97,12 +102,46 @@ bool AsyncManifestLoader::Begin(const AssetManifest& manifest,
                     item.decodeOk = ReadTextureOrImage(std::move(item.rawBytes), item.textureData) &&
                                     Graphics::Texture::PrepareData(item.textureData);
                     item.rawBytes = {};
+                } else if (e.type == ManifestAssetType::Model) {
+                    // Разбор модели - тоже здесь; на main - буферы и материалы.
+                    std::string error;
+                    item.decodeOk = ReadModelData(item.rawBytes.data(), item.rawBytes.size(), item.modelData, &error);
+                    if (!item.decodeOk) FIRE2D_WARN("AsyncManifestLoader: " + item.path + ": " + error);
+                    item.rawBytes = {};
+                } else if (e.type == ManifestAssetType::Font) {
+                    std::string error;
+                    item.decodeOk = ReadFontData(std::move(item.rawBytes), item.fontData, &error);
+                    if (!item.decodeOk) FIRE2D_WARN("AsyncManifestLoader: " + item.path + ": " + error);
+                    item.rawBytes = {};
+                } else if (e.type == ManifestAssetType::Shader) {
+                    std::string error;
+                    item.decodeOk = ReadShaderData(item.rawBytes.data(), item.rawBytes.size(),
+                                                   item.shaderData, &error);
+                    if (!item.decodeOk) FIRE2D_WARN("AsyncManifestLoader: " + item.path + ": " + error);
+                    item.rawBytes = {};
+                } else if (e.type == ManifestAssetType::SpriteAtlas) {
+                    std::string error;
+                    item.decodeOk = ReadSpriteAtlasData(item.rawBytes.data(), item.rawBytes.size(),
+                                                        item.atlasData, &error);
+                    if (!item.decodeOk) FIRE2D_WARN("AsyncManifestLoader: " + item.path + ": " + error);
+                    item.rawBytes = {};
+                } else if (e.type == ManifestAssetType::Sprite) {
+                    std::string error;
+                    item.decodeOk = ReadSpriteData(item.rawBytes.data(), item.rawBytes.size(),
+                                                   item.spriteData, &error);
+                    if (!item.decodeOk) FIRE2D_WARN("AsyncManifestLoader: " + item.path + ": " + error);
+                    item.rawBytes = {};
                 } else if (e.type == ManifestAssetType::Audio) {
-                    item.clip = AudioClip::FromBytes(std::move(item.rawBytes), sampleRate);
+                    AudioClipData data;
+                    std::string   error;
+                    if (ReadAudioClipOrSource(std::move(item.rawBytes), data, &error))
+                        item.clip = AudioClip::Create(std::move(data), sampleRate);
+                    else
+                        FIRE2D_WARN("AsyncManifestLoader: " + item.path + ": " + error);
                     item.decodeOk = item.clip != nullptr;
                     item.rawBytes = {};
                 } else {
-                    // Для не-Texture: install будет на main через FromMemory.
+                    // Raw: байты прочитаны (кэш ОС прогрет) - больше ничего.
                     item.decodeOk = true;
                 }
             }
@@ -180,8 +219,7 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
         }
         case ManifestAssetType::Font: {
             const float pixelSize = item.fontPixelSize > 0 ? item.fontPixelSize : 64.0f;
-            auto font = Graphics::Font::FromMemory(item.rawBytes.data(),
-                                                    item.rawBytes.size(), pixelSize);
+            auto font = Graphics::Font::Create(item.fontData);
             // Глифы из атласов спрайтов: атласы грузятся тут же (main thread) - текстуры общие.
             if (font && !mgr->BindFontAtlases(*font, item.path))
                 font.reset();
@@ -200,12 +238,9 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
             ok = true;
             break;
         case ManifestAssetType::Shader: {
-            auto asset = Shading::ParseShaderBinary(item.rawBytes.data(),
-                                                      item.rawBytes.size());
-            if (asset) {
-                auto shader = Graphics::Shader::FromBinary(*asset, RHI::VertexLayout{});
-                if (shader) { mgr->CacheShader(item.path, shader); Hold(shader); ok = true; }
-            }
+            // Разобран worker'ом; на main - конвейеры устройства.
+            auto shader = Graphics::Shader::Create(item.shaderData);
+            if (shader) { mgr->CacheShader(item.path, shader); Hold(shader); ok = true; }
             break;
         }
         case ManifestAssetType::Raw:
@@ -215,23 +250,20 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
             ok = true;
             break;
         case ManifestAssetType::SpriteAtlas: {
-            // .fsa parse - fast (CPU only). Internal LoadTexture попадёт в
-            // кэш если atlas-texture entry уже preload'нут отдельно.
-            auto atlas = Graphics::SpriteAtlas::FromMemory(
-                item.rawBytes.data(), item.rawBytes.size());
-            if (atlas) { mgr->CacheSpriteAtlas(item.path, atlas); Hold(atlas); ok = true; }
+            // Разобран worker'ом; текстура атласа попадёт в кэш, если её запись
+            // манифеста уже загружена (иначе грузится здесь).
+            auto atlas = mgr->LoadSpriteAtlas(item.path, item.atlasData);
+            if (atlas) { Hold(atlas); ok = true; }
             break;
         }
         case ManifestAssetType::Sprite:
-            // .fspr - small header + LoadTexture call. Async path не выигрывает
-            // ничего (texture decode уже async для своих entries), поэтому
-            // делаем main-thread LoadSprite. Bytes уже прогреты воркером.
-            ok = mgr->LoadSprite(item.path) != nullptr;
+            // Разобран worker'ом; на main - текстура и регистрация спрайта.
+            ok = mgr->LoadSprite(item.path, item.spriteData) != nullptr;
             break;
         case ManifestAssetType::Model: {
-            // Байты прочитаны и распакованы worker'ом; на main - разбор, буферы
+            // Прочитана, распакована и разобрана worker'ом; на main - буферы
             // меша, материалы. Внешние текстуры - из кэша (свои записи манифеста).
-            auto model = mgr->LoadModel(item.path, item.rawBytes);
+            auto model = mgr->LoadModel(item.path, item.modelData);
             Hold(model);
             ok = static_cast<bool>(model);
             break;

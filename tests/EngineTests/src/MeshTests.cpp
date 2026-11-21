@@ -1,5 +1,6 @@
 // MeshTests - 3D-модели и освещение без GPU:
-//   * .fmesh: ParseFmesh (валидный blob + битые варианты);
+//   * запечённая модель (.fmesh) <-> IO::ModelData: чтение (валидный blob +
+//     битые варианты), запись (чтение -> запись = исходные байты);
 //   * фикстуры, которые при билде кукает НАСТОЯЩИЙ Fire2DMeshc из glTF / OBJ /
 //     FBX (tests/EngineTests/meshes -> FIRE2D_TEST_MESH_OUT): иерархия, оси и
 //     единицы, UV, материалы, текстуры (встроенные / ссылки), обход граней;
@@ -7,7 +8,7 @@
 //   * Light + LightManager + BuildLightConstants (упаковка UBO освещения);
 //   * MeshRenderer: материалы по сабмешам, очередь;
 //   * reflection built-in SimpleLit (layout = VertexLit, keywords).
-// GPU-часть (Mesh::FromFmesh, освещённые пиксели) - в RenderTests.
+// GPU-часть (Mesh::Create, освещённые пиксели) - в RenderTests.
 
 #include "TestHarness.h"
 
@@ -15,7 +16,7 @@
 #include "Fire2D/Graphics/LightConstants.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/VertexLit.h"
-#include "Fire2D/IO/Mesh/Fmesh.h"
+#include "Fire2D/IO/Mesh/ModelSerialization.h"
 #include "Fire2D/Math/Bounds.h"
 #include "Fire2D/Math/Quat.h"
 #include "Fire2D/Scene/GameObject.h"
@@ -23,7 +24,7 @@
 #include "Fire2D/Scene/LightManager.h"
 #include "Fire2D/Scene/MeshRenderer.h"
 #include "Fire2D/Scene/Scene.h"
-#include "Fire2D/Shading/ShaderAsset.h"
+#include "Fire2D/IO/Shader/ShaderSerialization.h"
 
 #include <cmath>
 #include <cstdint>
@@ -98,29 +99,30 @@ IO::FmeshHeader HeaderOf(const std::vector<uint8_t>& b) {
 }
 
 bool Parses(const std::vector<uint8_t>& b) {
-    IO::FmeshView v; return IO::ParseFmesh(b.data(), b.size(), v);
+    IO::ModelData m; return IO::ReadModelData(b.data(), b.size(), m);
 }
 
-float Len(const float v[3]) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
+// Чтение файла фикстуры; false - нет файла или он битый.
+bool Load(const std::vector<uint8_t>& blob, IO::ModelData& m) {
+    return !blob.empty() && IO::ReadModelData(blob.data(), blob.size(), m);
+}
 
 // Каждый треугольник CCW снаружи: геометрическая нормаль смотрит туда же, куда
 // нормали вершин (иначе отсечение задних граней съело бы модель).
-bool WindingMatchesNormals(const IO::FmeshView& v) {
-    for (uint32_t t = 0; t + 2 < v.header.indexCount; t += 3) {
-        const IO::FmeshVertex a = v.Vertex(v.Index(t)), b = v.Vertex(v.Index(t + 1)), c = v.Vertex(v.Index(t + 2));
-        const float e1[3] = { b.position[0] - a.position[0], b.position[1] - a.position[1], b.position[2] - a.position[2] };
-        const float e2[3] = { c.position[0] - a.position[0], c.position[1] - a.position[1], c.position[2] - a.position[2] };
-        const float g[3] = { e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0] };
-        const float n[3] = { a.normal[0] + b.normal[0] + c.normal[0], a.normal[1] + b.normal[1] + c.normal[1],
-                             a.normal[2] + b.normal[2] + c.normal[2] };
-        if (g[0] * n[0] + g[1] * n[1] + g[2] * n[2] <= 0.0f) return false;
+bool WindingMatchesNormals(const IO::MeshData& m) {
+    for (size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        const auto& a = m.vertices[m.indices[t]];
+        const auto& b = m.vertices[m.indices[t + 1]];
+        const auto& c = m.vertices[m.indices[t + 2]];
+        const Math::Vec3 g = Math::Cross(b.position - a.position, c.position - a.position);
+        if (Math::Dot(g, a.normal + b.normal + c.normal) <= 0.0f) return false;
     }
     return true;
 }
 
-bool AllNormalsUnit(const IO::FmeshView& v) {
-    for (uint32_t i = 0; i < v.header.vertexCount; ++i)
-        if (std::fabs(Len(v.Vertex(i).normal) - 1.0f) > 1e-4f) return false;
+bool AllNormalsUnit(const IO::MeshData& m) {
+    for (const auto& v : m.vertices)
+        if (std::fabs(Math::Length(v.normal) - 1.0f) > 1e-4f) return false;
     return true;
 }
 
@@ -142,17 +144,23 @@ void RunMeshTests() {
         }
     }
 
-    // ---------- ParseFmesh: валидный + битые ----------
+    // ---------- ReadModelData / WriteModelData: валидный + битые ----------
     {
         auto good = MakeTriangleFmesh();
-        IO::FmeshView v;
-        const char* why = nullptr;
-        CHECK(IO::ParseFmesh(good.data(), good.size(), v, &why));
-        CHECK(v.header.vertexCount == 3 && v.header.indexCount == 3);
-        CHECK(!v.IndexU32());
-        CHECK(v.Index(2) == 2);
-        CHECK(v.MaterialName(v.Material(0)) == "Mat0");
-        CHECK(v.Vertex(1).position[0] == 1.0f);
+        IO::ModelData m;
+        std::string why;
+        CHECK(IO::ReadModelData(good.data(), good.size(), m, &why));
+        CHECK(m.mesh.vertices.size() == 3 && m.mesh.indices.size() == 3);
+        CHECK(m.mesh.indices[2] == 2);
+        CHECK(m.materials.size() == 1 && m.materials[0].name == "Mat0");
+        CHECK(m.mesh.vertices[1].position.x == 1.0f);
+        CHECK(m.subMeshMaterials.size() == 1 && m.bones.empty() && m.mesh.uv2.empty());
+        // Чтение -> запись даёт тот же файл байт в байт (раскладка, выравнивание, пул строк).
+        CHECK(IO::WriteModelData(m) == good);
+        // Битые данные не пишутся (с причиной).
+        IO::ModelData bad = m;
+        bad.mesh.indices[1] = 7;
+        CHECK(IO::WriteModelData(bad, &why).empty() && why.find("index") != std::string::npos);
 
         CHECK(!Parses(std::vector<uint8_t>(good.begin(), good.begin() + 40)));      // короче header
         { auto b = good; b[0] = 'X';                                    CHECK(!Parses(b)); }   // magic
@@ -171,112 +179,110 @@ void RunMeshTests() {
 #ifdef FIRE2D_HAS_MESH_FIXTURES
     // ---------- glTF: иерархия, плоские нормали, sRGB, встроенная текстура ----------
     {
-        auto blob = ReadBytes(Out("Hierarchy.fmesh"));
-        IO::FmeshView v;
-        CHECK(IO::ParseFmesh(blob.data(), blob.size(), v));
-        if (!blob.empty() && IO::ParseFmesh(blob.data(), blob.size(), v)) {
+        IO::ModelData m;
+        CHECK(Load(ReadBytes(Out("Hierarchy.fmesh")), m));
+        if (!m.mesh.vertices.empty()) {
+            const IO::MeshData& mesh = m.mesh;
             // Parent T(1,0,0) * Child S(2): квад (-0.5..0.5) -> x 0..2, y -1..1;
             // треугольник без материала -> отдельный сабмеш "Default".
-            CHECK(v.header.vertexCount == 7);
-            CHECK(v.header.indexCount == 9);
-            CHECK(v.header.subMeshCount == 2);
-            CHECK(v.header.materialCount == 2);
-            CHECK_NEAR(v.header.boundsMin[0], 0.0, 1e-5);
-            CHECK_NEAR(v.header.boundsMax[0], 3.0, 1e-5);
-            CHECK_NEAR(v.header.boundsMin[2], -2.0, 1e-5);
-            const IO::FmeshVertex tr = v.Vertex(v.Index(2));   // верх-право квада
-            CHECK_NEAR(tr.position[0], 2.0, 1e-5);
-            CHECK_NEAR(tr.position[1], 1.0, 1e-5);
-            CHECK_NEAR(tr.uv[1], 0.0, 1e-6);                   // glTF UV уже top-down
-            const IO::FmeshSubMesh tri = v.SubMesh(1);
-            const IO::FmeshVertex t0 = v.Vertex(v.Index(tri.indexStart));
-            CHECK_NEAR(t0.normal[1], 1.0, 1e-5);               // плоская нормаль +Y достроена
+            CHECK(mesh.vertices.size() == 7);
+            CHECK(mesh.indices.size() == 9);
+            CHECK(mesh.subMeshes.size() == 2);
+            CHECK(m.materials.size() == 2);
+            CHECK_NEAR(mesh.bounds.Min().x, 0.0, 1e-5);
+            CHECK_NEAR(mesh.bounds.Max().x, 3.0, 1e-5);
+            CHECK_NEAR(mesh.bounds.Min().z, -2.0, 1e-5);
+            const auto& tr = mesh.vertices[mesh.indices[2]];   // верх-право квада
+            CHECK_NEAR(tr.position.x, 2.0, 1e-5);
+            CHECK_NEAR(tr.position.y, 1.0, 1e-5);
+            CHECK_NEAR(tr.uv.y, 0.0, 1e-6);                    // glTF UV уже top-down
+            const auto& t0 = mesh.vertices[mesh.indices[mesh.subMeshes[1].indexStart]];
+            CHECK_NEAR(t0.normal.y, 1.0, 1e-5);                // плоская нормаль +Y достроена
 
-            const IO::FmeshMaterial red = v.Material(v.SubMesh(0).materialIndex);
-            CHECK(v.MaterialName(red) == "Red");
-            CHECK_NEAR(red.baseColor[0], 0.7354, 2e-3);        // linear 0.5 -> sRGB
+            const IO::ModelMaterial& red = m.materials[m.subMeshMaterials[0]];
+            CHECK(red.name == "Red");
+            CHECK_NEAR(red.baseColor.r, 0.7354, 2e-3);         // linear 0.5 -> sRGB
             CHECK_NEAR(red.smoothness, 0.75, 1e-5);            // 1 - roughness 0.25
             CHECK_NEAR(red.specular, 0.5, 1e-6);
             CHECK(red.baseColorTexture == 0);
-            CHECK(v.header.textureCount == 1);
-            if (v.header.textureCount == 1) {
-                const IO::FmeshTexture t = v.Texture(0);
-                CHECK(t.dataSize == 75);                       // data-URI PNG вшит
-                CHECK(std::memcmp(v.TextureData(t), "\x89PNG", 4) == 0);
+            CHECK(m.textures.size() == 1);
+            if (m.textures.size() == 1) {
+                const IO::ModelTexture& t = m.textures[0];
+                CHECK(t.IsEmbedded() && t.bytes.size() == 75);  // data-URI PNG вшит
+                CHECK(t.bytes.size() >= 4 && std::memcmp(t.bytes.data(), "\x89PNG", 4) == 0);
             }
-            CHECK(v.MaterialName(v.Material(1)) == "Default");
-            CHECK(WindingMatchesNormals(v));
-            CHECK(AllNormalsUnit(v));
+            CHECK(m.materials[1].name == "Default");
+            CHECK(WindingMatchesNormals(mesh));
+            CHECK(AllNormalsUnit(mesh));
         }
     }
 
     // ---------- OBJ + MTL: два материала, внешняя текстура - ссылка ----------
     {
-        auto blob = ReadBytes(Out("Cube.fmesh"));
-        IO::FmeshView v;
-        CHECK(IO::ParseFmesh(blob.data(), blob.size(), v));
-        if (!blob.empty() && IO::ParseFmesh(blob.data(), blob.size(), v)) {
-            CHECK(v.header.vertexCount == 24);    // 6 граней x 4 (разные нормали)
-            CHECK(v.header.indexCount == 36);
-            CHECK(v.header.subMeshCount == 2);
-            CHECK(v.SubMesh(0).indexCount == 24); // 4 боковые грани "Side"
-            CHECK(v.SubMesh(1).indexCount == 12); // верх+низ "Cap"
-            const IO::FmeshMaterial side = v.Material(0), cap = v.Material(1);
-            CHECK(v.MaterialName(side) == "Side");
-            CHECK(v.MaterialName(cap) == "Cap");
-            CHECK_NEAR(cap.baseColor[2], 1.0, 1e-6);
+        IO::ModelData m;
+        const auto blob = ReadBytes(Out("Cube.fmesh"));
+        CHECK(Load(blob, m));
+        if (!m.mesh.vertices.empty()) {
+            const IO::MeshData& mesh = m.mesh;
+            CHECK(mesh.vertices.size() == 24);     // 6 граней x 4 (разные нормали)
+            CHECK(mesh.indices.size() == 36);
+            CHECK(mesh.subMeshes.size() == 2);
+            CHECK(mesh.subMeshes.size() == 2 && mesh.subMeshes[0].indexCount == 24);   // 4 боковые грани "Side"
+            CHECK(mesh.subMeshes.size() == 2 && mesh.subMeshes[1].indexCount == 12);   // верх+низ "Cap"
+            const IO::ModelMaterial& side = m.materials[0];
+            const IO::ModelMaterial& cap  = m.materials[1];
+            CHECK(side.name == "Side");
+            CHECK(cap.name == "Cap");
+            CHECK_NEAR(cap.baseColor.b, 1.0, 1e-6);
             CHECK(cap.baseColorTexture == -1);
-            CHECK_NEAR(side.specular, 0.0, 1e-6); // без Ks - матовый
+            CHECK_NEAR(side.specular, 0.0, 1e-6);  // без Ks - матовый
             CHECK(side.baseColorTexture == 0);
-            if (v.header.textureCount == 1) {
-                const IO::FmeshTexture t = v.Texture(0);
-                CHECK(t.dataSize == 0);
-                CHECK(v.TexturePath(t) == "Tex/checker.png");
+            if (m.textures.size() == 1) {
+                CHECK(!m.textures[0].IsEmbedded());
+                CHECK(m.textures[0].path == "Tex/checker.png");
             }
-            CHECK_NEAR(v.Vertex(0).uv[1], 1.0, 1e-6);   // OBJ vt 0 0 -> top-down v = 1
-            CHECK_NEAR(v.header.boundsMax[1], 0.5, 1e-6);
-            CHECK(WindingMatchesNormals(v));
-            CHECK(AllNormalsUnit(v));
+            CHECK_NEAR(mesh.vertices[0].uv.y, 1.0, 1e-6);   // OBJ vt 0 0 -> top-down v = 1
+            CHECK_NEAR(mesh.bounds.Max().y, 0.5, 1e-6);
+            CHECK(WindingMatchesNormals(mesh));
+            CHECK(AllNormalsUnit(mesh));
+            CHECK(IO::WriteModelData(m) == blob);           // запись == кук импортёра
         }
         // --embed-textures: тот же PNG вшит байт-в-байт.
-        auto emb = ReadBytes(Out("Cube_embed.fmesh"));
-        IO::FmeshView e;
-        CHECK(IO::ParseFmesh(emb.data(), emb.size(), e));
-        if (!emb.empty() && IO::ParseFmesh(emb.data(), emb.size(), e) && e.header.textureCount == 1) {
+        IO::ModelData e;
+        CHECK(Load(ReadBytes(Out("Cube_embed.fmesh")), e));
+        if (e.textures.size() == 1) {
             const auto png = ReadBytes(Src("Tex/checker.png"));
-            const IO::FmeshTexture t = e.Texture(0);
-            CHECK(t.dataSize == png.size());
-            CHECK(t.dataSize == png.size() && std::memcmp(e.TextureData(t), png.data(), png.size()) == 0);
+            CHECK(e.textures[0].bytes == png);
         }
     }
 
     // ---------- FBX (ASCII): Z-up + сантиметры -> Y-up + метры ----------
     {
-        auto blob = ReadBytes(Out("ZUpCentimeters.fmesh"));
-        IO::FmeshView v;
-        CHECK(IO::ParseFmesh(blob.data(), blob.size(), v));
-        if (!blob.empty() && IO::ParseFmesh(blob.data(), blob.size(), v)) {
-            CHECK(v.header.vertexCount == 3);
-            const IO::FmeshVertex a = v.Vertex(v.Index(0)), b = v.Vertex(v.Index(1)), c = v.Vertex(v.Index(2));
-            CHECK_NEAR(b.position[0], 1.0, 1e-5);   // 100 см по X -> 1 м
-            CHECK_NEAR(c.position[1], 1.0, 1e-5);   // 100 см по Z (вверх) -> 1 м по Y
-            CHECK_NEAR(c.position[2], 0.0, 1e-5);
-            CHECK_NEAR(a.normal[2], 1.0, 1e-5);     // -Y (к зрителю в Z-up) -> +Z
-            CHECK_NEAR(a.uv[1], 1.0, 1e-6);         // FBX UV bottom-up -> top-down
-            CHECK_NEAR(c.uv[1], 0.0, 1e-6);
-            const IO::FmeshMaterial m = v.Material(0);
-            CHECK(v.MaterialName(m) == "Green");
-            CHECK_NEAR(m.baseColor[1], 1.0, 1e-6);
-            CHECK_NEAR(m.specular, 0.0, 1e-6);       // Lambert
-            CHECK(WindingMatchesNormals(v));
+        IO::ModelData m;
+        CHECK(Load(ReadBytes(Out("ZUpCentimeters.fmesh")), m));
+        if (m.mesh.vertices.size() == 3) {
+            const IO::MeshData& mesh = m.mesh;
+            const auto& a = mesh.vertices[mesh.indices[0]];
+            const auto& b = mesh.vertices[mesh.indices[1]];
+            const auto& c = mesh.vertices[mesh.indices[2]];
+            CHECK_NEAR(b.position.x, 1.0, 1e-5);   // 100 см по X -> 1 м
+            CHECK_NEAR(c.position.y, 1.0, 1e-5);   // 100 см по Z (вверх) -> 1 м по Y
+            CHECK_NEAR(c.position.z, 0.0, 1e-5);
+            CHECK_NEAR(a.normal.z, 1.0, 1e-5);     // -Y (к зрителю в Z-up) -> +Z
+            CHECK_NEAR(a.uv.y, 1.0, 1e-6);         // FBX UV bottom-up -> top-down
+            CHECK_NEAR(c.uv.y, 0.0, 1e-6);
+            const IO::ModelMaterial& mat = m.materials[0];
+            CHECK(mat.name == "Green");
+            CHECK_NEAR(mat.baseColor.g, 1.0, 1e-6);
+            CHECK_NEAR(mat.specular, 0.0, 1e-6);   // Lambert
+            CHECK(WindingMatchesNormals(mesh));
+        } else {
+            CHECK_MSG(false, "ZUpCentimeters.fmesh: 3 vertices");
         }
-        auto scaled = ReadBytes(Out("ZUpCentimeters_x2.fmesh"));
-        IO::FmeshView s2;
-        CHECK(IO::ParseFmesh(scaled.data(), scaled.size(), s2));
-        if (!scaled.empty() && IO::ParseFmesh(scaled.data(), scaled.size(), s2)) {
-            CHECK_NEAR(s2.header.boundsMax[0], 2.0, 1e-5);   // --scale 2
-            CHECK_NEAR(s2.header.boundsMax[1], 2.0, 1e-5);
-        }
+        IO::ModelData s2;
+        CHECK(Load(ReadBytes(Out("ZUpCentimeters_x2.fmesh")), s2));
+        CHECK_NEAR(s2.mesh.bounds.Max().x, 2.0, 1e-5);   // --scale 2
+        CHECK_NEAR(s2.mesh.bounds.Max().y, 2.0, 1e-5);
     }
 #endif
 
@@ -414,8 +420,10 @@ void RunMeshTests() {
 
     // ---------- SimpleLit: reflection = VertexLit, keywords ----------
     {
-        auto lit = Shading::ParseShaderBinary(Shading::kShader_SimpleLit, Shading::kShader_SimpleLit_Size);
-        CHECK(lit.has_value());
+        IO::ShaderData litData;
+        const bool litOk = IO::ReadShaderData(Shading::kShader_SimpleLit, Shading::kShader_SimpleLit_Size, litData);
+        CHECK(litOk);
+        const IO::ShaderData* lit = litOk ? &litData : nullptr;
         if (lit && !lit->subShaders.empty() && !lit->subShaders[0].passes.empty()) {
             CHECK(lit->name == "SimpleLit");
             const auto& pass = lit->subShaders[0].passes[0];

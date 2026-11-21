@@ -237,7 +237,7 @@ void RunLightingTests(RHI::IRenderDevice* device) {
         CHECK(model->mesh->SubMeshCount() == 2);
         CHECK(model->materials.size() == 2);
         CHECK(model->importedMaterials.size() == 2 &&
-              model->importedMaterials[0].baseColorTexture != nullptr);
+              model->TextureAt(model->importedMaterials[0].baseColorTexture) != nullptr);
         auto* mr = r.scene.Instantiate<GameObject>()->AddComponent<MeshRenderer>();
         mr->SetModel(*model);
         mr->gameObject->transform.localScale = { 1.6f, 1.6f, 1.6f };   // грань [-0.8, 0.8]

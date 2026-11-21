@@ -1,0 +1,5 @@
+// Отдельный спрайт для AtlasCookTests: картинка 8x8 из фикстур атласов, pivot - низ по центру.
+sprite "Hero" {
+    source "../atlases/Single.png"
+    pivot  0.5 0.0
+}

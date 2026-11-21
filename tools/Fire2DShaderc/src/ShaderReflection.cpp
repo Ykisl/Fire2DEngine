@@ -10,9 +10,9 @@ namespace Fire2D::Shaderc {
 
 namespace {
 
-std::expected<Shading::SerializedUboFieldType, SpirvError>
+std::expected<IO::ShaderUboField::Type, SpirvError>
 ClassifyType(const spirv_cross::SPIRType& t) {
-    using Shading::SerializedUboFieldType;
+    using SerializedUboFieldType = IO::ShaderUboField::Type;
     if (t.basetype != spirv_cross::SPIRType::Float) {
         return std::unexpected(SpirvError{ "unsupported UBO field basetype (expected float)" });
     }

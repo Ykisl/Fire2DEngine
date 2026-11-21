@@ -9,7 +9,8 @@ namespace Fire2D::IO {
 
 #pragma pack(push, 1)
 
-// Header .fsnd blob'а. За ним (с payloadOffset) - payload кодека.
+// Заголовок запечённого звука (.fsnd). За ним (с payloadOffset) - поток кодека.
+// Читает и пишет - AudioClipSerialization.h.
 // Кадр = один сэмпл на каждый канал; все счётчики - в кадрах.
 struct FsndHeader {
     char          magic[4];       // 'F2SN'

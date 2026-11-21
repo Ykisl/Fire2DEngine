@@ -1,5 +1,6 @@
 // FontCookTests - .fnt v3, запечённые НАСТОЯЩИМ Fire2DFontc при билде из
-// tests/EngineTests/fonts (FIRE2D_TEST_FONT_OUT). Без GPU: читаем blob напрямую.
+// tests/EngineTests/fonts (FIRE2D_TEST_FONT_OUT). Без GPU: данные шрифта
+// (IO::ReadFontData) + запись обратно байт в байт (IO::WriteFontData).
 //   MiniMono      - лист, одноцветный -> R8 + pixel, кернинг, case_fallback, glyph advance
 //   MiniColor     - цветной глиф -> RGBA; filter linear -> не pixel
 //   MiniMonospace - proportional false: глиф = клетка
@@ -13,9 +14,10 @@
 
 #include "TestHarness.h"
 
-#include "Fire2D/Graphics/Text/FontBinary.h"
+#include "Fire2D/IO/Font/FontSerialization.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -24,59 +26,48 @@
 #include <string>
 #include <vector>
 
-using namespace Fire2D::Graphics;
+using namespace Fire2D;
+using Graphics::FontGlyph;
+using Graphics::FontType;
 
 namespace {
 
 struct CookedFont {
     bool ok = false;
-    FontBinaryHeader h{};
-    std::map<uint32_t, FontBinaryGlyph> glyphs;
+    std::vector<uint8_t> file;
+    IO::FontData d;
+    std::map<uint32_t, FontGlyph> glyphs;
     std::map<std::pair<uint32_t, uint32_t>, float> kerning;
-    std::vector<uint8_t> atlas;        // свой атлас (страница 0)
-    struct Ref { uint32_t w = 0, h = 0; std::string path; };
-    std::vector<Ref> refs;             // атласы спрайтов (страницы 1..N)
-    size_t fileSize = 0;
-    int bpp = 1;
 
+    bool Rgba() const { return d.atlasTexture.format == IO::TextureFormat::RGBA8; }
     // Texel глифа (x, y от его верхнего левого угла) - канал c.
-    uint8_t Texel(const FontBinaryGlyph& g, int x, int y, int c = 0) const {
-        const int ax = int(std::lround(g.u0 * h.atlasWidth)) + x;
-        const int ay = int(std::lround(g.v0 * h.atlasHeight)) + y;
-        return atlas[(size_t(ay) * h.atlasWidth + ax) * bpp + c];
+    uint8_t Texel(const FontGlyph& g, int x, int y, int c = 0) const {
+        const auto& t   = d.atlasTexture;
+        const int   bpp = Rgba() ? 4 : 1;
+        const int   ax  = int(std::lround(g.u0 * t.width)) + x;
+        const int   ay  = int(std::lround(g.v0 * t.height)) + y;
+        return t.Level(0)[(size_t(ay) * t.width + ax) * bpp + c];
     }
 };
 
+std::vector<uint8_t> ReadFile(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    return { std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
+}
+
 CookedFont Load(const std::string& path) {
     CookedFont f;
-    std::ifstream in(path, std::ios::binary);
-    std::vector<uint8_t> b{ std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
-    if (b.size() < sizeof(FontBinaryHeader)) return f;
-    std::memcpy(&f.h, b.data(), sizeof f.h);
-    if (std::memcmp(f.h.magic, kFontBinaryMagic, 8) != 0 || f.h.version != kFontBinaryVersion) return f;
-    size_t off = sizeof f.h;
-    for (uint32_t i = 0; i < f.h.glyphCount; ++i, off += sizeof(FontBinaryGlyph)) {
-        FontBinaryGlyph g; std::memcpy(&g, b.data() + off, sizeof g);
-        f.glyphs[g.codepoint] = g;
-    }
-    for (uint32_t i = 0; i < f.h.kerningCount; ++i, off += sizeof(FontBinaryKerning)) {
-        FontBinaryKerning k; std::memcpy(&k, b.data() + off, sizeof k);
-        f.kerning[{ k.first, k.second }] = k.amount;
-    }
-    f.fileSize = b.size();
-    const size_t poolOff = off + f.h.atlasRefCount * sizeof(FontBinaryAtlasRef);
-    if (poolOff + f.h.stringPoolSize > b.size()) return f;
-    for (uint32_t i = 0; i < f.h.atlasRefCount; ++i, off += sizeof(FontBinaryAtlasRef)) {
-        FontBinaryAtlasRef r; std::memcpy(&r, b.data() + off, sizeof r);
-        f.refs.push_back({ r.width, r.height,
-                           std::string(reinterpret_cast<const char*>(b.data() + poolOff + r.pathOffset), r.pathLength) });
-    }
-    off = poolOff + f.h.stringPoolSize;
-    f.bpp = (f.h.flags & kFontFlag_RGBA) ? 4 : 1;
-    f.atlas.assign(b.begin() + long(off), b.end());
-    f.ok = f.atlas.size() == size_t(f.h.atlasWidth) * f.h.atlasHeight * f.bpp;
+    f.file = ReadFile(path);
+    std::string error;
+    f.ok = IO::ReadFontData(f.file.data(), f.file.size(), f.d, &error);
+    if (!f.ok) { std::printf("    %s: %s\n", path.c_str(), error.c_str()); return f; }
+    for (const auto& c : f.d.characters) f.glyphs[c.codepoint] = c.glyph;
+    for (const auto& k : f.d.kerning) f.kerning[{ k.first, k.second }] = k.amount;
     return f;
 }
+
+// Флаги шрифта: пиксельный, свой атлас RGBA (иначе R8 - тонируемый).
+bool Flags(const CookedFont& f, bool pixel, bool rgba) { return f.d.pixel == pixel && f.Rgba() == rgba; }
 
 } // namespace
 
@@ -90,11 +81,11 @@ void RunFontCookTests() {
         const CookedFont f = Load(out + "/MiniMono.fnt");
         CHECK(f.ok);
         if (f.ok) {
-            CHECK(f.h.type == kFontType_Bitmap);
-            CHECK(f.h.flags == kFontFlag_Pixel);                 // R8 (тонируемый) + pixel
-            CHECK(f.h.pixelSize == 5.0f);                        // высота клетки
-            CHECK(f.h.ascent == 5.0f && f.h.descent == 0.0f);    // baseline 5 - низ клетки
-            CHECK(f.h.lineGap == 1.0f);                          // строка = клетка + 1
+            CHECK(f.d.type == FontType::Bitmap);
+            CHECK(Flags(f, true, false));                 // R8 (тонируемый) + pixel
+            CHECK(f.d.baseSize == 5.0f);                        // высота клетки
+            CHECK(f.d.ascent == 5.0f && f.d.descent == 0.0f);    // baseline 5 - низ клетки
+            CHECK(f.d.lineGap == 1.0f);                          // строка = клетка + 1
             CHECK(f.glyphs.size() == 6);                         // A B . + пробел + a b (case_fallback)
             if (f.glyphs.count('A') && f.glyphs.count('a') && f.glyphs.count('.') && f.glyphs.count(' ')) {
                 const auto& A = f.glyphs.at('A');
@@ -123,8 +114,8 @@ void RunFontCookTests() {
         const CookedFont f = Load(out + "/MiniColor.fnt");
         CHECK(f.ok);
         if (f.ok) {
-            CHECK(f.h.type == kFontType_Bitmap);
-            CHECK(f.h.flags == kFontFlag_RGBA);                  // цвета сохранены, filter linear
+            CHECK(f.d.type == FontType::Bitmap);
+            CHECK(Flags(f, false, true));                  // цвета сохранены, filter linear
             if (f.glyphs.count('.') && f.glyphs.count('A')) {
                 const auto& d = f.glyphs.at('.');
                 CHECK(f.Texel(d, 0, 4, 0) == 255 && f.Texel(d, 0, 4, 1) == 0 && f.Texel(d, 0, 4, 3) == 255);
@@ -150,10 +141,10 @@ void RunFontCookTests() {
         const CookedFont f = Load(out + "/MiniBm.fnt");
         CHECK(f.ok);
         if (f.ok) {
-            CHECK(f.h.type == kFontType_Bitmap);
-            CHECK(f.h.flags == kFontFlag_Pixel);                 // smooth=0, одноцветный -> R8
-            CHECK(f.h.pixelSize == 8.0f);                        // lineHeight
-            CHECK(f.h.ascent == 7.0f && f.h.descent == -1.0f);   // base 7
+            CHECK(f.d.type == FontType::Bitmap);
+            CHECK(Flags(f, true, false));                 // smooth=0, одноцветный -> R8
+            CHECK(f.d.baseSize == 8.0f);                        // lineHeight
+            CHECK(f.d.ascent == 7.0f && f.d.descent == -1.0f);   // base 7
             if (f.glyphs.count('A')) {
                 const auto& A = f.glyphs.at('A');
                 CHECK(A.w == 3.0f && A.h == 5.0f);
@@ -170,15 +161,15 @@ void RunFontCookTests() {
         const CookedFont f = Load(out + "/MiniSprite.fnt");
         CHECK(f.ok);
         if (f.ok) {
-            CHECK(f.h.type == kFontType_Bitmap);
-            CHECK(f.h.flags == kFontFlag_Pixel);                      // атлас с filter nearest
-            CHECK(f.h.atlasWidth == 0 && f.h.atlasHeight == 0 && f.atlas.empty());
-            CHECK(f.refs.size() == 1);
-            if (f.refs.size() == 1) CHECK(f.refs[0].path == "MiniSprites" && f.refs[0].w == 13 && f.refs[0].h == 5);
+            CHECK(f.d.type == FontType::Bitmap);
+            CHECK(Flags(f, true, false));                      // атлас с filter nearest
+            CHECK(!f.d.HasOwnAtlas() && f.d.atlasTexture.width == 0);
+            CHECK(f.d.spriteAtlases.size() == 1);
+            if (f.d.spriteAtlases.size() == 1) CHECK(f.d.spriteAtlases[0].path == "MiniSprites" && f.d.spriteAtlases[0].width == 13 && f.d.spriteAtlases[0].height == 5);
             // Файл = заголовок + глифы + кернинг + таблица атласов + путь, ни одного пикселя.
-            CHECK(f.fileSize == sizeof(FontBinaryHeader) + f.glyphs.size() * sizeof(FontBinaryGlyph) +
-                                f.kerning.size() * sizeof(FontBinaryKerning) + sizeof(FontBinaryAtlasRef) +
-                                std::string("MiniSprites").size());
+            CHECK(f.file.size() == sizeof(IO::FntHeader) + f.glyphs.size() * sizeof(IO::FntGlyph) +
+                                   f.kerning.size() * sizeof(IO::FntKerning) + sizeof(IO::FntAtlasRef) +
+                                   std::string("MiniSprites").size());
             CHECK(f.glyphs.size() == 4);                              // A B ● + пробел
             auto px = [&](float u) { return int(std::lround(u * 13.0f)); };
             if (f.glyphs.count('A') && f.glyphs.count('B') && f.glyphs.count(0x25CF)) {
@@ -200,12 +191,12 @@ void RunFontCookTests() {
         const CookedFont f = Load(out + "/MiniHybrid.fnt");
         CHECK(f.ok);
         if (f.ok) {
-            CHECK(f.h.type == kFontType_Bitmap && f.h.flags == kFontFlag_Pixel);   // свой атлас R8
-            CHECK(f.h.atlasWidth == 64 && !f.atlas.empty());          // лист + картинка
-            CHECK(f.refs.size() == 2);
-            if (f.refs.size() == 2) {
-                CHECK(f.refs[0].path == "MiniSprites" && f.refs[0].w == 13 && f.refs[0].h == 5);
-                CHECK(f.refs[1].path == "Items" && f.refs[1].w == 6 && f.refs[1].h == 6);
+            CHECK(f.d.type == FontType::Bitmap && Flags(f, true, false));   // свой атлас R8
+            CHECK(f.d.atlasTexture.width == 64 && f.d.HasOwnAtlas());          // лист + картинка
+            CHECK(f.d.spriteAtlases.size() == 2);
+            if (f.d.spriteAtlases.size() == 2) {
+                CHECK(f.d.spriteAtlases[0].path == "MiniSprites" && f.d.spriteAtlases[0].width == 13 && f.d.spriteAtlases[0].height == 5);
+                CHECK(f.d.spriteAtlases[1].path == "Items" && f.d.spriteAtlases[1].width == 6 && f.d.spriteAtlases[1].height == 6);
             }
             auto page = [&](uint32_t cp) { return f.glyphs.count(cp) ? int(f.glyphs.at(cp).page) : -1; };
             CHECK(page('A') == 1 && page(0x25CF) == 1);               // MiniSprites
@@ -231,25 +222,87 @@ void RunFontCookTests() {
         const CookedFont f = Load(out + "/ArialPixel.fnt");
         CHECK(f.ok);
         if (f.ok) {
-            CHECK(f.h.type == kFontType_Bitmap);
-            CHECK(f.h.flags == kFontFlag_Pixel);
-            CHECK(f.h.pixelSize == 16.0f);
+            CHECK(f.d.type == FontType::Bitmap);
+            CHECK(Flags(f, true, false));
+            CHECK(f.d.baseSize == 16.0f);
             CHECK(f.kerning.size() > 10);                        // kern-таблица Arial
             bool binary = true;
-            for (uint8_t v : f.atlas) if (v != 0 && v != 255) { binary = false; break; }
+            for (uint8_t v : f.d.atlasTexture.Level(0)) if (v != 0 && v != 255) { binary = false; break; }
             CHECK_MSG(binary, "TTF bitmap (filter nearest): coverage is thresholded (no anti-aliasing)");
             if (f.glyphs.count('A')) CHECK(std::floor(f.glyphs.at('A').xadvance) == f.glyphs.at('A').xadvance);
         }
         const CookedFont sdf = Load(out + "/ArialSdf.fnt");
         CHECK(sdf.ok);
         if (sdf.ok) {
-            CHECK(sdf.h.type == kFontType_Sdf && sdf.h.flags == 0u);
-            CHECK(sdf.h.sdfPadding == 4);
-            CHECK(sdf.h.atlasWidth <= 512);                      // атлас по размеру, не фиксированный
+            CHECK(sdf.d.type == FontType::Sdf && Flags(sdf, false, false));
+            CHECK(sdf.d.sdfPadding == 4);
+            CHECK(sdf.d.atlasTexture.width <= 512);                      // атлас по размеру, не фиксированный
         }
     }
 #endif
-#else
+
+    // ---------- Чтение / запись ----------
+    {
+        for (const char* name : { "MiniMono", "MiniColor", "MiniMonospace", "MiniBm", "MiniSprite", "MiniHybrid" }) {
+            const CookedFont f = Load(out + "/" + name + ".fnt");
+            CHECK_MSG(f.ok && IO::WriteFontData(f.d) == f.file, name);   // запись = файл тула байт в байт
+        }
+        // Буфер файла уходит в атлас без копии.
+        std::vector<uint8_t> bytes = ReadFile(out + "/MiniMono.fnt");
+        const uint8_t* buffer = bytes.data();
+        IO::FontData moved;
+        CHECK(IO::ReadFontData(std::move(bytes), moved) && moved.atlasTexture.storage.data() == buffer);
+        CHECK(moved.atlasTexture.Level(0).data() > buffer);
+
+        const CookedFont mono = Load(out + "/MiniMono.fnt");
+        std::string error;
+        IO::FontData broken;
+        std::vector<uint8_t> cut(mono.file.begin(), mono.file.end() - 1);
+        CHECK(!IO::ReadFontData(cut.data(), cut.size(), broken, &error) &&
+              error.find("truncated") != std::string::npos);
+        std::vector<uint8_t> old = mono.file;
+        old[8] = 2;                                                   // version 2
+        CHECK(!IO::ReadFontData(old.data(), old.size(), broken, &error) &&
+              error.find("re-cook") != std::string::npos);
+        CHECK(!IO::ReadFontData(mono.file.data(), 10, broken));      // меньше заголовка
+
+        IO::FontData bad = mono.d;
+        bad.characters[0].glyph.page = 1;                             // атласов спрайтов нет
+        CHECK(!bad.IsValid(&error) && IO::WriteFontData(bad).empty());
+        bad = mono.d;
+        bad.characters.push_back(bad.characters[0]);                  // символ дважды
+        CHECK(!bad.IsValid(&error) && error.find("duplicate") != std::string::npos);
+        bad = mono.d;
+        bad.type = FontType::Sdf;
+        bad.spriteAtlases.push_back({ "Hud", 8, 8 });                 // SDF - только свой атлас
+        CHECK(!bad.IsValid());
+    }
+#endif
+    // ---------- Шрифт, собранный кодом ----------
+    {
+        IO::FontData d;
+        d.type     = FontType::Bitmap;
+        d.baseSize = 8.0f; d.ascent = 7.0f; d.descent = -1.0f;
+        d.pixel    = true;
+        d.spriteAtlases.push_back({ "Hud", 16, 8 });                  // глифы - из атласа спрайтов
+        IO::FontCharacter c;
+        c.codepoint = '1';
+        c.glyph     = { 0.0f, 0.0f, 0.5f, 1.0f, 8.0f, 8.0f, 0.0f, -7.0f, 9.0f, 1 };
+        d.characters.push_back(c);
+        d.kerning.push_back({ '1', '1', -1.0f });
+        const std::vector<uint8_t> file = IO::WriteFontData(d);
+        IO::FontData back;
+        CHECK(!file.empty() && IO::IsSerializedFont(file.data(), file.size()));
+        CHECK(IO::ReadFontData(file.data(), file.size(), back));
+        CHECK(!back.HasOwnAtlas() && back.IsColored() && back.pixel);
+        CHECK(back.spriteAtlases.size() == 1 && back.spriteAtlases[0].path == "Hud" &&
+              back.spriteAtlases[0].width == 16);
+        CHECK(back.characters.size() == 1 && back.characters[0].glyph.page == 1 &&
+              back.characters[0].glyph.xadvance == 9.0f);
+        CHECK(back.kerning.size() == 1 && back.kerning[0].amount == -1.0f);
+        CHECK(IO::WriteFontData(back) == file);
+    }
+#if !defined(FIRE2D_TEST_FONT_OUT)
     std::printf("    (Fire2DFontc not built - font cook fixtures skipped)\n");
 #endif
 }

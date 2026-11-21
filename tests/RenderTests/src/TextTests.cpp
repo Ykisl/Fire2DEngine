@@ -18,6 +18,7 @@
 #include <Fire2D/Graphics/GraphicsContext.h>
 #include <Fire2D/Graphics/RenderTexture.h>
 #include <Fire2D/Graphics/Text/Font.h>
+#include <Fire2D/IO/Font/FontSerialization.h>
 #include <Fire2D/Graphics/Texture.h>
 #include <Fire2D/Math/Quat.h>
 #include <Fire2D/RHI/IRenderDevice.h>
@@ -46,6 +47,14 @@
 using namespace Fire2D;
 
 namespace {
+
+// Шрифт из файла .fnt мимо кэша AssetManager (свой объект на каждый вызов).
+[[maybe_unused]] std::shared_ptr<Graphics::Font> FontFromFile(const std::string& path) {
+    std::vector<uint8_t> bytes;
+    IO::FontData         data;
+    if (!AssetManager::ReadAssetBytes(path, bytes) || !IO::ReadFontData(std::move(bytes), data)) return nullptr;
+    return Graphics::Font::Create(data);
+}
 
 constexpr int kSize = 64;
 
@@ -161,7 +170,7 @@ bool OnGrid(float v, float origin, float u) {
 
 void RunFontRuntime(const std::string& dir) {
     Test::Suite s("Text/FontRuntime");
-    auto mono = Graphics::Font::FromFile(dir + "/MiniMono.fnt");
+    auto mono = FontFromFile(dir + "/MiniMono.fnt");
     CHECK(mono != nullptr);
     if (mono) {
         CHECK(mono->Type() == Graphics::FontType::Bitmap && mono->IsPixel() && !mono->IsColored());
@@ -176,10 +185,10 @@ void RunFontRuntime(const std::string& dir) {
         const auto* a = mono->GetGlyph('a');
         CHECK(A && a && A->u0 == a->u0 && A->v0 == a->v0);       // строчная = прописная
     }
-    auto color = Graphics::Font::FromFile(dir + "/MiniColor.fnt");
+    auto color = FontFromFile(dir + "/MiniColor.fnt");
     CHECK(color != nullptr);
     if (color) CHECK(color->Type() == Graphics::FontType::Bitmap && color->IsColored() && !color->IsPixel());
-    auto bm = Graphics::Font::FromFile(dir + "/MiniBm.fnt");
+    auto bm = FontFromFile(dir + "/MiniBm.fnt");
     CHECK(bm != nullptr);
     if (bm) {
         CHECK(bm->IsPixel());
@@ -190,7 +199,7 @@ void RunFontRuntime(const std::string& dir) {
 
 void RunLayout(const std::string& dir) {
     Test::Suite s("Text/Layout");
-    auto font = Graphics::Font::FromFile(dir + "/MiniMono.fnt");
+    auto font = FontFromFile(dir + "/MiniMono.fnt");
     CHECK(font != nullptr);
     if (!font) return;
     const Graphics::Font& f = *font;
@@ -276,7 +285,7 @@ void RunLayout(const std::string& dir) {
         CHECK_MSG(anyOff, "control: without snapping the quads are off-grid (test discriminates)");
     }
     {
-        auto color = Graphics::Font::FromFile(dir + "/MiniColor.fnt");   // не pixel - не привязывается
+        auto color = FontFromFile(dir + "/MiniColor.fnt");   // не pixel - не привязывается
         if (color) {
             UI::TextLayoutSettings p = ls; p.unitsPerPixel = 1.0f; p.fontSize = 12.0f;
             const Laid l = Layout(*color, "A", p);
@@ -287,7 +296,7 @@ void RunLayout(const std::string& dir) {
 
 void RunWorldPixelText(RHI::IRenderDevice* device, const std::string& dir) {
     Test::Suite s("Text/WorldPixel");
-    auto font = Graphics::Font::FromFile(dir + "/MiniMono.fnt");
+    auto font = FontFromFile(dir + "/MiniMono.fnt");
     CHECK(font != nullptr);
     if (!font) return;
 
@@ -382,7 +391,7 @@ void RunWorldPixelText(RHI::IRenderDevice* device, const std::string& dir) {
 
 void RunCanvasPixelText(RHI::IRenderDevice* device, const std::string& dir) {
     Test::Suite s("Text/CanvasPixel");
-    auto font = Graphics::Font::FromFile(dir + "/MiniMono.fnt");
+    auto font = FontFromFile(dir + "/MiniMono.fnt");
     CHECK(font != nullptr);
     if (!font) return;
 
@@ -529,7 +538,7 @@ void RunAtlasFonts(RHI::IRenderDevice* device, const std::string& dir) {
             const Box ab = LitBoxRgb(all);
             CHECK(ab.Any() && ab.H() == 10);
         }
-        auto mono = Graphics::Font::FromFile(dir + "/MiniMono.fnt");
+        auto mono = FontFromFile(dir + "/MiniMono.fnt");
         if (mono && mini) CHECK(mono->AtlasCount() == 0 && !mono->BindAtlas(0, mini));   // атласов нет
         font.reset(); mini.reset(); items.reset();
         Assets::Unmount(mount);
@@ -557,7 +566,7 @@ void RunAtlasFonts(RHI::IRenderDevice* device, const std::string& dir) {
 #if defined(FIRE2D_TEST_FONT_TTF)
 void RunWorldSdfText(RHI::IRenderDevice* device, const std::string& dir) {
     Test::Suite s("Text/WorldSdf");
-    auto font = Graphics::Font::FromFile(dir + "/ArialSdf.fnt");
+    auto font = FontFromFile(dir + "/ArialSdf.fnt");
     CHECK(font != nullptr);
     if (!font) return;
     CHECK(font->Type() == Graphics::FontType::Sdf && !font->IsPixel());
@@ -634,8 +643,8 @@ void RunWorldSdfText(RHI::IRenderDevice* device, const std::string& dir) {
 // флаш SDF-батча), уходил под картинки, стоящие в дереве ДО него.
 void RunCanvasSdfText(RHI::IRenderDevice* device, const std::string& dir) {
     Test::Suite s("Text/CanvasSdf");
-    auto fontA = Graphics::Font::FromFile(dir + "/ArialSdf.fnt");
-    auto fontB = Graphics::Font::FromFile(dir + "/ArialSdf.fnt");   // другой объект - своя текстура страницы
+    auto fontA = FontFromFile(dir + "/ArialSdf.fnt");
+    auto fontB = FontFromFile(dir + "/ArialSdf.fnt");   // другой объект - своя текстура страницы
     CHECK(fontA != nullptr && fontB != nullptr);
     if (!fontA || !fontB) return;
     CHECK(fontA->PageTexture(0) != fontB->PageTexture(0));

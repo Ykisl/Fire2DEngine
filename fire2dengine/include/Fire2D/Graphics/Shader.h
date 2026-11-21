@@ -3,7 +3,7 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Math/Math.h"
 #include "Fire2D/RHI/IRenderDevice.h"
-#include "Fire2D/Shading/ShaderAsset.h"
+#include "Fire2D/IO/Shader/ShaderData.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -18,53 +18,40 @@ using namespace Math;
 // сущности. Скрывает RHI-бойлерплейт и текущее устройство - прикладной
 // код работает с цельной «программой» без ссылок на device.
 //
-// Единственный путь создания - из распарсенного .fgs (Fire2DShaderc собирает
-// его из .shader HLSL в мульти-таргет blob). Никакого backend-специфичного
-// GLSL/MSL/HLSL в C++: и движковые built-in'ы (Sprite/Line/SDF_Text), и
-// пользовательские шейдеры авторятся одинаково через .shader → fire2d_add_shader.
+// Единственный путь создания - из данных шейдера (IO::ShaderData: Fire2DShaderc
+// собирает их из .shader HLSL под все цели). О файлах не знает: по пути -
+// Assets::LoadShader, встроенный в .exe массив (fire2d_add_shader, kShader_*) -
+// IO::ReadShaderData + Create. Никакого backend-специфичного GLSL/MSL/HLSL в C++:
+// и движковые built-in'ы (Sprite/Line/SDF_Text), и пользовательские шейдеры
+// авторятся одинаково через .shader → fire2d_add_shader.
 class FIRE2D_EXPORT Shader {
 public:
-    // Создать из распарсенного .fgs. Биндит engine built-ins через UBO.
+    // Создать из данных шейдера. Биндит engine built-ins через UBO.
     //
-    // Vertex layout по умолчанию берётся из reflection (записан в .fgs
-    // packager'ом из SPIR-V VS-stage_inputs). Если нужно custom packing
-    // (padding, interleaved data) - передай свой; пустой attributes означает
+    // Vertex layout по умолчанию берётся из reflection (записан Fire2DShaderc'ом
+    // из SPIR-V VS-stage_inputs). Если нужно custom packing (padding,
+    // interleaved data) - передай свой; пустой attributes означает
     // «использовать reflected».
     //
-    // Возвращает nullptr, если в asset нет подходящего target'а под
+    // Возвращает nullptr, если в данных нет подходящего target'а под
     // активный RHI device.
-    static std::shared_ptr<Shader> FromBinary(
-        const Shading::ShaderAsset& asset,
-        const RHI::VertexLayout&    overrideLayout = {});
-
-    // Удобный shortcut: прочитать .fgs с диска + создать pipeline.
-    // По умолчанию vertex layout берётся из reflection. Передавай свой только
-    // если нужно non-default packing.
-    static std::shared_ptr<Shader> FromFile(
-        const std::string&       path,
-        const RHI::VertexLayout& overrideLayout = {});
-
-    // Удобный shortcut: распарсить .fgs-blob из памяти + создать pipeline.
-    // Схлопывает ParseShaderBinary + FromBinary - для embed'нутых .fgs-массивов
-    // из fire2d_add_shader (kShader_*). Layout по умолчанию из reflection.
-    static std::shared_ptr<Shader> FromMemory(
-        const std::uint8_t*      data,
-        std::size_t              size,
+    static std::shared_ptr<Shader> Create(
+        const IO::ShaderData&    data,
         const RHI::VertexLayout& overrideLayout = {});
 
     Shader(const Shader&)            = delete;
     Shader& operator=(const Shader&) = delete;
     ~Shader();
 
-    // Пересобрать все pipeline'ы из нового asset'а. Старые pipeline'ы
+    // Пересобрать все pipeline'ы из новых данных. Старые pipeline'ы
     // освобождаются, новые встают на их места. Все Material'ы, держащие
     // shared_ptr<Shader>, продолжают работать - внутри они дёргают новые
     // pipeline'ы автоматически.
     //
-    // Возвращает false при любой ошибке (asset невалиден / pipeline link
+    // Возвращает false при любой ошибке (данные невалидны / pipeline link
     // не прошёл и т.п.) - в этом случае старые pipeline'ы остаются на месте,
     // и шейдер продолжает работать как до вызова.
-    bool ReloadPipelines(const Shading::ShaderAsset& asset);
+    bool ReloadPipelines(const IO::ShaderData& data);
 
     // Делает указанный pass этого шейдера активным.
     //   passIdx     - индекс pass'а (см. PassCount()). 0 - первый/единственный.
@@ -110,12 +97,12 @@ public:
         if (m_PassPipelines.empty() || m_PassPipelines[0].empty()) return nullptr;
         return m_PassPipelines[0][0].get();
     }
-    const std::vector<Shading::UboField>&  MaterialFields() const { return m_MaterialFields; }
+    const std::vector<IO::ShaderUboField>&  MaterialFields() const { return m_MaterialFields; }
     uint32_t                      MaterialUboSize() const { return m_MaterialUboSize; }
-    const std::vector<Shading::SamplerBinding>& Samplers() const { return m_Samplers; }
+    const std::vector<IO::ShaderSamplerBinding>& Samplers() const { return m_Samplers; }
     // Property metadata из .shader - Material использует для автозаполнения
     // дефолтов при создании.
-    const std::vector<Shading::ShaderProperty>& Properties() const { return m_Properties; }
+    const std::vector<IO::ShaderProperty>& Properties() const { return m_Properties; }
 
     // Render queue из `tags { "Queue" = ... }` активного SubShader'а (Unity-
     // parity: Background=1000, Geometry=2000, AlphaTest=2450, Transparent=3000,
@@ -141,9 +128,9 @@ private:
     // UBO-reflection: Material'у нужны эти поля, чтобы знать куда писать
     // значения и какой текстурный slot использовать.
     uint32_t                            m_MaterialUboSize = 0;
-    std::vector<Shading::UboField>      m_MaterialFields;
-    std::vector<Shading::SamplerBinding> m_Samplers;    // объединение по всем pass'ам
-    std::vector<Shading::ShaderProperty> m_Properties;
+    std::vector<IO::ShaderUboField>      m_MaterialFields;
+    std::vector<IO::ShaderSamplerBinding> m_Samplers;    // объединение по всем pass'ам
+    std::vector<IO::ShaderProperty> m_Properties;
     std::vector<RHI::CullMode>           m_PassCull;
     int                                 m_RenderQueue = 2000;  // из Queue-тега; дефолт Geometry
 };

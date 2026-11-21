@@ -144,6 +144,13 @@ if(TARGET Fire2DAtlasc)
     target_compile_definitions(TestEngine PRIVATE FIRE2D_TEST_ATLAS_OUT="${_atlas_out}")
 endif()
 
+# Отдельный спрайт: настоящий Fire2DSpritec кукает sprites/Hero.sprite (.fspr + .ftex).
+if(TARGET Fire2DSpritec)
+    set(_sprite_out "${CMAKE_CURRENT_BINARY_DIR}/sprites")
+    fire2d_add_sprite(TARGET TestEngine ASSET sprites/Hero.sprite OUTPUT_DIR "${_sprite_out}")
+    target_compile_definitions(TestEngine PRIVATE FIRE2D_TEST_SPRITE_OUT="${_sprite_out}")
+endif()
+
 # 3D-модели: настоящий Fire2DMeshc кукает glTF / OBJ / FBX-фикстуры, MeshTests
 # читает .fmesh из FIRE2D_TEST_MESH_OUT. Базовые - через fire2d_add_mesh
 # (покрывает CMake-хелпер и depfile), вариации - прямыми командами.

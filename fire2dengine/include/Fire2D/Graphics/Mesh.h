@@ -6,6 +6,7 @@
 #include "Fire2D/Graphics/BoneWeight.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Graphics/SubMesh.h"
 #include "Fire2D/Graphics/VertexAttributes.h"
 #include "Fire2D/Graphics/VertexLit.h"
 #include "Fire2D/Math/Bounds.h"
@@ -19,16 +20,9 @@
 #include <type_traits>
 #include <vector>
 
-namespace Fire2D::IO { struct FmeshView; }
+namespace Fire2D::IO { struct MeshData; }
 
 namespace Fire2D::Graphics {
-
-// Диапазон индексов, рисуемый своим материалом (Unity SubMeshDescriptor).
-// MeshRenderer рисует сабмеш i материалом materials[i].
-struct SubMesh {
-    uint32_t indexStart = 0;
-    uint32_t indexCount = 0;
-};
 
 // std::dynamic_extent = SIZE_MAX по стандарту; используем свою константу,
 // чтобы старые IntelliSense не ругались.
@@ -89,15 +83,13 @@ public:
         return mesh;
     }
 
-    // --- Из запечённой модели (.fmesh, Fire2DMeshc) -----------------------
-    // Вершины - VertexLit; сабмеши и bounds - из файла. UV файла top-down -
-    // на бэкендах с IsYFlipped() v переворачивается при загрузке; цвета
-    // вершин переводятся в render-space (ColorPipeline::ToRender).
-    // nullptr - не .fmesh / битый blob / нет устройства (причина в логе).
-    static std::unique_ptr<Mesh> FromMemory(const void* data, size_t size,
-                                            std::string_view debugName = {});
-    static std::unique_ptr<Mesh> FromFmesh(const IO::FmeshView& view,
-                                           std::string_view debugName = {});
+    // --- Из данных меша (IO::MeshData: запечённая модель, импорт, код) -----
+    // Вершины - VertexLit; сабмеши, границы, скин, шейпкеи, второй UV - из
+    // данных. UV данных сверху вниз - на бэкендах с IsYFlipped() v
+    // переворачивается; цвета вершин - в render-space (ColorPipeline::ToRender).
+    // Индексы u16, пока вершин не больше 65536. nullptr - данные битые / нет
+    // устройства (причина в логе). Загрузка по пути - Assets::LoadMesh / LoadModel.
+    static std::unique_ptr<Mesh> Create(const IO::MeshData& data, std::string_view debugName = {});
 
     // --- Обновление (для Dynamic/Stream буферов) -------------------------
     template<typename Vertex, std::size_t Extent = kDynamicExtent>
@@ -135,13 +127,13 @@ public:
     void     SetSubMeshes(std::vector<SubMesh> subMeshes);
 
     // --- Границы (Unity Mesh.bounds) - AABB в пространстве меша ----------
-    // .fmesh/примитивы ставят сами; для Create() - SetBounds/RecalculateBounds-
-    // аналог на стороне вызывающего (у Mesh нет CPU-копии вершин).
+    // Create(MeshData) и примитивы ставят сами; для Create(span) -
+    // SetBounds на стороне вызывающего (у Mesh нет CPU-копии вершин).
     const Math::Bounds& GetBounds() const          { return m_Bounds; }
     void                SetBounds(const Math::Bounds& b) { m_Bounds = b; }
 
     // --- Скиннинг и шейпкеи (Unity Mesh.bindposes / boneWeights / blend shapes)
-    // Есть у скинированного .fmesh; рисует их SkinnedMeshRenderer. Индекс
+    // Есть у скинированной модели; рисует их SkinnedMeshRenderer. Индекс
     // кости - индекс bindpose (= SkinnedMeshRenderer::bones, Model::skeleton).
     // bindpose переводит вершину из пространства меша в пространство кости в
     // позе привязки: skin = (мир кости) * bindpose.
@@ -199,8 +191,8 @@ private:
         RHI::BufferAccess access, std::string_view debugName);
 
     void UpdateVerticesRaw(const void* data, size_t bytes, size_t byteOffset);
-    // Скелет-независимые данные скиннинга из .fmesh (MeshSkin.cpp).
-    void LoadSkinData(const IO::FmeshView& view, std::span<const VertexLit> restVertices);
+    // CPU-копии и данные скиннинга из MeshData (MeshSkin.cpp).
+    void KeepSkinData(const IO::MeshData& data, std::vector<VertexLit> restVertices);
 
     std::unique_ptr<RHI::IBuffer> m_VB;
     std::unique_ptr<RHI::IBuffer> m_IB;

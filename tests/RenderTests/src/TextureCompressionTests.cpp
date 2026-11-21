@@ -16,6 +16,7 @@
 #include <Fire2D/Graphics/Shader.h>
 #include <Fire2D/Graphics/Texture.h>
 #include <Fire2D/Graphics/TextureFormatSupport.h>
+#include <Fire2D/IO/Shader/ShaderSerialization.h>
 #include <Fire2D/IO/Texture/Codec/Bc6h.h>
 #include <Fire2D/IO/Texture/Codec/Bc7.h>
 #include <Fire2D/IO/Texture/Codec/BlockCompression.h>
@@ -129,7 +130,9 @@ void Bc6hFuzz(RHI::IRenderDevice* device) {
         CHECK_MSG(true, "BC6H not supported - GPU comparison skipped");
         return;
     }
-    auto shader = Shader::FromMemory(Shading::kShader_HalfBits, Shading::kShader_HalfBits_Size);
+    IO::ShaderData shaderData;
+    auto shader = IO::ReadShaderData(Shading::kShader_HalfBits, Shading::kShader_HalfBits_Size, shaderData)
+                      ? Shader::Create(shaderData) : nullptr;
     CHECK_MSG(shader != nullptr, "HalfBits shader loads");
     if (!shader) return;
     const uint32_t blocksW = 64, blocksH = 4, W = blocksW * 4, H = blocksH * 4;

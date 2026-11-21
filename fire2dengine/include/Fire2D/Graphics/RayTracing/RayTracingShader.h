@@ -7,7 +7,7 @@
 #include "Fire2D/RHI/IBuffer.h"
 #include "Fire2D/RHI/IRayTracingPipeline.h"
 #include "Fire2D/RHI/SamplerDesc.h"
-#include "Fire2D/Shading/RayTracingShaderAsset.h"
+#include "Fire2D/IO/Shader/RayTracingShaderData.h"
 
 #include <cstdint>
 #include <memory>
@@ -42,13 +42,14 @@ class Texture;
 // false, Dispatch ничего не делает и возвращает false - игра показывает растр.
 class FIRE2D_EXPORT RayTracingShader {
 public:
-    static std::shared_ptr<RayTracingShader> FromMemory(const uint8_t* data, std::size_t size);
-    static std::shared_ptr<RayTracingShader> FromFile(const std::string& path);
-    explicit RayTracingShader(Shading::RayTracingShaderAsset asset);
+    // Из данных шейдера (по пути - Assets::LoadRayTracingShader, встроенный в .exe
+    // массив - IO::ReadRayTracingShaderData + Create).
+    static std::shared_ptr<RayTracingShader> Create(IO::RayTracingShaderData data);
+    explicit RayTracingShader(IO::RayTracingShaderData data);
     ~RayTracingShader();
 
     const std::string&                    Name()  const { return m_Asset.name; }
-    const Shading::RayTracingShaderAsset& Asset() const { return m_Asset; }
+    const IO::RayTracingShaderData&       Asset() const { return m_Asset; }
     uint32_t MaxRecursionDepth() const { return m_Asset.maxRecursionDepth; }
     // Устройство умеет трассировку и в .frt есть DXIL-библиотека.
     bool IsSupported() const;
@@ -87,11 +88,11 @@ private:
 
     bool EnsurePipeline();
     Slot* FindSlot(std::string_view name, const char* what);
-    const Shading::RayTracingConstant* FindConstant(std::string_view name);
-    void  WriteConstant(std::string_view name, const void* data, std::size_t size, Shading::RayTracingConstantBaseType type);
+    const IO::RayTracingConstant* FindConstant(std::string_view name);
+    void  WriteConstant(std::string_view name, const void* data, std::size_t size, IO::RayTracingConstant::BaseType type);
     void  WarnOnce(const std::string& message);
 
-    Shading::RayTracingShaderAsset             m_Asset;
+    IO::RayTracingShaderData                   m_Asset;
     std::unique_ptr<RHI::IRayTracingPipeline>  m_Pipeline;
     bool                                       m_PipelineTried = false;
     std::vector<Slot>                          m_Slots;              // по m_Asset.bindings

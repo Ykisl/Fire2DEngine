@@ -1,7 +1,7 @@
 #include "MeshWriter.h"
 #include "SkinWriter.h"
 
-#include "Fire2D/IO/Mesh/Fmesh.h"
+#include "Fire2D/IO/Mesh/ModelSerialization.h"
 
 #include <algorithm>
 #include <cctype>
@@ -85,14 +85,6 @@ std::string RelativeInside(const fs::path& file, const fs::path& base, const fs:
     return rel.generic_string();
 }
 
-template<typename T>
-void Append(std::vector<uint8_t>& buf, const T* data, size_t count) {
-    const auto* p = reinterpret_cast<const uint8_t*>(data);
-    buf.insert(buf.end(), p, p + sizeof(T) * count);
-}
-
-void Align4(std::vector<uint8_t>& buf) { while (buf.size() % 4) buf.push_back(0); }
-
 } // namespace
 
 namespace {
@@ -152,194 +144,127 @@ fs::path ResolveTextureFile(const fs::path& modelDir, const std::vector<std::str
 
 bool BuildFmesh(const ImportScene& scene, const fs::path& modelFile,
                 const WriteOptions& opts, std::vector<uint8_t>& out, WriteStats& stats) {
+    IO::ModelData model;
+    IO::MeshData& mesh = model.mesh;
+
     // --- Сварка вершин + сабмеши (по материалу, пустые материалы выпадают) --
-    std::vector<IO::FmeshVertex> vertices;
-    std::vector<uint32_t>        indices;
-    std::vector<IO::FmeshSubMesh> subMeshes;
-    std::vector<int>             usedMaterials;      // fmesh-индекс → индекс в scene
-    std::vector<const ImportVertex*> sources;        // вершина → исходная (для скина)
+    std::vector<int>                 usedMaterials;  // индекс в model.materials -> индекс в scene
+    std::vector<const ImportVertex*> sources;        // вершина -> исходная (для скина)
     std::unordered_map<VertexKey, uint32_t, VertexHash> weld;
     const bool keyPoint = !scene.blendShapes.empty();
 
     for (size_t m = 0; m < scene.materials.size(); ++m) {
         const auto& tris = scene.triangles[m];
         if (tris.size() < 3) continue;
-        IO::FmeshSubMesh sm{};
-        sm.indexStart    = uint32_t(indices.size());
-        sm.materialIndex = uint32_t(usedMaterials.size());
+        Graphics::SubMesh sm;
+        sm.indexStart = uint32_t(mesh.indices.size());
         for (const ImportVertex& iv : tris) {
             const VertexKey key = MakeKey(iv, keyPoint);
-            auto [it, inserted] = weld.try_emplace(key, uint32_t(vertices.size()));
-            if (inserted) { vertices.push_back(key.v); sources.push_back(&iv); }
-            indices.push_back(it->second);
+            auto [it, inserted] = weld.try_emplace(key, uint32_t(mesh.vertices.size()));
+            if (inserted) {
+                Graphics::VertexLit v;
+                std::memcpy(&v, &key.v, sizeof v);   // VertexLit == FmeshVertex
+                mesh.vertices.push_back(v);
+                sources.push_back(&iv);
+            }
+            mesh.indices.push_back(it->second);
         }
-        sm.indexCount = uint32_t(indices.size()) - sm.indexStart;
-        subMeshes.push_back(sm);
+        sm.indexCount = uint32_t(mesh.indices.size()) - sm.indexStart;
+        mesh.subMeshes.push_back(sm);
+        model.subMeshMaterials.push_back(uint32_t(usedMaterials.size()));
         usedMaterials.push_back(int(m));
     }
-    if (vertices.empty() || indices.empty()) {
+    if (mesh.vertices.empty() || mesh.indices.empty()) {
         std::fprintf(stderr, "Fire2DMeshc: '%s' has no triangle geometry\n",
                      modelFile.string().c_str());
         return false;
     }
+    mesh.RecalculateBounds();
 
-    // --- Текстуры: вшить или сослаться --------------------------------------
+    // --- Текстуры: вшить или сослаться (в порядке первого упоминания) ------
     const fs::path modelDir = modelFile.parent_path();
     const fs::path root     = opts.assetRoot.empty() ? modelDir : opts.assetRoot;
-    std::string             strings;
-    std::vector<uint8_t>    data;
-    std::vector<IO::FmeshTexture> textures;
-    std::vector<int>        textureRemap(scene.textures.size(), -1);
-
-    auto addString = [&](std::string_view s, uint32_t& off, uint32_t& len) {
-        off = uint32_t(strings.size()); len = uint32_t(s.size());
-        strings.append(s);
-    };
+    std::vector<int> textureRemap(scene.textures.size(), -1);
     auto textureFor = [&](int src) -> int32_t {
         if (src < 0 || size_t(src) >= scene.textures.size()) return -1;
         if (textureRemap[size_t(src)] >= 0) return textureRemap[size_t(src)];
         const ImportTexture& t = scene.textures[size_t(src)];
-        IO::FmeshTexture ft{};
-        std::vector<uint8_t> bytes = t.bytes;
+        IO::ModelTexture mt;
+        mt.bytes = t.bytes;
         std::string rel;
-        if (bytes.empty() && !t.file.empty()) {
+        if (mt.bytes.empty() && !t.file.empty()) {
             if (!opts.embedTextures) rel = RelativeInside(t.file, modelDir, root);
-            if (rel.empty() && !ReadFile(t.file, bytes)) {
+            if (rel.empty() && !ReadFile(t.file, mt.bytes)) {
                 std::fprintf(stderr, "Fire2DMeshc: warning: cannot read texture '%s'\n",
                              t.file.string().c_str());
                 return -1;
             }
         }
-        if (!bytes.empty()) {
-            Align4(data);
-            ft.dataOffset = uint32_t(data.size());
-            ft.dataSize   = uint32_t(bytes.size());
-            data.insert(data.end(), bytes.begin(), bytes.end());
-            addString(t.label, ft.pathOffset, ft.pathLength);
+        if (mt.IsEmbedded()) {
+            mt.path = t.label;
             ++stats.embeddedTextures;
         } else {
-            addString(rel, ft.pathOffset, ft.pathLength);
+            mt.path = rel;
             ++stats.referencedTextures;
         }
         if (opts.verbose)
             std::printf("  texture %-40s %s\n", t.label.c_str(),
-                        ft.dataSize ? "embedded" : ("-> " + rel).c_str());
-        textures.push_back(ft);
-        textureRemap[size_t(src)] = int(textures.size()) - 1;
+                        mt.IsEmbedded() ? "embedded" : ("-> " + rel).c_str());
+        model.textures.push_back(std::move(mt));
+        textureRemap[size_t(src)] = int(model.textures.size()) - 1;
         return textureRemap[size_t(src)];
     };
 
-    std::vector<IO::FmeshMaterial> materials;
     for (int src : usedMaterials) {
         const ImportMaterial& im = scene.materials[size_t(src)];
-        IO::FmeshMaterial fm{};
-        addString(im.name, fm.nameOffset, fm.nameLength);
-        std::memcpy(fm.baseColor, im.baseColor, sizeof fm.baseColor);
-        std::memcpy(fm.emission,  im.emission,  sizeof fm.emission);
-        fm.smoothness       = im.smoothness;
-        fm.metallic         = im.metallic;
-        fm.specular         = im.specular;
-        fm.alphaCutoff      = im.alphaCutoff;
-        fm.baseColorTexture = textureFor(im.baseColorTexture);
-        fm.alphaMode        = IO::FmeshAlphaMode(im.alphaMode);
-        fm.doubleSided      = im.doubleSided ? 1 : 0;
-        materials.push_back(fm);
+        IO::ModelMaterial mm;
+        mm.name             = im.name;
+        mm.baseColor        = { im.baseColor[0], im.baseColor[1], im.baseColor[2], im.baseColor[3] };
+        mm.emission         = { im.emission[0], im.emission[1], im.emission[2], 1.0f };
+        mm.smoothness       = im.smoothness;
+        mm.metallic         = im.metallic;
+        mm.specular         = im.specular;
+        mm.alphaCutoff      = im.alphaCutoff;
+        mm.alphaMode        = IO::ModelMaterial::AlphaMode(im.alphaMode);
+        mm.doubleSided      = im.doubleSided;
+        mm.baseColorTexture = textureFor(im.baseColorTexture);
+        model.materials.push_back(std::move(mm));
     }
 
-    SkinSections skin;
-    BuildSkinSections(scene, sources, strings, skin);
+    BuildSkinSections(scene, sources, model);
 
-    // --- Границы -------------------------------------------------------------
-    float bmin[3] = { std::numeric_limits<float>::max(), std::numeric_limits<float>::max(),
-                      std::numeric_limits<float>::max() };
-    float bmax[3] = { -bmin[0], -bmin[1], -bmin[2] };
-    for (const auto& v : vertices)
-        for (int c = 0; c < 3; ++c) {
-            bmin[c] = std::min(bmin[c], v.position[c]);
-            bmax[c] = std::max(bmax[c], v.position[c]);
-        }
-
-    // --- Упаковка ------------------------------------------------------------
-    const bool u32 = vertices.size() > 65536;
-    out.assign(sizeof(IO::FmeshHeader), 0);
-    IO::FmeshHeader h{};
-    std::memcpy(h.magic, IO::kFmeshBinaryMagic, 4);
-    h.version       = IO::kFmeshBinaryVersion;
-    h.flags         = uint16_t((u32 ? uint16_t(IO::FmeshFlags::IndexU32) : 0) |
-                               (skin.uv1.empty() ? 0 : uint16_t(IO::FmeshFlags::HasUv1)));
-    h.vertexCount   = uint32_t(vertices.size());
-    h.vertexStride  = sizeof(IO::FmeshVertex);
-    h.indexCount    = uint32_t(indices.size());
-    h.subMeshCount  = uint32_t(subMeshes.size());
-    h.materialCount = uint32_t(materials.size());
-    h.textureCount  = uint32_t(textures.size());
-    std::memcpy(h.boundsMin, bmin, sizeof bmin);
-    std::memcpy(h.boundsMax, bmax, sizeof bmax);
-
-    h.vertexOffset = uint32_t(out.size());
-    Append(out, vertices.data(), vertices.size());
-    h.indexOffset = uint32_t(out.size());
-    if (u32) {
-        Append(out, indices.data(), indices.size());
-    } else {
-        std::vector<uint16_t> i16(indices.begin(), indices.end());
-        Append(out, i16.data(), i16.size());
-    }
-    Align4(out);
-    h.subMeshOffset = uint32_t(out.size());
-    Append(out, subMeshes.data(), subMeshes.size());
-    h.materialOffset = uint32_t(out.size());
-    Append(out, materials.data(), materials.size());
-    h.textureOffset = uint32_t(out.size());
-    if (!textures.empty()) Append(out, textures.data(), textures.size());
-    h.stringsOffset = uint32_t(out.size());
-    h.stringsSize   = uint32_t(strings.size());
-    out.insert(out.end(), strings.begin(), strings.end());
-    Align4(out);
-    h.dataOffset = uint32_t(out.size());
-    h.dataSize   = uint32_t(data.size());
-    out.insert(out.end(), data.begin(), data.end());
-    Align4(out);
-    if (!skin.bones.empty()) {
-        h.boneCount  = uint32_t(skin.bones.size());
-        h.boneOffset = uint32_t(out.size());
-        Append(out, skin.bones.data(), skin.bones.size());
-        h.skinOffset = uint32_t(out.size());
-        Append(out, skin.skin.data(), skin.skin.size());
-    }
-    if (!skin.blendShapes.empty()) {
-        h.blendShapeCount  = uint32_t(skin.blendShapes.size());
-        h.blendShapeOffset = uint32_t(out.size());
-        Append(out, skin.blendShapes.data(), skin.blendShapes.size());
-    }
-    if (!skin.deltas.empty()) {
-        h.blendShapeDeltaCount  = uint32_t(skin.deltas.size());
-        h.blendShapeDeltaOffset = uint32_t(out.size());
-        Append(out, skin.deltas.data(), skin.deltas.size());
-    }
-    if (!skin.uv1.empty()) {
-        h.uv1Offset = uint32_t(out.size());
-        Append(out, skin.uv1.data(), skin.uv1.size());
-    }
-    std::memcpy(out.data(), &h, sizeof h);
-
-    stats.vertices  = h.vertexCount;
-    stats.indices   = h.indexCount;
-    stats.subMeshes = h.subMeshCount;
-    stats.materials = h.materialCount;
-    stats.bones            = h.boneCount;
-    stats.blendShapes      = h.blendShapeCount;
-    stats.blendShapeDeltas = h.blendShapeDeltaCount;
-    stats.hasUv1           = !skin.uv1.empty();
-    std::memcpy(stats.boundsMin, bmin, sizeof bmin);
-    std::memcpy(stats.boundsMax, bmax, sizeof bmax);
-
-    // Самопроверка тем же разбором, что и в рантайме.
-    IO::FmeshView view;
-    const char* why = nullptr;
-    if (!IO::ParseFmesh(out.data(), out.size(), view, &why)) {
-        std::fprintf(stderr, "Fire2DMeshc: internal error, produced invalid .fmesh: %s\n", why);
+    // --- Запись (раскладку файла знает только IO::WriteModelData) -----------
+    std::string error;
+    out = IO::WriteModelData(model, &error);
+    if (out.empty()) {
+        std::fprintf(stderr, "Fire2DMeshc: internal error, invalid model data: %s\n", error.c_str());
         return false;
+    }
+    // Самопроверка тем же разбором, что и в рантайме.
+    IO::ModelData check;   // только проверка
+    if (!IO::ReadModelData(out.data(), out.size(), check, &error)) {
+        std::fprintf(stderr, "Fire2DMeshc: internal error, produced invalid .fmesh: %s\n", error.c_str());
+        return false;
+    }
+
+    stats.vertices         = uint32_t(mesh.vertices.size());
+    stats.indices          = uint32_t(mesh.indices.size());
+    stats.subMeshes        = uint32_t(mesh.subMeshes.size());
+    stats.materials        = uint32_t(model.materials.size());
+    stats.bones            = uint32_t(model.bones.size());
+    stats.blendShapes      = uint32_t(mesh.blendShapes.size());
+    stats.blendShapeDeltas = uint32_t(mesh.blendShapeDeltas.size());
+    stats.hasUv1           = !mesh.uv2.empty();
+    for (int c = 0; c < 3; ++c) {   // точные min / max позиций (как в файле)
+        stats.boundsMin[c] = std::numeric_limits<float>::max();
+        stats.boundsMax[c] = -std::numeric_limits<float>::max();
+    }
+    for (const auto& v : mesh.vertices) {
+        const float p[3] = { v.position.x, v.position.y, v.position.z };
+        for (int c = 0; c < 3; ++c) {
+            stats.boundsMin[c] = std::min(stats.boundsMin[c], p[c]);
+            stats.boundsMax[c] = std::max(stats.boundsMax[c], p[c]);
+        }
     }
     return true;
 }

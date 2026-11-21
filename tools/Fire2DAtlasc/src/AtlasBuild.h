@@ -5,6 +5,8 @@
 // и Fire2DFontc (atlas { } в .font берёт прямоугольники спрайтов и пиксели атласа,
 // собранного той же функцией, - координаты всегда совпадают с настоящим атласом).
 
+#include "Fire2D/IO/Sprite/SpriteAtlasData.h"
+
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -37,8 +39,9 @@ struct AtlasResult {
 // false - ошибка, err заполнен (без имени файла - его добавляет вызывающий).
 bool BuildAtlas(const std::filesystem::path& declPath, AtlasResult& out, std::string& err);
 
-// .ftex (F2DT, RGBA8, без мипов; filter запекается во флаги) и .fsa (F2DA).
+// Текстура атласа - файл .ftex (RGBA8, без мипов; filter запекается во флаги).
 std::vector<uint8_t> SerializeTextureBlob(const AtlasResult& atlas);
-std::vector<uint8_t> SerializeFsaBlob(const AtlasResult& atlas, const std::string& textureUri);
+// Описание спрайтов (в файл - IO::WriteSpriteAtlasData); textureUri - путь текстуры.
+IO::SpriteAtlasData MakeSpriteAtlasData(const AtlasResult& atlas, const std::string& textureUri);
 
 } // namespace Fire2D::Atlasc

@@ -24,7 +24,7 @@ Fire2D/
 │   │   │                   # LightConstants, GraphicsContext, Skeleton,
 │   │   │                   # Skinning (CPU LBS), BoneWeight, BlendShape
 │   │   │   └── Text/       # Font (Sdf/Bitmap, страницы: свой атлас + атласы спрайтов,
-│   │   │                       # кернинг), FontBinary (.fnt v3)
+│   │   │                       # кернинг), FontType, FontGlyph; данные - IO/Font (FontData)
 │   │   ├── Input/          # Input, Keys, Gamepad (слот), GamepadTypes, GamepadDb,
 │   │   │                   # GamepadDevice (IGamepadDevice), DualSense (триггеры),
 │   │   │                   # Drivers/DualSenseProtocol; действия: InputControl,
@@ -133,7 +133,9 @@ Command Prompt" (или `vcvars64.bat`), затем `cmake --preset windows-msvc
 `R:\VisualStudio\Versions\2022` - .bat с `call ...\VC\Auxiliary\Build\vcvars64.bat`
 + cmake (bash-кавычки ломают `cmd //c "... && ..."`). Сборка без предупреждений
 (/W4 у движка), все тесты обеих сборок зелёные, ассеты, запечённые тулами MSVC, байт
-в байт как у MinGW.
+в байт как у MinGW - кроме звука, перекодированного из `.ogg` (декод Vorbis в PCM и
+дальше в QOA / PCM16: float-математика stb_vorbis даёт отличия в последних битах
+между компиляторами; `.ogg` как есть, WAV и всё остальное - одинаковые).
 
 Что настроено и почему:
 - `/utf-8` (корень + PUBLIC у Fire2DEngine / Fire2DSerialization / Fire2DCompression):
@@ -2143,21 +2145,26 @@ m_FillRt->sizeDelta.x = m_FullW * m_Loader.ProgressFraction();
 if (m_Loader.IsDone()) GetScene()->GetApplication()->LoadScene(std::make_unique<MainScene>());
 ```
 - Текстуры - с параметрами записи (`wrap`/`mipmaps`/`filter`).
-- **Модели** - из байтов, прочитанных worker'ом (`AssetManager::LoadModel(path,
-  bytes)`: на main только разбор и буферы), и **последними**: их внешние текстуры -
-  отдельные записи манифеста, к установке модели они уже в кэше (тот же объект).
+- **Модели** - прочитаны, распакованы и разобраны worker'ом (`IO::ReadModelData`;
+  `AssetManager::LoadModel(path, data)`: на main только буферы и материалы), и
+  **последними**: их внешние текстуры - отдельные записи манифеста, к установке
+  модели они уже в кэше (тот же объект).
 - Большие ассеты (текстура 4096x4096 с мипами - 87 МБ в `.fpck`) - выигрыш в разы:
   распаковка параллельно на всех ядрах. Showcase: 2.75 с синхронно -> 1.4 с фоном
   под анимированным экраном загрузки.
 
 Архитектура:
 - ThreadPool из N workers (hw_concurrency - 1 по умолчанию).
-- Worker для каждой entry: `VFS.ReadAsset` (включая LZ4 decompress) + для
-  Texture entries `IO::ReadTextureOrImage` (запечённая - без копии уровней, картинка -
-  stb_image) и `Texture::PrepareData` (распаковка того, что устройство не читает).
+- Worker для каждой entry: `VFS.ReadAsset` (включая LZ4 decompress) + разбор в данные
+  ассета: текстура - `IO::ReadTextureOrImage` (запечённая - без копии уровней, картинка -
+  stb_image) и `Texture::PrepareData` (распаковка того, что устройство не читает);
+  модель - `ReadModelData`, шрифт - `ReadFontData`, атлас / спрайт -
+  `ReadSpriteAtlasData` / `ReadSpriteData`, шейдер - `ReadShaderData`, звук -
+  `ReadAudioClipOrSource` + `AudioClip::Create`.
   Результат → main-thread queue под mutex.
-- `Tick()` на main thread: drain queue, `Texture::Create` (только заливка) или
-  `Font/Audio/Shader::FromMemory`, install в AssetManager-кэш через `Cache*` методы.
+- `Tick()` на main thread: drain queue, создание из данных (`Texture::Create` - только
+  заливка, `Font::Create`, `LoadModel(path, data)`, `LoadSpriteAtlas(path, data)`,
+  `Shader::Create`), install в AssetManager-кэш через `Cache*` методы.
 - Разбор и распаковка - без глобального состояния stb (DecodePng thread-safe). FpckReader::ReadEntry - const. `FresMount::EnsureFpckOpen`
   защищён mutex'ом для cold-load конкуренции.
 
@@ -2302,6 +2309,32 @@ const AtlasSprite* spr = atlas->GetSprite("circle");     // O(1) внутри о
 auto tex = atlas->AtlasTexture();
 ```
 
+**Данные атласа и спрайта** - как у остальных ассетов: `SpriteAtlas` о файлах не знает.
+```cpp
+IO::SpriteAtlasData data;   // texturePath (stem "<name>_atlas") + sprites (IO::SpriteRect:
+                            // name, uvRect top-down, width/height в пикселях, pivot)
+IO::ReadSpriteAtlasData(bytes.data(), bytes.size(), data, &error);
+std::vector<uint8_t> file = IO::WriteSpriteAtlasData(data);              // Fire2DAtlasc пишет так
+auto atlas = Graphics::SpriteAtlas::Create(data, Assets::LoadTexture("fres://" + data.texturePath));
+
+IO::SpriteData sprite;      // отдельный спрайт: name, texturePath ("<name>_image"), width/height, pivot
+IO::ReadSpriteData(bytes.data(), bytes.size(), sprite, &error);          // WriteSpriteData - Fire2DSpritec
+Assets::Current()->LoadSprite(path, sprite);                             // текстура + реестр
+```
+- Файлы (`IO/Sprite/`): `SpriteRect.h`, `SpriteAtlasData.h`, `SpriteData.h`,
+  `SpriteAtlasSerialization.h` / `SpriteSerialization.h` (чтение/запись - единственные места,
+  знающие `.fsa` / `.fspr`; только заголовки), `Layout/` (`FsaHeader`, `FsaSpriteEntry`,
+  `FsprHeader` - байты файлов).
+- Чтение проверяет магию, версию, таблицу и что каждая строка лежит в пуле; `IsValid` -
+  путь текстуры, имена есть и не повторяются (Fire2DAtlasc ловит дубли и раньше).
+- `AssetManager::LoadSpriteAtlas(path, data)` / `LoadSprite(path, data)` - из уже
+  прочитанных данных (async preload разбирает их на рабочем потоке).
+- **HARD BREAK (2026-11)**: `SpriteAtlas::FromMemory` удалён -> `IO::ReadSpriteAtlasData` +
+  `SpriteAtlas::Create(data, texture)` (по пути - `Assets::LoadSpriteAtlas`, текстуру грузит
+  он); `IO/SpriteAtlas/{Fsa, FsaHeader, FsaSpriteEntry}.h` и `IO/Sprite/{Fspr, FsprHeader}.h` ->
+  `IO/Sprite/` (`SpriteAtlasSerialization.h` / `SpriteSerialization.h` с `kFsaBinaryMagic` /
+  `kFsprBinaryMagic`, раскладка - `Layout/`). Запечённые атласы и спрайты байт в байт прежние.
+
 `AtlasSprite` = info-only struct: `shared_ptr<Texture> + Rect uvRect +
 Vec2 pixelSize + Vec2 pivot`. Не путать с `Graphics::Sprite` (render-instance
 с position/rotation/color).
@@ -2394,7 +2427,8 @@ sr->SetSprite(*spr);                                   // texture + uvRect + ori
 // регистрирует под именем "Hero" в global registry.
 ```
 
-`.fspr` (56 B header + string pool): `Fire2D/IO/Sprite/{Fspr.h, FsprHeader.h}`.
+`.fspr` (56 B header + string pool): `Fire2D/IO/Sprite/Layout/FsprHeader.h`, читает и пишет
+`IO/Sprite/SpriteSerialization.h` (`IO::SpriteData`, см. "Данные атласа и спрайта").
 Manifest type: `ManifestAssetType::Sprite = 7`.
 
 ### Fire2DSpritec CLI
@@ -2452,12 +2486,29 @@ fire2d_add_sounds(TARGET DemoX SOURCE_DIR assets/Sfx CODEC qoa MONO)   # опц�
 # Опции: CODEC LOAD SAMPLE_RATE NORMALIZE TRIM_DB LOOP_START LOOP_END + флаги MONO TRIM NO_LOOP
 ```
 
-Формат: `FsndHeader` (64 B, magic `F2SN`) + payload кодека в родном виде (PCM16
-LE / полный `.qoa` / полный `.ogg`). `Fire2D/IO/Sound/{Fsnd.h, FsndHeader.h,
-SoundCodec.h, SoundLoadType.h, SoundFlags.h}`, `IO::ParseFsnd` валидирует.
-Кодеки - vendored `Fire2DSoundCodec` (QOA + stb_vorbis; общий для движка и тула).
-Исходник без запекания (`Assets::LoadAudioClip("assets/x.wav")` с диска) тоже
-грузится - dev-итерация, всегда DecompressOnLoad, без петли.
+**Данные звука (`IO::AudioClipData`) - как в Unity, `AudioClip` о файлах не знает:**
+```cpp
+IO::AudioClipData data;   // кодек, loadType, каналы, частота, frameCount, петля, поток кодека
+IO::ReadAudioClipData(std::move(fileBytes), data, &error);   // запечённый: поток без копии
+IO::ReadAudioClipOrSource(std::move(bytes), data, &error);   // + исходник wav/ogg/mp3/flac (dev)
+std::vector<uint8_t> file = IO::WriteAudioClipData(data);    // Fire2DSoundc / CookSound - в файл
+auto clip = AudioClip::Create(std::move(data), Audio::Current()->SampleRate());
+```
+- `AudioClip::Create`: DecompressOnLoad - распаковка в PCM16 (частота - target);
+  сжатые клипы забирают данные целиком (`clip->CompressedData()`, голоса декодируют сами).
+- Файлы (`IO/Sound/`): `AudioClipData.h`, `AudioClipSerialization.h` (чтение/запись -
+  единственное место, знающее `.fsnd`; только заголовки), `SoundCodec.h`,
+  `SoundLoadType.h`, `SoundCook.h`, `Layout/` (`FsndHeader`, `SoundFlags` - байты файла).
+- Раскладка: `FsndHeader` (64 B, magic `F2SN`) + поток кодека в родном виде (PCM16 LE /
+  полный `.qoa` / полный `.ogg`); чтение проверяет каналы, частоту, длину, поток, петлю.
+- Кодеки - vendored `Fire2DSoundCodec` (QOA + stb_vorbis; общий для движка и тула).
+- Исходник без запекания (`Assets::LoadAudioClip("assets/x.wav")` с диска) тоже грузится -
+  dev-итерация через `CookSound` (PCM16, DecompressOnLoad; петля - из WAV `smpl` / Ogg-тегов).
+- **HARD BREAK (2026-11)**: `AudioClip::FromFile / FromMemory / FromBytes`, `EncodedBlob()`,
+  `IO::FsndView / ParseFsnd` (`IO/Sound/Fsnd.h`) удалены -> `IO::ReadAudioClipOrSource` +
+  `AudioClip::Create` (по пути - `Assets::LoadAudioClip`), `CompressedData()`;
+  `SoundCookResult::fsnd / header` -> `data` (`IO::WriteAudioClipData(r.data)` - байты файла).
+  `FromPCM` / `MakeSineBeep` остались. Запечённые звуки байт в байт прежние.
 
 ```
 Fire2DSoundc --input <file> --output <out.fsnd>
@@ -2477,7 +2528,7 @@ IO::SoundCookOptions o;                    // поля = ключи .meta / фл
 o.load = IO::SoundLoadType::Streaming;
 o.loopStartSec = 12.48;                    // интро, дальше петля до конца
 IO::SoundCookResult r = IO::CookSound(bytes.data(), bytes.size(), o);
-if (r.ok) clip = AudioClip::FromMemory(r.fsnd.data(), r.fsnd.size());   // r.header - частота/петля
+if (r.ok) clip = AudioClip::Create(r.data);           // r.data - частота/петля/кодек; WriteAudioClipData - файл
 else      FIRE2D_WARN(r.error);
 // Имена для текстовых настроек: SoundCodecName / SoundLoadTypeName, ParseSoundCodec / ParseSoundLoadType
 ```
@@ -3128,16 +3179,18 @@ fire2d_add_shader(TARGET MyDemo SHADER MyShader.shader)
 ```
 
 ```cpp
-// EMBED-путь - один хелпер на blob (Shader::FromMemory = ParseShaderBinary+FromBinary):
+// EMBED-путь: встроенный .fgs-массив -> данные шейдера -> шейдер.
+#include <Fire2D/IO/Shader/ShaderSerialization.h>
 namespace Fire2D::Shading {
     extern const std::uint8_t kShader_MyShader[];
     extern const std::size_t  kShader_MyShader_Size;
 }
-auto shader = Graphics::Shader::FromMemory(
-    Shading::kShader_MyShader, Shading::kShader_MyShader_Size);  // layout из reflection
+IO::ShaderData data;
+auto shader = IO::ReadShaderData(Shading::kShader_MyShader, Shading::kShader_MyShader_Size, data)
+                  ? Graphics::Shader::Create(data) : nullptr;    // layout из reflection
 
 // Или с диска / через кэш (MODE EXTERNAL → MyShader.fgs):
-auto shader2 = Assets::LoadShader("fres://MyShader");  // либо Shader::FromFile
+auto shader2 = Assets::LoadShader("fres://MyShader");
 
 auto mat = std::make_shared<Graphics::Material>(shader);
 mat->SetColor  ("_Tint",    Color::White());   // property из properties{}-блока
@@ -3145,6 +3198,45 @@ mat->SetTexture("_MainTex", texture, 0);
 // Built-ins (u_ViewProj, u_Time, ...) движок ставит сам через EngineConstants UBO.
 mat->Apply();  // биндит pipeline + MaterialConstants UBO
 ```
+
+**Данные шейдера (`IO::ShaderData`)** - как у остальных ассетов: `Graphics::Shader` о файлах
+не знает. Fire2DShaderc компилирует `.shader` в данные (`BuildShaderData`) и пишет их общей
+записью; движок читает той же парой.
+```cpp
+IO::ShaderData data;   // name, properties (IO::ShaderProperty), subShaders (теги в порядке файла,
+                       // pass'ы: state, materialFields, samplers, vertexLayout, keywords, variants
+                       // с blob'ами под цели ShaderBinaryTarget), fallback, sourcePath + hotReloadDeps
+IO::ReadShaderData(bytes.data(), bytes.size(), data, &error);
+std::vector<uint8_t> file = IO::WriteShaderData(data);
+auto shader = Graphics::Shader::Create(data, overrideLayout);   // + ReloadPipelines(data)
+// Трассировка: IO::RayTracingShaderData + Read/WriteRayTracingShaderData, RayTracingShader::Create(data)
+```
+- `ShaderRenderState` (pass.state) - фиксированные стадии как записаны автором: не заданные
+  `zwrite` / `ztest` пустые (`std::optional`), `ToRenderState()` даёт `RHI::RenderState` с
+  умолчаниями устройства.
+- Файлы (`IO/Shader/`): `ShaderData.h`, `SubShader.h`, `ShaderPass.h`, `ShaderRenderState.h`,
+  `ShaderProperty.h`, `ShaderTextureOptions.h`, `ShaderUboField.h`, `ShaderSamplerBinding.h`,
+  `ShaderVariant.h`, `ShaderProgramBlobs.h`, `ShaderBinaryTarget.h`, `ShaderSerialization.h`
+  (+ `src/IO/Shader/ShaderSerialization.cpp` - собирается и в движок, и в Fire2DShaderc),
+  `Layout/` (коды стадий и форматов вершин в файле); трассировка - `RayTracingShaderData.h`,
+  `RayTracingBinding.h`, `RayTracingConstant.h`, `RayTracingHitGroup.h`,
+  `RayTracingShaderSerialization.h`.
+- Чтение строгое: неизвестный код стадии / формата / типа свойства, обрезанный файл, другая
+  версия - ошибка с причиной (раньше неизвестный код молча становился значением по умолчанию).
+- **HARD BREAK (2026-11)**: `Shader::FromBinary / FromFile / FromMemory`, `Shading::ParseShaderBinary`
+  / `LoadShaderBinaryFile`, `RayTracingShader::FromMemory / FromFile`, `Shading::SerializeRayTracingShader`
+  / `ParseRayTracingShader` удалены -> `IO::ReadShaderData` + `Shader::Create(data)`,
+  `IO::ReadRayTracingShaderData` + `RayTracingShader::Create(data)` (по пути - `Assets::LoadShader` /
+  `LoadRayTracingShader`). Типы `Shading::ShaderAsset` / `ShaderPass` / `ShaderProperty` / `UboField` /
+  `SamplerBinding` / `CompiledBlobs` / `RayTracingShaderAsset` -> `IO::ShaderData` / `ShaderPass` /
+  `ShaderProperty` / `ShaderUboField` / `ShaderSamplerBinding` / `ShaderProgramBlobs` /
+  `RayTracingShaderData`; `Shading::SerializedPropertyType` / `SerializedUboFieldType` /
+  `SerializedTextureFilter/Wrap` / `TextureLoadOptions` -> `IO::ShaderProperty::Type` /
+  `ShaderUboField::Type` / `ShaderTextureOptions::Filter/Wrap`; `RayTracingBindingKind` /
+  `RayTracingConstantBaseType` -> `IO::RayTracingBinding::Kind` / `RayTracingConstant::BaseType`;
+  `Shading/ShaderBinary.h` (`kShaderBinaryVersion`, `ShaderBinaryTarget`) -> `IO/Shader/`. В
+  `Shading::` остались только встроенные массивы `kShader_*` / `kRayTracingShader_*`. Запечённые
+  шейдеры байт в байт прежние, `.fgs` v13 и `.frt` v1 не менялись.
 
 **Built-in шейдеры движка** - готовые гетеры (кэшированы, нужен активный device),
 не надо вручную таскать `kShader_*`:
@@ -3487,7 +3579,8 @@ Fire2DMeshc --input <model.gltf|glb|fbx|obj> --output <out.fmesh>
             [--depfile <path>] [--verbose]                         # verbose: меши, кости, шейпкеи
 ```
 
-Формат v2 (`Fire2D/IO/Mesh/{Fmesh.h, FmeshHeader.h}`, header-only, общий с тулом):
+Формат v2 (раскладка - `Fire2D/IO/Mesh/Layout/FmeshHeader.h`, читает и пишет только
+`IO/Mesh/ModelSerialization.h`, header-only, общий с тулом):
 `FmeshHeader` (128 B, magic `F2MS`) + `FmeshVertex[]` (= `VertexLit`, 48 B) +
 индексы u16/u32 + `FmeshSubMesh[]` + `FmeshMaterial[]` (60 B: имя, baseColor,
 emission, smoothness, metallic, specular, alphaCutoff, alphaMode, doubleSided,
@@ -3496,21 +3589,55 @@ emission, smoothness, metallic, specular, alphaCutoff, alphaMode, doubleSided,
 покоя, inverseBind по столбцам), `FmeshSkin[vertexCount]` (24 B: 4 кости + веса),
 `FmeshBlendShape[]` + `FmeshBlendShapeDelta[]` (28 B: вершина, смещения позиции
 и нормали) и второй UV (`FmeshFlags::HasUv1`, float2 на вершину).
-`IO::ParseFmesh` валидирует ВСЁ (секции, индексы < vertexCount, сабмеши, ссылки,
+`IO::ReadModelData` валидирует ВСЁ (секции, индексы < vertexCount, сабмеши, ссылки,
 родитель кости раньше неё, кости весов и вершины шейпкеев в диапазоне).
 **HARD BREAK (2026-11)**: v1 → v2 (заголовок 96 → 128 B) - `.fmesh` перекукиваются
 (в дереве - сами при сборке), старые бандлы - перепаковать.
 Структуры формата - на голых `float[]`, не `Color`/`Vec3`: раскладка файла
 заморожена независимо от рантайм-типов (как у остальных форматов IO).
 
+### Данные модели (`IO::ModelData`) - как в Unity, рантайм о файлах не знает
+
+`Graphics::Mesh` / `Graphics::Model` создаются из **данных** (CPU, любой поток);
+раскладку `.fmesh` знает только сериализация - импортёр пишет, движок читает.
+```cpp
+IO::ModelData data;                                     // всё, что хранит модельный ассет
+IO::ReadModelData(bytes.data(), bytes.size(), data, &error);
+std::vector<uint8_t> file = IO::WriteModelData(data);   // импортёр (Fire2DMeshc) пишет так же
+
+// data.mesh (IO::MeshData, Unity Mesh.MeshData): vertices (VertexLit: UV сверху вниз,
+// цвет author), indices (u32), subMeshes, bounds, uv2, bindposes, boneWeights,
+// blendShapes + blendShapeDeltas; RecalculateBounds(), IsValid(&error).
+// data.materials (IO::ModelMaterial - описание из файла, baseColorTexture - индекс),
+// data.subMeshMaterials, data.textures (IO::ModelTexture: вшитые байты или путь), data.bones.
+auto mesh  = Graphics::Mesh::Create(data.mesh, "Ship");          // UV под бэкенд, цвет в render-space
+auto model = Graphics::Model::Create(data, mesh, resolveTexture); // скелет, текстуры, SimpleLit
+
+// Процедурный меш - тот же путь (UV сверху вниз, без ручного переворота под GL):
+IO::MeshData m; m.vertices = { ... }; m.indices = { 0, 1, 2 }; m.RecalculateBounds();
+auto tri = Graphics::Mesh::Create(m);
+```
+- Файлы (`IO/Mesh/`): `MeshData.h`, `ModelData.h`, `ModelMaterial.h`, `ModelTexture.h`,
+  `ModelSerialization.h` (чтение/запись, проверка), `Layout/FmeshHeader.h` (байты файла).
+- Запись пишет AABB вершин и индексы u16 до 65536 вершин; файлы импортёра после перехода
+  на `WriteModelData` - байт в байт прежние (ассеты не перекукиваются).
+- **HARD BREAK (2026-11)**: `Mesh::FromMemory` / `FromFmesh`, `Skeleton::FromFmesh`,
+  `Model::FromFmesh`, `IO::FmeshView` / `ParseFmesh` (`IO/Mesh/Fmesh.h`) удалены ->
+  `IO::ReadModelData` + `Mesh::Create(data.mesh)` / `Model::Create(data, ...)` (по пути -
+  `Assets::LoadMesh / LoadModel`). `Graphics::ImportedMaterial` -> `IO::ModelMaterial`
+  (`baseColorTexture` - индекс): текстура - `model->TextureAt(info.baseColorTexture)`,
+  `Model::CreateLitMaterial(info, texture)`. `AssetManager::LoadModel(path, bytes)` ->
+  `LoadModel(path, IO::ModelData)`. `Graphics::SubMesh` - в своём `Graphics/SubMesh.h`.
+
 ### Рантайм: Mesh / Model / MeshRenderer
 
 ```cpp
 auto mesh  = Assets::LoadMesh ("fres://Models/Ship");   // только геометрия (Graphics::Mesh)
 auto model = Assets::LoadModel("fres://Models/Ship");   // + materials (по сабмешам) + importedMaterials
-model->importedMaterials[0].baseColor;                  // описание из файла (Graphics::ImportedMaterial)
+model->importedMaterials[0].baseColor;                  // описание из файла (IO::ModelMaterial)
 model->importedMaterials[model->subMeshMaterials[i]];   // материал файла сабмеша i
-auto mat = Graphics::Model::CreateLitMaterial(info);    // свой SimpleLit по описанию
+model->TextureAt(info.baseColorTexture);                // его текстура (null - нет)
+auto mat = Graphics::Model::CreateLitMaterial(info, model->TextureAt(info.baseColorTexture));
 
 mesh->SubMeshCount(); mesh->GetSubMesh(i);              // Unity SubMeshDescriptor
 mesh->GetBounds();                                      // Math::Bounds (AABB пространства меша)
@@ -3528,7 +3655,7 @@ mr->Bounds();                     // мировой AABB (Unity Renderer.bounds)
   всех, кто взял её из кэша - для своего цвета скопируй материал.
 - Внешняя текстура модели: `"fres://Models/Ship"` + `"Tex/hull.png"` →
   `fres://Models/Tex/hull`, затем `.../hull.png` (dev с диска).
-- UV `.fmesh` top-down → на бэкенде с `IsYFlipped()` переворот при загрузке
+- UV данных top-down → `Mesh::Create` переворачивает на бэкенде с `IsYFlipped()`
   (как SpriteBatch); цвета вершин - `ColorPipeline::ToRender`.
 - `Math::Bounds` (Unity Bounds): `FromMinMax`, `Encapsulate`, `Contains`,
   `Intersects`, `Transformed(Mat4)` (Arvo).
@@ -5004,14 +5131,39 @@ font "Hud" {
   клеток, `chars` без `grid`, дубль символа (между любыми источниками), `kern`/`glyph`
   для символа вне шрифта, неизвестное имя спрайта - ошибка с номером строки.
 
-#### Формат `.fnt` v3
+#### Данные шрифта (`IO::FontData`) и формат `.fnt` v3
 
-`FontBinaryHeader` (64 B: ascent/descent/lineGap/pixelSize, `type` `kFontType_Sdf/Bitmap`,
-flags `kFontFlag_RGBA | kFontFlag_Pixel`, kerningCount, atlasRefCount, stringPoolSize)
-+ `FontBinaryGlyph[]` (44 B: UV top-down в текстуре своей страницы + `page`)
-+ `FontBinaryKerning[]` (12 B) + `FontBinaryAtlasRef[]` (16 B: размер текстуры + путь
-атласа в пуле) + пул строк + свой атлас (R8 или RGBA8, top-down; 0x0 - нет).
-Старый `.fnt` → ошибка "re-cook the font" (HARD BREAK v2→v3).
+Как у текстур / моделей / звука: `Font` о файлах не знает, создаётся из данных.
+```cpp
+IO::FontData data;   // type, baseSize/ascent/descent/lineGap, pixel, sdfPadding,
+                     // characters (кодовая точка + FontGlyph), kerning, spriteAtlases (страницы 1..N),
+                     // atlasTexture (страница 0: IO::TextureData R8 / RGBA8, один уровень; без уровней - нет)
+IO::ReadFontData(std::move(fileBytes), data, &error);   // пиксели атласа - без копии
+std::vector<uint8_t> file = IO::WriteFontData(data);    // Fire2DFontc пишет так
+auto font = Graphics::Font::Create(data);                // атласы спрайтов - BindAtlas / Assets::LoadFont
+```
+- `IsValid` (чтение и запись проверяют): тип, символы есть и не повторяются, у глифа с
+  пикселями есть страница, SDF - только свой атлас, свой атлас - R8 / RGBA8 в один уровень
+  сверху вниз, у ссылки на атлас спрайтов - путь и размер. Битые данные Fire2DFontc
+  теперь ловит при куке (раньше - рантайм при загрузке).
+- `HasOwnAtlas()`, `IsColored()` (RGBA-атлас или атласы спрайтов). Шрифт можно собрать
+  кодом (глифы из атласа спрайтов - без своих пикселей).
+- Файлы (`IO/Font/`): `FontData.h`, `FontCharacter.h`, `FontKerningPair.h`,
+  `FontAtlasReference.h`, `FontSerialization.h` (чтение/запись - единственное место,
+  знающее `.fnt`; только заголовки), `Layout/` (`FntHeader` / `FntKerning` / `FntAtlasRef`,
+  `FntGlyph`, `FntFlags` - байты файла). `Graphics/Text/FontType.h` - тип шрифта.
+- Раскладка: `FntHeader` (64 B: ascent/descent/lineGap/pixelSize, `type` `kFntType_Sdf/Bitmap`,
+  flags `kFntFlag_RGBA | kFntFlag_Pixel`, kerningCount, atlasRefCount, stringPoolSize)
+  + `FntGlyph[]` (44 B: UV top-down в текстуре своей страницы + `page`)
+  + `FntKerning[]` (12 B) + `FntAtlasRef[]` (16 B: размер текстуры + путь атласа в пуле)
+  + пул строк + свой атлас (R8 или RGBA8, top-down; 0x0 - нет).
+  Старый `.fnt` → ошибка "re-cook the font" (HARD BREAK v2→v3).
+- **HARD BREAK (2026-11)**: `Font::FromFile / FromMemory` удалены -> `IO::ReadFontData` +
+  `Font::Create` (по пути - `Assets::LoadFont`); `Graphics/Text/FontBinary*.h`
+  (`FontBinaryHeader`, `kFontType_*`, `kFontFlag_*`) -> `IO/Font/Layout/Fnt*.h` (`IO::FntHeader`,
+  `kFntType_*`, `kFntFlag_*`); `FontType` - в `Graphics/Text/FontType.h` (через `Font.h` - как
+  раньше). Запечённые шрифты байт в байт прежние. Async preload разбирает шрифт на рабочем
+  потоке (на главном - только текстура атласа).
 
 #### Runtime
 
@@ -5040,7 +5192,7 @@ w->color = Color::Red();                        // Center/Middle вокруг п
   шрифта) и привязывает их (`Font::BindAtlas`); их спрайты сразу в реестре
   (`GetSprite("HudSprites/coin")`). Атласа нет в паке / размер текстуры не тот, под
   который шрифт пёкся - `LoadFont` возвращает nullptr + ошибка в логе. Preload манифеста
-  делает то же. `Font::FromFile` атласы не грузит (`BindAtlas` вручную).
+  делает то же. `Font::Create` атласы не грузит (`BindAtlas` вручную).
 - **Пиксельный шрифт чёткий при любом масштабе экрана** (`pixelSnap`, дефолт true):
   масштаб глифа округляется до ЦЕЛОГО числа пикселей экрана на пиксель шрифта
   (fontSize 8/16/24 у шрифта с baseSize 8 - точно; остальные - к ближайшему чёткому,
@@ -5329,7 +5481,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Math**: Vec2/3/4, Mat3/4, Quat, Transform2D, Rect, **Mathf**, **Vec2 Unity-API**
 - **AssetManager**: weak-ref кэш текстур/AudioClip/SoundFont, Assets:: глобальный доступ
 - **Физика**: Collider/CircleCollider/BoxCollider, PhysicsWorld (uniform-grid broadphase, auto cell size), `OnTrigger*`, `Raycast/RaycastAll`, `Raycast<T>/RaycastAll<T>`, `OverlapCircle/Box`, `RaycastHit::As<T>()`, `RaycastWhere` (с предикатом)
-- **Audio**: AudioEngine на miniaudio, AudioClip (Unity-style: PCM16/моно, петля, load types DecompressOnLoad/CompressedInMemory/Streaming; .fsnd или WAV/OGG/MP3/FLAC/procedural), OneShotVoice (transport loop/pause/seek, pitch, фейды, декодер сжатого клипа на голос, sinc-ресемплинг), AudioPlayParams (разброс pitch/громкости, задержка/PlayScheduled по DspTime, старт со смещения, фейд-ин, лимит экземпляров со вытеснением, кулдаун), pitch шины (slow-mo), SoundFont на TinySoundFont (live NoteOn/NoteOff, SF3), MidiTrack на TinyMidiLoader, AudioBus (шины). **Запечённый звук `.fsnd`** (Fire2DSoundc: PCM16/QOA/Vorbis-как-есть, mono/trim/resample/normalize, петля из WAV smpl / Ogg LOOPSTART; fire2d_add_assets + `.meta`; кук в памяти `IO::CookSound` - для редакторов). **Spatial audio** (docs/AudioSpatial.md): AudioListener + AudioSource-компонент (Unity-parity) + 2D/3D-спатиализация (equal-power пан + затухание + mono-downmix + gain-ramp, ISpatializer-seam под HRTF) + PlayClipAtPoint/StopAll + AudioHandle (управление конкретным one-shot'ом - выше Unity)
+- **Audio**: AudioEngine на miniaudio, AudioClip (Unity-style: PCM16/моно, петля, load types DecompressOnLoad/CompressedInMemory/Streaming; создаётся из `IO::AudioClipData` - .fsnd или WAV/OGG/MP3/FLAC, либо procedural), OneShotVoice (transport loop/pause/seek, pitch, фейды, декодер сжатого клипа на голос, sinc-ресемплинг), AudioPlayParams (разброс pitch/громкости, задержка/PlayScheduled по DspTime, старт со смещения, фейд-ин, лимит экземпляров со вытеснением, кулдаун), pitch шины (slow-mo), SoundFont на TinySoundFont (live NoteOn/NoteOff, SF3), MidiTrack на TinyMidiLoader, AudioBus (шины). **Запечённый звук `.fsnd`** (Fire2DSoundc: PCM16/QOA/Vorbis-как-есть, mono/trim/resample/normalize, петля из WAV smpl / Ogg LOOPSTART; fire2d_add_assets + `.meta`; кук в памяти `IO::CookSound` - для редакторов). **Spatial audio** (docs/AudioSpatial.md): AudioListener + AudioSource-компонент (Unity-parity) + 2D/3D-спатиализация (equal-power пан + затухание + mono-downmix + gain-ramp, ISpatializer-seam под HRTF) + PlayClipAtPoint/StopAll + AudioHandle (управление конкретным one-shot'ом - выше Unity)
 - **Tilemap**: chunked sparse хранение + batched рендер + Tileset с TileBehavior (per-tile логика через наследование), `Tilemap::MoveAABB`/`MoveCapsule` - kinematic movement с axis-by-axis resolve, internal-edge filtering и edge-touch epsilon. **TilemapCollider** - представление тайлов в PhysicsWorld через ICompositeCollider (per-tile contact manifolds). **TileShape slopes** (45° + 22.5° пары) - контакт-генерация с наклонными нормалями, surface-aware edge filtering (стык склон|плато без фантомов), floor snap для спуска (`KinematicBody2D::floorSnapLength`). **Floor normal + maxFloorAngle**: `GetFloorNormal()/GetFloorAngle()` (настоящая нормаль опоры), `maxFloorAngle` (Godot floor_max_angle - круче лимита тело сползает). **Grid-DDA Raycast**: `Tilemap::RaycastGrid` (Amanatides-Woo, box + slope-клинья) - тайлы видны Physics::Raycast/RaycastAll через ICompositeCollider::RaycastNearest. **Ceiling/steep тайлы**: своды пещер (solid выше кромки, скольжение головой, верх свода - пол) + 63.4° slide-зоны (solid-интервалы граней через TileShape_EdgeSolidInterval - все фильтры швов category-aware). **Rigidbody2D vs tilemap**: Step narrowphase собирает пары динамических тел с composite (Circle через capsule-путь, Box/Polygon через `CollectConvexContacts` - per-tile SAT manifold с фильтром швов) - мячи катятся по склонам, ящики лежат/скользят, OnCollision* фаерятся. **One-way (jump-through) платформы**: `TileDef::oneWay` - solid только сверху (приземление/стояние авто по `oneWayRefBottom`, проход снизу/с боков, прозрачны для рейкастов); drop-through через `KinematicBody2D::DropThroughOneWay()` (таймер) + ручной `ignoreOneWay`
 - **CapsuleCollider + SweepCapsule**: vertical pill для platformer-персонажей - corner-climb, стабильное стояние на краю уступа (floor-вертикализация), sub-stepping против tunneling'а, jam-detection, ground probe (Unity isGrounded parity). KinematicBody2D авто-dispatch'ит shape → SweepCapsule/SweepAABB, единый PhysicsWorld путь (tilemap поле удалено)
 - **Lifecycle hooks**: OnInit (Awake) / OnStart / OnFixedUpdate / OnUpdate / OnLateUpdate (Unity-parity) / OnDestroy / OnTrigger*. Рендер - **только** через Renderer-subclass и AddComponent (legacy `OnRender`/`OnPreRender` УДАЛЕНЫ из GameObject).
@@ -5344,7 +5496,7 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **UI EventSystem + Button (Unity-style)**: `IPointerHandler` интерфейс (Enter/Exit/Down/Up/Click), `EventSystem` GameObject опрашивает мышь и диспатчит через `Canvas::HitTest` + `Canvas::ScreenToCanvas` (инверсия CanvasScaler). `Selectable` базовый Component с state-machine (Normal/Selected/Hover/Pressed/Disabled) и автоматическим color-tint на targetGraphic. `Button : Selectable` + `std::function<void()> onClick`. EventSystem держит exclusive **Selected** state - последний кликнутый Selectable. `Scene::FindObjectsOfType<T>()` и `GetRootGameObjects()`. `Component::OnUpdate/OnLateUpdate` lifecycle hooks
 - **UI Toggle/Slider/Scrollbar**: `Toggle` (checkbox + checkmark Graphic + onValueChanged), `Slider` (min/max/value + handle + drag через Component::OnUpdate, horizontal/vertical), `Scrollbar` (value/size 0..1 + auto-sized handle thumb, drag-grab-offset). Все базируются на Selectable
 - **UI Layout Groups + ContentSizeFitter**: `HorizontalLayoutGroup`/`VerticalLayoutGroup`/`GridLayoutGroup` (GameObject'ы, раскладывают детей в OnLateUpdate, hash-based dirty tracking). `ILayoutElement` интерфейс (PreferredSize). `ContentSizeFitter` Component сам подсасывает к lifecycle через Component::OnLateUpdate, читает ILayoutElement, пишет в RectTransform.sizeDelta. **LayoutGroup НИЧЕГО НЕ ЗНАЕТ про ContentSizeFitter** - чистая инверсия зависимости
-- **3D-модели + освещение (этап 1 3D)**: тул Fire2DMeshc (glTF/GLB через cgltf, FBX + OBJ через ufbx → `.fmesh`: запечённая иерархия, оси/единицы → Y-up/метры, сабмеши по материалам, нормали, UV top-down, текстуры вшитые/ссылкой, depfile) + `fire2d_add_mesh(es)`/`fire2d_add_assets`; `VertexLit`, `Mesh` сабмеши + `Math::Bounds`, `Assets::LoadMesh/LoadModel` (`Graphics::Model` + `ImportedMaterial`), `MeshRenderer.materials` (sharedMaterials) + `SetModel`/`Bounds`; `Light` (Directional/Point/Spot, 1/d^2 + range, конус) + `Scene::renderSettings` (ambient Trilight/Flat) → UBO `LightConstants` (b3); built-in `SimpleLit` (metallic/smoothness/specular, нормированный Blinn-Phong, ALPHA_TEST, авто-`INSTANCING_ON` в DrawMeshInstanced); инжект GetLight/SampleAmbient/Lighting*/ObjectToWorldNormal/GetWorldSpaceViewDir; `u_CameraPos` стал float3 (layout тот же); `Primitives::LitCube/LitSphere/LitPlane`; manifest `model`. Демо `demos/ModelDemo`
+- **3D-модели + освещение (этап 1 3D)**: тул Fire2DMeshc (glTF/GLB через cgltf, FBX + OBJ через ufbx → `.fmesh`: запечённая иерархия, оси/единицы → Y-up/метры, сабмеши по материалам, нормали, UV top-down, текстуры вшитые/ссылкой, depfile) + `fire2d_add_mesh(es)`/`fire2d_add_assets`; `VertexLit`, `Mesh` сабмеши + `Math::Bounds`, `Assets::LoadMesh/LoadModel` (`Graphics::Model` + `IO::ModelMaterial`; данные - `IO::ModelData`), `MeshRenderer.materials` (sharedMaterials) + `SetModel`/`Bounds`; `Light` (Directional/Point/Spot, 1/d^2 + range, конус) + `Scene::renderSettings` (ambient Trilight/Flat) → UBO `LightConstants` (b3); built-in `SimpleLit` (metallic/smoothness/specular, нормированный Blinn-Phong, ALPHA_TEST, авто-`INSTANCING_ON` в DrawMeshInstanced); инжект GetLight/SampleAmbient/Lighting*/ObjectToWorldNormal/GetWorldSpaceViewDir; `u_CameraPos` стал float3 (layout тот же); `Primitives::LitCube/LitSphere/LitPlane`; manifest `model`. Демо `demos/ModelDemo`
 - **Сжатие - свой LZ4** (`IO::Compression::Lz4`, без сторонних библиотек): блоки и стандартные кадры `.lz4`, уровни Fast/High/Max, распаковка ~3.7 ГБ/с строго в границах буферов, `IO::XxHash32`; `Fire2DCompression` линкуют движок (PUBLIC, для игр), Fire2DPackc и программы без движка; вшитая lz4 удалена
 - **Язык и тема ОС + Localization**: `Platform::GetSystemLanguage/GetSystemLocale/GetSystemTheme` (Windows - язык отображения + AppsUseLightTheme; Linux - язык из окружения; web/Android/macOS - Unsupported), `Localization::Language` (все ISO 639-1 + Filipino + ChineseSimplified/Traditional, PortugueseBrazil, SpanishLatinAmerica; коды, английские имена и самоназвания по CLDR, BaseLanguage), `Locale::Parse` (BCP 47 + POSIX)
 - **Скинированные модели**: `.fmesh` v2 (скелет, веса, шейпкеи, второй UV), Fire2DMeshc из FBX (кости арматуры, сверка позы привязки, фильтры `include`/`exclude`/`exclude_shape`, UDIM `uv_discard`, перенос весов одежды `weights_from`), `SkinnedMeshRenderer` (Unity: bones-объекты, `SetBlendShapeWeight` 0..100, CPU LBS раз за кадр, меш позы для трассировки), `Graphics::Skeleton` / `BoneWeight` / `BlendShape`, `Mesh::SetIndices` / CPU-копии, `Time::FrameCount`; сабмеши по очереди материала

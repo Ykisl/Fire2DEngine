@@ -1,55 +1,26 @@
-// Mesh: данные скиннинга и шейпкеев (.fmesh v2), CPU-копии, замена индексов.
+// Mesh: данные скиннинга и шейпкеев, CPU-копии, замена индексов.
 
 #include "Fire2D/Graphics/Mesh.h"
 
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
-#include "Fire2D/IO/Mesh/Fmesh.h"
+#include "Fire2D/IO/Mesh/MeshData.h"
 
 #include <cstring>
 
 namespace Fire2D::Graphics {
 
-void Mesh::LoadSkinData(const IO::FmeshView& view, std::span<const VertexLit> restVertices) {
-    const IO::FmeshHeader& h = view.header;
-    if (h.boneCount == 0 && h.blendShapeCount == 0 && !view.HasUv1()) return;
-
-    m_RestVertices.assign(restVertices.begin(), restVertices.end());
-    m_Indices.resize(h.indexCount);
-    for (uint32_t i = 0; i < h.indexCount; ++i) m_Indices[i] = view.Index(i);
-
-    m_Bindposes.resize(h.boneCount);
-    for (uint32_t b = 0; b < h.boneCount; ++b)
-        std::memcpy(m_Bindposes[b].m, view.Bone(b).inverseBind, sizeof m_Bindposes[b].m);
-    if (h.boneCount > 0) {
-        m_BoneWeights.resize(h.vertexCount);
-        for (uint32_t v = 0; v < h.vertexCount; ++v) {
-            const IO::FmeshSkin s = view.Skin(v);
-            std::memcpy(m_BoneWeights[v].boneIndex, s.bones,   sizeof s.bones);
-            std::memcpy(m_BoneWeights[v].weight,    s.weights, sizeof s.weights);
-        }
-    }
-
-    m_BlendShapes.resize(h.blendShapeCount);
-    for (uint32_t i = 0; i < h.blendShapeCount; ++i) {
-        const IO::FmeshBlendShape s = view.BlendShape(i);
-        m_BlendShapes[i] = { std::string(view.String(s.nameOffset, s.nameLength)), s.deltaStart, s.deltaCount };
-    }
-    m_BlendShapeDeltas.resize(h.blendShapeDeltaCount);
-    for (uint32_t i = 0; i < h.blendShapeDeltaCount; ++i) {
-        const IO::FmeshBlendShapeDelta d = view.BlendShapeDelta(i);
-        m_BlendShapeDeltas[i] = { d.vertex, { d.position[0], d.position[1], d.position[2] },
-                                            { d.normal[0],   d.normal[1],   d.normal[2] } };
-    }
-
-    if (view.HasUv1()) {
-        m_UV2.resize(h.vertexCount);
-        for (uint32_t v = 0; v < h.vertexCount; ++v) {
-            float uv[2];
-            view.Uv1(v, uv);
-            m_UV2[v] = { uv[0], uv[1] };
-        }
-    }
+void Mesh::KeepSkinData(const IO::MeshData& data, std::vector<VertexLit> restVertices) {
+    // CPU-копии - только мешу со скином, шейпкеями или вторым UV (их читают
+    // скиннинг, трассировка и игра); простой меш живёт только на GPU.
+    if (data.boneWeights.empty() && data.blendShapes.empty() && data.uv2.empty()) return;
+    m_RestVertices     = std::move(restVertices);
+    m_Indices          = data.indices;
+    m_Bindposes        = data.bindposes;
+    m_BoneWeights      = data.boneWeights;
+    m_BlendShapes      = data.blendShapes;
+    m_BlendShapeDeltas = data.blendShapeDeltas;
+    m_UV2              = data.uv2;
 }
 
 std::string_view Mesh::GetBlendShapeName(uint32_t index) const {
