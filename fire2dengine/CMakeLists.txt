@@ -40,7 +40,11 @@ set(FIRE2D_SOURCES
     src/Graphics/ShadowMap.cpp
     src/Graphics/HDRColor.cpp
     src/Graphics/PostProcess/BloomRenderer.cpp
-    src/Graphics/PostProcess/VolumetricFog.cpp
+    src/Graphics/AmbientOcclusionRenderer.cpp
+    src/Graphics/PostProcess/VolumetricFogRenderer.cpp
+    src/Graphics/Volume/VolumeComponent.cpp
+    src/Graphics/Volume/VolumeProfile.cpp
+    src/Graphics/Volume/VolumeStack.cpp
     src/Core/FrameProfiler.cpp
     src/Graphics/LensFlareData.cpp
     src/Graphics/LensFlareRenderer.cpp
@@ -54,6 +58,7 @@ set(FIRE2D_SOURCES
     src/Debug/Debug.cpp
     src/Render/RenderPipeline.cpp
     src/Render/ShadowPass.cpp
+    src/Render/DepthNormalsPass.cpp
     src/Render/RenderResolution.cpp
     src/Input/Input.cpp
     src/Input/Gamepad.cpp
@@ -111,13 +116,15 @@ set(FIRE2D_SOURCES
     src/Scene/LineRenderer.cpp
     src/Scene/MeshRenderer.cpp
     src/Scene/SkinnedMeshRenderer.cpp
-    src/Scene/ShadowCasterDraw.cpp
-    src/Scene/ShadowCasterDraw.h
+    src/Scene/BuiltinPassDraw.cpp
+    src/Scene/BuiltinPassDraw.h
     src/Scene/PlanarReflection.cpp
     src/Scene/SpringBone.cpp
     src/Scene/SpringBoneCollider.cpp
     src/Scene/RayTracingInstances.cpp
     src/Scene/Light.cpp
+    src/Scene/Volume.cpp
+    src/Scene/VolumeManager.cpp
     src/Scene/TextRenderer.cpp
     src/Scene/Animator.cpp
     src/Scene/KinematicBody2D.cpp
@@ -216,6 +223,9 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/DepthGrab.h
     include/Fire2D/Graphics/ShadowCascades.h
     include/Fire2D/Graphics/ShadowMap.h
+    include/Fire2D/Graphics/AmbientOcclusion.h
+    include/Fire2D/Graphics/AmbientOcclusionQuality.h
+    include/Fire2D/Graphics/AmbientOcclusionRenderer.h
     include/Fire2D/Graphics/HDRColor.h
     include/Fire2D/Graphics/TonemappingMode.h
     include/Fire2D/Graphics/PostProcess/PostEffect.h
@@ -226,6 +236,16 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/PostProcess/MaterialEffect.h
     include/Fire2D/Graphics/PostProcess/PostProcessContext.h
     include/Fire2D/Graphics/PostProcess/PostProcessStack.h
+    include/Fire2D/Graphics/PostProcess/Bloom.h
+    include/Fire2D/Graphics/PostProcess/ColorAdjustments.h
+    include/Fire2D/Graphics/PostProcess/Tonemapping.h
+    include/Fire2D/Graphics/PostProcess/VolumetricFog.h
+    include/Fire2D/Graphics/PostProcess/VolumetricFogRenderer.h
+    include/Fire2D/Graphics/Volume/VolumeComponent.h
+    include/Fire2D/Graphics/Volume/VolumeInterpolate.h
+    include/Fire2D/Graphics/Volume/VolumeParameter.h
+    include/Fire2D/Graphics/Volume/VolumeProfile.h
+    include/Fire2D/Graphics/Volume/VolumeStack.h
     include/Fire2D/Graphics/PostProcess/PostBlitter.h
     include/Fire2D/Debug/Debug.h
     include/Fire2D/Graphics/Vertex.h
@@ -658,6 +678,9 @@ if(TARGET Fire2DShaderc)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/SimpleLit.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/ShadowCaster.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/ShadowCasterTwoSided.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/DepthNormals.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/DepthNormalsTwoSided.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/AmbientOcclusion.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Bloom.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/VolumetricFog.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/LensFlare.shader)

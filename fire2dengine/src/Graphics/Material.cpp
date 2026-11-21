@@ -1,3 +1,4 @@
+#include "Fire2D/Graphics/AmbientOcclusionRenderer.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Core/AssetManager.h"
 #include "Fire2D/Graphics/EngineConstants.h"
@@ -234,7 +235,10 @@ void Material::ApplyPass(uint32_t passIdx, uint64_t extraKeywordMask) {
             bool own = false;
             for (const auto& b : m_Textures) own = own || b.uniformName == s.name;
             if (own) continue;
-            if (auto tex = GlobalTexture(s.name)) {
+            std::shared_ptr<Texture> tex = GlobalTexture(s.name);
+            // AO кадра нет (выключен, вне экранной камеры) - без затенения.
+            if (!tex && s.name == kAmbientOcclusionTextureName) tex = Texture::White();
+            if (tex) {
                 dev->BindTexture(s.unit, tex->Handle());
                 m_Shader->SetInt(s.name.c_str(), (int)s.unit);
             }

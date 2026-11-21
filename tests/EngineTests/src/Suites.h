@@ -26,6 +26,7 @@ void RunComponentTests();   // несколько компонентов одн�
 void RunSceneGraphTests();  // Transform chain, component, Destroy cascade, lifecycle
 void RunBehaviourTests();   // Behaviour : Component (Unity-parity) - IsEnabled() + lifecycle skip
 void RunGameObjectActiveTests(); // GameObject.SetActive / activeSelf / activeInHierarchy cascade
+void RunDestroyTests();     // отложенный Destroy: поиск (GetComponent/GetChildren/Find*) и тики не видят уничтоженное
 void RunManagerTests();     // Unity-like manager-based dispatch: ComponentList + 4 managers + Register/Unregister/OnEnable/OnDisable
 void RunRendererTests();    // Renderer base: name-hiding pin, sort defaults, RenderQueue, polymorphic collect
 void RunSpriteGeometryTests(); // Sprite real world-space geometry: Quat offset->real Z + perspectiveStrength defaults
@@ -54,6 +55,7 @@ void RunAtlasCookTests();
 void RunFontCookTests();    // Fire2DFontc fixtures: лист (mono/color/monospace), BMFont, TTF pixel/sdf - .fnt v3   // Fire2DAtlasc fixtures: готовый лист (image + rect + grid) как есть и с repack
 void RunReflectionMathTests(); // Mat4::Reflection, косая проекция, зеркальная камера
 void RunAudioAnalysisTests(); // БПФ, окна, GetOutputData / GetSpectrumData микса
+void RunVolumeTests();       // Volume: смешивание параметров, профиль, стек, VolumeManager (priority, вес, формы, слои)
 void RunHdrTests();          // HDRColor, CPU-эталон тонмапперов и цветокоррекции
 void RunShadowCascadeTests(); // каскады карты теней: срезы в сферах, привязка к текселям, атлас
 void RunSpringBoneTests();  // SpringBone: гравитация, immobile, предел угла, коллайдеры, сброс

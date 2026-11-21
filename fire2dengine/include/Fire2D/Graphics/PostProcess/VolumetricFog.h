@@ -1,52 +1,42 @@
 #pragma once
 
-#include "Fire2D/Fire2DExport.h"
-#include "Fire2D/Graphics/PostProcess/BloomRenderer.h"
-#include "Fire2D/Graphics/PostProcess/PostEffect.h"
-#include "Fire2D/Graphics/PostProcess/VolumetricFogSettings.h"
-
-#include <memory>
+#include "Fire2D/Graphics/Color.h"
+#include "Fire2D/Graphics/Volume/VolumeComponent.h"
+#include "Fire2D/Math/Vec3.h"
 
 namespace Fire2D::Graphics {
 
-class Material;
-
-// Объёмный туман (Unity HDRP Volumetric Fog, Frostbite): эффект стека
-// пост-обработки, HDR-кадр до bloom.
+// Объёмный туман - override объёма (Unity HDRP Fog + Volumetric Fog): рисует
+// экранная камера (VolumetricFogRenderer) первым эффектом пост-обработки,
+// HDR-кадр до bloom. enabled false (дефолт) - тумана нет.
 //
-//   auto fog = std::make_shared<Graphics::VolumetricFog>();
-//   fog->settings.density = 0.15f;
-//   app->PostProcess().Add(fog);
-//   camera->depthTextureMode = BaseCamera::DepthTextureMode::Depth;   // нужна глубина
-//
-// Проходы:
-//   1. марш - на resolutionScale разрешения: луч от камеры до глубины сцены
-//      (небо - до maxDistance), выборки чаще у камеры, начало луча сдвинуто
-//      шумом по пикселю; в каждой точке - плотность (слой + клубы + ветер) и
-//      свет: ambient сцены + все источники кадра (GetLight: конусы прожекторов,
-//      огни, тени солнца) с фазой Хеньи-Гринстейна. Интегрирование - как у
-//      Frostbite (рассеяние внутри шага с учётом ослабления). Результат -
-//      RGBA16F: rgb - рассеянный свет, a - пропускание;
-//   2. ореол - места ярче sceneScatterThreshold (неон, окна) цепочкой bloom
-//      (порог, уменьшения, сборка с разбросом sceneScatterSpread): туман светится
-//      вокруг них широко и мягко (sceneScatter), тёмное и среднее не размывается;
-//   3. сборка - повышение разрешения с учётом глубины (16 соседей, вес по
-//      близости глубины - без ореолов на краях предметов): кадр * пропускание
-//      + рассеяние + свечение * (1 - пропускание).
-// Свет - LightConstants главной камеры (до 16 источников), тени - карта теней
-// кадра. Без рисования в float-цели (ColorRenderableFloat) - кадр как есть.
-class FIRE2D_EXPORT VolumetricFog : public PostEffect {
+// Плотность - коэффициент ослабления, 1/м: свет теряет долю 1 - exp(-density *
+// путь). Слой у земли: density на baseHeight и ниже, выше спадает в e раз
+// каждые heightFalloff метров; верх слоя волнистый (heightNoise), внутри -
+// клубы шума, их несёт ветер.
+class VolumetricFog final : public VolumeComponent {
 public:
-    VolumetricFogSettings settings;
+    VolumeParameter<bool>       enabled          { this, false };
+    VolumeParameter<Color>      albedo           { this, Color::White() };   // цвет рассеяния (author sRGB)
+    VolumeParameter<float>      density          { this, 0.12f };            // у земли, 1/м
+    VolumeParameter<float>      globalDensity    { this, 0.004f };           // тонкая дымка на любой высоте, 1/м
+    VolumeParameter<float>      baseHeight       { this, 0.0f };             // уровень земли, м
+    VolumeParameter<float>      heightFalloff    { this, 1.5f };             // толщина слоя, м
+    VolumeParameter<float>      heightNoise      { this, 1.2f };             // волны верха слоя, м
+    VolumeParameter<float>      noiseScale       { this, 0.25f };            // 1/м: обратный размер клубов
+    VolumeParameter<float>      noiseIntensity   { this, 0.85f };            // 0 - ровный слой, 1 - рваные клубы
+    VolumeParameter<Math::Vec3> wind             { this, Math::Vec3{ 0.35f, 0.05f, -0.5f } };   // м/с
+    VolumeParameter<float>      anisotropy       { this, 0.55f };            // Хеньи-Гринстейн g: > 0 - ярче навстречу свету
+    VolumeParameter<float>      lightIntensity   { this, 1.0f };             // множитель света источников в тумане
+    VolumeParameter<float>      ambientIntensity { this, 1.0f };             // рассеяние ambient сцены (renderSettings)
+    VolumeParameter<float>      sceneScatter     { this, 0.35f };            // ореол ярких мест (неон, окна) * (1 - пропускание)
+    VolumeParameter<float>      sceneScatterThreshold { this, 1.0f };        // яркость (linear), с которой место светится в тумане
+    VolumeParameter<float>      sceneScatterSpread    { this, 0.85f };       // 0..1: ширина ореола (как Bloom::scatter)
+    VolumeParameter<float>      maxDistance      { this, 300.0f };           // дальше луч не идёт (небо), м
+    VolumeParameter<int>        steps            { this, 48 };               // выборок на луч
+    VolumeParameter<float>      resolutionScale  { this, 0.5f };             // доля разрешения кадра для марша
 
-    VolumetricFog();
-    ~VolumetricFog() override;
-
-    void Render(PostProcessContext& ctx) override;
-
-private:
-    std::shared_ptr<Material> m_March, m_Composite;
-    BloomRenderer             m_Glow;   // ореол ярких мест: порог + цепочка уменьшений/сборки
+    bool IsActive() const { return enabled.value && (density.value > 0.0f || globalDensity.value > 0.0f); }
 };
 
 } // namespace Fire2D::Graphics

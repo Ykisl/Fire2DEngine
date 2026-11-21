@@ -18,7 +18,7 @@ Rect RectTransform::ParentRect() const {
     if (!gameObject) return { 0.0f, 0.0f, 1920.0f, 1080.0f };
 
     if (auto* parent = gameObject->GetParent()) {
-        if (auto* prt = parent->GetComponent<RectTransform>()) {
+        if (auto* prt = parent->FindComponent<RectTransform>()) {
             return prt->GetRect();
         }
     }
@@ -79,7 +79,7 @@ Math::Vec3 RectTransform::position() const {
 Math::Quat RectTransform::rotation() const {
     if (!gameObject) return localRotation;
     if (auto* parent = gameObject->GetParent()) {
-        if (auto* prt = parent->GetComponent<RectTransform>()) {
+        if (auto* prt = parent->FindComponent<RectTransform>()) {
             // Right-multiply: world.rot = parent.world.rot * local.rot
             return prt->rotation() * localRotation;
         }
@@ -90,7 +90,7 @@ Math::Quat RectTransform::rotation() const {
 Math::Vec3 RectTransform::scale() const {
     if (!gameObject) return Math::Vec3{ localScale.x, localScale.y, 1.0f };
     if (auto* parent = gameObject->GetParent()) {
-        if (auto* prt = parent->GetComponent<RectTransform>()) {
+        if (auto* prt = parent->FindComponent<RectTransform>()) {
             const Math::Vec3 ps = prt->scale();
             return Math::Vec3{ ps.x * localScale.x, ps.y * localScale.y, 1.0f };
         }
@@ -112,7 +112,7 @@ void RectTransform::SetRotation(Math::Quat world) {
     Math::Quat parentRot = Math::Quat::Identity();
     if (gameObject) {
         if (auto* parent = gameObject->GetParent()) {
-            if (auto* prt = parent->GetComponent<RectTransform>()) {
+            if (auto* prt = parent->FindComponent<RectTransform>()) {
                 parentRot = prt->rotation();
             }
         }

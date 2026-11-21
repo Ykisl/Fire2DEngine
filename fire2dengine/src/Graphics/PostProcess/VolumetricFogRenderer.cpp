@@ -1,4 +1,4 @@
-#include "Fire2D/Graphics/PostProcess/VolumetricFog.h"
+#include "Fire2D/Graphics/PostProcess/VolumetricFogRenderer.h"
 
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Core/ProfileScope.h"
@@ -7,6 +7,8 @@
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/PostProcess/PostProcessContext.h"
+#include "Fire2D/Graphics/PostProcess/VolumetricFog.h"
+#include "Fire2D/Graphics/Volume/VolumeStack.h"
 #include "Fire2D/Graphics/RenderTexture.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/RHI/IRenderDevice.h"
@@ -21,23 +23,35 @@ void SetTexel(Material& m, const char* name, uint32_t w, uint32_t h) {
     m.SetVec4(name, { 1.0f / float(w), 1.0f / float(h), float(w), float(h) });
 }
 
-void SetParams(Material& m, const VolumetricFogSettings& s) {
-    m.SetColor("_FogAlbedo", s.albedo);
-    m.SetVec4("_FogDensity", { std::max(s.density, 0.0f), std::max(s.globalDensity, 0.0f), s.baseHeight,
-                               std::max(s.heightFalloff, 0.01f) });
-    m.SetVec4("_FogNoise", { s.heightNoise, std::max(s.noiseScale, 0.0f), std::clamp(s.noiseIntensity, 0.0f, 1.0f), 0.0f });
-    m.SetVec4("_FogWind", { s.wind.x, s.wind.y, s.wind.z, 0.0f });
-    m.SetVec4("_FogLight", { std::clamp(s.anisotropy, -0.95f, 0.95f), std::max(s.lightIntensity, 0.0f),
-                             std::max(s.ambientIntensity, 0.0f), std::max(s.sceneScatter, 0.0f) });
-    m.SetVec4("_FogMarch", { std::max(s.maxDistance, 1.0f), float(std::clamp(s.steps, 4, 256)), 0.0f, 0.0f });
+void SetParams(Material& m, const VolumetricFog& s) {
+    m.SetColor("_FogAlbedo", s.albedo.value);
+    m.SetVec4("_FogDensity", { std::max(s.density.value, 0.0f), std::max(s.globalDensity.value, 0.0f),
+                               s.baseHeight.value, std::max(s.heightFalloff.value, 0.01f) });
+    m.SetVec4("_FogNoise", { s.heightNoise.value, std::max(s.noiseScale.value, 0.0f),
+                             std::clamp(s.noiseIntensity.value, 0.0f, 1.0f), 0.0f });
+    m.SetVec4("_FogWind", { s.wind.value.x, s.wind.value.y, s.wind.value.z, 0.0f });
+    m.SetVec4("_FogLight", { std::clamp(s.anisotropy.value, -0.95f, 0.95f), std::max(s.lightIntensity.value, 0.0f),
+                             std::max(s.ambientIntensity.value, 0.0f), std::max(s.sceneScatter.value, 0.0f) });
+    m.SetVec4("_FogMarch", { std::max(s.maxDistance.value, 1.0f), float(std::clamp(s.steps.value, 4, 256)), 0.0f, 0.0f });
 }
 
 } // namespace
 
-VolumetricFog::VolumetricFog() { SetName("VolumetricFog"); }
-VolumetricFog::~VolumetricFog() = default;
+VolumetricFogRenderer::VolumetricFogRenderer() { SetName("VolumetricFog"); }
+VolumetricFogRenderer::~VolumetricFogRenderer() = default;
 
-void VolumetricFog::Render(PostProcessContext& ctx) {
+void VolumetricFogRenderer::Invalidate() {
+    m_March.reset();
+    m_Composite.reset();
+    m_Glow.Invalidate();
+}
+
+bool VolumetricFogRenderer::IsActive(const VolumeStack& volumes) const {
+    return m_Enabled && volumes.Get<VolumetricFog>().IsActive();
+}
+
+void VolumetricFogRenderer::Render(PostProcessContext& ctx) {
+    const VolumetricFog& settings = ctx.volumes().Get<VolumetricFog>();
     RHI::IRenderDevice* device = CurrentDevice();
     if (!m_March) {
         if (auto shader = BuiltinShaders::VolumetricFog()) {
@@ -58,7 +72,7 @@ void VolumetricFog::Render(PostProcessContext& ctx) {
     }
 
     const uint32_t W = ctx.width(), H = ctx.height();
-    const float    k = std::clamp(settings.resolutionScale, 0.1f, 1.0f);
+    const float    k = std::clamp(settings.resolutionScale.value, 0.1f, 1.0f);
     const uint32_t fw = std::max(1u, uint32_t(float(W) * k)), fh = std::max(1u, uint32_t(float(H) * k));
 
     // 1. Марш.
@@ -79,13 +93,13 @@ void VolumetricFog::Render(PostProcessContext& ctx) {
     // не размывается: копия всего кадра в низком разрешении мылила бы картинку
     // сквозь туман, особенно на дальнем плане и узком угле камеры.
     std::shared_ptr<Texture> glow;
-    if (settings.sceneScatter > 0.0f) {
+    if (settings.sceneScatter.value > 0.0f) {
         FIRE2D_PROFILE_SCOPE("Glow");
         BloomSettings b;
         b.intensity     = 1.0f;
-        b.threshold     = std::max(settings.sceneScatterThreshold, 0.0f);
+        b.threshold     = std::max(settings.sceneScatterThreshold.value, 0.0f);
         b.thresholdKnee = 0.5f;
-        b.scatter       = std::clamp(settings.sceneScatterSpread, 0.0f, 1.0f);
+        b.scatter       = std::clamp(settings.sceneScatterSpread.value, 0.0f, 1.0f);
         b.maxIterations = 8;
         glow = m_Glow.Render(ctx.source(), W, H, b);
     }

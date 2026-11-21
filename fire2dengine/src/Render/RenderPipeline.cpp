@@ -16,15 +16,23 @@
 #include "Fire2D/Graphics/SceneColorGrab.h"
 #include "Fire2D/Graphics/DepthGrab.h"
 #include "Fire2D/Graphics/ShadowMap.h"
+#include "Fire2D/Graphics/PostProcess/Bloom.h"
 #include "Fire2D/Graphics/PostProcess/BloomRenderer.h"
+#include "Fire2D/Graphics/PostProcess/VolumetricFogRenderer.h"
 #include "Fire2D/Graphics/LensFlareRenderer.h"
 #include "Fire2D/Scene/LensFlare.h"
+#include "Fire2D/Render/DepthNormalsPass.h"
 #include "Fire2D/Render/ShadowPass.h"
+#include "Fire2D/Graphics/AmbientOcclusionRenderer.h"
+#include "Fire2D/Scene/VolumeManager.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 
 namespace Fire2D::Render {
 
 void RenderPipeline::Render(const RenderFrameContext& ctx) {
+    // AO кадра появляется только у экранной камеры; до неё (тени, target-камеры) -
+    // без затенения: материал получает белую текстуру.
+    Graphics::SetGlobalTexture(Graphics::kAmbientOcclusionTextureName, nullptr);
     { FIRE2D_PROFILE_SCOPE("Shadows");        RenderShadows(ctx); }        // карта теней -> _ShadowMap + тени LightConstants
     { FIRE2D_PROFILE_SCOPE("Target cameras"); RenderTargetCameras(ctx); }  // target-камеры -> их RT (до основного прохода)
     { FIRE2D_PROFILE_SCOPE("Screen camera");  RenderScreenCamera(ctx); }   // экранная камера + present (+ ServicePendingCapture via host)
@@ -170,6 +178,11 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     Graphics::BaseCamera* mainCam = Graphics::MainCamera();
     if (mainCam) mainCam->SetViewport(W, H);
 
+    // Объёмы кадра (Volume): смешать по позиции экранной камеры - AO, туман,
+    // bloom, тонмаппер и цветокоррекция ниже берут значения из её стека.
+    if (mainCam) scene->VolumeMgr().Evaluate(mainCam->volumeStack, mainCam->Position(), mainCam->volumeLayerMask);
+    const Graphics::VolumeStack& volumes = mainCam ? mainCam->volumeStack : m_NoVolumes;
+
     // Фон экрана = MainCamera->backgroundColor (Unity Camera.backgroundColor) -
     // единая политика с target-камерами, без отдельного Scene-поля. Нет камеры
     // (пустая сцена / до первого MakeMain) → Black fallback.
@@ -179,13 +192,33 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     const RHI::Viewport vp{ 0, 0, (int)W, (int)H };
     const RHI::Viewport screenVp{ 0, 0, (int)ctx.screenW, (int)ctx.screenH };
 
+    // Экранный AO (override AmbientOcclusion): глубина и нормали непрозрачного до
+    // основного прохода -> GTAO -> глобальная текстура для освещаемых шейдеров.
+    const auto& aoSettings = volumes.Get<Graphics::AmbientOcclusion>();
+    if (mainCam && aoSettings.IsActive() && ctx.depthNormals && ctx.ambientOcclusion) {
+        FIRE2D_PROFILE_SCOPE("Ambient occlusion");
+        bool ready = false;
+        {
+            FIRE2D_PROFILE_SCOPE("Depth normals");
+            ready = ctx.depthNormals->Render(*scene, *mainCam, W, H);
+        }
+        if (ready) {
+            FIRE2D_PROFILE_SCOPE("GTAO");
+            if (auto ao = ctx.ambientOcclusion->Render(ctx.depthNormals->Normals(), ctx.depthNormals->Depth(),
+                                                       W, H, aoSettings, *mainCam))
+                Graphics::SetGlobalTexture(Graphics::kAmbientOcclusionTextureName, std::move(ao));
+        }
+    }
+
     // RT-путь активен если включён linear-пайплайн ЛИБО есть активные post-
     // эффекты (пост форсит scene→RT независимо от linear-toggle). Формат RT:
     // linear → RGBA8_SRGB (перцептуальный store, как раньше), non-linear+post
     // → RGBA8 (сырой store, без sRGB-кодирования). Если RT не создался -
     // fallback на legacy прямой рендер в backbuffer.
     const bool linear   = Graphics::ColorPipeline::LinearEnabled();
-    const bool needPost = ctx.postStack->HasActiveEffects();
+    // Туман объёмов - эффект движка первым в цепочке пост-обработки.
+    const bool fogActive = ctx.fog && ctx.fog->IsActive(volumes);
+    const bool needPost  = fogActive || ctx.postStack->HasActiveEffects(volumes);
     // HDR (Camera.allowHDR): сцена в RGBA16F - яркость выше 1 доживает до bloom
     // и тонмаппера. Только linear-пайплайн и устройство с float-целями.
     const bool floatRT = ctx.device->IsFeatureSupported(RHI::DeviceFeature::ColorRenderableFloat);
@@ -200,8 +233,9 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     // после Pass1 - тоже форсит RT-путь. При этом sceneRT ОБЯЗАН иметь stencil
     // (DEPTH24_STENCIL8), чтобы BlitDepth в DepthGrab-текстуру (тоже
     // DEPTH24_STENCIL8) имел совпадающий depth-формат (GL-требование) - см. DepthGrab.
-    const bool needDepth = mainCam &&
-        mainCam->depthTextureMode != Graphics::BaseCamera::DepthTextureMode::None;
+    // Туман маршит до глубины сцены - снимок глубины и без depthTextureMode.
+    const bool needDepth = fogActive || (mainCam &&
+        mainCam->depthTextureMode != Graphics::BaseCamera::DepthTextureMode::None);
     // hasStencil когда post (occluder mask) ЛИБО depth-grab (формат-match блита).
     // Legacy/linear-only путь без обоих остаётся без stencil - байт-идентичен.
     // Фиксированное разрешение тоже форсит RT: backbuffer другого размера.
@@ -327,8 +361,9 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
         // → Execute трактует как "маски нет".
         auto maskTex = ctx.postFxMask->ProduceMask(host->SceneRT()->Handle(), W, H);
         FIRE2D_PROFILE_SCOPE("Post-processing");
+        Graphics::PostEffect* builtins[] = { ctx.fog };
         finalFrame = ctx.postStack->Execute(host->SceneRT()->AsTexture(), W, H, workFmt,
-                                            /*sceneIsLinear=*/linear, maskTex);
+                                            /*sceneIsLinear=*/linear, volumes, maskTex, builtins);
     } else {
         finalFrame = { host->SceneRT()->AsTexture(), /*isLinear=*/linear };
     }
@@ -345,15 +380,16 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
                 finalFrame.texture = tex;
     }
 
-    // Финальная обработка экранной камеры (CameraPostProcessing): ореол - здесь,
-    // остальное - в проходе вывода кадра (ApplyFinalGrading). Linear-кадр.
+    // Финальная обработка экранной камеры (override'ы Bloom / ColorAdjustments /
+    // Tonemapping её объёмов): ореол - здесь, остальное - в проходе вывода кадра
+    // (ApplyFinalGrading). Linear-кадр.
     if (linear && mainCam) {
-        const Graphics::CameraPostProcessing& pp = mainCam->postProcessing;
-        finalFrame.grading = &pp;
-        if (pp.bloom.intensity > 0.0f && ctx.bloom)
+        finalFrame.volumes = &volumes;
+        const auto& bloom = volumes.Get<Graphics::Bloom>();
+        if (bloom.IsActive() && ctx.bloom)
         {
             FIRE2D_PROFILE_SCOPE("Bloom");
-            finalFrame.bloom = ctx.bloom->Render(finalFrame.texture, W, H, pp.bloom);
+            finalFrame.bloom = ctx.bloom->Render(finalFrame.texture, W, H, bloom.Settings());
         }
     }
 

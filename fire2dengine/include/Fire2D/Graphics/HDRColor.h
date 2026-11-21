@@ -12,7 +12,7 @@ namespace Fire2D {
 // на 2^intensity - сам множитель уже линейный (не проходит sRGB-кривую).
 //
 //   mat->SetColor("_EmissionColor", HDRColor(Color::Hex(0x66CCFF), 2.0f));   // в 4 раза ярче
-//   cam->postProcessing.bloom.tint = HDRColor(Color::Hex(0xFFE0C0));
+//   bloom.tint.Override(HDRColor(Color::Hex(0xFFE0C0)));   // override Bloom объёма
 //
 // +1 стоп - вдвое ярче, -1 - вдвое темнее; 0 - обычный Color.
 struct HDRColor {

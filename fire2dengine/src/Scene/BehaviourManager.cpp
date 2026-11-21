@@ -1,4 +1,5 @@
 #include "Fire2D/Scene/BehaviourManager.h"
+#include "Fire2D/Scene/GameObject.h"
 
 namespace Fire2D {
 
@@ -10,6 +11,7 @@ void BehaviourManager::Tick(float dt) {
     for (std::size_t i = 0; i < snapshot_len; ++i) {
         Behaviour* b = m_Active[i];
         if (!b) continue;                       // unregistered mid-tick
+        if (!b->gameObject->IsAlive()) continue;  // Destroy() в этом кадре - уже не тикает
         if (!b->m_Started) {
             b->OnStart();
             b->m_Started = true;

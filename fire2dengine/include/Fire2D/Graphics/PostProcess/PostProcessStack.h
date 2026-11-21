@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
-#include "Fire2D/Graphics/PostProcess/CameraPostProcessing.h"
 #include "Fire2D/Graphics/PostProcess/PostEffect.h"
 #include "Fire2D/Graphics/PostProcess/MaterialEffect.h"
 #include "Fire2D/Graphics/RenderTexture.h"
@@ -9,6 +8,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -19,6 +19,7 @@ namespace Fire2D::Graphics {
 class Texture;
 class Material;
 class PostBlitter;
+class VolumeStack;
 
 // Результат прогона цепочки: финальная текстура + ДАЁТ ЛИ её сэмпл linear-
 // значения (для выбора OETF на present, из данных а не из допущения).
@@ -37,9 +38,10 @@ struct PostProcessResult {
     std::shared_ptr<Texture> texture;
     bool                     isLinear = false;
     // Финальная обработка на выводе кадра (RenderPipeline ставит у экранной
-    // камеры при linear-пайплайне): настройки камеры + ореол BloomRenderer'а.
-    const CameraPostProcessing* grading = nullptr;
-    std::shared_ptr<Texture>    bloom;
+    // камеры при linear-пайплайне): её объёмы (Tonemapping, ColorAdjustments,
+    // Bloom) + ореол BloomRenderer'а.
+    const VolumeStack*       volumes = nullptr;
+    std::shared_ptr<Texture> bloom;
 };
 
 // Упорядоченный, именованный стек post-process эффектов. Владеет двумя
@@ -73,8 +75,9 @@ public:
     void ToBack (PostEffect* e);
 
     // --- Запросы ---
-    bool        HasActiveEffects() const;   // есть ли хоть один IsActive() - гейт RT-пути
-    std::size_t ActiveCount() const;
+    // Есть ли хоть один IsActive(volumes) - гейт RT-пути.
+    bool        HasActiveEffects(const VolumeStack& volumes) const;
+    std::size_t ActiveCount(const VolumeStack& volumes) const;
     std::size_t Size() const { return m_Effects.size(); }
     // Эффект по индексу в порядке цепочки (для инспектора/тестов). nullptr вне диапазона.
     PostEffect* EffectAt(std::size_t index) const {
@@ -89,14 +92,19 @@ public:
     // Возвращает финальную текстуру + её linear-флаг для present.
     // КОНТРАКТ: возвращённая текстура алиасит внутренний буфер - валидна
     // только до следующего Execute(); потреблять немедленно, не кэшировать.
+    // volumes - объёмы экранной камеры (ctx.volumes(), IsActive(volumes)).
     // maskTex (опц.) - post-fx occluder mask (R8), доступна каждому эффекту
     // через ctx.mask() и авто-биндится Blit/BlitThrough как _PostFxMask. nullptr
     // → маски нет (эффекты применяются везде, дефолтное поведение).
+    // builtins - эффекты движка (туман объёмов) ПЕРЕД эффектами стека, в том же
+    // ping-pong'е; неактивные пропускаются так же.
     PostProcessResult Execute(const std::shared_ptr<Texture>& sceneTex,
                               uint32_t w, uint32_t h,
                               RHI::PixelFormat workingFmt,
                               bool sceneIsLinear,
-                              const std::shared_ptr<Texture>& maskTex = nullptr);
+                              const VolumeStack& volumes,
+                              const std::shared_ptr<Texture>& maskTex = nullptr,
+                              std::span<PostEffect* const> builtins = {});
 
     // Pooled scratch RT - вызывается из PostProcessContext::AcquireTemp.
     std::shared_ptr<RenderTexture> AcquireTemp(uint32_t w, uint32_t h,

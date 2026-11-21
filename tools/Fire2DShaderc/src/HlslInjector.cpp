@@ -66,6 +66,11 @@ bool NeedsShadowMap(std::string_view passSource) {
         || passSource.find("MainLightShadow") != std::string_view::npos;
 }
 
+// Экранный AO (GetAmbientOcclusion) - текстура затенения кадра.
+bool NeedsAmbientOcclusion(std::string_view passSource) {
+    return passSource.find("GetAmbientOcclusion") != std::string_view::npos;
+}
+
 // Экранные UV <-> UV render target'а (разная ориентация у GL и D3D12).
 bool NeedsScreenUvHelpers(std::string_view passSource) {
     for (std::string_view token : { "ClipToScreenUV", "ScreenToTargetUV", "TargetToScreenUV" })
@@ -156,6 +161,10 @@ int ShadowMapSlot(const ShaderAsset& asset) {
     for (const auto& p : asset.properties)
         if (p.type == PropertyType::Texture2D) ++slot;
     return slot;
+}
+
+int AmbientOcclusionSlot(const ShaderAsset& asset, std::string_view passSource) {
+    return ShadowMapSlot(asset) + (NeedsShadowMap(passSource) ? 1 : 0);
 }
 
 void AppendLightConstants(std::ostream& o, std::string_view reg, int shadowMapSlot) {
@@ -373,6 +382,31 @@ std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSourc
     // -------------------------------------------------------------------
     if (NeedsLightConstants(passSource))
         AppendLightConstants(o, "b3", NeedsShadowMap(passSource) ? ShadowMapSlot(asset) : -1);
+
+    // -------------------------------------------------------------------
+    // Экранный AO (Graphics::AmbientOcclusionRenderer): AmbientOcclusion
+    // GetAmbientOcclusion(SV_POSITION) - indirect гасит окружающий свет, direct -
+    // прямой. Пиксель / размер вьюпорта = UV текстуры кадра на любом бэкенде
+    // (у GL и FragCoord, и строки RT снизу, у D3D12 - сверху). Нет AO - белая
+    // текстура (1, 1): без затенения.
+    // -------------------------------------------------------------------
+    if (NeedsAmbientOcclusion(passSource)) {
+        const int aoSlot = AmbientOcclusionSlot(asset, passSource);
+        o << "Texture2D    " << kAmbientOcclusionName << " : register(t" << aoSlot << ");\n";
+        o << "SamplerState " << kAmbientOcclusionName << "_sampler : register(s" << aoSlot << ");\n";
+        o << "struct AmbientOcclusion {\n";
+        o << "    float indirect;   // множитель окружающего света (SampleAmbient)\n";
+        o << "    float direct;     // множитель прямого (AmbientOcclusion.directLightingStrength)\n";
+        o << "};\n";
+        o << "AmbientOcclusion GetAmbientOcclusion(float4 positionCS) {\n";
+        o << "    float2 ao = " << kAmbientOcclusionName << ".SampleLevel(" << kAmbientOcclusionName
+          << "_sampler, positionCS.xy * u_Resolution.zw, 0.0).rg;\n";
+        o << "    AmbientOcclusion r;\n";
+        o << "    r.indirect = ao.r;\n";
+        o << "    r.direct   = ao.g;\n";
+        o << "    return r;\n";
+        o << "}\n\n";
+    }
 
     // -------------------------------------------------------------------
     // Material properties (non-texture) → cbuffer MaterialConstants (b1)

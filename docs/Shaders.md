@@ -373,6 +373,18 @@ float4 frag(VsOut i) : SV_TARGET {
 }
 ```
 
+**Экранный AO.** Pass, зовущий `GetAmbientOcclusion`, получает текстуру затенения кадра
+(`_ScreenSpaceOcclusionTexture`, регистр - за свойствами и картой теней; движок привязывает
+сам, без AO - белая; включается override'ом `AmbientOcclusion` объёма):
+
+```hlsl
+struct AmbientOcclusion { float indirect; float direct; };
+AmbientOcclusion GetAmbientOcclusion(float4 positionCS);   // SV_POSITION фрагмента
+// float3 c = SampleAmbient(n) * ao.indirect; ... radiance *= ao.direct;
+```
+Только непрозрачным: полупрозрачные не пишут глубину кадра. Подробно - CLAUDE.md
+"Экранный AO".
+
 **Тени.** Pass, зовущий `GetLight(`, получает карту теней движка: `Texture2D _ShadowMap`
 + `SamplerComparisonState _ShadowMap_sampler` (регистр - сразу за Texture2D-свойствами,
 движок привязывает её сам - глобальная текстура) и `float MainLightShadow(float3

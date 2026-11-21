@@ -14,10 +14,12 @@
 // Управление: ЛКМ + мышь - вращать камеру, колесо - зум,
 //   1 - солнце, 2 - цветные огни, 3 - ambient Flat/Trilight,
 //   4 - кольцо instanced-сфер, 5 - тени солнца Soft/Hard/None,
-//   6 - HDR-обработка кадра (ACES + bloom) вкл/выкл, Space - пауза анимации.
+//   6 - HDR-обработка кадра (ACES + bloom) вкл/выкл, 7 - экранный AO вкл/выкл,
+//   Space - пауза анимации.
 //
 // Кадр - linear-пайплайн + HDR (Camera.allowHDR): маркеры огней светятся
-// ярче 1 (HDRColor, +2 стопа) и дают ореол bloom, тонмаппер ACES.
+// ярче 1 (HDRColor, +2 стопа) и дают ореол bloom, тонмаппер ACES. Вид кадра
+// (тонмаппер, bloom, AO) - глобальный объём сцены (Volume + профиль override'ов).
 
 #include <Fire2D/Fire2D.h>
 #include <Fire2D/Graphics/RenderContext.h>
@@ -79,8 +81,6 @@ public:
         m_Cam->SetPerspective(55.0f, 0.1f, 200.0f);
         m_Cam->backgroundColor = Color::Hex(0x10141CFF);
         m_Cam->allowHDR = true;
-        m_Cam->postProcessing.tonemapping     = Graphics::TonemappingMode::ACES;
-        m_Cam->postProcessing.bloom.intensity = 0.8f;
         m_Cam->MakeMain();
         Apply();
     }
@@ -117,6 +117,17 @@ public:
     void OnStart() override {
         Scene& s = *GetScene();
         m_Orbit = s.Instantiate<OrbitCamera>();
+
+        // Вид кадра - глобальный объём: тонмаппер ACES + bloom, экранный AO
+        // (затенение углов и стыков).
+        auto& profile = *Volume::CreateGlobal(s)->profile;
+        m_Tonemapping = &profile.Add<Graphics::Tonemapping>();
+        m_Tonemapping->mode.Override(Graphics::TonemappingMode::ACES);
+        m_Bloom = &profile.Add<Graphics::Bloom>();
+        m_Bloom->intensity.Override(0.8f);
+        m_Ao = &profile.Add<Graphics::AmbientOcclusion>();
+        m_Ao->intensity.Override(1.0f);
+        m_Ao->radius.Override(0.6f);
 
         // Ambient: прохладное небо, тёмная земля.
         s.renderSettings.ambientSkyColor     = Color::Hex(0x5A6E8CFF);
@@ -177,7 +188,7 @@ public:
         m_Ring->instances.resize(48);
 
         FIRE2D_INFO("ModelDemo: LMB drag - orbit, wheel - zoom, 1 sun, 2 lights, "
-                    "3 ambient mode, 4 instanced ring, 5 sun shadows, 6 HDR grading, Space - pause");
+                    "3 ambient mode, 4 instanced ring, 5 sun shadows, 6 HDR grading, 7 AO, Space - pause");
     }
 
     void OnUpdate(float dt) override {
@@ -191,12 +202,11 @@ public:
             rs.ambientMode = rs.ambientMode == AmbientMode::Trilight ? AmbientMode::Flat : AmbientMode::Trilight;
         }
         if (Input::IsKeyPressed(Input::Key::Num4)) m_Ring->SetEnabled(!m_Ring->IsEnabled());
-        if (Input::IsKeyPressed(Input::Key::Num6)) {
-            auto& pp = m_Orbit->Cam()->postProcessing;
-            const bool on = pp.tonemapping != Graphics::TonemappingMode::None;
-            pp.tonemapping     = on ? Graphics::TonemappingMode::None : Graphics::TonemappingMode::ACES;
-            pp.bloom.intensity = on ? 0.0f : 0.8f;
+        if (Input::IsKeyPressed(Input::Key::Num6)) {   // галочки override'ов в профиле
+            m_Tonemapping->active = !m_Tonemapping->active;
+            m_Bloom->active       = m_Tonemapping->active;
         }
+        if (Input::IsKeyPressed(Input::Key::Num7)) m_Ao->active = !m_Ao->active;
         if (Input::IsKeyPressed(Input::Key::Num5)) {
             m_Sun->shadows = m_Sun->shadows == LightShadows::Soft ? LightShadows::Hard
                            : m_Sun->shadows == LightShadows::Hard ? LightShadows::None
@@ -222,6 +232,9 @@ public:
 
 private:
     OrbitCamera* m_Orbit = nullptr;
+    Graphics::Tonemapping*      m_Tonemapping = nullptr;
+    Graphics::Bloom*            m_Bloom       = nullptr;
+    Graphics::AmbientOcclusion* m_Ao          = nullptr;
     Light*       m_Sun   = nullptr;
     std::array<Light*, 3> m_Points{};
     SphereRing*  m_Ring  = nullptr;

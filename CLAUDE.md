@@ -23,6 +23,8 @@ Fire2D/
 │   │   │                   # SpriteBatch, Vertex, VertexLit, VertexLayout,
 │   │   │                   # LightConstants, GraphicsContext, Skeleton,
 │   │   │                   # Skinning (CPU LBS), BoneWeight, BlendShape
+│   │   │   ├── Volume/     # VolumeParameter, VolumeComponent (override), VolumeProfile,
+│   │   │   │               # VolumeStack (смешанные объёмы камеры)
 │   │   │   └── Text/       # Font (Sdf/Bitmap, страницы: свой атлас + атласы спрайтов,
 │   │   │                       # кернинг), FontType, FontGlyph; данные - IO/Font (FontData)
 │   │   ├── Input/          # Input, Keys, Gamepad (слот), GamepadTypes, GamepadDb,
@@ -39,6 +41,7 @@ Fire2D/
 │   │   ├── Scene/          # Component, SpriteRenderer, MeshRenderer, Camera,
 │   │   │                   # Light, RenderSettings, TextRenderer (текст в мире),
 │   │   │                   # SkinnedMeshRenderer (кости-объекты, шейпкеи),
+│   │   │                   # Volume + VolumeManager (вид кадра по зонам),
 │   │   │                   # GameObject (Transform+иерархия), Scene
 │   │   ├── Tilemap/        # TileBehavior, Tileset, Tilemap
 │   │   │                   # (chunked, per-tile properties/logic, MoveAABB)
@@ -512,7 +515,7 @@ GameObject* GetParent() const
 const std::vector<GameObject*>& GetChildren() const
 
 // Управление жизнью
-void   Destroy()                            // каскадно - + все дети
+void   Destroy()                            // каскадно - + все дети; отложенный (см. ниже)
 bool   IsAlive() const
 Scene* GetScene() const
 ```
@@ -557,6 +560,35 @@ instantiate-index)`:
   сохраняют Instantiate-order.
 
 **Destroy каскадный:** `Destroy()` на родителе помечает всех детей.
+
+**Destroy отложенный, но для поиска - сразу.** Память и компоненты живут до конца
+`Scene::Update` (`PurgeDestroyed`: OnDisable компонентов -> OnDestroy -> освобождение),
+указатель до конца кадра не висит. Но для остальной сцены объекта уже нет:
+- `IsAlive() == false`;
+- `GetComponent` -> `nullptr`, `GetComponents` / `GetChildren` -> пусто; родитель его
+  в `GetChildren()` сразу не отдаёт; `Scene::FindObjectsOfType` / `FindComponentsOfType`
+  / `GetRootGameObjects`, физические запросы и события его не видят;
+- его `OnUpdate` / `OnLateUpdate` / `OnFixedUpdate` (и у его Behaviour'ов) в этом кадре
+  больше не зовутся;
+- `transform` валиден до конца кадра (позиция для эффекта смерти), `GetParent()` - тоже;
+- в собственном удалении (OnDisable / OnDestroy из `PurgeDestroyed`) объект свои
+  компоненты видит - можно отписаться от соседей;
+- `SetParent` под уничтоженного родителя уничтожает и ребёнка (как в Unity: Destroy
+  забирает всех, кто окажется ребёнком к концу кадра); уничтоженный объект в детей
+  нового родителя не попадает. Родитель живого объекта всегда жив.
+```cpp
+void Enemy::Die() {
+    auto* sr = GetComponent<SpriteRenderer>();   // нужное после Destroy - берём ДО него
+    Destroy();
+    SpawnDeathFx(transform.position(), sr->color);
+}
+// Пуля держит указатель на врага, которого в этом кадре уже добил другой:
+if (auto* hp = target->GetComponent<Health>()) hp->Damage(10);   // nullptr - второго убийства нет
+```
+**HARD BREAK (2026-11)**: раньше уничтоженный в кадре объект до конца кадра отдавал
+компоненты и детей, находился поиском по сцене и тикал свои Behaviour'ы. Ошибки
+компиляции нет - код, который зовёт `GetComponent` у себя ПОСЛЕ своего `Destroy()`,
+теперь получает `nullptr` (берите компоненты до `Destroy()`). Тесты: EngineTests `Destroy`.
 
 **PurgeDestroyed** корректно разрывает parent/child связи - никаких dangling pointers.
 
@@ -798,7 +830,7 @@ Vec2 world = cam->ScreenToWorld(Input::MousePosition());   // 2D-плоскос�
 Rect bounds = cam->VisibleWorldBounds();
 Math::Frustum f = cam->ViewFrustum();     // пирамида видимости (любая проекция): f.Intersects(bounds)
 cam->frustumCulling = true;               // дефолт: рендереры вне кадра не рисуются (см. Frustum culling)
-cam->allowHDR = true;                     // HDR-кадр (RGBA16F) + cam->postProcessing (тонмаппер, bloom) - см. "HDR"
+cam->allowHDR = true;                     // HDR-кадр (RGBA16F); тонмаппер, bloom, AO - объёмы (см. "Volume-система")
 
 // Vec3-версии (Unity ScreenToWorldPoint / WorldToScreenPoint) - полный 3D,
 // работают в ortho И perspective; z = ДИСТАНЦИЯ от камеры в мировых единицах
@@ -2885,8 +2917,8 @@ HDRColor::FromLinear(Color{ 6, 3, 0.75f, 1 });   // -> intensity = log2(6), colo
 mat->SetColor("_EmissionColor", glow);           // перегрузка Material::SetColor
 ```
 Множитель 2^intensity уже линейный - не проходит sRGB-кривую (эмиссия Poiyomi
-`цвет * strength` = `HDRColor(цвет, log2(strength))`). Используют: эмиссия, `bloom.tint`,
-`colorFilter` (`CameraPostProcessing`). Файл: `Graphics/HDRColor.h`.
+`цвет * strength` = `HDRColor(цвет, log2(strength))`). Используют: эмиссия, `Bloom::tint`,
+`ColorAdjustments::colorFilter` (override'ы объёмов). Файл: `Graphics/HDRColor.h`.
 
 ---
 
@@ -3862,6 +3894,50 @@ mr->receiveShadows    = false;                         // Renderer: не при�
   receiveShadows, Off, ShadowsOnly, дальность), EngineTests `ShadowCascades`. Демо:
   `demos/ModelDemo` (5 - Soft/Hard/None).
 
+### Экранный AO - SSAO как в URP (Render::DepthNormalsPass + GTAO)
+
+Затенение окружением: стыки, углы, ниши, контакт предмета с полом. Как Unity URP
+Screen Space Ambient Occlusion (источник Depth Normals) / HDRP Ambient Occlusion: гасит
+**окружающий** свет, прямой - на долю, эмиссия и неон не темнеют. Настройки - override
+`AmbientOcclusion` объёма (см. "Volume-система"): можно гуще в помещении, слабее на улице.
+
+```cpp
+auto& ao = profile.Add<Graphics::AmbientOcclusion>();   // профиль объёма
+ao.intensity.Override(1.0f);               // степень: 0 (дефолт) - выкл., 1 - физично, > 1 - гуще
+ao.radius.Override(0.5f);                  // м: дальше соседи не затеняют
+ao.directLightingStrength.Override(0.25f); // доля затенения на свет источников
+ao.falloff.Override(0.6f);                 // доля радиуса, на которой вклад гаснет к краю
+ao.maxDistance.Override(120.0f);           // м: дальше AO плавно гаснет
+ao.quality.Override(Graphics::AmbientOcclusionQuality::Medium);   // Low 2x4 | Medium 3x6 | High 4x8
+ao.halfResolution.Override(true);          // GTAO в половине + размытие и повышение
+```
+- **Кадр** (экранная камера, `RenderPipeline`): до непрозрачного прохода -
+  `Render::DepthNormalsPass` (непрозрачные `MeshRenderer` / `SkinnedMeshRenderer` с
+  `VertexLit` - `Renderer::RenderDepthNormals`, встроенный `BuiltinShaders::DepthNormals(twoSided)`,
+  ALPHA_TEST и cull материала, отбор как у `Scene::Render`, ближние первыми) -> RGBA8 нормаль
+  камеры + сэмплируемая глубина -> `Graphics::AmbientOcclusionRenderer`: GTAO (Jimenez 2016,
+  срезы x шаги, горизонты по глубине, видимая дуга по нормали; позиция - в центре
+  прочитанного текселя) -> двустороннее размытие с весом по глубине -> полное разрешение
+  (4 соседа с весом по глубине) -> RGBA8 `r` = на ambient, `g` = на прямой -> глобальная
+  `_ScreenSpaceOcclusionTexture` (`Graphics::kAmbientOcclusionTextureName`).
+- **Шейдер**: `AmbientOcclusion ao = GetAmbientOcclusion(i.pos)` (SV_POSITION; инжект
+  Fire2DShaderc по ссылке) -> `ao.indirect` множит `SampleAmbient`, `ao.direct` - свет
+  источников. Нет AO (выключен, target-камеры, вне кадра) - белая текстура, без
+  затенения. **Полупрозрачным не звать**: их нет в глубине кадра, AO там - поверхности
+  позади. Встроенный SimpleLit применяет сам.
+- Промежуточные цели RGBA16F: без `DeviceFeature::ColorRenderableFloat` AO выключен (warn-once).
+- Рендереры без `RenderDepthNormals` (спрайты, тайлы, instancing, свои меши без
+  `VertexLit`) соседей не затеняют.
+- Профайлер: отрезок `Ambient occlusion` (`Depth normals`, `GTAO`). Шоукейс 4K (3840x2054,
+  RTX 3060): ~0.3 мс проход + ~2.5 мс GTAO (Medium, половина).
+- Тесты: RenderTests `AmbientOcclusion` (GL + D3D12: затенение у граней куба, нет у
+  зеркальной точки (AO не перевёрнут), открытая плоскость и верх куба без изменений,
+  полное разрешение, выключенный - кадр как без AO, эмиссия не затеняется,
+  directLightingStrength 0 / 1). Демо: `demos/ModelDemo` (7 - вкл/выкл).
+- Дальше (план): AO-карты материалов (`.fmesh` occlusion), трассированный AO (DXR) в ту же
+  текстуру, запечённый AO и лайтмапы (`.flgt`, запекание в игре `--bake-lighting`, в Release
+  не собирается).
+
 ### SimpleLit (`BuiltinShaders::SimpleLit()`)
 
 Vertex layout = `VertexLit` (pos + normal + uv + color, 48 B). Properties:
@@ -3870,6 +3946,7 @@ Vertex layout = `VertexLit` (pos + normal + uv + color, 48 B). Properties:
 `ALPHA_TEST`). Модель: `albedo*(1-metallic)*(ambient + Σ Lambert) + Σ F0*нормированный
 Blinn-Phong + emission`, `F0 = lerp(0.08*_Specular, albedo, _Metallic)`,
 блеск `exp2(10*smoothness+1)` (как URP). Свет источника * `shadowAttenuation` (тени).
+Экранный AO камеры (`GetAmbientOcclusion`): ambient * `indirect`, свет * `direct`.
 Opaque, ZWrite, Cull Back.
 - **`INSTANCING_ON`**: `Graphics::DrawMeshInstanced` включает вариант сам (Unity
   `multi_compile_instancing`) - ОДИН материал для MeshRenderer и instancing'а.
@@ -4111,23 +4188,146 @@ tileMaterial->SetPostFxOccluder(true); // кастом-меш (Mesh+Material, л
 
 ---
 
+## Volume-система - вид кадра по зонам (Unity HDRP/URP Volume framework)
+
+Как в Unity: вид кадра (AO, туман, bloom, тонмаппер, цветокоррекция, свои эффекты)
+задают **объёмы** сцены, а не камера. Объём (`Volume`) держит **профиль**
+(`Graphics::VolumeProfile`) - набор **override'ов** (`Graphics::VolumeComponent`, у
+каждого параметры `VolumeParameter<T>`). Экранная камера каждый кадр смешивает объёмы
+по своей позиции в свой **стек** (`cam->volumeStack`), эффекты движка читают значения
+оттуда. Глобальный объём - вид всей сцены; локальный (коробка / шар) - зона, к которой
+кадр плавно переходит, когда камера входит (переулок в тумане, пещера без bloom).
+
+```cpp
+// Вид всей сцены (Scene::OnLoad):
+auto* global = Volume::CreateGlobal(*this);            // новый объект + профиль
+auto& profile = *global->profile;
+profile.Add<Graphics::Tonemapping>().mode.Override(Graphics::TonemappingMode::AgX);
+auto& bloom = profile.Add<Graphics::Bloom>();
+bloom.intensity.Override(0.8f);                        // Override = значение + overrideState
+auto& ao = profile.Add<Graphics::AmbientOcclusion>();
+ao.intensity.Override(1.0f);
+auto& fog = profile.Add<Graphics::VolumetricFog>();
+fog.enabled.Override(true);
+fog.density.Override(0.15f);
+
+// Зона: переулок гуще в тумане, 2 м плавного перехода у границы.
+auto* alley = Volume::CreateBox(*this, { 12, 2, -30 }, { 6, 6, 20 }, /*blendDistance*/ 2.0f);
+alley->priority = 1;                                   // поверх глобального
+alley->profile->Add<Graphics::VolumetricFog>().density.Override(0.5f);   // остальное - из глобального
+
+// Общий профиль у нескольких объёмов (shared_ptr - правка видна всем):
+auto rainy = std::make_shared<Graphics::VolumeProfile>();
+Volume::CreateBox(*this, posA, sizeA, 1.0f, rainy);
+Volume::CreateBox(*this, posB, sizeB, 1.0f, rainy);
+
+// Чтение смешанных значений (кадр экранной камеры):
+const auto& f = cam->volumeStack.Get<Graphics::VolumetricFog>();
+if (f.IsActive()) { float d = f.density.value; }
+```
+- **`Volume`** (`Scene/Volume.h`, компонент): `profile` (Unity sharedProfile, null - ничего
+  не задаёт), `isGlobal` (дефолт true), `priority` (выше - накладывается позже, поверх),
+  `weight` (0..1), `blendDistance` (м за границей формы: вес гаснет `1 - d / blendDistance`;
+  0 - снаружи не действует), `layer` (рендер-слой: камера смешивает объёмы своих
+  `volumeLayerMask`), форма локального - `shape` (`VolumeShape::Box` - `center` + `size`
+  полный, `Sphere` - `center` + `radius`), в пространстве объекта: поворот и масштаб
+  учитываются (шар - наибольший масштаб). `DistanceTo(p)`, `WeightAt(p)`, `SetEnabled`;
+  фабрики `CreateGlobal(scene, profile = null)`, `CreateBox(scene, position, size,
+  blendDistance = 0, profile = null)` (null - новый пустой профиль). Регистрация - как у
+  Light (`Scene::VolumeMgr()`): выключенный / на неактивном объекте - не участвует.
+- **Смешивание** (`VolumeManager::Evaluate(stack, position, layerMask)` - Unity
+  VolumeManager.Update): стек к значениям по умолчанию, затем объёмы с профилем по
+  возрастанию `priority` (равные - в порядке регистрации), каждый с весом `WeightAt`:
+  параметры с `overrideState` идут к значению профиля (`VolumeStack::Apply`). Параметр,
+  который верхний объём не задал, остаётся от нижних - локальному достаточно задать то,
+  чем зона отличается. `RenderPipeline` зовёт его перед кадром экранной камеры (позиция
+  камеры); игра может - для своей точки (зона под игроком, звук).
+- **Интерполяция** (`VolumeInterpolate`, Unity `VolumeParameter.Interp`): float, `Vec2/3/4`,
+  `Color`, `HDRColor` - линейно; целые - с отбрасыванием дробной части; bool, enum и прочее
+  - ступенькой (любой ненулевой вес берёт значение объёма). Свой тип параметра - перегрузка
+  `VolumeInterpolate(const T&, const T&, float)` в его пространстве имён.
+- **Override'ы движка** (значения по умолчанию ничего не включают):
+
+  | Override | Файл | Включён, когда | Что |
+  |---|---|---|---|
+  | `AmbientOcclusion` | `Graphics/AmbientOcclusion.h` | `intensity > 0` | экранный AO (см. "Экранный AO") |
+  | `VolumetricFog` | `Graphics/PostProcess/VolumetricFog.h` | `enabled` (HDRP Fog.enabled) | объёмный туман |
+  | `Bloom` | `Graphics/PostProcess/Bloom.h` | `intensity > 0` | ореол HDR-кадра |
+  | `Tonemapping` | `Graphics/PostProcess/Tonemapping.h` | `mode != None` | тонмаппер |
+  | `ColorAdjustments` | `Graphics/PostProcess/ColorAdjustments.h` | что-то не по умолчанию | экспозиция, контраст, фильтр, насыщенность |
+
+- **Профиль**: `Add<T>(overrides = false)` (уже есть - тот же), `Get<T>()` (null - нет),
+  `Has<T>()`, `Remove<T>()`, `Components()`. **Override**: `active` (галочка в профиле:
+  false - как будто его нет; так демо выключают эффект клавишей), `Parameters()`,
+  `SetAllOverridesTo(bool)`, `AnyOverride()`. **Параметр**: `value`, `overrideState`,
+  `Override(v)`. **Стек**: `Get<T>()` (нет ни одного объёма - значения по умолчанию),
+  `Reset()`, `Apply(profile, weight)`; копируется (камера - value-тип).
+- **Камера**: `volumeLayerMask` (Unity Camera.volumeLayerMask), `volumeStack`. Объёмы
+  смешивает только экранная камера; target-камеры (`targetTexture`: отражения, мини-карта)
+  - без AO, тумана и финальной обработки, как и раньше.
+- **Свой override + свой пост-эффект** (Unity custom post-processing):
+  ```cpp
+  class Vignette final : public Graphics::VolumeComponent {
+  public:
+      Graphics::VolumeParameter<float> intensity { this, 0.0f };   // this - владелец: параметр регистрируется сам
+      Graphics::VolumeParameter<Color> color     { this, Color::Black() };
+      bool IsActive() const { return intensity.value > 0.0f; }
+  };
+  class VignetteEffect : public Graphics::PostEffect {
+      bool IsActive(const Graphics::VolumeStack& v) const override {
+          return m_Enabled && v.Get<Vignette>().IsActive();   // нет объёма - эффект не занимает проход
+      }
+      void Render(Graphics::PostProcessContext& ctx) override {
+          const Vignette& s = ctx.volumes().Get<Vignette>();
+          m_Mat->SetFloat("_Intensity", s.intensity.value);
+          ctx.BlitThrough(*m_Mat);
+      }
+  };
+  app->PostProcess().Add(std::make_shared<VignetteEffect>());
+  profile.Add<Vignette>().intensity.Override(0.4f);
+  ```
+- **Порядок кадра**: смешивание объёмов -> AO (до opaque) -> сцена -> туман (эффект движка
+  первым в цепочке стека, `VolumetricFogRenderer`) -> эффекты `PostProcessStack` -> блики
+  -> bloom -> вывод кадра (экспозиция, цвет, тонмаппер). Туман включает снимок глубины
+  кадра сам (`depthTextureMode` для него не нужен).
+- Позиция для локальных объёмов - позиция камеры (Unity volumeTrigger - пока нет).
+- Тесты: EngineTests `Volume` (интерполяция по типам, профиль, стек: Apply / Reset / копия,
+  priority и вес, параметр от нижнего объёма, слои, выключенный / неактивный / уничтоженный
+  объём, коробка с поворотом и масштабом, шар, blendDistance, глобальный под локальным,
+  активность override'ов движка), RenderTests `AmbientOcclusion` / `VolumetricFog` / `HDR`
+  (через объёмы).
+- **HARD BREAK (2026-11)**: настройки вида кадра ушли с камеры в объёмы.
+  `cam->ambientOcclusion` (`AmbientOcclusionSettings`) -> override `AmbientOcclusion`
+  (`enabled = true` -> `intensity.Override(x)`, intensity по умолчанию 0);
+  `cam->postProcessing` (`CameraPostProcessing`) -> `Tonemapping` (`tonemapping` -> `mode`),
+  `ColorAdjustments` (`postExposure` / `contrast` / `saturation` / `colorFilter`), `Bloom`
+  (`bloom.*`); туман `std::make_shared<VolumetricFog>()` + `fog->settings` +
+  `PostProcess().Add(fog)` -> override `VolumetricFog` (`enabled.Override(true)` + параметры),
+  эффект переименован в `VolumetricFogRenderer` (держит Application), `VolumetricFogSettings`
+  удалён. `PostEffect::IsActive()` -> `IsActive(const VolumeStack&)`,
+  `PostProcessStack::HasActiveEffects()` / `ActiveCount()` / `Execute(...)` принимают стек
+  объёмов; `PostProcessResult::grading` -> `volumes`; `GradeColor` / `ApplyFinalGrading` -
+  от стека, `IsFinalGradingActive(stack)`. Ошибки - громкие (компиляция).
+
 ## HDR, тонмаппинг, bloom - финальная обработка кадра камеры
 
-HDR-кадр + финальная обработка (Unity URP: `Camera.allowHDR` + Bloom / Color
-Adjustments / Tonemapping). Нужен linear-пайплайн (`ColorPipeline::SetLinearEnabled`).
+HDR-кадр + финальная обработка (Unity URP: `Camera.allowHDR` + override'ы объёма Bloom /
+Color Adjustments / Tonemapping - см. "Volume-система"). Нужен linear-пайплайн
+(`ColorPipeline::SetLinearEnabled`).
 
 ```cpp
 cam->allowHDR = true;                                   // сцена в RGBA16F: яркость > 1 не обрезается
-auto& pp = cam->postProcessing;                         // Graphics::CameraPostProcessing
-pp.tonemapping     = Graphics::TonemappingMode::AgX;    // None (дефолт) | Neutral | ACES | AgX
-pp.postExposure    = 0.5f;                              // EV (Unity ColorAdjustments.postExposure)
-pp.contrast        = 10.0f;                             // -100..100, вокруг серого 18%
-pp.saturation      = -10.0f;                            // -100..100 (-100 - ч/б)
-pp.colorFilter     = HDRColor(Color::Hex(0xFFF0E0));    // умножает кадр
-pp.bloom.intensity = 0.8f;                              // 0 - выкл. (дефолт)
-pp.bloom.threshold = 1.0f;  pp.bloom.thresholdKnee = 0.5f;
-pp.bloom.scatter   = 0.7f;  pp.bloom.tint = HDRColor(Color::White());
-pp.bloom.clamp     = 65472; pp.bloom.maxIterations = 6;
+profile.Add<Graphics::Tonemapping>().mode.Override(Graphics::TonemappingMode::AgX);   // None (дефолт) | Neutral | ACES | AgX
+auto& adj = profile.Add<Graphics::ColorAdjustments>();
+adj.postExposure.Override(0.5f);                        // EV
+adj.contrast.Override(10.0f);                           // -100..100, вокруг серого 18%
+adj.saturation.Override(-10.0f);                        // -100..100 (-100 - ч/б)
+adj.colorFilter.Override(HDRColor(Color::Hex(0xFFF0E0)));   // умножает кадр
+auto& bloom = profile.Add<Graphics::Bloom>();
+bloom.intensity.Override(0.8f);                         // 0 - выкл. (дефолт)
+bloom.threshold.Override(1.0f);  bloom.thresholdKnee.Override(0.5f);
+bloom.scatter.Override(0.7f);    bloom.tint.Override(HDRColor(Color::White()));
+bloom.clamp.Override(65472.0f);  bloom.maxIterations.Override(6);
 
 mat->SetColor("_EmissionColor", HDRColor(Color::Hex(0x66CCFF), 2.0f));   // эмиссия x4 - светится
 ```
@@ -4135,7 +4335,7 @@ mat->SetColor("_EmissionColor", HDRColor(Color::Hex(0x66CCFF), 2.0f));   // эм
   (`Graphics::BloomRenderer`) -> проход вывода кадра (`LinearPresent` с `_Grade`):
   экспозиция -> + bloom * tint -> цветовой фильтр -> контраст -> насыщенность ->
   тонмаппер -> sRGB OETF. Одним проходом, без лишних полноэкранных копий. Дефолты ничего
-  не меняют (`CameraPostProcessing::IsActive()`), выключенная обработка - копия бит в бит.
+  не меняют (`IsFinalGradingActive(stack)`), выключенная обработка - копия бит в бит.
 - **Тонмапперы**: `Neutral` - Khronos PBR Neutral (цвета до ~0.76 как есть, выше -
   сжатие к 1; хорош для стилизации/toon), `ACES` - RRT+ODT (аппроксимация Hill;
   контрастный "киношный"), `AgX` - Sobotka/Blender 4 (мягкий уход ярких цветов в белый).
@@ -4148,11 +4348,12 @@ mat->SetColor("_EmissionColor", HDRColor(Color::Hex(0x66CCFF), 2.0f));   // эм
 - **HDR-кадр**: `allowHDR` + linear + float-цели -> scene RT `RGBA16F` (иначе прежний
   `RGBA8_SRGB`). Пока - у экранной (главной) камеры; target-камеры (`targetTexture`) без
   HDR и без обработки.
-- **CPU-эталон**: `Graphics::Tonemap(mode, linear)`, `Graphics::GradeColor(settings, linear,
+- **CPU-эталон**: `Graphics::Tonemap(mode, linear)`, `Graphics::GradeColor(volumeStack, linear,
   bloom)` - та же математика, что шейдер (превью, тесты); `Graphics::ApplyFinalGrading(mat,
-  settings, bloomTex)` - параметры в материал вывода кадра.
-- **`PostProcessResult`** несёт `grading` + `bloom` до `IRenderHost::PresentFrame`; получил
-  конструктор `(texture, isLinear)`.
+  &volumeStack, bloomTex)` - параметры в материал вывода кадра; `BloomRenderer` берёт
+  `BloomSettings` (`Bloom::Settings()`).
+- **`PostProcessResult`** несёт `volumes` (стек объёмов экранной камеры) + `bloom` до
+  `IRenderHost::PresentFrame`; получил конструктор `(texture, isLinear)`.
 - Тесты: RenderTests `HDR` (GL + D3D12: вывод кадра = CPU-эталон для None/Neutral/ACES/AgX и
   цветокоррекции, выключенная обработка - копия, bloom даёт затухающий ореол), EngineTests
   `HDR` (HDRColor, тонмапперы, цветокоррекция). Демо: `demos/ModelDemo` (HDR + ACES + bloom,
@@ -4160,29 +4361,30 @@ mat->SetColor("_EmissionColor", HDRColor(Color::Hex(0x66CCFF), 2.0f));   // эм
 
 ## Объёмный туман - VolumetricFog (стелющийся туман, лучи прожекторов)
 
-Эффект стека пост-обработки (HDR-кадр, до bloom), как Unity HDRP Volumetric Fog /
-Frostbite: туман у земли с волнистым верхом и клубами шума, его несёт ветер; свет
-всех источников кадра рассеивается в нём (конусы spot - видимые лучи, огни - ореолы,
-солнце - с тенями), ambient сцены даёт цвет дымки вдали.
+Override объёма (Unity HDRP Fog + Volumetric Fog, см. "Volume-система"); рисует
+`VolumetricFogRenderer` экранной камеры первым эффектом пост-обработки (HDR-кадр, до
+bloom), как Frostbite: туман у земли с волнистым верхом и клубами шума, его несёт ветер;
+свет всех источников кадра рассеивается в нём (конусы spot - видимые лучи, огни - ореолы,
+солнце - с тенями), ambient сцены даёт цвет дымки вдали. Локальный объём делает зону
+гуще / реже с плавным переходом.
 
 ```cpp
-auto fog = std::make_shared<Graphics::VolumetricFog>();
-auto& f = fog->settings;                 // Graphics::VolumetricFogSettings
-f.density        = 0.2f;                 // ослабление у земли, 1/м
-f.globalDensity  = 0.005f;               // дымка на любой высоте (дальние дома - в марево)
-f.baseHeight     = 0.0f;  f.heightFalloff = 1.2f;   // слой: плотность падает в e раз на 1.2 м выше
-f.heightNoise    = 1.0f;                 // волны верха слоя, м
-f.noiseScale     = 0.3f;  f.noiseIntensity = 1.0f;  // клубы (1/м) и их рваность
-f.wind           = { 0.4f, 0.05f, 0.6f };           // м/с
-f.anisotropy     = 0.6f;                 // Хеньи-Гринстейн g: ярче, когда свет навстречу
-f.lightIntensity = 1.0f;  f.ambientIntensity = 0.7f;
-f.sceneScatter   = 1.0f;                 // ореол ярких мест в дымке (неон, окна)
-f.sceneScatterThreshold = 1.0f;  f.sceneScatterSpread = 0.85f;   // с какой яркости и как широко
-f.maxDistance    = 350.0f;  f.steps = 48;  f.resolutionScale = 0.5f;
-app->PostProcess().Add(fog);
-camera->depthTextureMode = Graphics::BaseCamera::DepthTextureMode::Depth;   // нужна глубина
+auto& f = profile.Add<Graphics::VolumetricFog>();
+f.enabled.Override(true);                // false (дефолт) - тумана нет
+f.density.Override(0.2f);                // ослабление у земли, 1/м
+f.globalDensity.Override(0.005f);        // дымка на любой высоте (дальние дома - в марево)
+f.baseHeight.Override(0.0f);  f.heightFalloff.Override(1.2f);   // слой: плотность падает в e раз на 1.2 м выше
+f.heightNoise.Override(1.0f);            // волны верха слоя, м
+f.noiseScale.Override(0.3f);  f.noiseIntensity.Override(1.0f);  // клубы (1/м) и их рваность
+f.wind.Override({ 0.4f, 0.05f, 0.6f });  // м/с
+f.anisotropy.Override(0.6f);             // Хеньи-Гринстейн g: ярче, когда свет навстречу
+f.lightIntensity.Override(1.0f);  f.ambientIntensity.Override(0.7f);
+f.sceneScatter.Override(1.0f);           // ореол ярких мест в дымке (неон, окна)
+f.sceneScatterThreshold.Override(1.0f);  f.sceneScatterSpread.Override(0.85f);   // с какой яркости и как широко
+f.maxDistance.Override(350.0f);  f.steps.Override(48);  f.resolutionScale.Override(0.5f);
 light->volumetricIntensity = 0.0f;       // этот свет туман не рассеивает (HDRP volumetricDimmer)
 ```
+Глубину кадра туман включает сам (`depthTextureMode` не нужен).
 - **Марш** (resolutionScale разрешения): луч от камеры до глубины сцены (небо - до
   maxDistance), выборки квадратично чаще у камеры, начало сдвинуто шумом по пикселю;
   в точке - плотность и свет: ambient + `GetLight` всех источников (до 16, свет главной
@@ -4209,9 +4411,9 @@ light->volumetricIntensity = 0.0f;       // этот свет туман не р
   поле `Light.volumetric` (`u_LightColor[i].w`, layout `LightConstants` не менялся).
   Заполняющий свет "для лица" с 0 - иначе светил бы вдоль улицы в камеру.
 - Без `ColorRenderableFloat` - кадр копируется как есть (warn-once).
-- Тесты: RenderTests `VolumetricFog` (GL + D3D12: однородный туман = `E*T + A*(1-T)` на
-  3 и 12 м; spot поперёк взгляда светит своим конусом; volumetricIntensity = 0 убирает
-  его из тумана). Шейдер - built-in `VolumetricFog.shader` (`BuiltinShaders::VolumetricFog()`).
+- Тесты: RenderTests `VolumetricFog` (GL + D3D12, через объём сцены: однородный туман =
+  `E*T + A*(1-T)` на 3 и 12 м; spot поперёк взгляда светит своим конусом;
+  volumetricIntensity = 0 убирает его из тумана; выключенный override - рендерер неактивен). Шейдер - built-in `VolumetricFog.shader` (`BuiltinShaders::VolumetricFog()`).
 
 ## Блики в объективе - LensFlare (прожектор в камеру, солнце)
 
@@ -5509,7 +5711,17 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Профайлер кадра**: `FrameProfiler` + `FIRE2D_PROFILE_SCOPE` / `FIRE2D_PROFILE_CPU_SCOPE`, `FIRE2D_PROFILE=N` - таблица CPU/GPU по этапам кадра (тени, камеры, проходы, эффекты стека); GPU-метки `IRenderDevice::BeginGpuTimer/EndGpuTimer/ReadGpuTimings` (D3D12 query heap, GL `EXT_disjoint_timer_query`), `DeviceFeature::GpuTimestamps`
 - **Блики в объективе**: компонент `LensFlare` + `LensFlareData` (Glow/Ring/Polygon/Streak/Starburst), `LensFlareRenderer` после пост-обработки до bloom, закрытость по глубине кадра, spot - только в конусе
 - **Анализ звука**: `Audio::GetOutputData` / `GetSpectrumData` (отвод итогового микса без блокировок, своё БПФ radix-2, окна Unity `FFTWindow`)
-- **HDR + финальная обработка**: `Camera::allowHDR` (scene RT RGBA16F), `CameraPostProcessing` (тонмапперы Khronos Neutral / ACES / AgX, postExposure, contrast, saturation, colorFilter, bloom с порогом/Карис/13-tap/scatter) в одном проходе вывода кадра; `HDRColor` (цвет + стопы, `Material::SetColor`); CPU-эталон `Tonemap`/`GradeColor`; GL + D3D12
+- **Volume-система (Unity HDRP/URP)**: `Volume` (глобальный / коробка / шар, priority, weight,
+  blendDistance, слой), `VolumeProfile` override'ов (`VolumeComponent` + `VolumeParameter<T>`,
+  свои - тоже), `VolumeStack` камеры (`VolumeManager::Evaluate` перед кадром экранной камеры),
+  override'ы движка AmbientOcclusion, VolumetricFog, Bloom, Tonemapping, ColorAdjustments;
+  свои пост-эффекты читают свои override'ы (`ctx.volumes()`, `IsActive(stack)`)
+- **Экранный AO (SSAO как в URP)**: override `AmbientOcclusion` объёмов, проход глубины и нормалей
+  до opaque (`Render::DepthNormalsPass`, `Renderer::RenderDepthNormals`, `BuiltinShaders::DepthNormals`),
+  GTAO в половинном разрешении + размытие и повышение с учётом глубины
+  (`Graphics::AmbientOcclusionRenderer`), `GetAmbientOcclusion` в шейдерах (ambient + доля
+  прямого), SimpleLit; GL + D3D12
+- **HDR + финальная обработка**: `Camera::allowHDR` (scene RT RGBA16F), override'ы объёмов Tonemapping / ColorAdjustments / Bloom (тонмапперы Khronos Neutral / ACES / AgX, postExposure, contrast, saturation, colorFilter, bloom с порогом/Карис/13-tap/scatter) в одном проходе вывода кадра; `HDRColor` (цвет + стопы, `Material::SetColor`); CPU-эталон `Tonemap`/`GradeColor`; GL + D3D12
 - **Тени**: каскадная карта теней направленного света (`Render::ShadowPass` до камер кадра; 1/2/4 каскада в атласе, сферы срезов с привязкой к текселям - без дрожания; Hard/Soft PCF, гашение у shadowDistance), `Light::shadows/shadowStrength/shadowBias/shadowNormalBias`, `Renderer::shadowCastingMode/receiveShadows`, отбрасывают MeshRenderer/SkinnedMeshRenderer встроенным `ShadowCaster` (cull по материалу, ALPHA_TEST), принимают освещаемые шейдеры через `Light.shadowAttenuation`; RHI `depthCompare`, `Graphics::SetGlobalTexture`; GL + D3D12
 - **Сжатие текстур BC7 / BC6H** (свои кодировщики, `Fire2DTextureCodec`): `.ftex` v2 с блоками, `.meta` `compression` (+ per-platform) / `quality`, auto по целевой платформе (`fire2d_target_platform`, windows/linux - BC7, `.hdr` - BC6H), порядок строк блоков под основной бэкенд, RHI `PixelFormat::BC7/BC7_SRGB/BC6H` (D3D12 + GL bptc), распаковка на CPU при отсутствии формата / другом порядке строк; аватар шоукейса - видеопамять 632 -> 158 МБ
 - **Frustum culling**: `Math::Plane` / `Math::Frustum` (из ViewProjection, обе конвенции глубины), `BaseCamera::ViewFrustum()` + `frustumCulling`, контракт `Renderer::WorldBounds()` → `std::optional<Math::Bounds>` (поза отрисовки; nullopt = не отсекать), отсечение в `Scene::Render` для каждой камеры + `Scene::LastRenderStats()`; точные границы всех встроенных рендереров (общие углы спрайта с батчем, miter-вынос линий, тесселированные фигуры, повёрнутый/курсивный текст); карта индексов объектов вместо O(N²) поиска при сортировке

@@ -103,6 +103,13 @@ public:
     virtual void RenderShadowCaster(float renderAlpha) { (void)renderAlpha; }
     virtual bool CanCastShadows() const { return false; }
 
+    // Нарисовать непрозрачные сабмеши в буфер глубины и нормалей камеры (проход
+    // до opaque, Render::DepthNormalsPass - по нему считается экранный AO):
+    // встроенным BuiltinShaders::DepthNormals. Дефолт - не рисуется (спрайты,
+    // линии, UI): такой рендерер не затеняет соседей и сам не затеняется.
+    virtual void RenderDepthNormals(float renderAlpha) { (void)renderAlpha; }
+    virtual bool CanRenderDepthNormals() const { return false; }
+
 protected:
     Renderer() = default;
 

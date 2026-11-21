@@ -11,8 +11,13 @@
 #include <Fire2D/Graphics/BuiltinShaders.h>
 #include <Fire2D/Graphics/GraphicsContext.h>
 #include <Fire2D/Graphics/Material.h>
+#include <Fire2D/Graphics/PostProcess/Bloom.h>
 #include <Fire2D/Graphics/PostProcess/BloomRenderer.h>
+#include <Fire2D/Graphics/PostProcess/ColorAdjustments.h>
 #include <Fire2D/Graphics/PostProcess/ColorGrading.h>
+#include <Fire2D/Graphics/PostProcess/Tonemapping.h>
+#include <Fire2D/Graphics/Volume/VolumeProfile.h>
+#include <Fire2D/Graphics/Volume/VolumeStack.h>
 #include <Fire2D/Graphics/RenderTexture.h>
 #include <Fire2D/Graphics/Texture.h>
 #include <Fire2D/RHI/IRenderDevice.h>
@@ -44,6 +49,21 @@ std::array<int, 3> Read(RHI::IRenderDevice* d, RenderTexture& rt, int x, int y) 
     return { p[0], p[1], p[2] };
 }
 
+// Обработка кадра: профиль override'ов -> стек объёмов, как у камеры.
+struct Grading {
+    VolumeProfile     profile;
+    VolumeStack       stack;
+    ColorAdjustments& adj   = profile.Add<ColorAdjustments>();
+    Tonemapping&      tone  = profile.Add<Tonemapping>();
+    Bloom&            bloom = profile.Add<Bloom>();
+
+    const VolumeStack& Stack() {
+        stack.Reset();
+        stack.Apply(profile, 1.0f);
+        return stack;
+    }
+};
+
 int Expected(float linear) {
     return int(std::lround(std::clamp(LinearToSrgb(std::clamp(linear, 0.0f, 1.0f)), 0.0f, 1.0f) * 255.0f));
 }
@@ -69,26 +89,28 @@ void RunHdrTests(RHI::IRenderDevice* device) {
     device->Clear(RHI::ClearFlag_Color);
 
     // ---------- Проход вывода = CPU-эталон, для всех тонмапперов ----------
-    auto check = [&](const CameraPostProcessing& p, const char* what) {
-        ApplyFinalGrading(*present, &p, nullptr);
+    auto check = [&](Grading& g, const char* what) {
+        const VolumeStack& v = g.Stack();
+        ApplyFinalGrading(*present, &v, nullptr);
         present->SetFloat("_ApplyOETF", 1.0f);
         Blit(hdr->AsTexture(), *out, *present);
         const auto px = Read(device, *out, 1, 1);
-        const Math::Vec3 ref = GradeColor(p, scene);
+        const Math::Vec3 ref = GradeColor(v, scene);
         const bool ok = std::abs(px[0] - Expected(ref.x)) <= 2 && std::abs(px[1] - Expected(ref.y)) <= 2
                      && std::abs(px[2] - Expected(ref.z)) <= 2;
         CHECK_MSG(ok, what);
         if (!ok) std::printf("      got %d %d %d, want %d %d %d\n", px[0], px[1], px[2],
                              Expected(ref.x), Expected(ref.y), Expected(ref.z));
     };
-    CameraPostProcessing p;
-    p.postExposure = -0.5f;                          // включает обработку
+    Grading p;
+    p.adj.postExposure.Override(-0.5f);                          // включает обработку
     check(p, "no tonemapper: clipped like before");
-    p.tonemapping = TonemappingMode::Neutral; check(p, "Neutral matches the CPU reference");
-    p.tonemapping = TonemappingMode::ACES;    check(p, "ACES matches the CPU reference");
-    p.tonemapping = TonemappingMode::AgX;     check(p, "AgX matches the CPU reference");
-    p.saturation = -40.0f; p.contrast = 25.0f;
-    p.colorFilter = HDRColor(Color{ 1.0f, 0.8f, 0.6f, 1.0f }, 0.5f);
+    p.tone.mode.Override(TonemappingMode::Neutral); check(p, "Neutral matches the CPU reference");
+    p.tone.mode.Override(TonemappingMode::ACES);    check(p, "ACES matches the CPU reference");
+    p.tone.mode.Override(TonemappingMode::AgX);     check(p, "AgX matches the CPU reference");
+    p.adj.saturation.Override(-40.0f);
+    p.adj.contrast.Override(25.0f);
+    p.adj.colorFilter.Override(HDRColor(Color{ 1.0f, 0.8f, 0.6f, 1.0f }, 0.5f));
     check(p, "exposure + filter + contrast + saturation + AgX match");
 
     // Обработка выключена - копия бит в бит (Graphics::Blit по-прежнему копирует).
@@ -120,21 +142,21 @@ void RunHdrTests(RHI::IRenderDevice* device) {
         CHECK(square && bright && shown);
         if (square && bright && shown) {
             // Квадрат яркости 16 (+4 EV) в HDR-цель.
-            CameraPostProcessing boost;
-            boost.postExposure = 4.0f;
-            ApplyFinalGrading(*present, &boost, nullptr);
+            Grading boost;
+            boost.adj.postExposure.Override(4.0f);
+            ApplyFinalGrading(*present, &boost.Stack(), nullptr);
             present->SetFloat("_ApplyOETF", 0.0f);
             Blit(square, *bright, *present);
 
             BloomRenderer bloom;
-            CameraPostProcessing p2;
-            p2.bloom.intensity = 1.0f;
-            p2.bloom.threshold = 1.0f;
-            auto halo = bloom.Render(bright->AsTexture(), N, N, p2.bloom);
+            Grading p2;
+            p2.bloom.intensity.Override(1.0f);
+            p2.bloom.threshold.Override(1.0f);
+            auto halo = bloom.Render(bright->AsTexture(), N, N, p2.bloom.Settings());
             CHECK_MSG(halo != nullptr, "bloom texture produced");
 
             auto shot = [&](const std::shared_ptr<Texture>& b) {
-                ApplyFinalGrading(*present, &p2, b);
+                ApplyFinalGrading(*present, &p2.Stack(), b);
                 present->SetFloat("_ApplyOETF", 1.0f);
                 Blit(bright->AsTexture(), *shown, *present);
                 return Read(device, *shown, 32 + 10, 32);   // 6 пикселей правее квадрата
@@ -147,8 +169,8 @@ void RunHdrTests(RHI::IRenderDevice* device) {
             const auto corner = Read(device, *shown, 2, 2);
             CHECK_MSG(corner[0] < lit[0], "halo falls off with distance");
 
-            p2.bloom.intensity = 0.0f;
-            CHECK_MSG(bloom.Render(bright->AsTexture(), N, N, p2.bloom) == nullptr, "intensity 0 - bloom off");
+            p2.bloom.intensity.Override(0.0f);
+            CHECK_MSG(bloom.Render(bright->AsTexture(), N, N, p2.bloom.Settings()) == nullptr, "intensity 0 - bloom off");
             bloom.Invalidate();
         }
     }

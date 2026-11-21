@@ -3,6 +3,7 @@
 #include "Fire2D/Scene/Behaviour.h"
 #include "Fire2D/Scene/Camera.h"
 #include "Fire2D/Scene/Light.h"
+#include "Fire2D/Scene/Volume.h"
 #include "Fire2D/Graphics/BuiltinShaders.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/UI/SDFTextBatch.h"
@@ -336,8 +337,10 @@ void Scene::Clear() {
     // Деструкторы shared_ptr также освободят Camera-компоненты → SetMainCamera(nullptr).
     for (auto& obj : m_Objects) {
         if (obj->IsAlive()) {
+            obj->m_InTeardown = true;
             UnregisterComponentsFromManagers(obj.get());
             obj->OnDestroy();
+            obj->m_InTeardown = false;
         }
     }
     m_Objects.clear();
@@ -350,6 +353,7 @@ void Scene::Clear() {
     m_RendererMgr.Clear();
     m_CameraMgr.Clear();
     m_LightMgr.Clear();
+    m_VolumeMgr.Clear();
 }
 
 void Scene::FlushPending() {
@@ -361,24 +365,30 @@ void Scene::UnregisterComponentsFromManagers(GameObject* go) {
     if (!go) return;
     go->ForEachComponent([this](Component& c) {
         if (auto* b = dynamic_cast<Behaviour*>(&c)) {
-            // IsActiveAndEnabled = m_Enabled && GameObject->IsActiveInHierarchy().
-            // На inactive GameObject cascade уже фаернул OnDisable + Unregister
-            // (m_Registered=false), - НЕ фаерим повторно (Unity-parity: один
-            // OnDisable за переход). На активных enabled - фаерим как раньше.
-            if (b->IsActiveAndEnabled()) b->OnDisable();
+            // OnDisable - если компонент был включён и зарегистрирован. Выключенный
+            // cascade'ом (SetActive(false)) уже получил свой OnDisable + Unregister
+            // (m_Registered=false) - повторно НЕ фаерим (Unity-parity: один
+            // OnDisable за переход). По флагу, а не по IsActiveAndEnabled: родитель,
+            // выключенный после Destroy() ребёнка, cascade до него не донёс
+            // (уничтоженный уже не в его детях), а OnDisable ребёнку положен.
+            if (b->m_Registered) b->OnDisable();
             // SetEnabled(false) бы дёрнул OnDisable - но мы вручную,
             // т.к. объект сейчас destroying и mgr-нонe-null lookup
             // должен идти напрямую.
             m_BehaviourMgr.Unregister(b);
             m_LateBehaviourMgr.Unregister(b);
             m_FixedBehaviourMgr.Unregister(b);
+            b->m_Registered = false;
         } else if (auto* r = dynamic_cast<Renderer*>(&c)) {
-            if (r->IsActiveAndEnabled()) r->OnDisable();
+            if (r->m_Registered) r->OnDisable();
             m_RendererMgr.Unregister(r);
+            r->m_Registered = false;
         } else if (auto* cam = dynamic_cast<Camera*>(&c)) {
             m_CameraMgr.Unregister(cam);   // камера - не Behaviour/Renderer, нет OnDisable
         } else if (auto* light = dynamic_cast<Light*>(&c)) {
             m_LightMgr.Unregister(light);
+        } else if (auto* volume = dynamic_cast<Volume*>(&c)) {
+            m_VolumeMgr.Unregister(volume);
         }
     });
 }
@@ -400,9 +410,12 @@ void Scene::PurgeDestroyed() {
 
                     // Unregister Behaviour/Renderer компоненты из менеджеров
                     // (+ фаер OnDisable) ПЕРЕД OnDestroy самого GameObject'а.
+                    // В своём удалении объект видит свои компоненты (GetComponent).
+                    o->m_InTeardown = true;
                     UnregisterComponentsFromManagers(o.get());
 
                     o->OnDestroy();
+                    o->m_InTeardown = false;
                     return true;
                 }
                 return false;

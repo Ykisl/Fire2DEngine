@@ -6,7 +6,11 @@
 
 #include <Fire2D/Graphics/ColorPipeline.h>
 #include <Fire2D/Graphics/HDRColor.h>
+#include <Fire2D/Graphics/PostProcess/Bloom.h>
+#include <Fire2D/Graphics/PostProcess/ColorAdjustments.h>
 #include <Fire2D/Graphics/PostProcess/ColorGrading.h>
+#include <Fire2D/Graphics/Volume/VolumeProfile.h>
+#include <Fire2D/Graphics/Volume/VolumeStack.h>
 
 #include <cmath>
 
@@ -77,33 +81,42 @@ void RunHdrTests() {
         CHECK_NEAR(mid.x, 0.46f, 1e-5f);
     }
 
-    // ---------- Цветокоррекция ----------
+    // ---------- Цветокоррекция (override'ы объёма -> стек) ----------
     {
-        CameraPostProcessing p;
-        CHECK_MSG(!p.IsActive(), "defaults change nothing");
+        VolumeProfile profile;
+        auto&         adj = profile.Add<ColorAdjustments>();
+        auto&         bl  = profile.Add<Bloom>();
+        VolumeStack   v;
+        auto apply = [&] { v.Reset(); v.Apply(profile, 1.0f); };
+        apply();
+        CHECK_MSG(!IsFinalGradingActive(v), "defaults change nothing");
         const Vec3 x{ 0.3f, 0.6f, 0.9f };
-        const Vec3 same = GradeColor(p, x);
+        const Vec3 same = GradeColor(v, x);
         CHECK(same.x == x.x && same.y == x.y && same.z == x.z);
 
-        p.postExposure = 1.0f;
-        CHECK(p.IsActive());
-        CHECK_NEAR(GradeColor(p, x).x, 0.6f, 1e-6f);
-        p.postExposure = 0.0f;
+        adj.postExposure.Override(1.0f);
+        apply();
+        CHECK(IsFinalGradingActive(v));
+        CHECK_NEAR(GradeColor(v, x).x, 0.6f, 1e-6f);
+        adj.postExposure.Override(0.0f);
 
-        p.saturation = -100.0f;
-        const Vec3 grey = GradeColor(p, x);
+        adj.saturation.Override(-100.0f);
+        apply();
+        const Vec3 grey = GradeColor(v, x);
         CHECK_MSG(std::abs(grey.x - grey.y) < 1e-5f && std::abs(grey.y - grey.z) < 1e-5f,
                   "saturation -100 is grey");
-        p.saturation = 0.0f;
+        adj.saturation.Override(0.0f);
 
-        p.contrast = 60.0f;
-        CHECK_NEAR(GradeColor(p, Vec3{ 0.18f, 0.18f, 0.18f }).x, 0.18f, 1e-5f);
-        CHECK_MSG(GradeColor(p, Vec3{ 0.5f, 0.5f, 0.5f }).x > 0.5f, "contrast pushes light tones up");
-        p.contrast = 0.0f;
+        adj.contrast.Override(60.0f);
+        apply();
+        CHECK_NEAR(GradeColor(v, Vec3{ 0.18f, 0.18f, 0.18f }).x, 0.18f, 1e-5f);
+        CHECK_MSG(GradeColor(v, Vec3{ 0.5f, 0.5f, 0.5f }).x > 0.5f, "contrast pushes light tones up");
+        adj.contrast.Override(0.0f);
 
-        p.bloom.intensity = 0.5f;
-        p.bloom.tint = HDRColor(Color::White(), 1.0f);   // x2
-        CHECK_NEAR(GradeColor(p, Vec3{ 0, 0, 0 }, Vec3{ 1.0f, 0.5f, 0.0f }).x, 1.0f, 1e-5f);
+        bl.intensity.Override(0.5f);
+        bl.tint.Override(HDRColor(Color::White(), 1.0f));   // x2
+        apply();
+        CHECK_NEAR(GradeColor(v, Vec3{ 0, 0, 0 }, Vec3{ 1.0f, 0.5f, 0.0f }).x, 1.0f, 1e-5f);
     }
 
     ColorPipeline::SetLinearEnabled(wasLinear);

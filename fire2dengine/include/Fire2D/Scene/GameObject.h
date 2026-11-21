@@ -141,7 +141,7 @@ public:
                       "T must derive from Fire2D::Component");
         if constexpr (requires { typename T::DisallowMultipleComponent; }) {
             using Unique = typename T::DisallowMultipleComponent;
-            if (const Unique* existing = GetComponent<Unique>()) {
+            if (const Unique* existing = FindComponent<Unique>()) {
                 ReportDisallowedComponent(typeid(T), typeid(Unique), *existing);
                 return nullptr;
             }
@@ -177,17 +177,22 @@ public:
     //
     // Cost: O(N) проходка по компонентам объекта + dynamic_cast (cheap для
     // single inheritance, что у нас и есть). N обычно ≤10, так что O(N) ≈ O(1).
+    //
+    // После Destroy() объект для поиска уже не существует (хотя память живёт до
+    // конца кадра): GetComponent - nullptr, GetComponents - пусто. Ссылка на
+    // объект, уничтоженный в этом кадре другим кодом, не отдаёт его компоненты
+    // (второй урон, второе убийство). Исключение - его собственные OnDisable /
+    // OnDestroy при удалении (Scene::PurgeDestroyed): там соседи видны, чтобы
+    // отписаться. Свои компоненты, нужные после своего же Destroy(), бери до него.
     template<typename T>
     T* GetComponent() const {
-        for (const auto& c : m_Components) {
-            if (auto* p = dynamic_cast<T*>(c.get())) return p;
-        }
-        return nullptr;
+        return HidesLookups() ? nullptr : FindComponent<T>();
     }
 
     template<typename T>
     std::vector<T*> GetComponents() const {
         std::vector<T*> result;
+        if (HidesLookups()) return result;
         for (const auto& c : m_Components) {
             if (auto* p = dynamic_cast<T*>(c.get())) result.push_back(p);
         }
@@ -254,6 +259,10 @@ public:
     // в результате (новый родитель имеет другой active-state), Cascade-уведомляет
     // свой subtree - компоненты re-register'ятся / unregister'ятся через
     // OnHierarchyActivityChanged.
+    //
+    // Уничтоженный (Destroy) объект в список детей нового родителя не попадает.
+    // Живой объект под уничтоженным родителем уничтожается вместе с ним (как в
+    // Unity: Destroy забирает всех, кто окажется ребёнком к концу кадра).
     void SetParent(GameObject* parent) {
         if (m_Parent == parent || parent == this) return;
         const bool wasActive = IsActiveInHierarchy();
@@ -262,7 +271,8 @@ public:
             c.erase(std::remove(c.begin(), c.end(), this), c.end());
         }
         m_Parent = parent;
-        if (parent) parent->m_Children.push_back(this);
+        if (parent && !m_PendingDestroy) parent->m_Children.push_back(this);
+        if (parent && parent->m_PendingDestroy) Destroy();
         const bool isActive = IsActiveInHierarchy();
         // Каскадим только если МЫ локально активны (m_ActiveSelf=true). Если
         // m_ActiveSelf=false, наш subtree уже видел OnDisable cascade когда
@@ -272,8 +282,14 @@ public:
         }
     }
 
-    GameObject*                     GetParent()   const { return m_Parent; }
-    const std::vector<GameObject*>& GetChildren() const { return m_Children; }
+    // Родитель живого объекта всегда жив (Destroy каскадный, SetParent под
+    // уничтоженного уничтожает и ребёнка).
+    GameObject* GetParent() const { return m_Parent; }
+    // Только живые дети: Destroy() сразу убирает объект из детей родителя, у
+    // уничтоженного объекта детей нет (они уничтожены с ним).
+    const std::vector<GameObject*>& GetChildren() const {
+        return m_PendingDestroy ? NoChildren() : m_Children;
+    }
 
     // --- Active state (Unity-parity GameObject.SetActive / activeSelf /
     //     activeInHierarchy) ---------------------------------------------------
@@ -343,10 +359,25 @@ public:
     virtual void OnCollisionExit (class Collider* other) { (void)other; }
 
     // --- Управление временем жизни ---------------------------------------
+    // Отложенное уничтожение: память и компоненты живут до конца Scene::Update
+    // (PurgeDestroyed: OnDisable компонентов, OnDestroy, освобождение), но для
+    // остальной сцены объекта уже нет - сразу после вызова:
+    //   - IsAlive() == false;
+    //   - GetComponent / GetComponents / GetChildren - пусто, родитель его в
+    //     детях не отдаёт; Scene::FindObjectsOfType / FindComponentsOfType /
+    //     GetRootGameObjects его не находят; физические запросы и события - тоже;
+    //   - его OnUpdate / OnLateUpdate / OnFixedUpdate (и у его Behaviour'ов) в
+    //     этом кадре больше не зовутся.
+    // transform остаётся валидным до конца кадра (позиция для эффекта смерти).
+    // Каскадно - со всеми детьми.
     void Destroy() {
         if (m_PendingDestroy) return;
         m_PendingDestroy = true;
-        for (auto* c : m_Children) c->Destroy();
+        if (m_Parent && !m_Parent->m_PendingDestroy) {
+            auto& c = m_Parent->m_Children;
+            c.erase(std::remove(c.begin(), c.end(), this), c.end());
+        }
+        for (auto* c : m_Children) c->Destroy();   // их родитель уже уничтожен - из списка не уходят
     }
     bool   IsAlive()  const { return !m_PendingDestroy; }
     Scene* GetScene() const { return m_Scene; }
@@ -362,6 +393,22 @@ public:
 private:
     friend class Scene;
     friend class Transform;
+    friend class RectTransform;   // иерархия трансформов работает и у уничтоженного до конца кадра
+
+    // Поиск без учёта Destroy (иерархия RectTransform, проверка AddComponent).
+    template<typename T>
+    T* FindComponent() const {
+        for (const auto& c : m_Components) {
+            if (auto* p = dynamic_cast<T*>(c.get())) return p;
+        }
+        return nullptr;
+    }
+    // Уничтожен и не в собственном удалении (OnDisable / OnDestroy).
+    bool HidesLookups() const { return m_PendingDestroy && !m_InTeardown; }
+    static const std::vector<GameObject*>& NoChildren() {
+        static const std::vector<GameObject*> kNone;
+        return kNone;
+    }
 
     // Ошибка AddComponent для типа с DisallowMultipleComponent (имена типов - в лог).
     void ReportDisallowedComponent(const std::type_info& added, const std::type_info& unique,
@@ -387,6 +434,7 @@ private:
     Scene* m_Scene          = nullptr;
     bool   m_Started        = false;
     bool   m_PendingDestroy = false;
+    bool   m_InTeardown     = false;  // Scene::PurgeDestroyed / Clear: OnDisable + OnDestroy этого объекта
     bool   m_ActiveSelf     = true;   // Unity GameObject.activeSelf (по умолчанию активен)
 
     GameObject*              m_Parent = nullptr;

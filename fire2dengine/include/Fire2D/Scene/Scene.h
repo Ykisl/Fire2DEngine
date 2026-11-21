@@ -15,6 +15,7 @@
 #include "Fire2D/Scene/RenderSettings.h"
 #include "Fire2D/Scene/RenderStats.h"
 #include "Fire2D/Scene/RendererManager.h"
+#include "Fire2D/Scene/VolumeManager.h"
 #include "Fire2D/Scene/ShadowFrameData.h"
 
 #include <functional>
@@ -112,6 +113,7 @@ public:
     RendererManager&       RendererMgr()       { return m_RendererMgr; }
     CameraManager&         CameraMgr()         { return m_CameraMgr; }
     LightManager&          LightMgr()          { return m_LightMgr; }
+    VolumeManager&         VolumeMgr()         { return m_VolumeMgr; }
 
     // --- Информация ---------------------------------------------------------
     std::size_t ObjectCount() const { return m_Objects.size(); }
@@ -123,13 +125,14 @@ public:
 
     // Unity-style FindObjectsOfType: возвращает все объекты, dynamic_cast'имые
     // к T. Не включает m_Pending (только что Instantiate'd объекты появятся
-    // на следующем FlushPending). Включает PendingDestroy объектов до их
-    // PurgeDestroyed - фильтруй по IsAlive() при необходимости.
+    // на следующем FlushPending) и уничтоженные (Destroy) - их уже нет, хотя
+    // память живёт до PurgeDestroyed.
     template<typename T>
     std::vector<T*> FindObjectsOfType() const {
         std::vector<T*> out;
         out.reserve(m_Objects.size());
         for (const auto& o : m_Objects) {
+            if (!o->IsAlive()) continue;
             if (auto* p = dynamic_cast<T*>(o.get())) out.push_back(p);
         }
         return out;
@@ -139,10 +142,12 @@ public:
     // каждого GameObject'а, у которого он есть (в отличие от FindObjectsOfType,
     // который кастит сами GameObject'ы). Нужен для типов вроде Camera/Light,
     // живущих как Component, а не как GameObject-наследник.
+    // Уничтоженные объекты пропускаются (как в FindObjectsOfType).
     template<typename T>
     std::vector<T*> FindComponentsOfType() const {
         std::vector<T*> out;
         for (const auto& o : m_Objects) {
+            if (!o->IsAlive()) continue;
             if (auto* c = o->GetComponent<T>()) out.push_back(c);
         }
         return out;
@@ -151,11 +156,12 @@ public:
     // Unity-style GetRootGameObjects: только верхнеуровневые объекты
     // (GetParent() == nullptr). Удобно для сериализации, иерархических обходов
     // и иногда быстрее FindObjectsOfType (нет dynamic_cast'а).
+    // Уничтоженные объекты пропускаются.
     std::vector<GameObject*> GetRootGameObjects() const {
         std::vector<GameObject*> roots;
         roots.reserve(m_Objects.size());
         for (const auto& o : m_Objects) {
-            if (!o->GetParent()) roots.push_back(o.get());
+            if (o->IsAlive() && !o->GetParent()) roots.push_back(o.get());
         }
         return roots;
     }
@@ -179,6 +185,7 @@ private:
     RenderStats           m_LastRenderStats;
     CameraManager         m_CameraMgr;
     LightManager          m_LightMgr;
+    VolumeManager         m_VolumeMgr;
 
     // ВАЖНО: m_Physics объявлен ПЕРЕД m_Objects. Деструкторы C++ идут в обратном
     // порядке объявления, значит сначала уничтожатся объекты (и их колайдеры,

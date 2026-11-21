@@ -31,6 +31,7 @@ bool NeedsCameraDepthHelpers(std::string_view passSource);   // LinearEyeDepth /
 bool NeedsLightConstants(std::string_view passSource);       // GetLight / SampleAmbient / u_Light* / тени
 bool NeedsSpaceHelpers(std::string_view passSource);         // ObjectToWorldNormal / GetWorldSpaceViewDir
 bool NeedsShadowMap(std::string_view passSource);            // GetLight( / MainLightShadow - выборка тени
+bool NeedsAmbientOcclusion(std::string_view passSource);     // GetAmbientOcclusion - экранный AO
 
 // Части префикса, общие для растровых шейдеров и трассировки лучей. reg -
 // регистр cbuffer'а в синтаксисе HLSL: "b0" или "b0, space1".
@@ -48,5 +49,10 @@ void AppendLightConstants(std::ostream& o, std::string_view reg, int shadowMapSl
 // пишет её в таблицу sampler'ов pass'а, если тот освещаемый.
 inline constexpr const char* kShadowMapName = "_ShadowMap";
 int ShadowMapSlot(const ShaderAsset& asset);
+
+// Экранный AO - текстура движка (Graphics::kAmbientOcclusionTextureName): регистр
+// t/s - за Texture2D-свойствами и картой теней (если она у pass'а есть).
+inline constexpr const char* kAmbientOcclusionName = "_ScreenSpaceOcclusionTexture";
+int AmbientOcclusionSlot(const ShaderAsset& asset, std::string_view passSource);
 
 } // namespace Fire2D::Shaderc

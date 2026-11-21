@@ -58,6 +58,7 @@ int g_Checks   = 0;
 // LightingTests.cpp - SimpleLit + Light + .fmesh-модели.
 void RunLightingTests(Fire2D::RHI::IRenderDevice* device);
 void RunShadowTests(Fire2D::RHI::IRenderDevice* device);
+void RunAmbientOcclusionTests(Fire2D::RHI::IRenderDevice* device);
 void RunHdrTests(Fire2D::RHI::IRenderDevice* device);
 void RunReflectionTests(Fire2D::RHI::IRenderDevice* device);
 void RunVolumetricFogTests(Fire2D::RHI::IRenderDevice* device);
@@ -1068,6 +1069,7 @@ int main(int, char**) {
     RunSharpPresentTest(device.get());
     RunLightingTests(device.get());
     RunShadowTests(device.get());
+    RunAmbientOcclusionTests(device.get());
     RunHdrTests(device.get());
     RunReflectionTests(device.get());
     RunVolumetricFogTests(device.get());

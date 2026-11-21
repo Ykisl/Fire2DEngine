@@ -78,6 +78,13 @@ FIRE2D_EXPORT std::shared_ptr<Shader> SimpleLit();
 // граней (материалы с cull Off, ShadowCastingMode::TwoSided).
 FIRE2D_EXPORT std::shared_ptr<Shader> ShadowCaster(bool twoSided);
 
+// Глубина и нормали камеры (Render::DepthNormalsPass, экранный AO): VertexLit-меш,
+// цвет - нормаль в пространстве камеры; ALPHA_TEST и twoSided - как у ShadowCaster.
+FIRE2D_EXPORT std::shared_ptr<Shader> DepthNormals(bool twoSided);
+
+// Экранный AO (Graphics::AmbientOcclusionRenderer): GTAO / AO_BLUR / AO_UPSAMPLE.
+FIRE2D_EXPORT std::shared_ptr<Shader> AmbientOcclusion();
+
 // Bloom (Graphics::BloomRenderer): keyword'ы BLOOM_PREFILTER / BLOOM_UPSAMPLE.
 FIRE2D_EXPORT std::shared_ptr<Shader> Bloom();
 

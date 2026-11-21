@@ -7,6 +7,8 @@
 #include "TestHarness.h"
 #include "Suites.h"
 
+#include <Fire2D/Graphics/Volume/VolumeStack.h>
+
 #include <Fire2D/Graphics/OccluderStencil.h>
 #include <Fire2D/Graphics/Sprite.h>
 #include <Fire2D/Graphics/PostProcess/PostProcessContext.h>
@@ -100,25 +102,26 @@ void RunPostFxMaskTests() {
     // ---------- PostProcessStack::Execute mask-параметр (GL-free ветки) ----------
     {
         Graphics::PostProcessStack stack;
+        const Graphics::VolumeStack volumes;
 
         // Пустой стек: passthrough ДО любого device/camera-доступа. mask
         // игнорируется, цвет-пространство сохраняется.
         auto r1 = stack.Execute(nullptr, 64, 64, RHI::PixelFormat::RGBA8,
-                                /*sceneIsLinear=*/true, /*maskTex=*/nullptr);
+                                /*sceneIsLinear=*/true, volumes, /*maskTex=*/nullptr);
         CHECK(r1.texture == nullptr);                         // passthrough от sceneTex=nullptr
         CHECK(r1.isLinear == true);
 
         auto r2 = stack.Execute(nullptr, 64, 64, RHI::PixelFormat::RGBA8,
-                                /*sceneIsLinear=*/false);     // дефолтный mask-аргумент
+                                /*sceneIsLinear=*/false, volumes);   // дефолтный mask-аргумент
         CHECK(r2.isLinear == false);
 
         // Активный эффект, но без MainCamera (headless): camera-guard → passthrough,
         // эффект НЕ запускается, mask-параметр сосуществует без краша.
         auto eff = std::make_shared<DummyEffect>();
         stack.Add(eff);
-        CHECK(stack.HasActiveEffects());
+        CHECK(stack.HasActiveEffects(volumes));
         auto r3 = stack.Execute(nullptr, 64, 64, RHI::PixelFormat::RGBA8,
-                                /*sceneIsLinear=*/true, /*maskTex=*/nullptr);
+                                /*sceneIsLinear=*/true, volumes, /*maskTex=*/nullptr);
         CHECK(r3.texture == nullptr);
         CHECK(r3.isLinear == true);
     }

@@ -13,6 +13,7 @@ class Material;
 class RenderTexture;
 class PostBlitter;
 class PostProcessStack;
+class VolumeStack;
 
 // Контекст, который стек передаёт каждому эффекту в Render(). Reused value
 // type (живёт на стеке Execute, переконфигурируется на каждую ступень - без
@@ -32,6 +33,10 @@ public:
     const std::shared_ptr<Texture>& mask() const { return m_Mask; }
     // Куда этот эффект обязан записать финальный результат.
     RenderTexture& destination() const { return *m_Dest; }
+
+    // Объёмы экранной камеры кадра: параметры своих override'ов
+    // (ctx.volumes().Get<Vignette>().intensity.value).
+    const VolumeStack& volumes() const { return *m_Volumes; }
 
     uint32_t         width()  const { return m_Width; }
     uint32_t         height() const { return m_Height; }
@@ -60,6 +65,7 @@ private:
     std::shared_ptr<Texture> m_SceneColor;
     std::shared_ptr<Texture> m_Mask;        // post-fx occluder mask (R8), может быть null
     RenderTexture*           m_Dest       = nullptr;
+    const VolumeStack*       m_Volumes    = nullptr;
     uint32_t                 m_Width      = 0;
     uint32_t                 m_Height     = 0;
     RHI::PixelFormat         m_Format     = RHI::PixelFormat::RGBA8;

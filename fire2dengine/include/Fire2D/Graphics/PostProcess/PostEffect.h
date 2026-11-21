@@ -7,6 +7,7 @@
 namespace Fire2D::Graphics {
 
 class PostProcessContext;
+class VolumeStack;
 
 // Одна ступень post-process цепочки. Идентичность эффекта - стабильный
 // PostEffect* (его возвращает PostProcessStack::Add); имя - только debug-метка,
@@ -32,8 +33,14 @@ public:
     virtual void Render(PostProcessContext& ctx) = 0;
 
     // Активен ли эффект СЕЙЧАС. Неактивные пропускаются стеком (не занимают
-    // ступень ping-pong'а). Default - по флагу enabled.
-    virtual bool IsActive() const { return m_Enabled; }
+    // ступень ping-pong'а). volumes - объёмы экранной камеры кадра: эффект со
+    // своим override'ом объёма (VolumeComponent) выключается вместе с ним, как
+    // в Unity (IPostProcessComponent.IsActive):
+    //   bool IsActive(const VolumeStack& v) const override {
+    //       return m_Enabled && v.Get<Vignette>().IsActive();
+    //   }
+    // Default - по флагу enabled.
+    virtual bool IsActive(const VolumeStack& volumes) const { (void)volumes; return m_Enabled; }
 
     void SetEnabled(bool e) { m_Enabled = e; }
     bool IsEnabled() const  { return m_Enabled; }

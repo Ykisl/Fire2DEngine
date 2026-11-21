@@ -1,7 +1,11 @@
 #include "Fire2D/Graphics/PostProcess/ColorGrading.h"
 
 #include "Fire2D/Graphics/Material.h"
+#include "Fire2D/Graphics/PostProcess/Bloom.h"
+#include "Fire2D/Graphics/PostProcess/ColorAdjustments.h"
+#include "Fire2D/Graphics/PostProcess/Tonemapping.h"
 #include "Fire2D/Graphics/Texture.h"
+#include "Fire2D/Graphics/Volume/VolumeStack.h"
 
 #include <algorithm>
 #include <cmath>
@@ -94,39 +98,47 @@ Math::Vec3 Tonemap(TonemappingMode mode, Math::Vec3 c) {
     }
 }
 
-Math::Vec3 GradeColor(const CameraPostProcessing& p, Math::Vec3 c, Math::Vec3 bloom) {
-    c = c * std::exp2(p.postExposure);
-    const Color tint = p.bloom.tint.ToRender();
-    c = c + Math::Vec3{ bloom.x * tint.r, bloom.y * tint.g, bloom.z * tint.b } * p.bloom.intensity;
-    const Color filter = p.colorFilter.ToRender();
+bool IsFinalGradingActive(const VolumeStack& v) {
+    return v.Get<ColorAdjustments>().IsActive() || v.Get<Tonemapping>().IsActive() || v.Get<Bloom>().IsActive();
+}
+
+Math::Vec3 GradeColor(const VolumeStack& v, Math::Vec3 c, Math::Vec3 bloom) {
+    const ColorAdjustments& adj = v.Get<ColorAdjustments>();
+    const Bloom&            bl  = v.Get<Bloom>();
+    c = c * std::exp2(adj.postExposure.value);
+    const Color tint = bl.tint.value.ToRender();
+    c = c + Math::Vec3{ bloom.x * tint.r, bloom.y * tint.g, bloom.z * tint.b } * bl.intensity.value;
+    const Color filter = adj.colorFilter.value.ToRender();
     c = { c.x * filter.r, c.y * filter.g, c.z * filter.b };
-    if (p.contrast != 0.0f) {
-        const float k = 1.0f + p.contrast / 100.0f;
-        auto con = [k](float v) { return 0.18f * std::pow(std::max(v, 1e-6f) / 0.18f, k); };
+    if (adj.contrast.value != 0.0f) {
+        const float k = 1.0f + adj.contrast.value / 100.0f;
+        auto con = [k](float x) { return 0.18f * std::pow(std::max(x, 1e-6f) / 0.18f, k); };
         c = { con(c.x), con(c.y), con(c.z) };
     }
-    if (p.saturation != 0.0f) {
-        const float s    = 1.0f + p.saturation / 100.0f;
+    if (adj.saturation.value != 0.0f) {
+        const float s    = 1.0f + adj.saturation.value / 100.0f;
         const float luma = 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z;
         c = { std::max(luma + (c.x - luma) * s, 0.0f), std::max(luma + (c.y - luma) * s, 0.0f),
               std::max(luma + (c.z - luma) * s, 0.0f) };
     }
-    return Tonemap(p.tonemapping, c);
+    return Tonemap(v.Get<Tonemapping>().mode.value, c);
 }
 
-void ApplyFinalGrading(Material& m, const CameraPostProcessing* p, const std::shared_ptr<Texture>& bloom) {
-    const bool on = p && (p->IsActive() || bloom);
+void ApplyFinalGrading(Material& m, const VolumeStack* v, const std::shared_ptr<Texture>& bloom) {
+    const bool on = v && (IsFinalGradingActive(*v) || bloom);
     m.SetFloat("_Grade", on ? 1.0f : 0.0f);
     if (!on) return;
-    m.SetFloat("_Exposure", std::exp2(p->postExposure));
-    const Color tint = p->bloom.tint.ToRender();
-    const float bi   = bloom ? p->bloom.intensity : 0.0f;
+    const ColorAdjustments& adj = v->Get<ColorAdjustments>();
+    const Bloom&            bl  = v->Get<Bloom>();
+    m.SetFloat("_Exposure", std::exp2(adj.postExposure.value));
+    const Color tint = bl.tint.value.ToRender();
+    const float bi   = bloom ? bl.intensity.value : 0.0f;
     m.SetVec4("_BloomColor", { tint.r * bi, tint.g * bi, tint.b * bi, 0.0f });
     m.SetTexture("_BloomTex", bloom ? bloom : Texture::Black(), 1);
-    const Color filter = p->colorFilter.ToRender();
+    const Color filter = adj.colorFilter.value.ToRender();
     m.SetVec4("_ColorFilter", { filter.r, filter.g, filter.b, 1.0f });
-    m.SetVec4("_GradeParams", { 1.0f + p->contrast / 100.0f, 1.0f + p->saturation / 100.0f,
-                                float(int(p->tonemapping)), p->contrast != 0.0f ? 1.0f : 0.0f });
+    m.SetVec4("_GradeParams", { 1.0f + adj.contrast.value / 100.0f, 1.0f + adj.saturation.value / 100.0f,
+                                float(int(v->Get<Tonemapping>().mode.value)), adj.contrast.value != 0.0f ? 1.0f : 0.0f });
 }
 
 } // namespace Fire2D::Graphics

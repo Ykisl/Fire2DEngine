@@ -220,12 +220,14 @@ MakeRenderState(const RenderStateAST& rs) {
 // Имена + slot'ы текстур-самплеров в порядке Texture2D-properties.
 // Slot = index = номер регистра t/s в HLSL (GL: текстурный юнит; D3D12: слот
 // таблицы SRV/сэмплеров) - см. AssignSamplerBindings в SpirvTranspiler.
-std::vector<IO::ShaderSamplerBinding> MakeSamplerBindings(const ShaderAsset& asset, bool lit) {
+std::vector<IO::ShaderSamplerBinding> MakeSamplerBindings(const ShaderAsset& asset, std::string_view passSource) {
     std::vector<IO::ShaderSamplerBinding> out;
     for (const auto& p : asset.properties)
         if (p.type == PropertyType::Texture2D) out.push_back({ p.name, uint32_t(out.size()) });
     // Освещаемый pass: карта теней движка - следующий регистр (ShadowMapSlot).
-    if (lit) out.push_back({ kShadowMapName, uint32_t(out.size()) });
+    if (NeedsShadowMap(passSource)) out.push_back({ kShadowMapName, uint32_t(out.size()) });
+    // Экранный AO - за ней (AmbientOcclusionSlot).
+    if (NeedsAmbientOcclusion(passSource)) out.push_back({ kAmbientOcclusionName, uint32_t(out.size()) });
     return out;
 }
 
@@ -302,7 +304,7 @@ PackPassVariants(IO::ShaderPass& out, const ShaderAsset& asset, const ShaderPass
 
     out.materialUboSize = reflect->totalSize;
     for (const auto& f : reflect->fields) out.materialFields.push_back({ f.name, f.type, f.offset, f.size });
-    out.samplers     = MakeSamplerBindings(asset, NeedsShadowMap(preprocessed->source));
+    out.samplers     = MakeSamplerBindings(asset, preprocessed->source);
     out.vertexLayout = *vertexLayout;
 
     // ---- Keywords list (bit ↔ name mapping) ----

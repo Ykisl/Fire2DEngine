@@ -3,11 +3,14 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Core/AssetManager.h"
+#include "Fire2D/Graphics/AmbientOcclusionRenderer.h"
 #include "Fire2D/Graphics/PostProcess/BloomRenderer.h"
 #include "Fire2D/Graphics/LensFlareRenderer.h"
 #include "Fire2D/Graphics/PostProcess/PostFxMask.h"
+#include "Fire2D/Graphics/PostProcess/VolumetricFogRenderer.h"
 #include "Fire2D/Graphics/SceneColorGrab.h"
 #include "Fire2D/Graphics/DepthGrab.h"
+#include "Fire2D/Render/DepthNormalsPass.h"
 #include "Fire2D/Render/ShadowPass.h"
 #include "Fire2D/Graphics/PostProcess/PostProcessStack.h"
 #include "Fire2D/Graphics/ReadbackResult.h"
@@ -244,10 +247,15 @@ private:
     Graphics::DepthGrab                      m_DepthGrab;
     // Карта теней кадра (атлас каскадов направленного света), до камер.
     Render::ShadowPass                       m_ShadowPass;
-    // Ореол HDR-кадра (CameraPostProcessing::bloom) - цепочка RT.
+    // Ореол HDR-кадра (override Bloom объёмов камеры) - цепочка RT.
     Graphics::BloomRenderer                  m_Bloom;
+    // Объёмный туман (override VolumetricFog) - первым эффектом пост-обработки.
+    Graphics::VolumetricFogRenderer          m_Fog;
     // Блики в объективе (компоненты LensFlare) - после пост-обработки, до bloom.
     Graphics::LensFlareRenderer              m_LensFlare;
+    // Экранный AO (override AmbientOcclusion): глубина+нормали до opaque и GTAO.
+    Render::DepthNormalsPass                 m_DepthNormals;
+    Graphics::AmbientOcclusionRenderer       m_AmbientOcclusion;
 
     // Пересчёт m_TargetInterval после изменения m_TargetFps / refresh detection.
     void UpdateTargetInterval();

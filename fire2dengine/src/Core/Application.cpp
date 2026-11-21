@@ -250,7 +250,11 @@ Application::~Application() {
     // Карта теней (атлас + пустая) - тоже до device.
     m_ShadowPass.Invalidate();
     m_Bloom.Invalidate();
+    m_Fog.Invalidate();
     m_LensFlare.Invalidate();
+    m_DepthNormals.Invalidate();
+    m_AmbientOcclusion.Invalidate();
+    Graphics::SetGlobalTexture(Graphics::kAmbientOcclusionTextureName, nullptr);
     Graphics::ResetShadowMaps();
     Graphics::SetCurrentDevice(nullptr);
     if (m_Device) m_Device->Shutdown();
@@ -618,7 +622,10 @@ void Application::RenderOnly() {
     ctx.depthGrab      = &m_DepthGrab;
     ctx.shadowPass     = &m_ShadowPass;
     ctx.bloom          = &m_Bloom;
+    ctx.fog            = &m_Fog;
     ctx.lensFlare      = &m_LensFlare;
+    ctx.depthNormals   = &m_DepthNormals;
+    ctx.ambientOcclusion = &m_AmbientOcclusion;
     ctx.host           = this;
     {
         FIRE2D_PROFILE_SCOPE("Render");
@@ -747,7 +754,7 @@ void Application::PresentFrame(const Graphics::PostProcessResult& result) {
     m_PresentMat->SetVec4("_SharpTexel", sharp);
     // Финальная обработка HDR-кадра камеры (экспозиция, bloom, цвет, тонмаппер)
     // - только для линейного кадра; иначе проход остаётся копией.
-    Graphics::ApplyFinalGrading(*m_PresentMat, result.isLinear ? result.grading : nullptr,
+    Graphics::ApplyFinalGrading(*m_PresentMat, result.isLinear ? result.volumes : nullptr,
                                 result.isLinear ? result.bloom : nullptr);
     m_PresentMesh->Draw();
     if (m_RenderResolution.IsFixed())

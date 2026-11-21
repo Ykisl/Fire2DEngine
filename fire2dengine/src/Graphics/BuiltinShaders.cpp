@@ -21,6 +21,10 @@ namespace Fire2D::Shading {
     extern const std::uint8_t kShader_ShadowCaster[];  extern const std::size_t kShader_ShadowCaster_Size;
     extern const std::uint8_t kShader_ShadowCasterTwoSided[];
     extern const std::size_t  kShader_ShadowCasterTwoSided_Size;
+    extern const std::uint8_t kShader_DepthNormals[];  extern const std::size_t kShader_DepthNormals_Size;
+    extern const std::uint8_t kShader_DepthNormalsTwoSided[];
+    extern const std::size_t  kShader_DepthNormalsTwoSided_Size;
+    extern const std::uint8_t kShader_AmbientOcclusion[]; extern const std::size_t kShader_AmbientOcclusion_Size;
     extern const std::uint8_t kShader_Bloom[];         extern const std::size_t kShader_Bloom_Size;
     extern const std::uint8_t kShader_VolumetricFog[]; extern const std::size_t kShader_VolumetricFog_Size;
     extern const std::uint8_t kShader_LensFlare[];     extern const std::size_t kShader_LensFlare_Size;
@@ -103,6 +107,18 @@ std::shared_ptr<Shader> ShadowCaster(bool twoSided) {
     return twoSided
         ? Cached(cacheTwoSided, Shading::kShader_ShadowCasterTwoSided, Shading::kShader_ShadowCasterTwoSided_Size)
         : Cached(cache, Shading::kShader_ShadowCaster, Shading::kShader_ShadowCaster_Size);
+}
+
+std::shared_ptr<Shader> DepthNormals(bool twoSided) {
+    static std::weak_ptr<Shader> cache, cacheTwoSided;
+    return twoSided
+        ? Cached(cacheTwoSided, Shading::kShader_DepthNormalsTwoSided, Shading::kShader_DepthNormalsTwoSided_Size)
+        : Cached(cache, Shading::kShader_DepthNormals, Shading::kShader_DepthNormals_Size);
+}
+
+std::shared_ptr<Shader> AmbientOcclusion() {
+    static std::weak_ptr<Shader> cache;
+    return Cached(cache, Shading::kShader_AmbientOcclusion, Shading::kShader_AmbientOcclusion_Size);
 }
 
 std::shared_ptr<Shader> Bloom() {

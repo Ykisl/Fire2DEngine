@@ -78,9 +78,12 @@ public:
     void Render(Graphics::RenderContext& ctx) override;
     void RenderShadowCaster(float renderAlpha) override;
     bool CanCastShadows() const override;
+    void RenderDepthNormals(float renderAlpha) override;
+    bool CanRenderDepthNormals() const override;
 
 private:
     std::vector<std::shared_ptr<Graphics::Material>> m_ShadowCasters;   // по сабмешам
+    std::vector<std::shared_ptr<Graphics::Material>> m_DepthNormals;    // по сабмешам
     bool NeedsSkinning() const;
 
     std::vector<float>       m_BlendShapeWeights;

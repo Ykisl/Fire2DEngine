@@ -1,4 +1,6 @@
-// VolumetricFog на живом устройстве (GL + D3D12):
+// Объёмный туман на живом устройстве (GL + D3D12): override VolumetricFog
+// глобального объёма -> стек камеры -> VolumetricFogRenderer эффектом движка в
+// PostProcessStack::Execute (как в RenderPipeline):
 //   - однородный туман без света источников: пиксель = E * T + A * (1 - T),
 //     T = exp(-density * d) (интегрирование точное для постоянной плотности -
 //     ответ не зависит от числа шагов и сдвига начала луча);
@@ -15,6 +17,7 @@
 #include <Fire2D/Graphics/Material.h>
 #include <Fire2D/Graphics/PostProcess/PostProcessStack.h>
 #include <Fire2D/Graphics/PostProcess/VolumetricFog.h>
+#include <Fire2D/Graphics/PostProcess/VolumetricFogRenderer.h>
 #include <Fire2D/Graphics/Primitives.h>
 #include <Fire2D/Graphics/RenderTexture.h>
 #include <Fire2D/Math/Quat.h>
@@ -24,6 +27,7 @@
 #include <Fire2D/Scene/Light.h>
 #include <Fire2D/Scene/MeshRenderer.h>
 #include <Fire2D/Scene/Scene.h>
+#include <Fire2D/Scene/Volume.h>
 
 #include <array>
 #include <cmath>
@@ -52,8 +56,8 @@ void Wall(Scene& s, float dist, Color emission) {
 }
 
 // Сцена -> RT с глубиной, туман -> RGBA8; вернуть пиксель (линейный 0..255).
-std::array<int, 3> RenderFogged(RHI::IRenderDevice* device, Scene& scene, Graphics::VolumetricFog& fog,
-                                int px, int py) {
+std::array<int, 3> RenderFogged(RHI::IRenderDevice* device, Scene& scene, Camera& cam,
+                                Graphics::VolumetricFogRenderer& fog, int px, int py) {
     Graphics::RenderTextureOptions o;
     o.colorFormat    = RHI::PixelFormat::RGBA16F;
     o.hasDepth       = true;
@@ -70,10 +74,11 @@ std::array<int, 3> RenderFogged(RHI::IRenderDevice* device, Scene& scene, Graphi
     scene.Render();
     Graphics::SetCameraDepthTexture(rt->DepthAsTexture());
 
+    scene.VolumeMgr().Evaluate(cam.volumeStack, cam.Position(), cam.volumeLayerMask);
     Graphics::PostProcessStack stack;
-    stack.Add(std::shared_ptr<Graphics::PostEffect>(&fog, [](Graphics::PostEffect*) {}));
-    const Graphics::PostProcessResult r = stack.Execute(rt->AsTexture(), kSize, kSize,
-                                                        RHI::PixelFormat::RGBA16F, true);
+    Graphics::PostEffect* builtins[] = { &fog };
+    const Graphics::PostProcessResult r = stack.Execute(rt->AsTexture(), kSize, kSize, RHI::PixelFormat::RGBA16F,
+                                                        true, cam.volumeStack, nullptr, builtins);
     Graphics::Blit(r.texture, *out);
     device->BindRenderTarget(out->Handle());
     uint8_t p[4] = { 0, 0, 0, 0 };
@@ -105,16 +110,18 @@ void RunVolumetricFogTests(RHI::IRenderDevice* device) {
         Wall(scene, dist, emission);
         scene.Update(0.016f);
 
-        Graphics::VolumetricFog fog;
-        fog.settings.density        = 0.1f;
-        fog.settings.globalDensity  = 0.0f;
-        fog.settings.baseHeight     = 50.0f;      // вся сцена ниже слоя - плотность постоянна
-        fog.settings.heightNoise    = 0.0f;
-        fog.settings.noiseIntensity = 0.0f;
-        fog.settings.sceneScatter   = 0.0f;
-        fog.settings.ambientIntensity = 1.0f;
-        fog.settings.resolutionScale  = 1.0f;
-        const auto px = RenderFogged(device, scene, fog, kSize / 2, kSize / 2);
+        auto& f = Volume::CreateGlobal(scene)->profile->Add<Graphics::VolumetricFog>();
+        f.enabled.Override(true);
+        f.density.Override(0.1f);
+        f.globalDensity.Override(0.0f);
+        f.baseHeight.Override(50.0f);      // вся сцена ниже слоя - плотность постоянна
+        f.heightNoise.Override(0.0f);
+        f.noiseIntensity.Override(0.0f);
+        f.sceneScatter.Override(0.0f);
+        f.ambientIntensity.Override(1.0f);
+        f.resolutionScale.Override(1.0f);
+        Graphics::VolumetricFogRenderer fog;
+        const auto px = RenderFogged(device, scene, *cam, fog, kSize / 2, kSize / 2);
         const float T = std::exp(-0.1f * dist);
         const Color E = Graphics::ColorPipeline::ToRender(emission);
         const Color A = Graphics::ColorPipeline::ToRender(ambient);
@@ -124,6 +131,12 @@ void RunVolumetricFogTests(RHI::IRenderDevice* device) {
         const bool ok = std::abs(px[0] - want[0]) <= 3 && std::abs(px[1] - want[1]) <= 3 && std::abs(px[2] - want[2]) <= 3;
         CHECK_MSG(ok, dist < 5.0f ? "uniform fog at 3 m: E*T + A*(1-T)" : "uniform fog at 12 m: E*T + A*(1-T)");
         if (!ok) std::printf("      got %d %d %d, want %d %d %d\n", px[0], px[1], px[2], want[0], want[1], want[2]);
+        if (dist < 5.0f) {
+            f.enabled.Override(false);
+            scene.VolumeMgr().Evaluate(cam->volumeStack, cam->Position(), cam->volumeLayerMask);
+            CHECK_MSG(!fog.IsActive(cam->volumeStack), "fog override disabled - the renderer is inactive");
+        }
+        fog.Invalidate();
         Graphics::SetMainCamera(nullptr);
     }
 
@@ -148,25 +161,28 @@ void RunVolumetricFogTests(RHI::IRenderDevice* device) {
         l->intensity = 300.0f;
         scene.Update(0.016f);
 
-        Graphics::VolumetricFog fog;
-        fog.settings.density        = 0.05f;
-        fog.settings.globalDensity  = 0.0f;
-        fog.settings.baseHeight     = 50.0f;
-        fog.settings.heightNoise    = 0.0f;
-        fog.settings.noiseIntensity = 0.0f;
-        fog.settings.sceneScatter   = 0.0f;
-        fog.settings.ambientIntensity = 0.0f;
-        fog.settings.resolutionScale  = 1.0f;
-        fog.settings.steps          = 96;
-        const auto beam = RenderFogged(device, scene, fog, kSize / 2, kSize / 2);
-        const auto sky  = RenderFogged(device, scene, fog, kSize / 2, kSize - 2);
+        auto& f = Volume::CreateGlobal(scene)->profile->Add<Graphics::VolumetricFog>();
+        f.enabled.Override(true);
+        f.density.Override(0.05f);
+        f.globalDensity.Override(0.0f);
+        f.baseHeight.Override(50.0f);
+        f.heightNoise.Override(0.0f);
+        f.noiseIntensity.Override(0.0f);
+        f.sceneScatter.Override(0.0f);
+        f.ambientIntensity.Override(0.0f);
+        f.resolutionScale.Override(1.0f);
+        f.steps.Override(96);
+        Graphics::VolumetricFogRenderer fog;
+        const auto beam = RenderFogged(device, scene, *cam, fog, kSize / 2, kSize / 2);
+        const auto sky  = RenderFogged(device, scene, *cam, fog, kSize / 2, kSize - 2);
         CHECK_MSG(beam[0] > sky[0] + 20, "a spot light lights its cone in the fog");
         CHECK_MSG(sky[0] < 25, "outside the cone the fog stays dark");
         if (beam[0] <= sky[0] + 20) std::printf("      beam %d, outside %d\n", beam[0], sky[0]);
         l->volumetricIntensity = 0.0f;
         scene.Update(0.016f);
-        const auto dimmed = RenderFogged(device, scene, fog, kSize / 2, kSize / 2);
+        const auto dimmed = RenderFogged(device, scene, *cam, fog, kSize / 2, kSize / 2);
         CHECK_MSG(dimmed[0] < beam[0] / 4 + 3, "volumetricIntensity = 0 removes the light from the fog");
+        fog.Invalidate();
         Graphics::SetMainCamera(nullptr);
     }
 }

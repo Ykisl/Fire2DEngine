@@ -2,6 +2,7 @@ add_executable(TestRender
     src/Main.cpp
     src/LightingTests.cpp
     src/ShadowTests.cpp
+    src/AmbientOcclusionTests.cpp
     src/HdrTests.cpp
     src/ReflectionTests.cpp
     src/VolumetricFogTests.cpp

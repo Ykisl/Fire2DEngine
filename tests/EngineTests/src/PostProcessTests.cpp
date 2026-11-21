@@ -9,6 +9,7 @@
 #include <Fire2D/Graphics/EngineConstants.h>
 #include <Fire2D/Graphics/PostProcess/PostProcessStack.h>
 #include <Fire2D/Graphics/PostProcess/PostEffect.h>
+#include <Fire2D/Graphics/Volume/VolumeStack.h>
 #include <Fire2D/Math/Mat4.h>
 #include <Fire2D/Math/Vec4.h>
 
@@ -127,9 +128,10 @@ void RunPostProcessTests() {
     // ---------- PostProcessStack management API (no GL) ----------
     {
         Graphics::PostProcessStack stack;
+        const Graphics::VolumeStack volumes;
         CHECK(stack.Size() == 0);
-        CHECK(!stack.HasActiveEffects());
-        CHECK(stack.ActiveCount() == 0);
+        CHECK(!stack.HasActiveEffects(volumes));
+        CHECK(stack.ActiveCount(volumes) == 0);
 
         auto a = std::make_shared<DummyEffect>(); a->SetName("a");
         auto b = std::make_shared<DummyEffect>(); b->SetName("b");
@@ -139,19 +141,19 @@ void RunPostProcessTests() {
         Graphics::PostEffect* pc = stack.Add(c);
 
         CHECK(stack.Size() == 3);
-        CHECK(stack.HasActiveEffects());
-        CHECK(stack.ActiveCount() == 3);
+        CHECK(stack.HasActiveEffects(volumes));
+        CHECK(stack.ActiveCount(volumes) == 3);
         CHECK(stack.EffectAt(0) == pa && stack.EffectAt(1) == pb && stack.EffectAt(2) == pc);
         CHECK(stack.Find("b") == pb);
         CHECK(stack.Find("nope") == nullptr);
 
         // SetEnabled(false) на среднем эффекте уменьшает ActiveCount, Size не трогает.
         pb->SetEnabled(false);
-        CHECK(stack.ActiveCount() == 2);
+        CHECK(stack.ActiveCount(volumes) == 2);
         CHECK(stack.Size() == 3);
-        CHECK(stack.HasActiveEffects());
+        CHECK(stack.HasActiveEffects(volumes));
         pb->SetEnabled(true);
-        CHECK(stack.ActiveCount() == 3);
+        CHECK(stack.ActiveCount(volumes) == 3);
 
         // Reorder by pointer identity.
         stack.ToFront(pc);                          // c a b
@@ -170,6 +172,6 @@ void RunPostProcessTests() {
         CHECK(stack.Find("b") == nullptr);
         stack.Clear();
         CHECK(stack.Size() == 0);
-        CHECK(!stack.HasActiveEffects());
+        CHECK(!stack.HasActiveEffects(volumes));
     }
 }

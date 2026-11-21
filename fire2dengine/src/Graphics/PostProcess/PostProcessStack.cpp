@@ -111,14 +111,14 @@ void PostProcessStack::ToBack(PostEffect* e) {
 
 // --- Запросы --------------------------------------------------------------
 
-bool PostProcessStack::HasActiveEffects() const {
-    for (auto& e : m_Effects) if (e && e->IsActive()) return true;
+bool PostProcessStack::HasActiveEffects(const VolumeStack& volumes) const {
+    for (auto& e : m_Effects) if (e && e->IsActive(volumes)) return true;
     return false;
 }
 
-std::size_t PostProcessStack::ActiveCount() const {
+std::size_t PostProcessStack::ActiveCount(const VolumeStack& volumes) const {
     std::size_t n = 0;
-    for (auto& e : m_Effects) if (e && e->IsActive()) ++n;
+    for (auto& e : m_Effects) if (e && e->IsActive(volumes)) ++n;
     return n;
 }
 
@@ -164,12 +164,16 @@ PostProcessResult PostProcessStack::Execute(const std::shared_ptr<Texture>& scen
                                             uint32_t w, uint32_t h,
                                             RHI::PixelFormat workingFmt,
                                             bool sceneIsLinear,
-                                            const std::shared_ptr<Texture>& maskTex) {
-    // Активная цепочка (по порядку, отфильтрованная). N мал - фильтруем
-    // каждый кадр, без dirty-cache (SetEnabled на эффекте стек не наблюдает).
+                                            const VolumeStack& volumes,
+                                            const std::shared_ptr<Texture>& maskTex,
+                                            std::span<PostEffect* const> builtins) {
+    // Активная цепочка (по порядку, отфильтрованная): эффекты движка, затем
+    // стека. N мал - фильтруем каждый кадр, без dirty-cache (SetEnabled на
+    // эффекте стек не наблюдает).
     std::vector<PostEffect*> active;
-    active.reserve(m_Effects.size());
-    for (auto& e : m_Effects) if (e && e->IsActive()) active.push_back(e.get());
+    active.reserve(builtins.size() + m_Effects.size());
+    for (PostEffect* e : builtins) if (e && e->IsActive(volumes)) active.push_back(e);
+    for (auto& e : m_Effects) if (e && e->IsActive(volumes)) active.push_back(e.get());
 
     // Цепочка сохраняет цвет-пространство (сэмплит и пишет в том же), поэтому
     // isLinear результата == sceneIsLinear на всех ветках.
@@ -210,6 +214,7 @@ PostProcessResult PostProcessStack::Execute(const std::shared_ptr<Texture>& scen
         ctx.m_SceneColor = sceneTex;
         ctx.m_Mask       = maskTex;        // одна и та же маска на всех ступенях
         ctx.m_Dest       = dst;
+        ctx.m_Volumes    = &volumes;
         ctx.m_Width      = w;
         ctx.m_Height     = h;
         ctx.m_Format     = workingFmt;

@@ -23,7 +23,7 @@ public:
     // Без материала эффект ничего не пишет в destination() - считаем НЕактивным,
     // чтобы стек не отдал ступень ping-pong'а под no-op (иначе вернулся бы
     // непрописанный RT). Покрывает и SetMaterial(nullptr) после Add.
-    bool IsActive() const override { return m_Enabled && m_Material != nullptr; }
+    bool IsActive(const VolumeStack& volumes) const override { (void)volumes; return m_Enabled && m_Material != nullptr; }
 
     Material*                        material()    const { return m_Material.get(); }
     const std::shared_ptr<Material>& materialPtr() const { return m_Material; }

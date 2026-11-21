@@ -3,6 +3,7 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Render/RenderFrameContext.h"
 #include "Fire2D/Graphics/Color.h"
+#include "Fire2D/Graphics/Volume/VolumeStack.h"
 
 #include <cstdint>
 
@@ -52,6 +53,8 @@ private:
                           bool                          forceDepthClear);
 
     Graphics::RenderTexture* m_RenderingTarget = nullptr;  // single-level guard
+    // Объёмы кадра без экранной камеры: значения по умолчанию (ничего не включено).
+    Graphics::VolumeStack    m_NoVolumes;
 };
 
 } // namespace Fire2D::Render

@@ -2,7 +2,7 @@
 
 #include "Fire2D/Core/Time.h"
 #include "Fire2D/Graphics/GraphicsContext.h"   // SetModelMatrix
-#include "ShadowCasterDraw.h"
+#include "BuiltinPassDraw.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Mesh.h"
 #include "Fire2D/Graphics/Model.h"
@@ -172,7 +172,7 @@ void SkinnedMeshRenderer::Render(Graphics::RenderContext& ctx) {
 }
 
 bool SkinnedMeshRenderer::CanCastShadows() const {
-    return sharedMesh && detail::CanCastShadowsWith(*sharedMesh);
+    return sharedMesh && detail::CanDrawBuiltinPassWith(*sharedMesh);
 }
 
 void SkinnedMeshRenderer::RenderShadowCaster(float renderAlpha) {
@@ -183,6 +183,20 @@ void SkinnedMeshRenderer::RenderShadowCaster(float renderAlpha) {
     Graphics::SetModelMatrix(LocalToWorldMatrix());
     detail::DrawShadowCasterSubMeshes(*mesh, shadowCastingMode,
                                       [this](uint32_t i) { return MaterialFor(i); }, m_ShadowCasters);
+    Graphics::SetModelMatrix(Math::Mat4::Identity());
+}
+
+bool SkinnedMeshRenderer::CanRenderDepthNormals() const {
+    return sharedMesh && detail::CanDrawBuiltinPassWith(*sharedMesh);
+}
+
+void SkinnedMeshRenderer::RenderDepthNormals(float renderAlpha) {
+    (void)renderAlpha;   // поза кадра - SkinnedMesh() (скиннинг раз за кадр)
+    if (!IsEnabled()) return;
+    const auto mesh = SkinnedMesh();
+    if (!mesh) return;
+    Graphics::SetModelMatrix(LocalToWorldMatrix());
+    detail::DrawDepthNormalsSubMeshes(*mesh, [this](uint32_t i) { return MaterialFor(i); }, m_DepthNormals);
     Graphics::SetModelMatrix(Math::Mat4::Identity());
 }
 

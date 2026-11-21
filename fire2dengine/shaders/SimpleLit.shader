@@ -14,6 +14,8 @@
 //   + _EmissionColor
 // Тени - shadowAttenuation источника (карта теней направленного света,
 // Render::ShadowPass); отбрасывает такой материал - встроенный ShadowCaster.
+// Экранный AO (override AmbientOcclusion объёмов) - GetAmbientOcclusion: indirect гасит
+// ambient, direct - свет источников; эмиссия не затеняется.
 // ALPHA_TEST - отбрасывание по alpha < _Cutoff (листва, решётки).
 // Render state - opaque (ZTest LEqual, ZWrite On, Cull Back).
 
@@ -83,14 +85,15 @@ shader "SimpleLit" {
                     float3 n = normalize(i.normalWS);
                     float3 v = GetWorldSpaceViewDir(i.positionWS);
 
+                    AmbientOcclusion ao = GetAmbientOcclusion(i.pos);
                     float3 f0      = lerp((0.08 * _Specular).xxx, albedo.rgb, _Metallic);
-                    float3 diffuse = SampleAmbient(n);
+                    float3 diffuse = SampleAmbient(n) * ao.indirect;
                     float3 spec    = float3(0.0, 0.0, 0.0);
                     int count = GetLightCount();
                     for (int li = 0; li < count; ++li) {
                         if (!LightInRange(li, i.positionWS)) continue;   // вне range / конуса - мимо
                         Light l = GetLight(li, i.positionWS);
-                        float3 radiance = l.color * l.distanceAttenuation * l.shadowAttenuation;
+                        float3 radiance = l.color * l.distanceAttenuation * l.shadowAttenuation * ao.direct;
                         diffuse += LightingLambert(radiance, l.direction, n);
                         spec    += LightingSpecular(radiance, l.direction, n, v, f0, _Smoothness);
                     }

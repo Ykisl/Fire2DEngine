@@ -39,6 +39,7 @@ int main(int, char**) {
     RunBehaviourTests();
     RunGameObjectActiveTests();
     RunManagerTests();
+    RunDestroyTests();
     RunRendererTests();
     RunSpriteGeometryTests();
     RunFrustumTests();
@@ -80,6 +81,7 @@ int main(int, char**) {
     RunSpringBoneTests();
     RunShadowCascadeTests();
     RunHdrTests();
+    RunVolumeTests();
     RunReflectionMathTests();
     RunAudioAnalysisTests();
     RunAtlasCookTests();

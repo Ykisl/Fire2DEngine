@@ -3,8 +3,8 @@
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/CameraClearFlags.h"
 #include "Fire2D/Graphics/Color.h"
-#include "Fire2D/Graphics/PostProcess/CameraPostProcessing.h"
 #include "Fire2D/Graphics/RenderLayerMask.h"
+#include "Fire2D/Graphics/Volume/VolumeStack.h"
 #include "Fire2D/Math/Math.h"
 #include "Fire2D/Math/Quat.h"
 #include <cmath>
@@ -135,10 +135,15 @@ public:
     // Пока - у экранной (главной) камеры.
     bool allowHDR = false;
 
-    // Финальная обработка кадра этой камеры (Unity URP Bloom / Color Adjustments /
-    // Tonemapping) - на выводе кадра, после PostProcessStack. Linear-пайплайн.
-    // Пока - у экранной (главной) камеры; target-камеры (targetTexture) - без неё.
-    CameraPostProcessing postProcessing;
+    // Объёмы (Volume) каких рендер-слоёв смешивает камера (Unity
+    // Camera.volumeLayerMask): Volume::layer должен входить в маску.
+    RenderLayerMask volumeLayerMask = RenderLayerMask::Everything();
+
+    // Смешанные объёмы кадра (Unity VolumeStack камеры): AO, туман, bloom,
+    // тонмаппер, цветокоррекция и свои override'ы. RenderPipeline обновляет его
+    // перед кадром экранной камеры по её позиции (VolumeManager::Evaluate);
+    // игра читает - Get<T>(). Target-камеры (targetTexture) объёмов не смешивают.
+    VolumeStack volumeStack;
 
     // Override проекционной матрицы (Unity Camera.projectionMatrix /
     // CalculateObliqueMatrix). Когда задан - Projection() возвращает его вместо
