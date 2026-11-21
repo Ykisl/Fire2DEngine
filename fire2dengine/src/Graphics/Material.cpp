@@ -125,6 +125,7 @@ Material::Material(std::shared_ptr<Shader> shader) : m_Shader(std::move(shader))
                     // или путь к файлу. ResolveTextureDefault сам разруливает.
                     SetTexture(p.name,
                                ResolveTextureDefault(p.defaultValue.sValue, p.textureOpts), 0);
+                    m_Textures.back().isDefault = true;   // глобальная с этим именем - главнее
                     break;
             }
         }
@@ -154,12 +155,13 @@ bool Material::IsKeywordEnabled(std::string_view name) const {
 void Material::SetTexture(std::string name, std::shared_ptr<Texture> tex, int unit) {
     for (auto& b : m_Textures) {
         if (b.uniformName == name) {
-            b.texture = std::move(tex);
-            b.unit    = unit;
+            b.texture   = std::move(tex);
+            b.unit      = unit;
+            b.isDefault = false;
             return;
         }
     }
-    m_Textures.push_back({ std::move(name), std::move(tex), unit });
+    m_Textures.push_back({ std::move(name), std::move(tex), unit, false });
 }
 
 std::shared_ptr<Texture> Material::GetTexture(const std::string& name) const {
@@ -219,8 +221,22 @@ void Material::ApplyPass(uint32_t passIdx, uint64_t extraKeywordMask) {
         const auto& samplers = m_Shader->Samplers();
         for (auto& b : m_Textures) {
             if (auto* s = FindSampler(samplers, b.uniformName)) {
-                dev->BindTexture(s->unit, b.texture ? b.texture->Handle() : nullptr);
+                std::shared_ptr<Texture> tex = b.texture;
+                if (b.isDefault)
+                    if (auto global = GlobalTexture(b.uniformName)) tex = std::move(global);
+                dev->BindTexture(s->unit, tex ? tex->Handle() : nullptr);
                 m_Shader->SetInt(b.uniformName.c_str(), (int)s->unit);
+            }
+        }
+        // Sampler'ы, которых материал не задал, - глобальные текстуры
+        // (SetGlobalTexture): карта теней _ShadowMap и т.п.
+        for (const auto& s : samplers) {
+            bool own = false;
+            for (const auto& b : m_Textures) own = own || b.uniformName == s.name;
+            if (own) continue;
+            if (auto tex = GlobalTexture(s.name)) {
+                dev->BindTexture(s.unit, tex->Handle());
+                m_Shader->SetInt(s.name.c_str(), (int)s.unit);
             }
         }
     }

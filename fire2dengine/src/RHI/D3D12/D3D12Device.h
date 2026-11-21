@@ -16,6 +16,7 @@
 #include "Fire2D/RHI/IRenderDevice.h"
 
 #include <array>
+#include <string>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -46,7 +47,12 @@ public:
     bool          ClipSpaceDepthZeroToOne() const override { return true; }
     uint32_t      MaxTextureSize() const override { return D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION; }
     float         MaxAnisotropy() const override { return 16.0f; }
+    // Уровень 11_0+: BC6H / BC7 есть всегда.
+    bool          SupportsTextureFormat(PixelFormat fmt) const override { return fmt != PixelFormat::Unknown; }
     bool          IsFeatureSupported(DeviceFeature feature) const override;
+    void          BeginGpuTimer(const char* name) override;
+    void          EndGpuTimer() override;
+    bool          ReadGpuTimings(std::vector<GpuTiming>& out) override;
 
     std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&       desc) override;
     std::unique_ptr<IBuffer>       CreateBuffer      (const BufferDesc&       desc) override;
@@ -62,6 +68,7 @@ public:
     void SetBlendState(const BlendState& blend) override;
     void SetStencilState(const StencilState& stencil) override;
     void SetDepthState(const DepthState& depth) override;
+    void SetInvertCulling(bool invert) override { m_InvertCulling = invert; }
     void BindRenderTarget(IRenderTarget* rt) override;
     void ResolveRenderTarget(IRenderTarget* rt) override;
     void BlitColor(IRenderTarget* src, IRenderTarget* dst) override;
@@ -210,11 +217,28 @@ private:
     bool                        m_TexturesDirty  = true;   // таблицу t0..t15 пересобрать
     uint64_t                    m_SrvTableSerial = 0;      // кадр, в кольце которого лежит таблица
     D3D12_GPU_DESCRIPTOR_HANDLE m_SrvTable{};
+    // Таблицы t0..t15 кадра по набору текстур: сотни отрисовок с одними текстурами
+    // (дома, каскады теней) - одна таблица в кольце. Ключ - ресурсы и их SRV:
+    // ресурс живёт до конца кадра (graveyard), его адрес в кадре не переиспользуется.
+    struct SrvTableKey {
+        std::array<uintptr_t, kMaxTextureUnits * 2> items{};
+        bool operator==(const SrvTableKey& o) const { return items == o.items; }
+    };
+    struct SrvTableKeyHash {
+        std::size_t operator()(const SrvTableKey& k) const {
+            uint64_t h = 1469598103934665603ull;
+            for (uintptr_t v : k.items) { h ^= uint64_t(v); h *= 1099511628211ull; }
+            return std::size_t(h);
+        }
+    };
+    std::unordered_map<SrvTableKey, D3D12_GPU_DESCRIPTOR_HANDLE, SrvTableKeyHash> m_SrvTables;
+    uint64_t                    m_SrvTablesSerial = 0;     // кадр, к которому относится m_SrvTables
     D3D12_GPU_DESCRIPTOR_HANDLE m_SamplerTableHandle{};
     bool                m_HasBlendOverride = false, m_HasStencilOverride = false, m_HasDepthOverride = false;
     BlendState          m_BlendOverride;
     StencilState        m_StencilOverride;
     DepthState          m_DepthOverride;
+    bool                m_InvertCulling = false;   // GL.invertCulling: лицевая - по часовой
     D3D12RenderTarget*  m_RenderTarget = nullptr;   // nullptr - backbuffer
     BoundTarget         m_Target;
     bool                m_TargetDirty  = true;
@@ -226,6 +250,26 @@ private:
     // Трассировка лучей.
     D3D12_RAYTRACING_TIER                        m_RayTracingTier = D3D12_RAYTRACING_TIER_NOT_SUPPORTED;
     std::unique_ptr<D3D12AccelerationStructure> m_EmptyScene;   // TLAS без экземпляров для пустых привязок
+
+    // Время на GPU (D3D12DeviceTimers.cpp): метки времени в своей части кучи
+    // запросов на слот кадра, разрешение в readback при Present, чтение после
+    // fence слота (BeginFrame).
+    struct GpuTimerScope {
+        std::string name;
+        uint32_t    depth = 0, begin = 0, end = UINT32_MAX;
+    };
+    static constexpr uint32_t kTimerQueriesPerFrame = 1024;
+    void InitTimers();
+    void ResolveTimers();               // Present: запросы кадра -> readback
+    void CollectTimers(uint32_t slot);  // BeginFrame: GPU закончил слот - время
+    ComPtr<ID3D12QueryHeap>                                     m_TimerHeap;
+    ComPtr<ID3D12Resource>                                      m_TimerReadback;
+    uint64_t                                                    m_TimerFrequency = 0;
+    std::array<std::vector<GpuTimerScope>, kFramesInFlight>     m_TimerScopes;
+    std::array<uint32_t, kFramesInFlight>                       m_TimerQueries{};
+    std::vector<uint32_t>                                       m_TimerStack;   // открытые (индексы отрезков)
+    std::vector<GpuTiming>                                      m_TimerResults;
+    bool                                                        m_TimerFresh = false;
 };
 
 } // namespace Fire2D::RHI::D3D12

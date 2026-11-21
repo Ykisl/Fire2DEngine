@@ -27,6 +27,8 @@ public:
 private:
     // Target-камеры (Camera.targetTexture) -> их RT, в порядке перечисления,
     // MainCamera save/restore. Было Application::RenderCameraTargets.
+    // Карта теней кадра (Render::ShadowPass) - до всех камер.
+    void RenderShadows(const RenderFrameContext& ctx);
     void RenderTargetCameras(const RenderFrameContext& ctx);
     // Экранная камера: legacy fast-path ЛИБО sceneRT -> post -> present. Было
     // screen-branch'ем Application::RenderOnly. Два clear-блока inline (НЕ merge).

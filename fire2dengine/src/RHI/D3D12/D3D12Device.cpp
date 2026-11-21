@@ -149,6 +149,7 @@ bool D3D12Device::Initialize(const DeviceInitInfo& info) {
     m_Swapchain = sc1.As<IDXGISwapChain3>();
     if (!m_Swapchain || !CreateSwapchainTargets()) return false;
     InitRayTracing();
+    InitTimers();
 
     // Кадр 0: список команд уже открыт (CreateCommandList) и записывает загрузки
     // ресурсов - не сбрасываем его, только готовим кольца.
@@ -176,6 +177,8 @@ bool D3D12Device::IsFeatureSupported(DeviceFeature feature) const {
             return m_RayTracingTier >= D3D12_RAYTRACING_TIER_1_0;
         case DeviceFeature::RayQuery:
             return m_RayTracingTier >= D3D12_RAYTRACING_TIER_1_1;
+        case DeviceFeature::GpuTimestamps:
+            return m_TimerHeap.Get() != nullptr;
         case DeviceFeature::SrgbBackbuffer:        // swapchain R8G8B8A8_UNORM, как FBO 0 в GL
         case DeviceFeature::AccuratePresentTime:   // GetTime - часы CPU (статистика DXGI - позже)
         case DeviceFeature::Count:
@@ -199,6 +202,8 @@ void D3D12Device::Shutdown() {
     m_Swapchain.Reset();
     m_List4.Reset();
     m_List.Reset();
+    m_TimerHeap.Reset();
+    m_TimerReadback.Reset();
     m_Queue.Reset();
     m_Device5.Reset();
     m_Device.Reset();
@@ -348,6 +353,7 @@ void D3D12Device::BeginFrame() {
     f.allocator->Reset();
     m_Upload.BeginFrame(m_FrameIndex);
     m_SrvRing.BeginFrame(m_FrameIndex);
+    CollectTimers(m_FrameIndex);
     ++m_FrameSerial;
     ReopenList();
 }
@@ -356,6 +362,7 @@ void D3D12Device::Present(bool vsync) {
     if (!m_Initialized || m_DeviceLost) return;
     TrackedResource& back = m_BackBuffers[m_Swapchain->GetCurrentBackBufferIndex()];
     Transition(back, D3D12_RESOURCE_STATE_PRESENT);
+    ResolveTimers();
     Submit();
     const UINT flags = (!vsync && m_TearingSupported) ? DXGI_PRESENT_ALLOW_TEARING : 0;
     const HRESULT hr = m_Swapchain->Present(vsync ? 1 : 0, flags);

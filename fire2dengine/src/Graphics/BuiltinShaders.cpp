@@ -16,6 +16,12 @@ namespace Fire2D::Shading {
     extern const std::uint8_t kShader_Mesh[];          extern const std::size_t kShader_Mesh_Size;
     extern const std::uint8_t kShader_Refraction[];    extern const std::size_t kShader_Refraction_Size;
     extern const std::uint8_t kShader_SimpleLit[];     extern const std::size_t kShader_SimpleLit_Size;
+    extern const std::uint8_t kShader_ShadowCaster[];  extern const std::size_t kShader_ShadowCaster_Size;
+    extern const std::uint8_t kShader_ShadowCasterTwoSided[];
+    extern const std::size_t  kShader_ShadowCasterTwoSided_Size;
+    extern const std::uint8_t kShader_Bloom[];         extern const std::size_t kShader_Bloom_Size;
+    extern const std::uint8_t kShader_VolumetricFog[]; extern const std::size_t kShader_VolumetricFog_Size;
+    extern const std::uint8_t kShader_LensFlare[];     extern const std::size_t kShader_LensFlare_Size;
 }
 
 namespace Fire2D::Graphics::BuiltinShaders {
@@ -77,6 +83,28 @@ std::shared_ptr<Shader> Refraction() {
 std::shared_ptr<Shader> SimpleLit() {
     static std::weak_ptr<Shader> cache;
     return Cached(cache, Shading::kShader_SimpleLit, Shading::kShader_SimpleLit_Size);
+}
+
+std::shared_ptr<Shader> ShadowCaster(bool twoSided) {
+    static std::weak_ptr<Shader> cache, cacheTwoSided;
+    return twoSided
+        ? Cached(cacheTwoSided, Shading::kShader_ShadowCasterTwoSided, Shading::kShader_ShadowCasterTwoSided_Size)
+        : Cached(cache, Shading::kShader_ShadowCaster, Shading::kShader_ShadowCaster_Size);
+}
+
+std::shared_ptr<Shader> Bloom() {
+    static std::weak_ptr<Shader> cache;
+    return Cached(cache, Shading::kShader_Bloom, Shading::kShader_Bloom_Size);
+}
+
+std::shared_ptr<Shader> VolumetricFog() {
+    static std::weak_ptr<Shader> cache;
+    return Cached(cache, Shading::kShader_VolumetricFog, Shading::kShader_VolumetricFog_Size);
+}
+
+std::shared_ptr<Shader> LensFlare() {
+    static std::weak_ptr<Shader> cache;
+    return Cached(cache, Shading::kShader_LensFlare, Shading::kShader_LensFlare_Size);
 }
 
 } // namespace Fire2D::Graphics::BuiltinShaders

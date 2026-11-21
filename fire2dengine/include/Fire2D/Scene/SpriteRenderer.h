@@ -19,7 +19,7 @@ using namespace Math;
 // Пример:
 //   void OnStart() override {
 //       auto* sr  = AddComponent<SpriteRenderer>();
-//       sr->texture = Texture::FromFile("hero.png");
+//       sr->texture = Assets::LoadTexture("fres://Sprites/Hero");
 //       sr->size    = { 1.0f, 1.0f };
 //       sr->color   = { 1, 1, 1, 1 };
 //   }

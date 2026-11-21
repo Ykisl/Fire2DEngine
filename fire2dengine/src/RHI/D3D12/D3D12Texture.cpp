@@ -2,6 +2,7 @@
 #include "D3D12Device.h"
 #include "D3D12Formats.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace Fire2D::RHI::D3D12 {
@@ -39,6 +40,35 @@ bool D3D12Texture::WriteUav(D3D12_CPU_DESCRIPTOR_HANDLE dest) const {
 
 void D3D12Texture::UploadLevel(uint32_t mip, const void* pixels, uint32_t x, uint32_t y,
                                uint32_t w, uint32_t h) {
+    if (IsBlockCompressed(m_Format)) {
+        // Уровень целиком строками блоков; раскладка (уровни меньше 4x4 - целый
+        // блок) - от устройства.
+        D3D12_RESOURCE_DESC rd = m_Resource.resource->GetDesc();
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
+        UINT   rows = 0;
+        UINT64 rowSize = 0, total = 0;
+        m_Device.Native()->GetCopyableFootprints(&rd, mip, 1, 0, &fp, &rows, &rowSize, &total);
+        const UploadAllocation a = m_Device.Upload(total, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
+        if (!a.cpu) return;
+        const auto*    src      = static_cast<const uint8_t*>(pixels);
+        const uint32_t rowBytes = ((w + 3) / 4) * 16;
+        for (UINT row = 0; row < rows; ++row)
+            std::memcpy(a.cpu + std::size_t(row) * fp.Footprint.RowPitch, src + std::size_t(row) * rowBytes,
+                        std::min<std::size_t>(rowBytes, std::size_t(rowSize)));
+        (void)x; (void)y; (void)h;
+        m_Device.Transition(m_Resource, D3D12_RESOURCE_STATE_COPY_DEST);
+        D3D12_TEXTURE_COPY_LOCATION dst{};
+        dst.pResource        = m_Resource.resource.Get();
+        dst.Type             = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        dst.SubresourceIndex = mip;
+        D3D12_TEXTURE_COPY_LOCATION from{};
+        from.pResource       = a.resource;
+        from.Type            = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        from.PlacedFootprint = fp;
+        from.PlacedFootprint.Offset = a.offset;
+        m_Device.List()->CopyTextureRegion(&dst, 0, 0, 0, &from, nullptr);
+        return;
+    }
     const uint32_t bpp      = ResourceBytesPerPixel(m_Format);
     const uint32_t rowBytes = w * bpp;
     const uint32_t pitch    = (rowBytes + D3D12_TEXTURE_DATA_PITCH_ALIGNMENT - 1) &
@@ -69,6 +99,7 @@ void D3D12Texture::UploadLevel(uint32_t mip, const void* pixels, uint32_t x, uin
 void D3D12Texture::Update(const void* data, uint32_t offsetX, uint32_t offsetY,
                           uint32_t width, uint32_t height) {
     if (!data || width == 0 || height == 0 || offsetX + width > m_Width || offsetY + height > m_Height) return;
+    if (IsBlockCompressed(m_Format)) return;   // сжатые - только целиком при создании
     const std::vector<uint8_t> pixels = ToResourcePixels(m_Format, data, width, height);
     UploadLevel(0, pixels.data(), offsetX, offsetY, width, height);
     m_Device.Transition(m_Resource, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE |

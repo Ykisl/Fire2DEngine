@@ -79,7 +79,7 @@ function(fire2d_add_pack)
     if(NOT "${_assets_handled}" STREQUAL "ON")
         list(APPEND FP_EXCLUDE_EXT
             .shader .raytrace .font .spriteatlas .sprite .manifest .projectsettings .meta
-            .png .jpg .jpeg .tga .bmp
+            .png .jpg .jpeg .tga .bmp .hdr
             .wav .ogg .flac .mp3
             .gltf .glb .fbx .obj .mtl)
     endif()

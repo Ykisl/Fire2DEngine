@@ -3,6 +3,9 @@
 #include "Fire2D/RHI/IRenderDevice.h"
 #include "RHI/OpenGL/GLHeaders.h"
 
+#include <string>
+#include <vector>
+
 namespace Fire2D::RHI {
 
 class GLES3Pipeline;
@@ -37,6 +40,9 @@ public:
     // расширения); FBO 0 - plain RGBA8 без аппаратного sRGB-энкода (present-pass
     // linear-пайплайна кодирует OETF в шейдере сам); трассировки лучей нет.
     bool     IsFeatureSupported(DeviceFeature feature) const override;
+    void     BeginGpuTimer(const char* name) override;
+    void     EndGpuTimer() override;
+    bool     ReadGpuTimings(std::vector<GpuTiming>& out) override;
 
     std::unique_ptr<IShader>       CreateShader      (const ShaderDesc&)       override;
     std::unique_ptr<IBuffer>       CreateBuffer      (const BufferDesc&)       override;
@@ -52,6 +58,7 @@ public:
     void SetBlendState(const BlendState& blend) override { ApplyBlendState(blend); }
     void SetStencilState(const StencilState& stencil) override { ApplyStencilState(stencil); }
     void SetDepthState(const DepthState& depth) override { ApplyDepthState(depth); }
+    void SetInvertCulling(bool invert) override;
     void BindRenderTarget(IRenderTarget* rt) override;
     void ResolveRenderTarget(IRenderTarget* rt) override;
     void BlitColor(IRenderTarget* src, IRenderTarget* dst) override;
@@ -96,10 +103,12 @@ private:
     float    m_MaxAnisotropy        = 1.0f;
     bool     m_HasAnisotropy        = false;
     bool     m_FloatColorRenderable = false;   // RGBA16F как RT (probe в Initialize)
+    bool     m_HasBptc              = false;   // BC7 / BC6H (EXT/ARB_texture_compression_bptc)
 
     GLenum m_IndexType    = GL_UNSIGNED_SHORT;
     GLuint m_CurProgram   = 0;
     GLES3Pipeline* m_CurPipeline = nullptr;
+    bool           m_InvertCulling = false;
 
     // DWM timing state (Windows only - на других платформах поля unused).
     // Mutable потому что lazy-probe в const GetTime().
@@ -120,6 +129,21 @@ private:
     void ApplyCullState   (const CullState&    cs);
     void ApplyDepthState  (const DepthState&   ds);
     void ApplyStencilState(const StencilState& ss);
+
+    // Время на GPU (GLES3DeviceTimers.cpp, EXT_disjoint_timer_query).
+    struct GlTimerScope {
+        std::string name;
+        uint32_t    depth = 0;
+        GLuint      begin = 0, end = 0;
+    };
+    void   InitTimers();
+    void   ShutdownTimers();
+    GLuint AcquireTimerQuery();
+    bool                                    m_HasTimers = false;
+    std::vector<GlTimerScope>               m_TimerFrame;     // отрезки текущего кадра
+    std::vector<std::vector<GlTimerScope>>  m_TimerPending;   // кадры, которые GPU ещё выполняет
+    std::vector<uint32_t>                   m_TimerStack;
+    std::vector<GLuint>                     m_TimerPool;
 };
 
 } // namespace Fire2D::RHI

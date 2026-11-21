@@ -169,20 +169,32 @@ bool D3D12Device::FlushDrawState() {
         for (uint32_t i = 0; i < kMaxTextureUnits; ++i) keys[i] = m_Textures[i] ? m_Textures[i]->SamplerKey() : 0;
         m_SamplerTableHandle = SamplerTable(keys, kMaxTextureUnits);
 
-        D3D12_CPU_DESCRIPTOR_HANDLE cpu{};
-        if (!m_SrvRing.Allocate(kMaxTextureUnits, cpu, m_SrvTable)) {
-            FIRE2D_ERROR("D3D12: descriptor ring exhausted (too many texture sets in one frame)");
-            return false;
-        }
         D3D12_CPU_DESCRIPTOR_HANDLE sources[kMaxTextureUnits];
         UINT sizes[kMaxTextureUnits];
+        SrvTableKey key;
         for (uint32_t i = 0; i < kMaxTextureUnits; ++i) {
             sources[i] = m_Textures[i] ? m_Textures[i]->Srv() : m_NullSrv;
             sizes[i]   = 1;
+            key.items[i * 2]     = m_Textures[i] ? reinterpret_cast<uintptr_t>(m_Textures[i]->Resource().resource.Get()) : 0;
+            key.items[i * 2 + 1] = uintptr_t(sources[i].ptr);
         }
-        const UINT destSize = kMaxTextureUnits;
-        m_Device->CopyDescriptors(1, &cpu, &destSize, kMaxTextureUnits, sources, sizes,
-                                  D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        if (m_SrvTablesSerial != m_FrameSerial) {
+            m_SrvTables.clear();                        // таблицы прошлых кадров - в чужих сегментах
+            m_SrvTablesSerial = m_FrameSerial;
+        }
+        if (auto it = m_SrvTables.find(key); it != m_SrvTables.end()) {
+            m_SrvTable = it->second;
+        } else {
+            D3D12_CPU_DESCRIPTOR_HANDLE cpu{};
+            if (!m_SrvRing.Allocate(kMaxTextureUnits, cpu, m_SrvTable)) {
+                FIRE2D_ERROR("D3D12: descriptor ring exhausted (too many texture sets in one frame)");
+                return false;
+            }
+            const UINT destSize = kMaxTextureUnits;
+            m_Device->CopyDescriptors(1, &cpu, &destSize, kMaxTextureUnits, sources, sizes,
+                                      D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+            m_SrvTables.emplace(key, m_SrvTable);
+        }
         m_SrvTableSerial = m_FrameSerial;
         m_TexturesDirty  = false;
     }
@@ -201,6 +213,8 @@ bool D3D12Device::FlushDrawState() {
     if (m_HasBlendOverride)   state.blend   = m_BlendOverride;
     if (m_HasStencilOverride) state.stencil = m_StencilOverride;
     if (m_HasDepthOverride)   state.depth   = m_DepthOverride;
+    if (m_InvertCulling)
+        state.cull.frontFace = state.cull.frontFace == FrontFace::CCW ? FrontFace::CW : FrontFace::CCW;
     ID3D12PipelineState* pso = m_Pipeline->Pso(state, m_Target.colorFormat, m_Target.depthFormat, m_Target.samples);
     if (!pso) return false;
     m_List->SetPipelineState(pso);

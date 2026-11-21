@@ -111,7 +111,16 @@ std::shared_ptr<Shader> Shader::FromBinary(
     s->m_Keywords        = subShader.passes[0].keywords;
     s->m_MaterialUboSize = subShader.passes[0].materialUboSize;
     s->m_MaterialFields  = subShader.passes[0].materialFields;
-    s->m_Samplers        = subShader.passes[0].samplers;
+    // Sampler'ы - объединение по pass'ам (регистр текстуры у всех pass'ов один -
+    // индекс свойства; карта теней есть только у освещаемых pass'ов).
+    for (const auto& pass : subShader.passes) {
+        for (const auto& sb : pass.samplers) {
+            bool known = false;
+            for (const auto& have : s->m_Samplers) known = known || have.name == sb.name;
+            if (!known) s->m_Samplers.push_back(sb);
+        }
+        s->m_PassCull.push_back(pass.state.cull.mode);
+    }
     s->m_Properties      = asset.properties;
     s->m_RenderQueue     = ParseRenderQueue(subShader.tags);  // Unity Queue-тег → int
 
@@ -219,6 +228,7 @@ bool Shader::ReloadPipelines(const Shading::ShaderAsset& asset) {
     m_MaterialUboSize     = fresh->m_MaterialUboSize;
     m_MaterialFields      = std::move(fresh->m_MaterialFields);
     m_Samplers            = std::move(fresh->m_Samplers);
+    m_PassCull            = std::move(fresh->m_PassCull);
     m_Properties          = std::move(fresh->m_Properties);
     m_RenderQueue         = fresh->m_RenderQueue;
     return true;
@@ -279,6 +289,7 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
         // Engine built-ins → EngineConstants UBO (единственный путь).
         EngineConstantsLayout data = MakeEngineConstants(*cam);
         data.u_Model = ModelMatrix();  // per-draw MODEL (MeshRenderer); identity иначе
+        data.u_ReceiveShadows = ReceiveShadows() ? 1.0f : 0.0f;   // per-draw Renderer.receiveShadows
         if (auto* ubo = EngineConstantsUbo()) {
             ubo->Update(&data, sizeof(data), 0);
             d->BindUniformBuffer(kEngineConstantsBinding, ubo);

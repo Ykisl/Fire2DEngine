@@ -19,6 +19,9 @@ struct RenderTextureOptions {
     // depth/stencil как SAMPLEABLE текстура (Depth24Stencil8) -> DepthAsTexture().
     // Требует hasDepth, несовместимо с MSAA. См. RHI RenderTargetDesc.
     bool               depthAsTexture = false;
+    // С depthAsTexture: глубина сэмплится со сравнением (карта теней,
+    // SamplerComparisonState) - см. RHI RenderTargetDesc::depthCompare.
+    bool               depthCompare   = false;
     // 1 = без anti-aliasing. 2/4/8 = MSAA. После окончания отрисовки в RT
     // нужно вызвать Resolve() перед использованием AsTexture в шейдере.
     uint32_t           sampleCount = 1;

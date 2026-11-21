@@ -1,4 +1,5 @@
 #include "Fire2D/Graphics/PostProcess/PostProcessStack.h"
+#include "Fire2D/Core/ProfileScope.h"
 
 #include "Fire2D/Graphics/PostProcess/PostBlitter.h"
 #include "Fire2D/Graphics/PostProcess/PostProcessContext.h"
@@ -212,7 +213,10 @@ PostProcessResult PostProcessStack::Execute(const std::shared_ptr<Texture>& scen
         ctx.m_Width      = w;
         ctx.m_Height     = h;
         ctx.m_Format     = workingFmt;
-        active[k]->Render(ctx);
+        {
+            FIRE2D_PROFILE_SCOPE(active[k]->Name().empty() ? std::string_view("Effect") : std::string_view(active[k]->Name()));
+            active[k]->Render(ctx);
+        }
         cur = dst->AsTexture();   // вход следующей ступени (dst уже Resolve'нут в Blit)
         // temps эффекта - dead scratch после Render (его durable-выход =
         // destination(), ping-pong буфер); освобождаем для следующей ступени.

@@ -50,10 +50,20 @@ bool NeedsCameraDepthHelpers(std::string_view passSource) {
 // LightingLambert/LightingSpecular - только если pass их зовёт.
 bool NeedsLightConstants(std::string_view passSource) {
     for (std::string_view token : { "LightConstants", "u_Light", "u_Ambient", "GetLight",
-                                    "SampleAmbient", "LightingLambert", "LightingSpecular" }) {
+                                    "SampleAmbient", "LightingLambert", "LightingSpecular", "LightInRange",
+                                    "MainLightShadow", "ShadowCasterPositionCS", "u_Shadow",
+                                    "u_CascadeSpheres" }) {
         if (passSource.find(token) != std::string_view::npos) return true;
     }
     return false;
+}
+
+// Карта теней (_ShadowMap) - только pass'ам, которые освещают (GetLight зовёт
+// выборку тени) или зовут её сами; отбрасыватель (ShadowCasterPositionCS) и
+// ambient-only - без неё: атлас - цель прохода теней, не вход.
+bool NeedsShadowMap(std::string_view passSource) {
+    return passSource.find("GetLight(") != std::string_view::npos
+        || passSource.find("MainLightShadow") != std::string_view::npos;
 }
 
 // Экранные UV <-> UV render target'а (разная ориентация у GL и D3D12).
@@ -99,7 +109,7 @@ void AppendEngineConstants(std::ostream& o, std::string_view reg) {
     o << "    column_major float4x4 u_View;\n";
     o << "    column_major float4x4 u_Projection;\n";
     o << "    float3   u_CameraPos;\n";    // мировая позиция камеры (Unity _WorldSpaceCameraPos)
-    o << "    float    _engine_pad0;\n";   // выравнивание до 16 байт
+    o << "    float    u_ReceiveShadows;\n";   // per-draw: 1 - принимать тени (Renderer.receiveShadows)
     o << "    float4   u_Time;\n";          // (t/20, t, t*2, t*3) - Unity _Time
     o << "    float4   u_DeltaTime;\n";     // (dt, 1/dt, smoothDt, 1/smoothDt)
     o << "    float4   u_Resolution;\n";    // (w, h, 1/w, 1/h) viewport size
@@ -141,7 +151,14 @@ void AppendSpaceHelpers(std::ostream& o) {
     o << "}\n\n";
 }
 
-void AppendLightConstants(std::ostream& o, std::string_view reg) {
+int ShadowMapSlot(const ShaderAsset& asset) {
+    int slot = 0;
+    for (const auto& p : asset.properties)
+        if (p.type == PropertyType::Texture2D) ++slot;
+    return slot;
+}
+
+void AppendLightConstants(std::ostream& o, std::string_view reg, int shadowMapSlot) {
     o << "cbuffer LightConstants : register(" << reg << ") {\n";
     o << "    float4 u_AmbientSky;\n";
     o << "    float4 u_AmbientEquator;\n";
@@ -151,13 +168,82 @@ void AppendLightConstants(std::ostream& o, std::string_view reg) {
     o << "    float4 u_LightColor[16];\n";
     o << "    float4 u_LightAttenuation[16];\n";
     o << "    float4 u_LightSpotDir[16];\n";
+    o << "    float4 u_ShadowParams;          // x = свет с тенью + 1 (0 - нет), y = strength, z = каскадов, w = мягкая\n";
+    o << "    float4 u_ShadowAtlasTexel;      // (1/w, 1/h, w, h) атласа\n";
+    o << "    float4 u_ShadowFade;            // гашение у shadowDistance: saturate(d * x + y)\n";
+    o << "    float4 u_ShadowCasterLight;     // проход теней: xyz = направление НА свет\n";
+    o << "    float4 u_ShadowCasterBias;      // проход теней: x = от света, y = по нормали (мир)\n";
+    o << "    float4 u_CascadeSpheres[4];     // xyz = центр, w = радиус^2 выбора каскада\n";
+    o << "    column_major float4x4 u_ShadowMatrix[4];   // мир -> атлас: uv (низ-лево), глубина [0,1]\n";
     o << "};\n";
     o << "struct Light {\n";
     o << "    float3 direction;            // от поверхности НА свет, единичный\n";
     o << "    float3 color;                // color * intensity (render-space)\n";
     o << "    float  distanceAttenuation;  // расстояние * конус spot\n";
+    o << "    float  shadowAttenuation;    // 1 - освещено, 0 - полная тень (с Light.shadowStrength)\n";
+    o << "    float  volumetric;           // множитель в объёмном тумане (Light.volumetricIntensity)\n";
     o << "};\n";
+    // Отбрасыватель тени (проход теней): мировая позиция -> clip камеры
+    // света со сдвигом против shadow acne - от света и внутрь по нормали
+    // (сильнее на гранях вдоль луча). u_ViewProj = камера света каскада.
+    o << "float4 ShadowCasterPositionCS(float3 positionWS, float3 normalWS) {\n";
+    o << "    float3 l = u_ShadowCasterLight.xyz;\n";
+    o << "    float  slope = 1.0 - saturate(dot(l, normalWS));\n";
+    o << "    positionWS -= l * u_ShadowCasterBias.x;\n";
+    o << "    positionWS -= normalWS * (u_ShadowCasterBias.y * slope);\n";
+    o << "    return mul(u_ViewProj, float4(positionWS, 1.0));\n";
+    o << "}\n";
+    if (shadowMapSlot >= 0) {
+        // Карта теней: атлас каскадов, глубина со сравнением (аппаратный PCF
+        // 2x2). Каскад - первая сфера, содержащая точку; мягкая тень - 3x3
+        // выборки с весами 1-2-1. uv матрицы - снизу вверх (как вьюпорт RHI),
+        // у D3D12 строка 0 текстуры - верх.
+        o << "Texture2D              _ShadowMap         : register(t" << shadowMapSlot << ");\n";
+        o << "SamplerComparisonState _ShadowMap_sampler : register(s" << shadowMapSlot << ");\n";
+        o << "float SampleShadowCascade(int c, float3 positionWS) {\n";
+        o << "    float4 p = mul(u_ShadowMatrix[c], float4(positionWS, 1.0));\n";
+        o << "#if defined(FIRE2D_UV_STARTS_AT_TOP)\n";
+        o << "    p.y = 1.0 - p.y;\n";
+        o << "#endif\n";
+        o << "    if (u_ShadowParams.w < 0.5)\n";
+        o << "        return _ShadowMap.SampleCmpLevelZero(_ShadowMap_sampler, p.xy, p.z);\n";
+        o << "    float sum = 0.0;\n";
+        o << "    [unroll] for (int y = -1; y <= 1; ++y) {\n";
+        o << "        [unroll] for (int x = -1; x <= 1; ++x) {\n";
+        o << "            float  w  = (2.0 - abs((float)x)) * (2.0 - abs((float)y));\n";
+        o << "            float2 uv = p.xy + float2((float)x, (float)y) * u_ShadowAtlasTexel.xy;\n";
+        o << "            sum += w * _ShadowMap.SampleCmpLevelZero(_ShadowMap_sampler, uv, p.z);\n";
+        o << "        }\n";
+        o << "    }\n";
+        o << "    return sum * (1.0 / 16.0);\n";
+        o << "}\n";
+        o << "float MainLightShadow(float3 positionWS) {\n";
+        o << "    int count = (int)u_ShadowParams.z;\n";
+        o << "    for (int c = 0; c < count; ++c) {\n";
+        o << "        float3 d = positionWS - u_CascadeSpheres[c].xyz;\n";
+        o << "        if (dot(d, d) < u_CascadeSpheres[c].w) {\n";
+        o << "            float s    = SampleShadowCascade(c, positionWS);\n";
+        o << "            float fade = saturate(length(positionWS - u_CameraPos) * u_ShadowFade.x + u_ShadowFade.y);\n";
+        o << "            return lerp(1.0, s, u_ShadowParams.y * (1.0 - fade));\n";
+        o << "        }\n";
+        o << "    }\n";
+        o << "    return 1.0;\n";
+        o << "}\n";
+    } else {
+        o << "float MainLightShadow(float3 positionWS) { return 1.0; }\n";
+    }
     o << "int GetLightCount() { return (int)u_LightCount.x; }\n";
+    // Дешёвый отбор до GetLight: point/spot вне range или вне конуса spot не
+    // светит точку (directional - всегда). for (...) { if (!LightInRange(i, p)) continue; ... }
+    o << "bool LightInRange(int i, float3 positionWS) {\n";
+    o << "    float4 lp = u_LightPosition[i];\n";
+    o << "    if (lp.w < 0.5) return true;\n";
+    o << "    float3 toLight = lp.xyz - positionWS;\n";
+    o << "    float  distSq  = max(dot(toLight, toLight), 1e-8);\n";
+    o << "    float4 at = u_LightAttenuation[i];\n";
+    o << "    if (distSq * at.x >= 1.0) return false;\n";
+    o << "    return dot(u_LightSpotDir[i].xyz, toLight * rsqrt(distSq)) * at.y + at.z > 0.0;\n";
+    o << "}\n";
     o << "Light GetLight(int i, float3 positionWS) {\n";
     o << "    float4 lp = u_LightPosition[i];\n";
     o << "    float4 at = u_LightAttenuation[i];\n";
@@ -166,10 +252,14 @@ void AppendLightConstants(std::ostream& o, std::string_view reg) {
     o << "    Light l;\n";
     o << "    l.direction = toLight * rsqrt(distSq);\n";
     o << "    l.color     = u_LightColor[i].rgb;\n";
+    o << "    l.volumetric = u_LightColor[i].w;\n";
     o << "    float fade  = saturate(1.0 - (distSq * at.x) * (distSq * at.x));\n";
     o << "    float dist  = lerp(1.0, fade * fade / distSq, lp.w);\n";
     o << "    float spot  = saturate(dot(u_LightSpotDir[i].xyz, l.direction) * at.y + at.z);\n";
     o << "    l.distanceAttenuation = dist * spot * spot;\n";
+    o << "    l.shadowAttenuation   = 1.0;\n";
+    o << "    if (i + 1 == (int)u_ShadowParams.x && u_ReceiveShadows > 0.5)\n";
+    o << "        l.shadowAttenuation = MainLightShadow(positionWS);\n";
     o << "    return l;\n";
     o << "}\n";
     o << "float3 SampleAmbient(float3 normalWS) {\n";
@@ -281,7 +371,8 @@ std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSourc
     //   LightingLambert / LightingSpecular (нормированный Blinn-Phong:
     //     (n+8)/8pi * pow(NdotH, n) * NdotL, n = exp2(10*smoothness+1)).
     // -------------------------------------------------------------------
-    if (NeedsLightConstants(passSource)) AppendLightConstants(o, "b3");
+    if (NeedsLightConstants(passSource))
+        AppendLightConstants(o, "b3", NeedsShadowMap(passSource) ? ShadowMapSlot(asset) : -1);
 
     // -------------------------------------------------------------------
     // Material properties (non-texture) → cbuffer MaterialConstants (b1)

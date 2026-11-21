@@ -4,6 +4,7 @@
 #include "Fire2D/Math/Bounds.h"
 #include "Fire2D/Scene/Component.h"
 #include "Fire2D/Scene/IEnabled.h"
+#include "Fire2D/Scene/ShadowCastingMode.h"
 
 #include <memory>
 #include <optional>
@@ -39,6 +40,11 @@ public:
     // Default 0 (RenderLayerMask::kDefault) + дефолтный cullingMask=all =>
     // рендерер виден всем камерам (byte-identical с прежним поведением).
     int renderLayer = 0;
+    // Тени (Unity Renderer.shadowCastingMode / receiveShadows). Отбрасывают
+    // рендереры, умеющие RenderShadowCaster (MeshRenderer, SkinnedMeshRenderer);
+    // принимают - материалы освещаемых шейдеров (GetLight -> shadowAttenuation).
+    ShadowCastingMode shadowCastingMode = ShadowCastingMode::On;
+    bool              receiveShadows    = true;
 
     bool IsEnabled() const override { return m_Enabled; }
 
@@ -89,6 +95,13 @@ public:
     // ctx.FlushBatches(), затем свой draw. Вызывается ТОЛЬКО из Scene::Render
     // (никогда из Component-lifecycle цикла - Render не lifecycle-метод).
     virtual void Render(Graphics::RenderContext& ctx) = 0;
+
+    // Нарисовать себя в карту теней (проход теней, Render::ShadowPass): камера
+    // и константы прохода уже выставлены, рисовать встроенным отбрасывателем
+    // (Graphics::BuiltinShaders::ShadowCaster). Дефолт - тени нет (спрайты,
+    // линии, UI). shadowCastingMode проверяет проход.
+    virtual void RenderShadowCaster(float renderAlpha) { (void)renderAlpha; }
+    virtual bool CanCastShadows() const { return false; }
 
 protected:
     Renderer() = default;

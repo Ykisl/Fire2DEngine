@@ -3,6 +3,7 @@
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/CameraClearFlags.h"
 #include "Fire2D/Graphics/Color.h"
+#include "Fire2D/Graphics/PostProcess/CameraPostProcessing.h"
 #include "Fire2D/Graphics/RenderLayerMask.h"
 #include "Fire2D/Math/Math.h"
 #include "Fire2D/Math/Quat.h"
@@ -127,12 +128,31 @@ public:
     enum class DepthTextureMode { None, Depth };
     DepthTextureMode depthTextureMode = DepthTextureMode::None;
 
+    // HDR-кадр (Unity Camera.allowHDR): сцена рисуется в RGBA16F - яркость
+    // выше 1 (эмиссия, сильный свет) доживает до bloom и тонмаппера, а не
+    // обрезается. Нужен linear-пайплайн и float-цели устройства
+    // (DeviceFeature::ColorRenderableFloat), иначе - обычный 8-битный кадр.
+    // Пока - у экранной (главной) камеры.
+    bool allowHDR = false;
+
+    // Финальная обработка кадра этой камеры (Unity URP Bloom / Color Adjustments /
+    // Tonemapping) - на выводе кадра, после PostProcessStack. Linear-пайплайн.
+    // Пока - у экранной (главной) камеры; target-камеры (targetTexture) - без неё.
+    CameraPostProcessing postProcessing;
+
     // Override проекционной матрицы (Unity Camera.projectionMatrix /
     // CalculateObliqueMatrix). Когда задан - Projection() возвращает его вместо
     // ortho/perspective-сборки (oblique near-plane для planar-зеркал, кастом-
     // фрустумы). std::nullopt (дефолт) = выключено. InverseViewProjection /
     // RayFromScreen наследуют его автоматически (композят Projection()).
     std::optional<Mat4> projectionOverride;
+
+    // Override матрицы вида (Unity Camera.worldToCameraMatrix): мир -> камера.
+    // Задан - View() возвращает его вместо сборки из позы; Position() (u_CameraPos,
+    // сортировка, затухание огней) по-прежнему из позы - выставь её согласованно
+    // (у зеркальной камеры - отражённую позицию). Зеркальная матрица (det < 0)
+    // разворачивает обход граней - RenderPipeline сам включает invertCulling.
+    std::optional<Mat4> worldToCameraOverride;
 
     BaseCamera() = default;
     explicit BaseCamera(float viewSize) : m_ViewSize(viewSize) {}
@@ -223,6 +243,41 @@ public:
     // НЕ хардкодится, чтобы 2-й GPU-бэкенд не требовал правок камеры.
     Mat4 Projection() const {
         if (projectionOverride) return *projectionOverride;   // Unity projectionMatrix
+        return BaseProjection();
+    }
+
+    // Проекция с ближней плоскостью, заменённой на clipPlane (пространство
+    // камеры, видимая сторона - dot(plane, p) > 0): Unity
+    // Camera.CalculateObliqueMatrix, метод Lengyel'а. Дальняя плоскость
+    // проходит через угол исходной пирамиды. Плоское отражение: всё под
+    // зеркалом отсекается самой проекцией. NDC-конвенция глубины - бэкенда.
+    // Камера должна быть по невидимую сторону плоскости (dot(plane, 0) < 0).
+    Mat4 CalculateObliqueMatrix(Math::Vec4 clipPlane) const {
+        Mat4 p = BaseProjection();
+        const bool zo = ClipDepthZeroToOne();
+        const Mat4 inv = Mat4::Inverse(p);
+        const auto sgn = [](float v) { return v > 0.0f ? 1.0f : (v < 0.0f ? -1.0f : 0.0f); };
+        const Math::Vec4 q = inv * Math::Vec4{ sgn(clipPlane.x), sgn(clipPlane.y), 1.0f, 1.0f };
+        const float cq = clipPlane.x * q.x + clipPlane.y * q.y + clipPlane.z * q.z + clipPlane.w * q.w;
+        if (std::abs(cq) < 1e-12f) return p;
+        // Строка 2 (z клипа): GL - a*C - строка 3 (near: z = -w), D3D - a*C (near: z = 0).
+        const float a = (zo ? 1.0f : 2.0f) / cq;
+        const float c[4] = { clipPlane.x * a, clipPlane.y * a, clipPlane.z * a, clipPlane.w * a };
+        for (int col = 0; col < 4; ++col) p(col, 2) = zo ? c[col] : c[col] - p(col, 3);
+        return p;
+    }
+
+    // Матрица вида зеркальная (det 3x3 < 0): обход граней перевёрнут.
+    bool IsMirrored() const {
+        const Mat4 v = View();
+        const float det = v(0, 0) * (v(1, 1) * v(2, 2) - v(2, 1) * v(1, 2))
+                        - v(1, 0) * (v(0, 1) * v(2, 2) - v(2, 1) * v(0, 2))
+                        + v(2, 0) * (v(0, 1) * v(1, 2) - v(1, 1) * v(0, 2));
+        return det < 0.0f;
+    }
+
+    // Проекция из параметров камеры (без projectionOverride).
+    Mat4 BaseProjection() const {
         const bool zo = ClipDepthZeroToOne();
         if (projectionType == ProjectionType::Perspective) {
             return Mat4::Perspective(fov, Aspect(), nearClipPlane, farClipPlane, zo);
@@ -238,6 +293,7 @@ public:
     // Identity / поворота вокруг Z совпадает с прежней 2D-сборкой, для
     // perspective - с Mat4::LookAt(pos, pos + Forward(), Up()).
     Mat4 View() const {
+        if (worldToCameraOverride) return *worldToCameraOverride;   // Unity worldToCameraMatrix
         const Quat q = Rotation();
         const Vec3 p = Position();
         const Vec3 s = q * Vec3{ 1.0f, 0.0f,  0.0f };

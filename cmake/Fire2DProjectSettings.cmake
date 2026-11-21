@@ -9,7 +9,7 @@
 # Конвенция имён в DIR:
 #   ProjectConfig.projectsettings          - базовый конфиг проекта (обязателен)
 #   <Platform>PlatformConfig.projectsettings - оверрайд + платформенные поля
-#       <Platform> = Windows | Web | Linux  (по целевой платформе сборки)
+#       <Platform> = Windows | Web | Linux | Android  (fire2d_target_platform)
 #
 # Хелпер берёт ProjectConfig + (если файл есть) <Platform>PlatformConfig под
 # текущую платформу и мёржит их Fire2DSettingsc'ом (платформа перекрывает базу).
@@ -41,14 +41,12 @@ function(fire2d_add_project_settings)
         set(PS_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/project_settings")
     endif()
 
-    # Платформа сборки → имя платформенного конфига.
-    if(EMSCRIPTEN)
-        set(_plat Web)
-    elseif(WIN32)
-        set(_plat Windows)
-    else()
-        set(_plat Linux)
-    endif()
+    # Платформа сборки → имя платформенного конфига (windows -> Windows).
+    fire2d_target_platform(_plat)
+    string(SUBSTRING "${_plat}" 0 1 _first)
+    string(SUBSTRING "${_plat}" 1 -1 _rest)
+    string(TOUPPER "${_first}" _first)
+    set(_plat "${_first}${_rest}")
 
     set(_base "${PS_DIR}/ProjectConfig.projectsettings")
     if(NOT EXISTS "${_base}")

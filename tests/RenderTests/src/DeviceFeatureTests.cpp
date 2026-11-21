@@ -8,8 +8,11 @@
 #include <Fire2D/Graphics/GraphicsContext.h>
 #include <Fire2D/RHI/IRenderDevice.h>
 
+#include <chrono>
 #include <cstdio>
 #include <string>
+#include <thread>
+#include <vector>
 
 using namespace Fire2D;
 using RHI::DeviceFeature;
@@ -71,4 +74,35 @@ void RunDeviceFeatureTests(RHI::IRenderDevice* device) {
     RHI::TopLevelASDesc tlas;
     const bool created = device->CreateTopLevelAS(tlas) != nullptr;
     CHECK_MSG(created == has(DeviceFeature::RayTracing), "CreateTopLevelAS must follow DeviceFeature::RayTracing");
+
+    // Время на GPU: вложенные отрезки вокруг работы, время готового кадра
+    // приходит через кадр-два (D3D12 - после Present, GL - когда GPU выполнил).
+    std::vector<RHI::GpuTiming> timings;
+    if (has(DeviceFeature::GpuTimestamps)) {
+        bool got = false;
+        for (int frame = 0; frame < 200 && !got; ++frame) {
+            device->BeginGpuTimer("Outer");
+            device->BeginGpuTimer("Inner");
+            device->SetClearColor(Color::Black());
+            device->Clear(RHI::ClearFlag_Color);
+            device->EndGpuTimer();
+            device->EndGpuTimer();
+            if (device->OwnsSwapchain()) device->Present(false);
+            got = device->ReadGpuTimings(timings);
+            if (!got) std::this_thread::sleep_for(std::chrono::milliseconds(2));   // GPU догоняет
+        }
+        CHECK_MSG(got, "GpuTimestamps: timings of a finished frame arrive");
+        if (got) {
+            const bool shape = timings.size() == 2 && timings[0].name == "Outer" && timings[0].depth == 0 &&
+                               timings[1].name == "Inner" && timings[1].depth == 1;
+            CHECK_MSG(shape, "GpuTimestamps: scopes keep order, names and nesting");
+            if (shape)
+                CHECK_MSG(timings[0].milliseconds >= timings[1].milliseconds && timings[1].milliseconds >= 0.0,
+                          "GpuTimestamps: the outer scope contains the inner one");
+        }
+    } else {
+        device->BeginGpuTimer("Unsupported");
+        device->EndGpuTimer();
+        CHECK_MSG(!device->ReadGpuTimings(timings), "without GpuTimestamps the timers are no-ops");
+    }
 }

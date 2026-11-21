@@ -1,4 +1,4 @@
-// IO: Crc32 (golden + streaming) + .ftex F2DT decode (DecodeFromMemory CPU half)
+// IO: Crc32 (golden + streaming) + запечённая текстура <-> IO::TextureData (чтение, запись, распаковка без устройства)
 // + FlipPixelsY + DirMount / FileSystem::Mount (порядок, overlay, Unmount).
 // Blob'ы собираются через packed-структуры (byte-exact).
 #include "TestHarness.h"
@@ -7,8 +7,11 @@
 #include <Fire2D/IO/DirMount.h>
 #include <Fire2D/IO/FileSystem.h>
 #include <Fire2D/IO/Image/PngDecode.h>
-#include <Fire2D/IO/Texture/Texture.h>
+#include <Fire2D/IO/Image/PngEncode.h>
+#include <Fire2D/IO/Texture/ImageConversion.h>
+#include <Fire2D/IO/Texture/TextureSerialization.h>
 #include <Fire2D/Graphics/Texture.h>
+#include <Fire2D/Graphics/TextureFormatSupport.h>
 #include <Fire2D/RHI/RHITypes.h>
 
 #include <cstring>
@@ -71,93 +74,129 @@ void RunIoTests() {
         CHECK(c.Final() == 0xCBF43926u);
     }
 
-    // ---------- .ftex F2DT decode (CPU half: DecodeFromMemory) ----------
-    {   // single-mip RGBA8 2x2
+    // ---------- Запечённая текстура (.ftex) <-> IO::TextureData ----------
+    // Заголовок собирается байтами (раскладка файла заморожена), читает
+    // IO::ReadTextureData, распаковку под устройство - Texture::PrepareData.
+    auto read = [](const std::vector<uint8_t>& blob, IO::TextureData& d) {
+        return IO::ReadTextureData(blob.data(), blob.size(), d);
+    };
+    {   // один уровень RGBA8 2x2: байты как есть
         std::vector<uint8_t> px(16);
         for (int i = 0; i < 16; ++i) px[i] = (uint8_t)(i * 7 + 1);
         auto blob = BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px);
-        auto d = Graphics::Texture::DecodeFromMemory(blob.data(), blob.size());
-        CHECK(d.ok);
-        CHECK(d.width == 2 && d.height == 2);
-        CHECK(d.format == RHI::PixelFormat::RGBA8);
-        CHECK(d.mips.size() == 1 && d.mips[0].size() == 16);
-        CHECK(std::memcmp(d.mips[0].data(), px.data(), 16) == 0); // byte-exact, no flip
-        CHECK(!d.premultiplied);
+        IO::TextureData d;
+        CHECK(read(blob, d));
+        CHECK(d.width == 2 && d.height == 2 && d.format == IO::TextureFormat::RGBA8);
+        CHECK(d.mipCount == 1 && d.Level(0).size() == 16);
+        CHECK(std::memcmp(d.Level(0).data(), px.data(), 16) == 0);   // байт в байт, без переворота
+        CHECK(!d.premultiplied && !d.srgb && !d.rowsBottomUp);
+        // Передача буфера - без копии: уровни за заголовком того же буфера.
+        IO::TextureData moved;
+        std::vector<uint8_t> copy = blob;
+        const uint8_t* where = copy.data();
+        CHECK(IO::ReadTextureData(std::move(copy), moved));
+        CHECK(moved.Level(0).data() == where + sizeof(IO::TextureHeader));
     }
-    {   // mipchain 4x4 RGBA8: 64+16+4 = 84
+    {   // цепочка 4x4 RGBA8: 64 + 16 + 4
         std::vector<uint8_t> px(84, 0xAB);
         auto blob = BuildFtex(4, 4, IO::TextureFormat::RGBA8, 3, px);
-        auto d = Graphics::Texture::DecodeFromMemory(blob.data(), blob.size());
-        CHECK(d.ok && d.mips.size() == 3);
-        CHECK(d.mips[0].size() == 64 && d.mips[1].size() == 16 && d.mips[2].size() == 4);
+        IO::TextureData d;
+        CHECK(read(blob, d) && d.mipCount == 3);
+        CHECK(d.Level(0).size() == 64 && d.Level(1).size() == 16 && d.Level(2).size() == 4);
+        CHECK(d.LevelWidth(2) == 1 && d.LevelHeight(2) == 1);
     }
-    {   // R8: bpp 1
+    {   // R8: байт на пиксель
         std::vector<uint8_t> px(4, 0x10);
         auto blob = BuildFtex(2, 2, IO::TextureFormat::R8, 1, px);
-        auto d = Graphics::Texture::DecodeFromMemory(blob.data(), blob.size());
-        CHECK(d.ok && d.format == RHI::PixelFormat::R8 && d.mips[0].size() == 4);
+        IO::TextureData d;
+        CHECK(read(blob, d) && d.format == IO::TextureFormat::R8 && d.Level(0).size() == 4);
     }
-    {   // PremulAlpha flag
+    {   // флаги: sRGB, premultiplied, строки снизу вверх
         std::vector<uint8_t> px(16, 0x40);
-        auto blob = BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px,
-                              (uint16_t)IO::TextureFlags::PremulAlpha);
-        auto d = Graphics::Texture::DecodeFromMemory(blob.data(), blob.size());
-        CHECK(d.ok && d.premultiplied);
+        const uint16_t flags = (uint16_t)IO::TextureFlags::PremulAlpha | (uint16_t)IO::TextureFlags::SRgb |
+                               (uint16_t)IO::TextureFlags::RowsBottomUp;
+        IO::TextureData d;
+        CHECK(read(BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px, flags), d));
+        CHECK(d.premultiplied && d.srgb && d.rowsBottomUp);
     }
-    {   // Filter=Default (flags=0): backward-compat sentinel - old .ftex
+    {   // фильтр: Default (старые ассеты, биты 0), Nearest, Linear; рядом с другими флагами
         std::vector<uint8_t> px(16, 0x55);
-        auto blob = BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px, /*flags=*/0);
-        auto d = Graphics::Texture::DecodeFromMemory(blob.data(), blob.size());
-        CHECK(d.ok);
-        CHECK(d.filter == IO::TextureFilterChoice::Default);
-    }
-    {   // Filter=Nearest round-trip via EncodeFilter
-        std::vector<uint8_t> px(16, 0x55);
-        const uint16_t flags = IO::EncodeFilter(IO::TextureFilterChoice::Nearest);
-        auto blob = BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px, flags);
-        auto d = Graphics::Texture::DecodeFromMemory(blob.data(), blob.size());
-        CHECK(d.ok);
-        CHECK(d.filter == IO::TextureFilterChoice::Nearest);
-    }
-    {   // Filter=Linear round-trip via EncodeFilter
-        std::vector<uint8_t> px(16, 0x55);
-        const uint16_t flags = IO::EncodeFilter(IO::TextureFilterChoice::Linear);
-        auto blob = BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px, flags);
-        auto d = Graphics::Texture::DecodeFromMemory(blob.data(), blob.size());
-        CHECK(d.ok);
-        CHECK(d.filter == IO::TextureFilterChoice::Linear);
-    }
-    {   // Combined: SRgb | EncodeFilter(Nearest) - both detected, no bit overlap.
-        // ExtractFilter pulls the filter sub-field without disturbing other flags.
-        const uint16_t flags = (uint16_t)IO::TextureFlags::SRgb
-                             | IO::EncodeFilter(IO::TextureFilterChoice::Nearest);
+        IO::TextureData d;
+        CHECK(read(BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px, 0), d) &&
+              d.filter == IO::TextureFilterChoice::Default);
+        CHECK(read(BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px, IO::EncodeFilter(IO::TextureFilterChoice::Linear)), d) &&
+              d.filter == IO::TextureFilterChoice::Linear);
+        const uint16_t flags = (uint16_t)IO::TextureFlags::SRgb | IO::EncodeFilter(IO::TextureFilterChoice::Nearest);
         CHECK(IO::ExtractFilter(flags) == IO::TextureFilterChoice::Nearest);
-        CHECK((flags & (uint16_t)IO::TextureFlags::SRgb) != 0);
-        // And round-trip through .ftex blob → DecodeFromMemory preserves filter.
-        std::vector<uint8_t> px(16, 0x55);
-        auto blob = BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px, flags);
-        auto d = Graphics::Texture::DecodeFromMemory(blob.data(), blob.size());
-        CHECK(d.ok);
-        CHECK(d.filter == IO::TextureFilterChoice::Nearest);
+        CHECK(read(BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px, flags), d) &&
+              d.filter == IO::TextureFilterChoice::Nearest && d.srgb);
     }
-    {   // rejection: unknown format
+    {   // запись -> чтение: все поля и байты
+        IO::TextureData src;
+        src.width = 4; src.height = 2; src.format = IO::TextureFormat::RGBA16F;
+        src.premultiplied = true; src.filter = IO::TextureFilterChoice::Nearest;
+        std::vector<uint8_t> l0(4 * 2 * 8), l1(2 * 1 * 8), l2(1 * 1 * 8);
+        for (std::size_t i = 0; i < l0.size(); ++i) l0[i] = uint8_t(i);
+        CHECK(src.AddLevel(l0) && src.AddLevel(l1) && src.AddLevel(l2));
+        CHECK(!src.AddLevel(l2));   // 4-й уровень 4x2 не бывает: размер не тот
+        const auto file = IO::WriteTextureData(src);
+        CHECK(file.size() == sizeof(IO::TextureHeader) + l0.size() + l1.size() + l2.size());
+        IO::TextureData back;
+        CHECK(read(file, back));
+        CHECK(back.width == 4 && back.height == 2 && back.format == IO::TextureFormat::RGBA16F &&
+              back.mipCount == 3 && back.premultiplied && back.filter == IO::TextureFilterChoice::Nearest);
+        CHECK(std::memcmp(back.Level(0).data(), l0.data(), l0.size()) == 0);
+        CHECK(IO::WriteTextureData(IO::TextureData{}).empty());   // битые данные не пишутся
+    }
+    {   // отказы: неизвестный формат, dataSize больше буфера, уровней больше цепочки,
+        // версия новее движка, не F2DT
         std::vector<uint8_t> px(16, 0);
-        auto blob = BuildFtex(2, 2, IO::TextureFormat::Unknown, 1, px);
-        CHECK(!Graphics::Texture::DecodeFromMemory(blob.data(), blob.size()).ok);
-    }
-    {   // rejection: dataSize lies (claims more than buffer holds)
-        std::vector<uint8_t> px(16, 0);
-        auto blob = BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px, 0, /*dataSize=*/999);
-        CHECK(!Graphics::Texture::DecodeFromMemory(blob.data(), blob.size()).ok);
-    }
-    {   // rejection: tiny non-F2DT buffer
+        IO::TextureData d;
+        std::string error;
+        CHECK(!read(BuildFtex(2, 2, IO::TextureFormat::Unknown, 1, px), d));
+        CHECK(!read(BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px, 0, /*dataSize=*/999), d));
+        CHECK(!read(BuildFtex(2, 2, IO::TextureFormat::RGBA8, 40, px), d));
+        auto newer = BuildFtex(2, 2, IO::TextureFormat::RGBA8, 1, px);
+        newer[4] = uint8_t(IO::kTextureBinaryVersion + 1);
+        CHECK(!IO::ReadTextureData(newer.data(), newer.size(), d, &error) && error.find("newer") != std::string::npos);
         uint8_t junk[2] = { 1, 2 };
-        CHECK(!Graphics::Texture::DecodeFromMemory(junk, 2).ok);
+        CHECK(!IO::ReadTextureData(junk, 2, d) && !IO::IsSerializedTexture(junk, 2));
     }
-    // TextureBytesPerPixel helper
+    // Формат: байты на пиксель / уровень, имена
     CHECK(IO::TextureBytesPerPixel(IO::TextureFormat::RGBA8) == 4);
     CHECK(IO::TextureBytesPerPixel(IO::TextureFormat::R8) == 1);
+    CHECK(IO::TextureBytesPerPixel(IO::TextureFormat::RGBA16F) == 8);
     CHECK(IO::TextureBytesPerPixel(IO::TextureFormat::Unknown) == 0);
+    CHECK(IO::TextureLevelBytes(IO::TextureFormat::BC7, 6, 5) == 4 * 16);
+    CHECK(std::string(IO::TextureFormatName(IO::TextureFormat::BC7)) == "BC7");
+    CHECK(std::string(IO::TextureFormatName(IO::TextureFormat(200))) == "Unknown");
+    // Запрос поддержки без устройства (headless, до OnInit) - Unsupported для всего,
+    // а блоки всё равно распаковываются на CPU (данные готовы к заливке позже).
+    CHECK(Graphics::GetTextureFormatSupport(IO::TextureFormat::RGBA8) == Graphics::TextureFormatSupport::Unsupported);
+    CHECK(Graphics::GetTextureFormatSupport(IO::TextureFormat::BC7) == Graphics::TextureFormatSupport::Unsupported);
+    CHECK(!Graphics::SupportsTextureFormat(RHI::PixelFormat::RGBA8));
+    {
+        std::vector<uint8_t> blk(16, 0);
+        blk[0] = 0x40;   // режим 6, всё нули: прозрачный чёрный
+        IO::TextureData d;
+        CHECK(read(BuildFtex(4, 4, IO::TextureFormat::BC7, 1, blk), d));
+        CHECK(Graphics::Texture::PrepareData(d));
+        CHECK(d.format == IO::TextureFormat::RGBA8 && d.mipCount == 1 && d.Level(0).size() == 64);
+        CHECK(Graphics::Texture::PrepareData(d) && d.format == IO::TextureFormat::RGBA8);   // повторно - как есть
+        IO::TextureData bad;
+        CHECK(!Graphics::Texture::PrepareData(bad));
+    }
+    {   // картинка -> TextureData (PNG из IO::EncodePng): RGBA8, один уровень, сверху вниз
+        const uint8_t px[8] = { 255, 0, 0, 255,  0, 0, 255, 255 };   // 1x2: красный сверху, синий снизу
+        const auto png = IO::EncodePng(px, 1, 2);
+        IO::TextureData d;
+        CHECK(IO::ReadTextureOrImage(png.data(), png.size(), d));
+        CHECK(d.format == IO::TextureFormat::RGBA8 && d.width == 1 && d.height == 2 && d.mipCount == 1);
+        CHECK(d.Level(0)[0] == 255 && d.Level(0)[6] == 255);
+        std::string error;
+        const uint8_t junk[4] = { 1, 2, 3, 4 };
+        CHECK(!IO::ReadTextureOrImage(junk, 4, d, &error) && !error.empty());
+    }
 
     // ---------- FlipPixelsY (header-only, no fixture) ----------
     {   // 1x4 RGBA: each row filled with its index; flip reverses, twice = identity

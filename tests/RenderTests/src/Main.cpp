@@ -57,6 +57,12 @@ int g_Checks   = 0;
 
 // LightingTests.cpp - SimpleLit + Light + .fmesh-модели.
 void RunLightingTests(Fire2D::RHI::IRenderDevice* device);
+void RunShadowTests(Fire2D::RHI::IRenderDevice* device);
+void RunHdrTests(Fire2D::RHI::IRenderDevice* device);
+void RunReflectionTests(Fire2D::RHI::IRenderDevice* device);
+void RunVolumetricFogTests(Fire2D::RHI::IRenderDevice* device);
+void RunLensFlareTests(Fire2D::RHI::IRenderDevice* device);
+void RunTextureCompressionTests(Fire2D::RHI::IRenderDevice* device);
 void RunSkinnedMeshTests(Fire2D::RHI::IRenderDevice* device);
 // TextTests.cpp - шрифты .fnt v3, вёрстка, мировой TextRenderer, UI Text.
 void RunTextTests(Fire2D::RHI::IRenderDevice* device);
@@ -1061,6 +1067,12 @@ int main(int, char**) {
     RunRenderQueueTest(device.get());
     RunSharpPresentTest(device.get());
     RunLightingTests(device.get());
+    RunShadowTests(device.get());
+    RunHdrTests(device.get());
+    RunReflectionTests(device.get());
+    RunVolumetricFogTests(device.get());
+    RunLensFlareTests(device.get());
+    RunTextureCompressionTests(device.get());
     RunSkinnedMeshTests(device.get());
     RunTextTests(device.get());
     RunDebugDrawTests(device.get());

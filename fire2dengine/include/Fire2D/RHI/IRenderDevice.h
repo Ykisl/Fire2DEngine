@@ -5,6 +5,7 @@
 #include "Fire2D/RHI/BlendState.h"
 #include "Fire2D/RHI/DepthState.h"
 #include "Fire2D/RHI/DeviceFeature.h"
+#include "Fire2D/RHI/GpuTiming.h"
 #include "Fire2D/RHI/DeviceInitInfo.h"
 #include "Fire2D/RHI/StencilState.h"
 #include "Fire2D/RHI/RHITypes.h"
@@ -22,6 +23,7 @@
 
 #include <chrono>
 #include <memory>
+#include <vector>
 
 namespace Fire2D::RHI {
 
@@ -87,9 +89,10 @@ public:
     virtual uint32_t MaxTextureSize() const { return 2048; }
 
     // Можно ли создать и сэмплить текстуру этого формата на данном устройстве.
-    // Для uncompressed core-форматов всегда true; задел под compressed
-    // (BC/ETC2/ASTC), где доступность зависит от рантайм-расширений.
-    virtual bool SupportsTextureFormat(PixelFormat fmt) const { (void)fmt; return true; }
+    // Несжатые форматы - всегда; блочно сжатые (BC7 / BC6H) - по устройству
+    // (GL - расширение BPTC). Без поддержки загрузчик текстур распаковывает
+    // блоки на CPU. Ответ закэширован при инициализации - можно с любого потока.
+    virtual bool SupportsTextureFormat(PixelFormat fmt) const { return !IsBlockCompressed(fmt); }
 
     // Макс. степень анизотропной фильтрации (1.0 = не поддерживается).
     // GLES3: GL_EXT_texture_filter_anisotropic (почти везде present).
@@ -139,6 +142,12 @@ public:
     // zwrite, transparent ztest-only, UI off) без отдельных pipeline'ов на
     // каждый материал. Default no-op для backend'ов, которые не реализуют.
     virtual void SetDepthState(const DepthState& depth) { (void)depth; }
+
+    // Развернуть лицевую сторону граней для всех следующих отрисовок (Unity
+    // GL.invertCulling): зеркальная камера (отражение) переворачивает обход
+    // треугольников - без этого Cull Back отсёк бы лицевые грани. Не
+    // сбрасывается BindPipeline'ом - держится до следующего вызова.
+    virtual void SetInvertCulling(bool invert) { (void)invert; }
     // Сделать render target активным. nullptr - отрисовка идёт в backbuffer
     // (window default framebuffer). Auto-устанавливает viewport под размер RT;
     // для backbuffer'а пользователь сам вызывает SetViewport.
@@ -289,6 +298,15 @@ public:
     // возможность) - живой статус, может флапать в runtime (fullscreen
     // independent flip усыпляет DWM). Для полевой телеметрии.
     virtual bool IsPresentTimeLive() const { return false; }
+
+    // --- Время на GPU (DeviceFeature::GpuTimestamps) -------------------------
+    // Отрезки кадра: BeginGpuTimer("Shadows") ... EndGpuTimer(), вложенные -
+    // можно. GPU выполняет кадр позже CPU: ReadGpuTimings (раз в кадр, после
+    // Present / SwapBuffers) отдаёт отрезки последнего ГОТОВОГО кадра, false -
+    // нового кадра нет. Без поддержки - no-op и false. Имя копируется.
+    virtual void BeginGpuTimer(const char* name) = 0;
+    virtual void EndGpuTimer() = 0;
+    virtual bool ReadGpuTimings(std::vector<GpuTiming>& out) = 0;
 };
 
 // Устройство нужного бэкенда; nullptr - бэкенд не собран (FIRE2D_RHI_BACKENDS)

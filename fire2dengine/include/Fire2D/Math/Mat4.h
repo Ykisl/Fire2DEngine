@@ -41,6 +41,18 @@ struct Mat4 {
         return r;
     }
 
+    // Отражение относительно плоскости dot(n, p) + d = 0 (n - единичная):
+    // p' = p - 2 (dot(n, p) + d) n. Зеркальная - det = -1 (обход граней
+    // переворачивается). plane = (n.x, n.y, n.z, d).
+    static Mat4 Reflection(Vec4 plane) {
+        const float x = plane.x, y = plane.y, z = plane.z, d = plane.w;
+        Mat4 r;
+        r(0, 0) = 1.0f - 2.0f * x * x; r(1, 0) = -2.0f * x * y;       r(2, 0) = -2.0f * x * z;       r(3, 0) = -2.0f * d * x;
+        r(0, 1) = -2.0f * y * x;       r(1, 1) = 1.0f - 2.0f * y * y; r(2, 1) = -2.0f * y * z;       r(3, 1) = -2.0f * d * y;
+        r(0, 2) = -2.0f * z * x;       r(1, 2) = -2.0f * z * y;       r(2, 2) = 1.0f - 2.0f * z * z; r(3, 2) = -2.0f * d * z;
+        return r;
+    }
+
     static Mat4 RotationX(float rad) {
         const float c = std::cos(rad), s = std::sin(rad);
         Mat4 r;

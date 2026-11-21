@@ -39,11 +39,12 @@ D3D12_CULL_MODE          Cull(CullMode mode);
 D3D12_PRIMITIVE_TOPOLOGY Topology(PrimitiveType t);
 D3D12_PRIMITIVE_TOPOLOGY_TYPE TopologyType(PrimitiveType t);
 
-// Состояние сэмплера текстуры: 7 бит (фильтры, мипы, адресация U/V) - индекс в
-// кэше дескрипторов сэмплеров (128 вариантов, создаются один раз).
+// Состояние сэмплера текстуры: 8 бит (фильтры, мипы, адресация U/V, сравнение
+// глубины) - индекс в кэше дескрипторов сэмплеров (256 вариантов).
+// compare - сравнивающий сэмплер карты теней (LessEqual, билинейный PCF).
 uint32_t           SamplerKey(TextureFilter minF, TextureFilter magF, bool mips,
-                              TextureWrap u, TextureWrap v);
-inline constexpr uint32_t kSamplerKeyCount = 128;
+                              TextureWrap u, TextureWrap v, bool compare = false);
+inline constexpr uint32_t kSamplerKeyCount = 256;
 D3D12_SAMPLER_DESC SamplerDescFromKey(uint32_t key);
 
 } // namespace Fire2D::RHI::D3D12

@@ -9,7 +9,7 @@
 #include "TestHarness.h"
 
 #include "Fire2D/IO/SpriteAtlas/Fsa.h"
-#include "Fire2D/IO/Texture/TextureHeader.h"
+#include "Fire2D/IO/Texture/TextureSerialization.h"
 
 #include <cmath>
 #include <cstdint>
@@ -54,7 +54,7 @@ CookedAtlas Load(const std::string& fsaPath, const std::string& ftexPath) {
     CookedAtlas a;
     const auto fsa = ReadBytes(fsaPath);
     const auto tex = ReadBytes(ftexPath);
-    if (fsa.size() < sizeof(IO::FsaHeader) || tex.size() < sizeof(IO::TextureHeader)) return a;
+    if (fsa.size() < sizeof(IO::FsaHeader)) return a;
 
     IO::FsaHeader h;
     std::memcpy(&h, fsa.data(), sizeof h);
@@ -68,11 +68,11 @@ CookedAtlas Load(const std::string& fsaPath, const std::string& ftexPath) {
             { e.uvX, e.uvY, e.uvW, e.uvH, e.pixelW, e.pixelH, e.pivotX, e.pivotY };
     }
 
-    IO::TextureHeader th;
-    std::memcpy(&th, tex.data(), sizeof th);
-    a.texW = th.width;
-    a.texH = th.height;
-    a.pixels.assign(tex.begin() + sizeof th, tex.end());
+    IO::TextureData td;
+    if (!IO::ReadTextureData(tex.data(), tex.size(), td) || td.format != IO::TextureFormat::RGBA8) return a;
+    a.texW = td.width;
+    a.texH = td.height;
+    a.pixels.assign(td.Level(0).begin(), td.Level(0).end());
     a.ok = a.pixels.size() == size_t(a.texW) * a.texH * 4;
     return a;
 }

@@ -2,6 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Texture.h"
+#include "Fire2D/IO/Texture/TextureData.h"
 #include "Fire2D/IO/AssetManifest.h"
 #include "Fire2D/IO/Manifest/ManifestAssetType.h"
 #include "Fire2D/IO/ThreadPool.h"
@@ -98,7 +99,7 @@ private:
         bool                 decodeOk  = false;
 
         // Для Texture entries - pre-decoded на worker'е (mip levels).
-        Graphics::Texture::DecodedTexture textureDecoded;
+        TextureData textureData;   // разобрана и подготовлена к устройству на worker-е
 
         // Для Audio - клип, распакованный на worker'е (main только кладёт в кэш).
         std::shared_ptr<AudioClip> clip;

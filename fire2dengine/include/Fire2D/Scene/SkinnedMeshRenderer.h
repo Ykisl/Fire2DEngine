@@ -76,8 +76,11 @@ public:
 
     int  RenderQueue() const override;
     void Render(Graphics::RenderContext& ctx) override;
+    void RenderShadowCaster(float renderAlpha) override;
+    bool CanCastShadows() const override;
 
 private:
+    std::vector<std::shared_ptr<Graphics::Material>> m_ShadowCasters;   // по сабмешам
     bool NeedsSkinning() const;
 
     std::vector<float>       m_BlendShapeWeights;

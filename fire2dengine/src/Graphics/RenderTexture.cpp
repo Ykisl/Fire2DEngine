@@ -26,6 +26,7 @@ std::shared_ptr<RenderTexture> RenderTexture::Create(
     desc.hasDepth       = opts.hasDepth;
     desc.hasStencil     = opts.hasStencil;
     desc.depthAsTexture = opts.depthAsTexture;
+    desc.depthCompare   = opts.depthCompare;
     desc.sampleCount = opts.sampleCount;
     desc.filter      = opts.filter;
     desc.wrap        = opts.wrap;

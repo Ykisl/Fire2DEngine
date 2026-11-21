@@ -5,6 +5,7 @@
 #include "Fire2D/Graphics/Mesh.h"
 #include "Fire2D/Graphics/Model.h"
 #include "Fire2D/Graphics/RenderContext.h"
+#include "ShadowCasterDraw.h"
 #include "Fire2D/Math/Mat4.h"
 #include "Fire2D/Math/Quat.h"
 #include "Fire2D/Scene/GameObject.h"
@@ -60,6 +61,7 @@ void MeshRenderer::Render(Graphics::RenderContext& ctx) {
     // Сбрасываем в identity после, чтобы не утекло в последующие батчи/меши.
     const Math::Mat4 model = ModelMatrix(ctx.renderAlpha);
     Graphics::SetModelMatrix(model);
+    Graphics::SetReceiveShadows(receiveShadows);
 
     const uint32_t subMeshes = mesh->SubMeshCount();
     if (subMeshes == 1 && materials.empty() && !material) {
@@ -68,6 +70,19 @@ void MeshRenderer::Render(Graphics::RenderContext& ctx) {
         SubMeshDrawOrder(subMeshes, [this](uint32_t i) { return MaterialFor(i); }, m_DrawOrder);
         for (uint32_t i : m_DrawOrder) mesh->DrawSubMesh(i, *MaterialFor(i));
     }
+    Graphics::SetModelMatrix(Math::Mat4::Identity());
+    Graphics::SetReceiveShadows(true);
+}
+
+bool MeshRenderer::CanCastShadows() const {
+    return mesh && detail::CanCastShadowsWith(*mesh);
+}
+
+void MeshRenderer::RenderShadowCaster(float renderAlpha) {
+    if (!IsEnabled() || !mesh) return;
+    Graphics::SetModelMatrix(ModelMatrix(renderAlpha));
+    detail::DrawShadowCasterSubMeshes(*mesh, shadowCastingMode,
+                                      [this](uint32_t i) { return MaterialFor(i); }, m_ShadowCasters);
     Graphics::SetModelMatrix(Math::Mat4::Identity());
 }
 

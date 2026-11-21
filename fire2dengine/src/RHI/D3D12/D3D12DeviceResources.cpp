@@ -84,7 +84,19 @@ std::unique_ptr<ITexture> D3D12Device::CreateTexture(const TextureDesc& desc) {
     }
     const PixelFormat f = desc.format;
     std::vector<std::vector<uint8_t>> levels;
-    if (desc.mipDataCount > 1 && desc.mipData) {
+    if (IsBlockCompressed(f)) {
+        // Блоки - как есть; верхний уровень BC в D3D12 - кратный 4.
+        if (desc.width % 4 != 0 || desc.height % 4 != 0) {
+            FIRE2D_ERROR("D3D12Device::CreateTexture: BC7 / BC6H need a top level with sides divisible by 4");
+            return nullptr;
+        }
+        const uint32_t count = desc.mipDataCount > 1 && desc.mipData ? desc.mipDataCount : (desc.initialData ? 1 : 0);
+        for (uint32_t i = 0; i < count; ++i) {
+            const auto* src = static_cast<const uint8_t*>(count > 1 ? desc.mipData[i] : desc.initialData);
+            levels.emplace_back(src, src + BlockCompressedBytes(std::max(1u, desc.width >> i),
+                                                                std::max(1u, desc.height >> i)));
+        }
+    } else if (desc.mipDataCount > 1 && desc.mipData) {
         for (uint32_t i = 0; i < desc.mipDataCount; ++i)
             levels.push_back(ToResourcePixels(f, desc.mipData[i], std::max(1u, desc.width >> i),
                                               std::max(1u, desc.height >> i)));
@@ -158,10 +170,12 @@ std::unique_ptr<IRenderTarget> D3D12Device::CreateRenderTarget(const RenderTarge
                                  D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, D3D12_RESOURCE_STATE_DEPTH_WRITE,
                                  &clear, depth))
                 return nullptr;
+            // depthCompare - карта теней: сравнивающий сэмплер с билинейным PCF.
+            const TextureFilter f = desc.depthCompare ? TextureFilter::Linear : TextureFilter::Nearest;
             rt->m_DepthTexture = std::make_unique<D3D12Texture>(
                 *this, std::move(depth), PixelFormat::Depth24Stencil8, desc.width, desc.height, 1,
-                SamplerKey(TextureFilter::Nearest, TextureFilter::Nearest, false,
-                           TextureWrap::ClampToEdge, TextureWrap::ClampToEdge));
+                SamplerKey(f, f, false, TextureWrap::ClampToEdge, TextureWrap::ClampToEdge,
+                           desc.depthCompare));
         } else if (!CreateTexture2D(m_Device.Get(), DXGI_FORMAT_D24_UNORM_S8_UINT, desc.width, desc.height, 1,
                                     samples, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL | D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE,
                                     D3D12_RESOURCE_STATE_DEPTH_WRITE, &clear, rt->m_DepthResource)) {

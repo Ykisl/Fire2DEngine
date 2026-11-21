@@ -304,11 +304,13 @@ void WriteVertexLayout(BinWriter& w, const RHI::VertexLayout& vl) {
 // Имена + slot'ы текстур-самплеров в порядке Texture2D-properties.
 // Slot = index = номер регистра t/s в HLSL (GL: текстурный юнит; D3D12: слот
 // таблицы SRV/сэмплеров) - см. AssignSamplerBindings в SpirvTranspiler.
-void WriteSamplerBindings(BinWriter& w, const ShaderAsset& asset) {
+void WriteSamplerBindings(BinWriter& w, const ShaderAsset& asset, bool lit) {
     std::vector<std::string> texNames;
     for (const auto& p : asset.properties) {
         if (p.type == PropertyType::Texture2D) texNames.push_back(p.name);
     }
+    // Освещаемый pass: карта теней движка - следующий регистр (ShadowMapSlot).
+    if (lit) texNames.push_back(kShadowMapName);
     w.U32((uint32_t)texNames.size());
     for (uint32_t i = 0; i < texNames.size(); ++i) {
         w.Str(texNames[i]);
@@ -388,7 +390,7 @@ PackPassVariants(BinWriter& w, const ShaderAsset& asset, const ShaderPass& pass,
     }
 
     WriteUboReflection(w, *reflect);
-    WriteSamplerBindings(w, asset);
+    WriteSamplerBindings(w, asset, NeedsShadowMap(preprocessed->source));
     WriteVertexLayout(w, *vertexLayout);
 
     // ---- Keywords list (bit ↔ name mapping) ----

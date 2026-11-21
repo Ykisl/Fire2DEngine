@@ -85,6 +85,7 @@ EngineConstantsLayout MakeEngineConstants(const BaseCamera& cam) {
     data.u_CameraUp         = { camUp.x,  camUp.y,  camUp.z,  0.0f };
     data.u_NearFarFovAspect = { cam.nearClipPlane, cam.farClipPlane, cam.fov, cam.Aspect() };
     data.u_Model            = Math::Mat4::Identity();
+    data.u_ReceiveShadows   = 1.0f;
     return data;
 }
 

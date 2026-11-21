@@ -7,7 +7,9 @@
 #include "Fire2D/Math/Vec3.h"
 #include "Fire2D/Scene/Component.h"
 #include "Fire2D/Scene/IEnabled.h"
+#include "Fire2D/Scene/LightShadows.h"
 #include "Fire2D/Scene/RenderSettings.h"
+#include "Fire2D/Scene/ShadowFrameData.h"
 
 #include <cstdint>
 #include <span>
@@ -39,7 +41,16 @@ enum class LightType : uint8_t {
 // Затухание point/spot - физическое 1/d^2 (как URP), сглаженное к нулю на
 // range: интенсивность 1 даёт полную яркость на расстоянии 1 м.
 // v1: до kMaxLights (16) источников на кадр (направленные - первыми, затем
-// ближайшие к камере), без теней и без cullingMask.
+// ближайшие к камере), без cullingMask.
+//
+// Тени (Unity Light.shadows): пока у ОДНОГО направленного света - первого
+// включённого с shadows != None. Каскадная карта теней вокруг главной камеры
+// (Scene::renderSettings.shadowDistance / shadowCascades / shadowResolution);
+// отбрасывают MeshRenderer / SkinnedMeshRenderer (shadowCastingMode),
+// принимают освещаемые шейдеры: GetLight(...).shadowAttenuation.
+//
+//   sun->shadows        = LightShadows::Soft;
+//   sun->shadowStrength = 0.8f;     // 0 - тени нет, 1 - полная
 class FIRE2D_EXPORT Light : public Component, public IEnabled {
 public:
     // Один на объект (Unity [DisallowMultipleComponent]).
@@ -51,6 +62,17 @@ public:
     float     range          = 10.0f;            // point/spot, мировые единицы
     float     spotAngle      = 30.0f;            // spot: полный угол конуса, градусы
     float     innerSpotAngle = 21.8f;            // spot: угол без спада, градусы
+    // Множитель света в объёмном тумане (HDRP volumetricDimmer; Graphics::VolumetricFog):
+    // 0 - туман этот свет не рассеивает (заполняющий свет "для лица").
+    float     volumetricIntensity = 1.0f;
+
+    LightShadows shadows          = LightShadows::None;
+    float        shadowStrength   = 1.0f;   // 0..1: доля света, которую убирает тень
+    // Сдвиг против "тени на самой себе" (shadow acne), в ТЕКСЕЛЯХ карты теней
+    // (как URP: крупный каскад - крупнее сдвиг): отбрасыватель отодвигается от
+    // света на shadowBias и втягивается по нормали на shadowNormalBias.
+    float        shadowBias       = 1.0f;
+    float        shadowNormalBias = 1.0f;
 
     // Новый GameObject + направленный свет, повёрнутый rotation.
     static Light* CreateDirectional(Scene& scene, const Math::Quat& rotation,
@@ -78,8 +100,10 @@ private:
 // Упаковка источников и ambient в LightConstants: направленные первыми, затем
 // point/spot по расстоянию до cameraPos, не больше kMaxLights. Поза - render-
 // интерполированная (renderAlpha), как у рендереров. Цвета - в render-space.
+// shadows - тени кадра (Render::ShadowPass); свет shadows->light получает их.
 FIRE2D_EXPORT Graphics::LightConstantsLayout
 BuildLightConstants(std::span<Light* const> lights, const RenderSettings& settings,
-                    Math::Vec3 cameraPos, float renderAlpha);
+                    Math::Vec3 cameraPos, float renderAlpha,
+                    const ShadowFrameData* shadows = nullptr);
 
 } // namespace Fire2D

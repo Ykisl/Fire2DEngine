@@ -1,4 +1,5 @@
 #include "Fire2D/Scene/Scene.h"
+#include "Fire2D/Core/ProfileScope.h"
 #include "Fire2D/Scene/Behaviour.h"
 #include "Fire2D/Scene/Camera.h"
 #include "Fire2D/Scene/Light.h"
@@ -171,7 +172,8 @@ void Scene::Render() {
     m_LightMgr.Compact();
     if (device) {
         Graphics::UploadLightConstants(
-            BuildLightConstants(m_LightMgr.Active(), renderSettings, camPos, renderAlpha));
+            BuildLightConstants(m_LightMgr.Active(), renderSettings, camPos, renderAlpha,
+                                &m_ShadowFrame));
     }
 
     // depthKey по ЦЕНТРУ рендерера в world (camera-relative, как в Unity - НЕ
@@ -196,7 +198,7 @@ void Scene::Render() {
     // Индекс владельца в m_Objects - tiebreak (instantiate-порядок). Карта
     // указатель→индекс строится один раз за Render: O(N) вместо поиска по
     // m_Objects на каждый рендерер (O(N²) на сценах в тысячи объектов).
-    struct RItem { Renderer* r; int obj; };
+    struct RItem { Renderer* r; int obj; float depth; };   // depth - depthKey владельца (один раз, не в сравнении)
     std::vector<RItem> opaqueR, transparentR;
     const std::size_t n = m_Objects.size();
     opaqueR.reserve(n); transparentR.reserve(n);
@@ -231,6 +233,8 @@ void Scene::Render() {
         // Includes() всегда true -> continue не срабатывает (byte-identical).
         // Includes bounds-guard'ит renderLayer вне [0,31] (мусор -> не виден).
         if (cam && !cam->cullingMask.Includes(r->renderLayer)) continue;
+        // ShadowsOnly (Unity): только в карте теней, сам не рисуется.
+        if (r->shadowCastingMode == ShadowCastingMode::ShadowsOnly) continue;
         // Frustum culling: целиком вне пирамиды - не рисуем. nullopt (UI,
         // immediate-mode) - границ нет, рисуется всегда.
         if (cull) {
@@ -240,14 +244,13 @@ void Scene::Render() {
         ++stats.rendered;
         const int q  = r->RenderQueue();
         const int oi = indexOf(r->gameObject);
-        (q < kOpaqueCutoff ? opaqueR : transparentR).push_back({ r, oi });
+        (q < kOpaqueCutoff ? opaqueR : transparentR).push_back({ r, oi, depthKey(r->gameObject) });
     }
 
     auto lessR = [&](const RItem& a, const RItem& b) {
         if (a.r->sortingLayer != b.r->sortingLayer) return a.r->sortingLayer < b.r->sortingLayer;
         if (a.r->sortingOrder != b.r->sortingOrder) return a.r->sortingOrder < b.r->sortingOrder;
-        const float da = depthKey(a.r->gameObject), db = depthKey(b.r->gameObject);
-        if (da != db) return da < db;
+        if (a.depth != b.depth) return a.depth < b.depth;
         return a.obj < b.obj;   // tiebreak: instantiate-порядок
     };
     std::stable_sort(opaqueR.begin(),      opaqueR.end(),      lessR);
@@ -272,9 +275,12 @@ void Scene::Render() {
         ds.compare      = RHI::CompareOp::LessEqual;
         device->SetDepthState(ds);
     }
-    ctx.BeginPass();
-    for (const auto& it : opaqueR) it.r->Render(ctx);
-    ctx.EndPass();
+    {
+        FIRE2D_PROFILE_SCOPE("Opaque");
+        ctx.BeginPass();
+        for (const auto& it : opaqueR) it.r->Render(ctx);
+        ctx.EndPass();
+    }
 
     // Scene-color grab: снимок opaque-цвета МЕЖДУ Pass1 и Pass2 (refraction-вода
     // сэмплит то, что нарисовано ЗА ней). Callback ставит Application.
@@ -288,9 +294,12 @@ void Scene::Render() {
         ds.compare      = RHI::CompareOp::LessEqual;
         device->SetDepthState(ds);
     }
-    ctx.BeginPass();
-    for (const auto& it : transparentR) it.r->Render(ctx);
-    ctx.EndPass();
+    {
+        FIRE2D_PROFILE_SCOPE("Transparent");
+        ctx.BeginPass();
+        for (const auto& it : transparentR) it.r->Render(ctx);
+        ctx.EndPass();
+    }
 
     // --- Pass 3: UI / overlay (depth off) ------------------------------------
     // Canvas/UI рисуется в Pass 2 как Renderer (CanvasRenderer queue=4000 -

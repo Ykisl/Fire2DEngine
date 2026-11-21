@@ -6,6 +6,7 @@
 #include "Fire2D/Graphics/BaseCamera.h"
 #include "Fire2D/Graphics/CameraClearFlags.h"
 #include "Fire2D/Core/Log.h"
+#include "Fire2D/Core/ProfileScope.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/OccluderStencil.h"          // StencilDisabled
@@ -14,13 +15,19 @@
 #include "Fire2D/Graphics/PostProcess/PostFxMask.h"
 #include "Fire2D/Graphics/SceneColorGrab.h"
 #include "Fire2D/Graphics/DepthGrab.h"
+#include "Fire2D/Graphics/ShadowMap.h"
+#include "Fire2D/Graphics/PostProcess/BloomRenderer.h"
+#include "Fire2D/Graphics/LensFlareRenderer.h"
+#include "Fire2D/Scene/LensFlare.h"
+#include "Fire2D/Render/ShadowPass.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 
 namespace Fire2D::Render {
 
 void RenderPipeline::Render(const RenderFrameContext& ctx) {
-    RenderTargetCameras(ctx);   // target-камеры -> их RT (до основного прохода)
-    RenderScreenCamera(ctx);    // экранная камера + present (+ ServicePendingCapture via host)
+    { FIRE2D_PROFILE_SCOPE("Shadows");        RenderShadows(ctx); }        // карта теней -> _ShadowMap + тени LightConstants
+    { FIRE2D_PROFILE_SCOPE("Target cameras"); RenderTargetCameras(ctx); }  // target-камеры -> их RT (до основного прохода)
+    { FIRE2D_PROFILE_SCOPE("Screen camera");  RenderScreenCamera(ctx); }   // экранная камера + present (+ ServicePendingCapture via host)
 }
 
 void RenderPipeline::ApplyCameraClear(const RenderFrameContext&    ctx,
@@ -69,6 +76,18 @@ void RenderPipeline::ApplyCameraClear(const RenderFrameContext&    ctx,
     // =========================================================================
 }
 
+void RenderPipeline::RenderShadows(const RenderFrameContext& ctx) {
+    ctx.device->SetInvertCulling(false);
+    // Освещаемый шейдер всегда видит валидную карту (пустую, если теней нет).
+    Graphics::EnsureShadowMapBound();
+    if (!ctx.shadowPass || !ctx.scene) return;
+    // Каскады - под вьюпорт, в который экранная камера нарисует кадр.
+    const bool     fixedRes = ctx.renderW != 0 && ctx.renderH != 0;
+    const uint32_t W = fixedRes ? ctx.renderW : ctx.screenW;
+    const uint32_t H = fixedRes ? ctx.renderH : ctx.screenH;
+    ctx.shadowPass->Render(*ctx.scene, Graphics::MainCamera(), W, H);
+}
+
 void RenderPipeline::RenderTargetCameras(const RenderFrameContext& ctx) {
     Scene* scene = ctx.scene;
     if (!scene) return;
@@ -90,6 +109,15 @@ void RenderPipeline::RenderTargetCameras(const RenderFrameContext& ctx) {
     if (!any) return;   // быстрый выход: нет target-камер
 
     Graphics::BaseCamera* savedMain = Graphics::MainCamera();
+    // Захваты прошлого кадра экранной камеры - не для target-камер (отражение
+    // увидело бы чужую глубину): пусто, материалы берут свои значения по умолчанию.
+    Graphics::SetSceneColorTexture(nullptr);
+    Graphics::SetCameraDepthTexture(nullptr);
+    // Захваты цвета/глубины между opaque и transparent (m_OnAfterOpaque) - только
+    // для экранной камеры: колбэк прошлого кадра перепривязал бы render target на
+    // кадр экрана посреди прохода target-камеры (её прозрачное ушло бы не туда).
+    // RenderScreenCamera ставит его заново каждый кадр.
+    scene->m_OnAfterOpaque = {};
     for (Camera* cam : cams) {
         if (!cam) continue;
         auto rt = cam->targetTexture;                       // shared_ptr - не данглит
@@ -99,6 +127,10 @@ void RenderPipeline::RenderTargetCameras(const RenderFrameContext& ctx) {
         m_RenderingTarget = rt.get();
 
         cam->SetViewport(rt->Width(), rt->Height());        // aspect от RT, не окна
+        if (cam->onPreRender) {                             // зеркало/портал - поза кадра:
+            Graphics::SetMainCamera(savedMain);             // главная - экранная, не прошлая target
+            cam->onPreRender();
+        }
         Graphics::SetMainCamera(cam);                       // Scene::Render читает MainCamera()
         ctx.device->BindRenderTarget(rt->Handle());         // auto-viewport = RT size
         // Полная write-маска перед clear (см. основной проход: stale stencil/depth
@@ -111,8 +143,13 @@ void RenderPipeline::RenderTargetCameras(const RenderFrameContext& ctx) {
             : cam->backgroundColor;
         ApplyCameraClear(ctx, cam, bg, /*extraClearBits=*/0, /*forceDepthClear=*/false);
 
+        // Зеркальная камера (отражение) переворачивает обход граней.
+        FIRE2D_PROFILE_SCOPE(cam->gameObject && !cam->gameObject->name.empty() ? cam->gameObject->name : std::string("Camera"));
+        ctx.device->SetInvertCulling(cam->IsMirrored());
         scene->Render();                                    // полный 3-bucket проход в RT
+        ctx.device->SetInvertCulling(false);
         rt->Resolve();                                      // MSAA resolve; no-op для samples=1
+        if (cam->onPostRender) cam->onPostRender();         // обработка результата (пирамида и т.п.)
 
         m_RenderingTarget = nullptr;
     }
@@ -149,7 +186,12 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     // fallback на legacy прямой рендер в backbuffer.
     const bool linear   = Graphics::ColorPipeline::LinearEnabled();
     const bool needPost = ctx.postStack->HasActiveEffects();
-    const RHI::PixelFormat sceneFmt = linear ? RHI::PixelFormat::RGBA8_SRGB
+    // HDR (Camera.allowHDR): сцена в RGBA16F - яркость выше 1 доживает до bloom
+    // и тонмаппера. Только linear-пайплайн и устройство с float-целями.
+    const bool floatRT = ctx.device->IsFeatureSupported(RHI::DeviceFeature::ColorRenderableFloat);
+    const bool hdr     = linear && mainCam && mainCam->allowHDR && floatRT;
+    const RHI::PixelFormat sceneFmt = hdr    ? RHI::PixelFormat::RGBA16F
+                                    : linear ? RHI::PixelFormat::RGBA8_SRGB
                                              : RHI::PixelFormat::RGBA8;
     // Refraction: материал с grabsSceneColor требует scene-color grab (Unity
     // _CameraOpaqueTexture) - форсит RT-путь даже без linear/post.
@@ -221,7 +263,9 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
         ApplyCameraClear(ctx, mainCam, screenBgRaw,
                          /*extraClearBits=*/0, /*forceDepthClear=*/true);
         // Сцена: единый sorted-проход по m_RendererMgr.Active() (см. Scene::Render).
+        ctx.device->SetInvertCulling(mainCam && mainCam->IsMirrored());
         scene->Render();
+        ctx.device->SetInvertCulling(false);
         // Инфраструктурный оверлей (ImGui, debug) - Application-уровень.
         host->DrawOverlay();
         host->ServicePendingCapture();   // backbuffer (FBO 0) несёт финальный кадр
@@ -249,7 +293,12 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     // на экранной камере не должны воскресить masked-depth баг).
     ApplyCameraClear(ctx, mainCam, bg, extra, /*forceDepthClear=*/true);
 
-    scene->Render();
+    ctx.device->SetInvertCulling(mainCam && mainCam->IsMirrored());
+    {
+        FIRE2D_PROFILE_SCOPE("Scene");
+        scene->Render();
+    }
+    ctx.device->SetInvertCulling(false);
     host->DrawOverlay();        // оверлей рисуется ВНУТРИ sceneRT (консистентно)
     host->SceneRT()->Resolve();
 
@@ -277,15 +326,43 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
         // окклюдеров → маска вся 0 → эффект везде (дефолт). nullptr при сбое RT
         // → Execute трактует как "маски нет".
         auto maskTex = ctx.postFxMask->ProduceMask(host->SceneRT()->Handle(), W, H);
+        FIRE2D_PROFILE_SCOPE("Post-processing");
         finalFrame = ctx.postStack->Execute(host->SceneRT()->AsTexture(), W, H, workFmt,
                                             /*sceneIsLinear=*/linear, maskTex);
     } else {
         finalFrame = { host->SceneRT()->AsTexture(), /*isLinear=*/linear };
     }
 
+    // Блики в объективе (LensFlare): после пост-обработки (туман на блик не
+    // ложится - он в объективе), до bloom (яркое ядро даёт ореол).
+    if (ctx.lensFlare && mainCam) {
+        FIRE2D_PROFILE_SCOPE("Lens flares");
+        std::vector<Graphics::LensFlareInstance> flares;
+        for (LensFlare* f : scene->FindComponentsOfType<LensFlare>())
+            if (auto inst = f->BuildInstance(*mainCam)) flares.push_back(*inst);
+        if (!flares.empty())
+            if (auto tex = ctx.lensFlare->Render(finalFrame.texture, W, H, *mainCam, flares))
+                finalFrame.texture = tex;
+    }
+
+    // Финальная обработка экранной камеры (CameraPostProcessing): ореол - здесь,
+    // остальное - в проходе вывода кадра (ApplyFinalGrading). Linear-кадр.
+    if (linear && mainCam) {
+        const Graphics::CameraPostProcessing& pp = mainCam->postProcessing;
+        finalFrame.grading = &pp;
+        if (pp.bloom.intensity > 0.0f && ctx.bloom)
+        {
+            FIRE2D_PROFILE_SCOPE("Bloom");
+            finalFrame.bloom = ctx.bloom->Render(finalFrame.texture, W, H, pp.bloom);
+        }
+    }
+
     ctx.device->BindRenderTarget(nullptr);
     ctx.device->SetViewport(screenVp);
-    host->PresentFrame(finalFrame);
+    {
+        FIRE2D_PROFILE_SCOPE("Frame output");
+        host->PresentFrame(finalFrame);
+    }
     host->ServicePendingCapture();   // FBO 0 несёт презентованный кадр (с post-fx/OETF)
 }
 

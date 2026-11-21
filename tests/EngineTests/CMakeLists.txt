@@ -15,6 +15,7 @@ add_executable(TestEngine
     src/TilemapTests.cpp
     src/IoTests.cpp
     src/CompressionTests.cpp
+    src/TextureCodecTests.cpp
     src/JsonParseTests.cpp
     src/JsonValueTests.cpp
     src/JsonMappingTests.cpp
@@ -46,6 +47,10 @@ add_executable(TestEngine
     src/MeshTests.cpp
     src/SkinningTests.cpp
     src/SpringBoneTests.cpp
+    src/ShadowCascadeTests.cpp
+    src/HdrTests.cpp
+    src/ReflectionMathTests.cpp
+    src/AudioAnalysisTests.cpp
     src/ComponentTests.cpp
     src/ManifestTests.cpp
     src/AtlasCookTests.cpp

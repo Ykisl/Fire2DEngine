@@ -6,13 +6,18 @@
 // Все три пекутся Fire2DMeshc в .fmesh (fire2d_add_assets) и грузятся одной
 // строкой: Assets::LoadModel("fres://Models/Torus").
 //
-// Свет: солнце (Directional) + три цветных Point, облетающих сцену, ambient
-// сцены (Scene::renderSettings). Кольцо сфер - Graphics::DrawMeshInstanced тем
-// же материалом SimpleLit (вариант INSTANCING_ON включается сам).
+// Свет: солнце (Directional, мягкие каскадные тени) + три цветных Point,
+// облетающих сцену, ambient сцены (Scene::renderSettings). Кольцо сфер -
+// Graphics::DrawMeshInstanced тем же материалом SimpleLit (вариант
+// INSTANCING_ON включается сам; тень instanced-отрисовка не отбрасывает).
 //
 // Управление: ЛКМ + мышь - вращать камеру, колесо - зум,
 //   1 - солнце, 2 - цветные огни, 3 - ambient Flat/Trilight,
-//   4 - кольцо instanced-сфер, Space - пауза анимации.
+//   4 - кольцо instanced-сфер, 5 - тени солнца Soft/Hard/None,
+//   6 - HDR-обработка кадра (ACES + bloom) вкл/выкл, Space - пауза анимации.
+//
+// Кадр - linear-пайплайн + HDR (Camera.allowHDR): маркеры огней светятся
+// ярче 1 (HDRColor, +2 стопа) и дают ореол bloom, тонмаппер ACES.
 
 #include <Fire2D/Fire2D.h>
 #include <Fire2D/Graphics/RenderContext.h>
@@ -73,6 +78,9 @@ public:
         m_Cam = AddComponent<Camera>();
         m_Cam->SetPerspective(55.0f, 0.1f, 200.0f);
         m_Cam->backgroundColor = Color::Hex(0x10141CFF);
+        m_Cam->allowHDR = true;
+        m_Cam->postProcessing.tonemapping     = Graphics::TonemappingMode::ACES;
+        m_Cam->postProcessing.bloom.intensity = 0.8f;
         m_Cam->MakeMain();
         Apply();
     }
@@ -88,6 +96,8 @@ public:
         Apply();
     }
     bool m_Auto = true;
+
+    Camera* Cam() const { return m_Cam; }
 
 private:
     void Apply() {
@@ -141,6 +151,9 @@ public:
 
         // Солнце.
         m_Sun = Light::CreateDirectional(s, Quat::Euler(-48.0f, -35.0f, 0.0f), Color::Hex(0xFFE8C8FF), 1.1f);
+        m_Sun->shadows        = LightShadows::Soft;
+        m_Sun->shadowStrength = 0.85f;
+        s.renderSettings.shadowDistance = 30.0f;
 
         // Три цветных огня + светящиеся сферы-маркеры.
         const Color colors[3] = { Color::Hex(0xFF5A3CFF), Color::Hex(0x3CFFB4FF), Color::Hex(0x5A78FFFF) };
@@ -149,8 +162,9 @@ public:
             Light* l = Light::CreatePoint(s, {}, 6.0f, colors[i], 3.0f);
             auto* mr = l->gameObject->AddComponent<MeshRenderer>();
             mr->mesh = marker;
+            mr->shadowCastingMode = ShadowCastingMode::Off;   // маркер огня - не предмет
             auto glow = LitMaterial(Color::Black(), 0.0f, 0.0f);
-            glow->SetColor("_EmissionColor", colors[i]);
+            glow->SetColor("_EmissionColor", HDRColor(colors[i], 2.0f));   // ярче 1 - bloom
             mr->material = glow;
             m_Points[i] = l;
         }
@@ -163,7 +177,7 @@ public:
         m_Ring->instances.resize(48);
 
         FIRE2D_INFO("ModelDemo: LMB drag - orbit, wheel - zoom, 1 sun, 2 lights, "
-                    "3 ambient mode, 4 instanced ring, Space - pause");
+                    "3 ambient mode, 4 instanced ring, 5 sun shadows, 6 HDR grading, Space - pause");
     }
 
     void OnUpdate(float dt) override {
@@ -177,6 +191,17 @@ public:
             rs.ambientMode = rs.ambientMode == AmbientMode::Trilight ? AmbientMode::Flat : AmbientMode::Trilight;
         }
         if (Input::IsKeyPressed(Input::Key::Num4)) m_Ring->SetEnabled(!m_Ring->IsEnabled());
+        if (Input::IsKeyPressed(Input::Key::Num6)) {
+            auto& pp = m_Orbit->Cam()->postProcessing;
+            const bool on = pp.tonemapping != Graphics::TonemappingMode::None;
+            pp.tonemapping     = on ? Graphics::TonemappingMode::None : Graphics::TonemappingMode::ACES;
+            pp.bloom.intensity = on ? 0.0f : 0.8f;
+        }
+        if (Input::IsKeyPressed(Input::Key::Num5)) {
+            m_Sun->shadows = m_Sun->shadows == LightShadows::Soft ? LightShadows::Hard
+                           : m_Sun->shadows == LightShadows::Hard ? LightShadows::None
+                                                                  : LightShadows::Soft;
+        }
         if (!m_Paused) m_Time += dt;
 
         for (int i = 0; i < 3; ++i) {
@@ -216,6 +241,8 @@ public:
     ModelDemo() : Application(WindowDesc{ "Fire2D - ModelDemo (glTF / OBJ / FBX + lighting)", 1280, 720 }) {}
 
     void OnInit() override {
+        // Linear-пайплайн: свет складывается в линейном пространстве (и нужен HDR).
+        Graphics::ColorPipeline::SetLinearEnabled(true);
         Assets::MountFres("ModelDemo.fres");
         LoadScene(std::make_unique<ModelScene>());
     }

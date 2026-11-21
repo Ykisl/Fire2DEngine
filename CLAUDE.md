@@ -18,7 +18,7 @@ Fire2D/
 │   │   │                   # AudioListener/AudioSource-компонент - в Scene/.
 │   │   │                   # Полный spatial: docs/AudioSpatial.md
 │   │   ├── Core/           # Application, AssetManager, Log
-│   │   ├── Graphics/       # BaseCamera, Texture, Shader, Material, Mesh,
+│   │   ├── Graphics/       # BaseCamera, Texture (+ TextureFormatSupport), Shader, Material, Mesh,
 │   │   │                   # Model (импорт .fmesh), Primitives, Sprite,
 │   │   │                   # SpriteBatch, Vertex, VertexLit, VertexLayout,
 │   │   │                   # LightConstants, GraphicsContext, Skeleton,
@@ -349,6 +349,42 @@ Time::SetMaximumDeltaTime(0.1f);   // default 1/3 s; 0 = без предела
 увеличивает его в начале кадра (до первого - 0). Для работы "раз за кадр" из
 нескольких мест (скиннинг меша, который рисуют несколько камер и трассировка).
 Свой цикл без Application (тулы, тесты) двигает его сам: `Time::SetFrameCount(n + 1)`.
+
+### Профайлер кадра - `FrameProfiler` (время CPU и GPU по этапам)
+
+```bash
+FIRE2D_PROFILE=1   ./Game.exe     # отчёт в лог каждые 120 кадров
+FIRE2D_PROFILE=600 ./Game.exe     # каждые 600 (среднее за окно - живая сцена не скачет)
+```
+```
+Profile (600 frames): frame 21.42 ms (46.7 fps)
+      GPU ms    CPU ms   stage
+       21.41      4.46   Render
+        0.80      1.25     Shadows
+       18.85      1.74     Screen camera
+       10.18      1.37         Opaque
+        6.22      0.01           March          <- отрезки эффектов стека (VolumetricFog)
+           -     16.28   Present (CPU, incl. vsync wait)
+```
+```cpp
+#include <Fire2D/Core/ProfileScope.h>
+{ FIRE2D_PROFILE_SCOPE("Terrain");      ... }   // CPU + GPU (метки времени устройства)
+{ FIRE2D_PROFILE_CPU_SCOPE("AI tick");  ... }   // только CPU (вне рендера)
+auto& p = FrameProfiler::Instance(); p.SetEnabled(true); p.reportInterval = 300;   // кодом
+```
+- Отрезки вложенные, ключ - путь ("Render/Screen camera/Scene/Opaque"): одноимённые в
+  разных местах не сливаются, повтор пути за кадр суммируется; порядок - первого входа.
+- Встроенные отрезки: Update, Render (Shadows, Target cameras + имя объекта камеры,
+  Screen camera: Scene/Opaque/Transparent, Post-processing + имя каждого эффекта стека
+  и его проходов, Lens flares, Bloom, Frame output), Present.
+- GPU - метки времени устройства: `IRenderDevice::BeginGpuTimer(name)` / `EndGpuTimer()` /
+  `ReadGpuTimings(out)` (`RHI::GpuTiming`: имя, глубина, мс), `DeviceFeature::GpuTimestamps`.
+  D3D12 - query heap TIMESTAMP (до 1024 меток на кадр, разрешаются в Present, читаются
+  через кадр); GL - `EXT_disjoint_timer_query` (кадр с GL_GPU_DISJOINT отбрасывается).
+  Без поддержки - колонка GPU "-". Выключенный профайлер - ноль работы.
+- GPU-время отрезка - стена между метками: на GL, где драйвер отдаёт команды по ходу
+  записи, оно включает простой GPU в ожидании CPU.
+- Тесты: RenderTests `DeviceFeatures` (GpuTimestamps: время кадра приходит, вложенность и порядок отрезков, внешний содержит внутренний).
 
 ### Фиксированное внутреннее разрешение (pixel-art / ретро)
 
@@ -760,6 +796,7 @@ Vec2 world = cam->ScreenToWorld(Input::MousePosition());   // 2D-плоскос�
 Rect bounds = cam->VisibleWorldBounds();
 Math::Frustum f = cam->ViewFrustum();     // пирамида видимости (любая проекция): f.Intersects(bounds)
 cam->frustumCulling = true;               // дефолт: рендереры вне кадра не рисуются (см. Frustum culling)
+cam->allowHDR = true;                     // HDR-кадр (RGBA16F) + cam->postProcessing (тонмаппер, bloom) - см. "HDR"
 
 // Vec3-версии (Unity ScreenToWorldPoint / WorldToScreenPoint) - полный 3D,
 // работают в ortho И perspective; z = ДИСТАНЦИЯ от камеры в мировых единицах
@@ -1275,7 +1312,7 @@ Assets::Unmount(overlay);
 БЕЗ расширения (STRIP_EXT pack'а), поэтому при промахе точного пути DirMount
 дописывает расширения по порядку: `.fnt .ftex .fam .fsa .fgs .fspr .fsnd .fmesh .frt`,
 потом `.png .jpg .jpeg .tga .bmp` - `fres://tiles_atlas` найдёт и
-`tiles_atlas.ftex`, и сырой `tiles_atlas.png` (`Texture::FromMemory` декодирует
+`tiles_atlas.ftex`, и сырой `tiles_atlas.png` (`IO::ReadTextureOrImage` читает
 оба). `..` за root и абсолютные пути отвергаются; чтение с диска на каждый
 запрос (без кэша файлов). Кэш AssetManager mount/unmount НЕ сбрасывает:
 живые ассеты остаются прежними - для перезагрузки отпусти shared_ptr'ы (weak-кэш
@@ -1677,8 +1714,9 @@ fire2d_add_pack(TARGET DemoMyDemo)        # default SOURCES = library/
 **`.meta` файлы (sibling per-asset):**
 ```
 // assets/Sprites/Player.png.meta — per-file image options
-mipmaps  true
-srgb     true
+mipmaps     true
+srgb        true
+compression auto     // auto | none | bc7 | bc6h (+ compression.<платформа>) - см. "Сжатие текстур"
 
 // assets/Raw/Config.shader.meta — keep shader source as-is in bundle
 pack     raw       // cook (default) | raw (copy as-is) | skip (don't pack)
@@ -1794,47 +1832,148 @@ LZ4 - собственный код движка (`IO::Compression`, см. се�
 библиотекой LZ4, читаются как есть. Другой кодек (zstd и т.п.) добавится новым
 значением FpckCodec - старые `.fres` продолжат читаться.
 
-### `.ftex` - pre-baked texture формат
+### Текстура: данные ассета (`IO::TextureData`) и запечённый `.ftex`
 
-PNG/JPG/TGA декодируются один раз `Fire2DTexc`'ом, на диск ложится плотный
-pixel blob + опциональный mipchain. Runtime берёт байты прямой memcpy в
-RHI - никакого stb_image-decode на старте игры.
+Как в Unity: рантайм-объект (`Graphics::Texture`, Unity Texture2D) о файлах не знает -
+создаётся из **данных** (`IO::TextureData`); формат файла знает только сериализация.
+Импортёр (`Fire2DTexc`, а также Atlasc / Spritec) один раз декодирует PNG/JPG/TGA/HDR и
+пишет запечённый ассет; рантайм берёт уровни как есть (memcpy в RHI).
 
+```cpp
+// Данные на CPU (любой поток): размер, формат, sRGB, premultiplied, порядок строк блоков,
+// запечённый фильтр, уровни подряд (Unity GetPixelData / Mesh.MeshData).
+IO::TextureData data;
+IO::ReadTextureData(std::move(fileBytes), data, &error);      // запечённый: уровни без копии
+IO::DecodeImage(pngBytes, size, data, &error);                // картинка (Unity ImageConversion.LoadImage)
+IO::ReadTextureOrImage(std::move(bytes), data, &error);       // любое из двух - по магии
+auto file = IO::WriteTextureData(data);                       // запись (тулы-импортёры)
+
+// Процедурно: тот же путь.
+data = {}; data.width = 256; data.height = 256; data.format = IO::TextureFormat::RGBA8;
+data.AddLevel(pixels);                                        // mip 0 (+ следующие уровни)
+
+auto tex = Graphics::Texture::Create(data, opts);             // главный поток
+Graphics::Texture::PrepareData(data);                         // заранее, на любом потоке
+auto t2  = Graphics::Texture::FromPixels(px, w, h, RHI::PixelFormat::RGBA16F, opts);   // формат устройства
+auto t3  = Assets::LoadTexture("fres://Sprites/Player");      // по пути - через кэш
 ```
-TextureHeader (28 B):
-  magic 'F2DT', version
-  flags (SRgb | PremulAlpha | FlipYBaked)
-  width, height
-  format (RGBA8 | R8)
-  mipCount (1 = только mip 0; ≥2 = full chain)
-  dataSize
-Mipchain bytes (dataSize):
-  mip0 (w·h·bpp), mip1 ((w/2)·(h/2)·bpp), ...
-```
+- **`IO::TextureFormat`** - формат данных (Unity TextureFormat): `RGBA8`, `R8`, `BC7`, `BC6H`,
+  `RGBA16F`; `RHI::PixelFormat` - формат устройства (Unity GraphicsFormat), сопоставление -
+  в `Texture::Create` (sRGB - только при linear-пайплайне). `TextureLevelBytes`,
+  `TextureBytesPerPixel`, `TextureFormatName`.
+- **`Texture::Create`**: формат, который устройство не читает (блоки без поддержки, блоки под
+  другой порядок строк), распаковывается на CPU (как Unity); запечённый `filter` сильнее
+  `opts`; один уровень + `opts.mipmaps` - мипы строит устройство (не у блоков).
+  `PrepareData` делает распаковку заранее (фоновая загрузка): дальше `Create` заливает как есть.
+- **Файлы** (`IO/Texture/`): `TextureData.h`, `TextureFormat.h`, `TextureFilterChoice.h`,
+  `TextureSerialization.h` (чтение/запись - единственное место, знающее раскладку; только
+  заголовки - тулы без движка), `ImageConversion.h` (картинки через stb_image),
+  `Layout/` (`TextureHeader`, `TextureFlags` - байты файла), `Codec/` (BC7 / BC6H).
+  В Graphics: `Texture.cpp` (создание), `TextureDecode.cpp` (распаковка под устройство).
 
-`Texture::FromMemory` распознаёт F2DT magic и грузит fast-path; иначе
-fall-through на stb_image (для raw PNG из dev-overlay). `RHI::TextureDesc`
-поддерживает `mipData[]` + `mipDataCount` - pre-baked mip levels заливаются
-явно через `glTexImage2D` per-level (без `glGenerateMipmap`).
+Раскладка `.ftex` (версия 2; версия 1 читается):
+```
+TextureHeader (28 B): magic 'F2DT', version, flags (SRgb | PremulAlpha | RowsBottomUp |
+                      фильтр в битах 3-4), width, height, format, mipCount, dataSize
+уровни подряд: mip0, mip1, ... - TextureLevelBytes(format, w, h) каждый
+```
+Чтение проверяет магию, версию (новее движка - ошибка "re-cook"), формат, цепочку
+уровней и dataSize.
 
 **Y-orientation invariant**: pixel data во ВСЁМ engine space - **top-down**
-(row 0 = top of image, PNG-natural). Это касается decoded PNG, `.ftex`
-mip-chains, font glyph atlases, и procedural-pixel buffers, которые
-передаются в `Texture::FromPixels`. Никаких per-call flip опций.
+(row 0 = top of image, PNG-natural): картинки, уровни `.ftex`, атласы глифов,
+процедурные пиксели (`Texture::Create` / `FromPixels`). RHI слой (`GLES3Device::CreateTexture`
+для OpenGL/GLES) переворачивает строки на заливке (GL native UV = bottom-up); D3D12 -
+как есть. Буфер снизу вверх (glReadPixels) - `IO::FlipPixelsY` заранее.
+Единственное исключение - блочно-сжатые уровни под бэкенд с началом снизу:
+`TextureData::rowsBottomUp` (флаг `RowsBottomUp`), их нельзя перевернуть на заливке (см. ниже).
 
-RHI слой (`GLES3Device::CreateTexture` для OpenGL/GLES) flip'ает rows на
-upload (GL native UV = bottom-up). Future Vulkan/D3D/Metal/3DS backend'ы
-не флипают - их native UV-convention уже top-down (компенсируют через
-negative viewport / projection-Y).
+**HARD BREAK (2026-11)**: `Texture::FromFile` / `FromMemory` / `FromTextureBlob` /
+`DecodeFromMemory` / `CreateFromDecoded` / `DecodedTexture` удалены. Было -> стало:
+`Texture::FromFile(path)` -> `Assets::LoadTexture(path)` (диск тоже); `FromMemory(bytes)` ->
+`IO::ReadTextureOrImage(bytes, data)` + `Texture::Create(data)`; `DecodeFromMemory` +
+`CreateFromDecoded` -> `ReadTextureOrImage` + `PrepareData` (worker) и `Create` (main).
+Заголовки: `IO/Texture/Ftex/*` -> `IO/Texture/` (`TextureSerialization.h` вместо `Ftex.h`,
+раскладка - `Layout/`); флаг `FlipYBaked` -> `RowsBottomUp`. Ассеты не перекукиваются
+(байт в байт прежние).
 
-Единственный legal декодер: `Fire2D::IO::DecodePng(bytes, size)` (header
-`Fire2D/IO/Image/PngDecode.h`). Возвращает RGBA8 top-down. Если есть
-bottom-up buffer (например glReadPixels), используй `Fire2D::IO::FlipPixelsY`
-перед передачей в `Texture::FromPixels`.
+### Сжатие текстур - BC7 / BC6H (свои кодировщики, per-platform)
 
-`FlipYBaked` flag в `TextureHeader::flags` оставлен для будущей backward
-compat (старые .ftex могут быть pre-flipped). Новые `.ftex` от
-Fire2DTexc/Spritec этот flag НЕ ставят - pixel data всегда top-down.
+Текстуры пекутся блоками GPU: в видеопамяти и в архиве в разы меньше, загрузка -
+memcpy блоков. Кодировщики и распаковщики - свои (`Fire2DTextureCodec`, без
+сторонних библиотек); выбор - в `.meta` по целевой платформе.
+
+| Формат | Что | Бит/пиксель | Для чего |
+|---|---|---|---|
+| `BC7` (+ `_SRGB`) | RGBA, 8 режимов, разбиения | 8 (RGBA8 - 32) | цвет, альфа, карты нормалей |
+| `BC6H` | HDR RGB (half, без знака) | 8 (RGBA16F - 64) | `.hdr` небо, световые карты |
+
+```
+// assets/Textures/Hull.png.meta
+compression         auto      // auto (дефолт) | none | bc7 | bc6h
+compression.android none      // ключ платформы перекрывает: windows | linux | web | android
+quality             normal    // fast | normal | slow - перебор кодировщика BC7
+```
+- **auto** (политика в Fire2DTexc - он знает размер и вид картинки): windows / linux -
+  **BC7**, исходник `.hdr` - **BC6H**; web и android - без сжатия (ASTC / ETC2 - следующий
+  шаг). Без сжатия всегда: `filter nearest` (пиксель-арт - точные пиксели), R8
+  (`--single-channel`), стороны не кратны 4 (молча; явный `bc7` на такой картинке -
+  ошибка сборки: верхний уровень BC в D3D12 кратен 4).
+- **Целевая платформа** - `fire2d_target_platform()` (`cmake/Fire2DPlatform.cmake`): по
+  тулчейну, `-DFIRE2D_TARGET_PLATFORM=web` - собрать пак под другую. Та же функция
+  выбирает `<Platform>PlatformConfig` у ProjectSettings.
+- **Порядок строк блоков** - под основной бэкенд (`fire2d_target_rows_bottom_up()`):
+  Windows с `d3d12` первым в `FIRE2D_RHI_BACKENDS` - сверху вниз, иначе снизу вверх
+  (`--flip-y` + `rowsBottomUp`).
+- **Загрузка** (`Texture::Create` / async preload): блоки идут на GPU как есть, если
+  устройство формат поддерживает (`SupportsTextureFormat`: D3D12 - всегда, GL - расширение
+  `GL_EXT/ARB_texture_compression_bptc`, лог `bptc=yes`) и порядок строк совпадает; иначе
+  распаковка на CPU (BC7 -> RGBA8, BC6H -> RGBA16F) с warn-once (с причиной) - GL-откат на
+  Windows-паке работает, просто дольше грузится. sRGB-флаг -> `BC7_SRGB` (при linear-пайплайне).
+  Мипы сжатой текстуры - только запечённые (рантайм их не строит). Лог при старте:
+  `Compressed textures: BC7, BC6H` (или `none (decoded on the CPU)`).
+- **Запрос из игры** (Unity `SystemInfo.SupportsTextureFormat`, `Graphics/TextureFormatSupport.h`):
+  ```cpp
+  switch (Graphics::GetTextureFormatSupport(IO::TextureFormat::BC7)) {   // + srgb вторым
+      case Graphics::TextureFormatSupport::Native:      break;   // GPU читает как есть
+      case Graphics::TextureFormatSupport::Decoded:     break;   // CPU-распаковка: дольше, VRAM x4
+      case Graphics::TextureFormatSupport::Unsupported: break;   // неизвестный формат / нет устройства
+  }
+  Graphics::GetTextureFormatSupport(data);              // конкретные данные: + sRGB и порядок строк
+  Graphics::SupportsTextureFormat(IO::TextureFormat::BC6H);   // == Native
+  Graphics::SupportsTextureFormat(RHI::PixelFormat::RGBA16F); // формат устройства
+  ```
+  По живому устройству (D3D12, GL-драйвер, браузер); до `OnInit` и без устройства -
+  `Unsupported`. Перегрузка по `TextureData` - ровно решение `Texture::Create` (он зовёт её же):
+  блоки под чужой порядок строк - `Decoded`. `IO::TextureFormatName(fmt)`,
+  `TextureFormatSupportName(s)` - для логов.
+- **RHI**: `PixelFormat::BC7 / BC7_SRGB / BC6H`, `RHI::IsBlockCompressed(fmt)`,
+  `RHI::BlockCompressedBytes(w, h)`; D3D12 - DXGI BC7/BC6H_UF16 (заливка через
+  `GetCopyableFootprints`), GL - `glCompressedTexImage2D`.
+- **Кодировщик BC7** (`IO::Bc7::EncodeBlock(pixels, block, { quality, alphaWeight })`):
+  главная ось (PCA) -> концы -> квантование с p-битами -> индексы -> уточнение наименьшими
+  квадратами; разбиения на 2/3 области ранжируются по остатку вне главной оси; режимы по
+  качеству: `Fast` - 6 + 1 (+ 5 для альфы), `Normal` - + 0/2/3/4/7, 6 и 3 лучших разбиения,
+  `Slow` - 16 и 8. Непрозрачный блок даёт альфу ровно 255. BC6H (`IO::Bc6h`) - пока только
+  режим 11 (одна область, концы 10 бит, подбор в шкале битов half): плавный HDR (небо,
+  световые карты, эмиссия) - точно, блок с двумя независимыми градиентами (тёмный канал
+  меняется по Y, яркий по X) - заметная ошибка; распаковщик - тот же режим 11. Картинка целиком -
+  `IO::BlockCompression::CompressBc7 / CompressBc6h` (все ядра), `Decompress*`.
+- **Файлы**: кодеки - `IO/Texture/Codec/` (`BlockCompression.h`, `Bc7.h`, `Bc6h.h`), их код -
+  `src/IO/Texture/Codec/{Bptc,Bc7,Bc6h}/` (общие таблицы BPTC, кодировщик/распаковщик
+  каждого формата); данные и сериализация - см. "Текстура: данные ассета".
+- **Цифры** (аватар шоукейса, 6 текстур 4096 + 5 мельче): видеопамять 632 -> 158 МБ, в
+  `.fres` 85 -> 53 МБ (LZ4 поверх блоков), предзагрузка сцены 1.2 с; PSNR 53-70 dB (цвет,
+  альфа, нормали). Кук 4096x4096 `normal` - ~12 с (16 потоков), `fast` - ~4.5 с; кодек
+  собирается с `-O2` и в Debug.
+- Тесты: EngineTests `TextureCodec` (раскладка режимов, качество по картинкам, точная
+  альфа, half, BC6H), RenderTests `TextureCompression` (GL + D3D12: распаковка на CPU ==
+  аппаратной до бита - случайные блоки всех 8 режимов BC7 и режима 11 BC6H; путь CPU при
+  другом порядке строк; мипы до 1x1; ответ `GetTextureFormatSupport` == формат, которым
+  загрузчик залил текстуру), EngineTests `IO` (запрос без устройства, распаковка без него).
+- Пока нет: двухобластных режимов BC6H (1-10), сжатия атласов спрайтов / шрифтов /
+  текстур внутри `.fmesh` (пекутся RGBA8), BC5 для нормалей, ASTC / ETC2 (Android,
+  мобильный web), BC6H со знаком.
 
 ### UV convention для `Sprite::uvRect` / `Image.uvRect` / glyph UV
 
@@ -1889,9 +2028,13 @@ sprite.uvRect = { 0.0f, 2.0f/3.0f, 1.0f/3.0f, 1.0f/3.0f };
 
 Fire2DTexc CLI:
 ```
-Fire2DTexc --input <png> --output <name.ftex>
+Fire2DTexc --input <png|jpg|tga|bmp|hdr> --output <name.ftex>
            [--mipmaps] [--srgb] [--premul]
-           [--single-channel] [--flip-y]
+           [--single-channel] [--filter <nearest|linear>]
+           [--compression <auto|none|bc7|bc6h>] [--platform <windows|linux|web|android>]
+           [--quality <fast|normal|slow>]
+           [--flip-y]          # сжатым блокам - порядок строк снизу вверх (GL)
+           [--verbose]
 ```
 
 ### Fire2DPackc CLI (для отладки)
@@ -2010,13 +2153,12 @@ if (m_Loader.IsDone()) GetScene()->GetApplication()->LoadScene(std::make_unique<
 Архитектура:
 - ThreadPool из N workers (hw_concurrency - 1 по умолчанию).
 - Worker для каждой entry: `VFS.ReadAsset` (включая LZ4 decompress) + для
-  Texture entries дополнительно `Texture::DecodeFromMemory` (stb_image или
-  F2DT parse). Результат → main-thread queue под mutex.
-- `Tick()` на main thread: drain queue, `Texture::CreateFromDecoded`
-  (glTexImage2D per-mip) или `Font/Audio/Shader::FromMemory`, install в
-  AssetManager-кэш через `Cache*` методы.
-- `Texture::DecodeFromMemory` thread-safe (отдельный stb flip-Y манерой,
-  без global state). FpckReader::ReadEntry - const. `FresMount::EnsureFpckOpen`
+  Texture entries `IO::ReadTextureOrImage` (запечённая - без копии уровней, картинка -
+  stb_image) и `Texture::PrepareData` (распаковка того, что устройство не читает).
+  Результат → main-thread queue под mutex.
+- `Tick()` на main thread: drain queue, `Texture::Create` (только заливка) или
+  `Font/Audio/Shader::FromMemory`, install в AssetManager-кэш через `Cache*` методы.
+- Разбор и распаковка - без глобального состояния stb (DecodePng thread-safe). FpckReader::ReadEntry - const. `FresMount::EnsureFpckOpen`
   защищён mutex'ом для cold-load конкуренции.
 
 `AsyncManifestLoader` API: `Begin(manifest, group, cb)` (манифест копируется) /
@@ -2681,6 +2823,20 @@ Tween::Fade(*image, 0.0f, 0.5f);             // только альфа
 
 Файл: [fire2dengine/include/Fire2D/Graphics/Color.h](fire2dengine/include/Fire2D/Graphics/Color.h).
 
+### HDRColor - цвет ярче 1 (Unity HDR Color Picker)
+
+```cpp
+HDRColor glow(Color::Hex(0x66CCFF), 2.0f);   // базовый цвет (sRGB 0..1) + интенсивность в СТОПАХ
+glow.Scale();        // 2^intensity = 4
+glow.ToRender();     // в шейдер: ToRender(color) * 2^intensity (альфа без множителя)
+glow.Value();        // author: color * 2^intensity
+HDRColor::FromLinear(Color{ 6, 3, 0.75f, 1 });   // -> intensity = log2(6), color - в sRGB
+mat->SetColor("_EmissionColor", glow);           // перегрузка Material::SetColor
+```
+Множитель 2^intensity уже линейный - не проходит sRGB-кривую (эмиссия Poiyomi
+`цвет * strength` = `HDRColor(цвет, log2(strength))`). Используют: эмиссия, `bloom.tint`,
+`colorFilter` (`CameraPostProcessing`). Файл: `Graphics/HDRColor.h`.
+
 ---
 
 ## Input
@@ -2866,16 +3022,14 @@ m_Rebind->onComplete = [this](InputControl c) { std::ofstream(path) << map.SaveO
 ### Texture
 
 ```cpp
-auto tex = Graphics::Texture::FromFile("assets/player.png");
+auto tex = Assets::LoadTexture("fres://Sprites/Player");   // через кэш (запечённая или картинка)
+auto tex = Graphics::Texture::Create(data, opts);          // из IO::TextureData (см. "Текстура: данные ассета")
 auto tex = Graphics::Texture::FromPixels(pixels, w, h, RHI::PixelFormat::RGBA8, opts);
 auto tex = Graphics::Texture::White();
 
 Graphics::TextureOptions opts;
 opts.minFilter = RHI::TextureFilter::Nearest;       // или Linear
-opts.flipY     = false;
 ```
-
-Предпочитай `Assets::LoadTexture(path)` - через кэш.
 
 ### Direct3D 12 + DXIL
 
@@ -2890,7 +3044,9 @@ opts.flipY     = false;
   отрисовку (как `glBufferSubData` между draw'ами); Static - видеопамять, Update
   копированием в списке команд.
 - **Привязки**: корневая сигнатура b0..b3 (корневые CBV) + таблицы t0..t15 / s0..s15
-  (пустые слоты - null SRV / сэмплер 0). Юнит текстуры = регистр (`.fgs` хранит
+  (пустые слоты - null SRV / сэмплер 0). Таблица SRV кадра общая для одинакового набора
+  текстур (ключ - ресурсы и их SRV): сотни отрисовок домов/каскадов теней - одна таблица,
+  кольцо дескрипторов (4096 таблиц на кадр) не кончается. Юнит текстуры = регистр (`.fgs` хранит
   юнит = индекс Texture2D-property, с нуля). `SetUniform1i` - no-op.
 - **PSO** кэшируются на конвейер по эффективному состоянию (база +
   SetBlend/Depth/StencilState) и форматам таргета; input layout - семантики из
@@ -2938,6 +3094,7 @@ RHI::DeviceFeatureName(f);   // "RayTracing" - для логов
 | `StorageBuffers` | `BufferUsage::Storage` | нет | да |
 | `RayTracing` / `RayQuery` | DXR 1.0 / 1.1 | нет | по видеокарте |
 | `AccuratePresentTime` | `GetTime()` по развёртке дисплея | Windows (DWM) | нет |
+| `GpuTimestamps` | `BeginGpuTimer` / `ReadGpuTimings` (профайлер кадра) | `EXT_disjoint_timer_query` | да |
 
 - Метод чистый виртуальный: новый бэкенд обязан ответить на каждую возможность.
 - Лимиты (`MaxTextureSize`, `MaxAnisotropy`), запросы с параметром
@@ -3106,9 +3263,12 @@ float edge     = 1.0 - saturate((sceneEye - ownEye) / _EdgeWidth);  // soft inte
 - Демо: `demos/DepthDemo` (soft-intersection "силовой щит" над колеблющимися
   кубами; **1** = depthTextureMode On/Off A/B).
 - v1 ограничения: только `Depth` (не DepthNormals/MotionVectors); авто-детект по
-  материалу (как `NeedsSceneColorGrab`) отложен - включается явным `depthTextureMode`;
-  depth-сэмпл на mesh-материалах через MeshRenderer не биндится (только спрайты +
-  post-fx, как `_SceneColor`).
+  материалу (как `NeedsSceneColorGrab`) отложен - включается явным `depthTextureMode`.
+- **Материалы мешей** (MeshRenderer и любые свои) получают `_CameraDepthTexture` /
+  `_SceneColor` сами: захваты кадра - ещё и глобальные текстуры (`SetGlobalTexture`), а
+  глобальная перекрывает значение по умолчанию из `properties` (не заданное `SetTexture`).
+  Target-камеры (отражение, мини-карта) захватов не видят - пусто, значение по умолчанию.
+  Soft particles / мягкое пересечение луча прожектора с полом - так.
 
 ---
 
@@ -3506,9 +3666,74 @@ l->SetEnabled(false);                  // + SetActive объекта - как у
 - `Scene::renderSettings` (Unity RenderSettings, у каждой сцены свои):
   `ambientMode` (Trilight - небо/горизонт/земля по нормали | Flat - `ambientSkyColor`),
   `ambientSkyColor/EquatorColor/GroundColor`, `ambientIntensity`.
-- UBO `LightConstants` (binding 3, 1088 B, `Graphics/LightConstants.h`) заливает
+- UBO `LightConstants` (binding 3, 1488 B, `Graphics/LightConstants.h`) заливает
   `Scene::Render` перед проходами каждой камеры. `Shader::Bind` гарантирует, что
   блок создан и привязан даже вне сцены (WebGL2 не терпит непривязанный блок).
+
+### Тени - каскадная карта теней (Render::ShadowPass)
+
+Тень направленного света - каскадная карта теней (как Unity/URP), на всех
+бэкендах (GL, WebGL2, D3D12). Трассированные тени (DXR) лягут поверх той же
+точки - `shadowAttenuation` в `GetLight`.
+
+```cpp
+auto* sun = Light::CreateDirectional(*this, Quat::Euler(-50, 30, 0));
+sun->shadows          = LightShadows::Soft;   // None (дефолт) | Hard | Soft
+sun->shadowStrength   = 0.8f;                 // 0..1
+sun->shadowBias       = 1.0f;                 // в ТЕКСЕЛЯХ карты (как URP): от света
+sun->shadowNormalBias = 1.0f;                 //   и внутрь по нормали
+
+renderSettings.shadowDistance   = 30.0f;      // от камеры (Unity QualitySettings.shadowDistance)
+renderSettings.shadowCascades   = 4;          // 1 | 2 | 4
+renderSettings.shadowResolution = 2048;       // сторона карты ОДНОГО каскада
+renderSettings.shadowCascade4Split = { 0.067f, 0.2f, 0.467f };   // доли shadowDistance
+// renderSettings.shadowCascade2Split = 0.333f;
+
+mr->shadowCastingMode = ShadowCastingMode::TwoSided;   // Off | On (дефолт) | TwoSided | ShadowsOnly
+mr->receiveShadows    = false;                         // Renderer: не принимать тени
+```
+- **Свет**: пока ОДИН - первый включённый `Directional` с `shadows != None`. Point/Spot -
+  без теней (следующий шаг).
+- **Проход** (`Render::ShadowPass`, `Application` владеет, `RenderPipeline` зовёт ДО всех
+  камер кадра): каскады вокруг главной камеры, атлас глубины (1 - плитка, 2 - 2x1,
+  4 - 2x2) со сравнением; результат - глобальная текстура `_ShadowMap` + тени в
+  `LightConstants` (`Scene::m_ShadowFrame` -> `BuildLightConstants`). Target-камеры
+  (`targetTexture`) видят те же каскады главной камеры.
+- **Без дрожания**: сфера каскада - по срезу пирамиды камеры, не зависит от её поворота;
+  центр - на целых текселях света (`Graphics::ComputeShadowCascades`, `ShadowAtlasLayout`
+  - чистая математика, EngineTests `ShadowCascades`). Сфера с запасом под фильтр 3x3.
+- **Отбрасывают** `MeshRenderer` и `SkinnedMeshRenderer` (поза кадра) - встроенным
+  `BuiltinShaders::ShadowCaster(twoSided)`; нужна раскладка `VertexLit`. Сабмеш с
+  полупрозрачным материалом (очередь >= 2500) тени не отбрасывает; материал с `cull Off`
+  - двусторонний отбрасыватель; материал с `ALPHA_TEST` - вырез по его `_MainTex`/`_Tint`/
+  `_Cutoff`. Свой рендерер: `Renderer::RenderShadowCaster(alpha)` + `CanCastShadows()`.
+  Спрайты/линии/UI/instancing тени не отбрасывают. В каскад попадают только
+  отбрасыватели, чьи границы задевают цилиндр каскада вдоль света (радиус сферы каскада
+  с запасом): дом в другом конце улицы в ближний каскад не рисуется; диапазон глубины
+  камеры света - по ним же.
+- **Принимают** освещаемые шейдеры: `Light l = GetLight(i, positionWS)` ->
+  `l.shadowAttenuation` (SimpleLit умножает свет на него; toon - уводит в ступень тени).
+  `receiveShadows = false` - per-draw `u_ReceiveShadows` (EngineConstants, бывший padding).
+- **Фильтр**: аппаратное сравнение глубины с билинейной фильтрацией (PCF 2x2); `Soft` -
+  9 выборок 3x3 с весами 1-2-1. У `shadowDistance` тень гаснет на последних 10%.
+- **Сдвиг против acne** - на стороне отбрасывателя (`ShadowCasterPositionCS`): от света на
+  `shadowBias` текселей, внутрь по нормали на `shadowNormalBias` * диагональ текселя *
+  (1 - NdotL); `Soft` - x2.5 (радиус фильтра, как URP).
+- **RHI**: `RenderTargetDesc::depthCompare` / `RenderTextureOptions::depthCompare` (с
+  `depthAsTexture`) - глубина сэмплится со сравнением LessEqual: GL -
+  `GL_COMPARE_REF_TO_TEXTURE` (`sampler2DShadow`), D3D12 - сравнивающий сэмплер (бит 7
+  ключа сэмплера). `Graphics::SetGlobalTexture(name, tex)` / `GlobalTexture(name)` (Unity
+  `Shader.SetGlobalTexture`) - `Material::ApplyPass` привязывает её к sampler'у, который
+  материал не задал или оставил значением по умолчанию из `properties`. `Graphics::EmptyShadowMap()` - 1x1 "теней нет" (sampler сравнения
+  всегда видит валидную текстуру).
+- **ABI**: `LightConstants` 1088 -> 1488 B (`u_ShadowParams`, `u_ShadowAtlasTexel`,
+  `u_ShadowFade`, `u_ShadowCasterLight/Bias`, `u_CascadeSpheres[4]`, `u_ShadowMatrix[4]`);
+  освещаемый pass получает в таблицу sampler'ов `_ShadowMap` (регистр - за Texture2D-
+  свойствами). Формат `.fgs` не менялся; шейдеры в дереве пересобираются сами, старые
+  `.fres` работают (без теней) - перекукить.
+- Тесты: RenderTests `Shadows` (GL + D3D12: тень под кубом, Hard/Soft, strength,
+  receiveShadows, Off, ShadowsOnly, дальность), EngineTests `ShadowCascades`. Демо:
+  `demos/ModelDemo` (5 - Soft/Hard/None).
 
 ### SimpleLit (`BuiltinShaders::SimpleLit()`)
 
@@ -3517,7 +3742,8 @@ Vertex layout = `VertexLit` (pos + normal + uv + color, 48 B). Properties:
 конвенция Blender; 0 - матовый Lambert), `_EmissionColor`, `_Cutoff` (+ keyword
 `ALPHA_TEST`). Модель: `albedo*(1-metallic)*(ambient + Σ Lambert) + Σ F0*нормированный
 Blinn-Phong + emission`, `F0 = lerp(0.08*_Specular, albedo, _Metallic)`,
-блеск `exp2(10*smoothness+1)` (как URP). Opaque, ZWrite, Cull Back.
+блеск `exp2(10*smoothness+1)` (как URP). Свет источника * `shadowAttenuation` (тени).
+Opaque, ZWrite, Cull Back.
 - **`INSTANCING_ON`**: `Graphics::DrawMeshInstanced` включает вариант сам (Unity
   `multi_compile_instancing`) - ОДИН материал для MeshRenderer и instancing'а.
   Шейдер без этого keyword'а (Standard) рисуется как раньше. Есть перегрузка
@@ -3525,6 +3751,9 @@ Blinn-Phong + emission`, `F0 = lerp(0.08*_Specular, albedo, _Metallic)`,
 - Свой освещаемый шейдер: `GetLight`/`SampleAmbient`/`LightingLambert`/
   `LightingSpecular`/`ObjectToWorldNormal`/`GetWorldSpaceViewDir` инжектит
   Fire2DShaderc по ссылке - см. docs/Shaders.md "Освещение и 3D-хелперы".
+  Цикл по источникам - с дешёвым отбором `LightInRange(i, positionWS)` (вне range или
+  конуса spot - мимо, directional - всегда): `for (...) { if (!LightInRange(li, P)) continue;
+  Light l = GetLight(li, P); ... }`. Так делают SimpleLit и шейдеры шоукейса.
 - `ObjectToWorldNormal(model, n)` корректен при неравномерном масштабе (для
   TRS: `M3 * n / (длины столбцов)^2`) - отдельная normal-матрица не нужна.
 
@@ -3540,13 +3769,14 @@ P::LitPlane({ 10, 10 }, color, { 5, 5 });   // XZ, нормаль +Y, tiles - п
 
 ### Ограничения v1
 
-- Нет теней, normal-map/тангентов, анимационных клипов (скелет + шейпкеи FBX есть -
+- Тени - только у одного направленного света (Point/Spot - нет); нет normal-map/
+  тангентов, анимационных клипов (скелет + шейпкеи FBX есть -
   SkinnedMeshRenderer; glTF skins игнорируются - меш в bind-позе), Draco/meshopt
   (тул отказывается).
 - Материал: только base color texture (+факторы); `Blend` рисуется как Opaque,
   `doubleSided` игнорируется (SimpleLit - Cull Back).
 - Иерархия модели запекается в один меш (нет префаба с узлами).
-- Свет: один набор на кадр (не per-object), без cullingMask/теней; 16 источников.
+- Свет: один набор на кадр (не per-object), без cullingMask; 16 источников.
 - MeshRenderer: очередь рендера - наименьшая из материалов; полупрозрачные
   сабмеши рисуются сразу за непрозрачными того же рендерера (не в общем
   прозрачном проходе). Отсекается по `Bounds()`.
@@ -3754,6 +3984,199 @@ tileMaterial->SetPostFxOccluder(true); // кастом-меш (Mesh+Material, л
 
 ---
 
+## HDR, тонмаппинг, bloom - финальная обработка кадра камеры
+
+HDR-кадр + финальная обработка (Unity URP: `Camera.allowHDR` + Bloom / Color
+Adjustments / Tonemapping). Нужен linear-пайплайн (`ColorPipeline::SetLinearEnabled`).
+
+```cpp
+cam->allowHDR = true;                                   // сцена в RGBA16F: яркость > 1 не обрезается
+auto& pp = cam->postProcessing;                         // Graphics::CameraPostProcessing
+pp.tonemapping     = Graphics::TonemappingMode::AgX;    // None (дефолт) | Neutral | ACES | AgX
+pp.postExposure    = 0.5f;                              // EV (Unity ColorAdjustments.postExposure)
+pp.contrast        = 10.0f;                             // -100..100, вокруг серого 18%
+pp.saturation      = -10.0f;                            // -100..100 (-100 - ч/б)
+pp.colorFilter     = HDRColor(Color::Hex(0xFFF0E0));    // умножает кадр
+pp.bloom.intensity = 0.8f;                              // 0 - выкл. (дефолт)
+pp.bloom.threshold = 1.0f;  pp.bloom.thresholdKnee = 0.5f;
+pp.bloom.scatter   = 0.7f;  pp.bloom.tint = HDRColor(Color::White());
+pp.bloom.clamp     = 65472; pp.bloom.maxIterations = 6;
+
+mat->SetColor("_EmissionColor", HDRColor(Color::Hex(0x66CCFF), 2.0f));   // эмиссия x4 - светится
+```
+- **Порядок**: сцена -> `PostProcessStack` (свои эффекты, видят HDR-значения) -> bloom
+  (`Graphics::BloomRenderer`) -> проход вывода кадра (`LinearPresent` с `_Grade`):
+  экспозиция -> + bloom * tint -> цветовой фильтр -> контраст -> насыщенность ->
+  тонмаппер -> sRGB OETF. Одним проходом, без лишних полноэкранных копий. Дефолты ничего
+  не меняют (`CameraPostProcessing::IsActive()`), выключенная обработка - копия бит в бит.
+- **Тонмапперы**: `Neutral` - Khronos PBR Neutral (цвета до ~0.76 как есть, выше -
+  сжатие к 1; хорош для стилизации/toon), `ACES` - RRT+ODT (аппроксимация Hill;
+  контрастный "киношный"), `AgX` - Sobotka/Blender 4 (мягкий уход ярких цветов в белый).
+  `None` - всё выше 1 обрезается (как без HDR).
+- **Bloom**: половина разрешения - первое уменьшение с обрезкой вспышек (`clamp`), средним
+  Карис (одиночный яркий пиксель не мигает) и мягким порогом (`threshold`/`thresholdKnee`)
+  -> уменьшения вдвое 13 выборками (Jimenez) -> обратная сборка тентом 3x3 с
+  `lerp(крупный, мелкий, scatter)`. RGBA16F; без `DeviceFeature::ColorRenderableFloat` -
+  выкл. (warn-once). Цепочка RT - `Application::m_Bloom`.
+- **HDR-кадр**: `allowHDR` + linear + float-цели -> scene RT `RGBA16F` (иначе прежний
+  `RGBA8_SRGB`). Пока - у экранной (главной) камеры; target-камеры (`targetTexture`) без
+  HDR и без обработки.
+- **CPU-эталон**: `Graphics::Tonemap(mode, linear)`, `Graphics::GradeColor(settings, linear,
+  bloom)` - та же математика, что шейдер (превью, тесты); `Graphics::ApplyFinalGrading(mat,
+  settings, bloomTex)` - параметры в материал вывода кадра.
+- **`PostProcessResult`** несёт `grading` + `bloom` до `IRenderHost::PresentFrame`; получил
+  конструктор `(texture, isLinear)`.
+- Тесты: RenderTests `HDR` (GL + D3D12: вывод кадра = CPU-эталон для None/Neutral/ACES/AgX и
+  цветокоррекции, выключенная обработка - копия, bloom даёт затухающий ореол), EngineTests
+  `HDR` (HDRColor, тонмапперы, цветокоррекция). Демо: `demos/ModelDemo` (HDR + ACES + bloom,
+  маркеры огней +2 стопа; 6 - вкл/выкл).
+
+## Объёмный туман - VolumetricFog (стелющийся туман, лучи прожекторов)
+
+Эффект стека пост-обработки (HDR-кадр, до bloom), как Unity HDRP Volumetric Fog /
+Frostbite: туман у земли с волнистым верхом и клубами шума, его несёт ветер; свет
+всех источников кадра рассеивается в нём (конусы spot - видимые лучи, огни - ореолы,
+солнце - с тенями), ambient сцены даёт цвет дымки вдали.
+
+```cpp
+auto fog = std::make_shared<Graphics::VolumetricFog>();
+auto& f = fog->settings;                 // Graphics::VolumetricFogSettings
+f.density        = 0.2f;                 // ослабление у земли, 1/м
+f.globalDensity  = 0.005f;               // дымка на любой высоте (дальние дома - в марево)
+f.baseHeight     = 0.0f;  f.heightFalloff = 1.2f;   // слой: плотность падает в e раз на 1.2 м выше
+f.heightNoise    = 1.0f;                 // волны верха слоя, м
+f.noiseScale     = 0.3f;  f.noiseIntensity = 1.0f;  // клубы (1/м) и их рваность
+f.wind           = { 0.4f, 0.05f, 0.6f };           // м/с
+f.anisotropy     = 0.6f;                 // Хеньи-Гринстейн g: ярче, когда свет навстречу
+f.lightIntensity = 1.0f;  f.ambientIntensity = 0.7f;
+f.sceneScatter   = 1.0f;                 // ореол ярких мест в дымке (неон, окна)
+f.sceneScatterThreshold = 1.0f;  f.sceneScatterSpread = 0.85f;   // с какой яркости и как широко
+f.maxDistance    = 350.0f;  f.steps = 48;  f.resolutionScale = 0.5f;
+app->PostProcess().Add(fog);
+camera->depthTextureMode = Graphics::BaseCamera::DepthTextureMode::Depth;   // нужна глубина
+light->volumetricIntensity = 0.0f;       // этот свет туман не рассеивает (HDRP volumetricDimmer)
+```
+- **Марш** (resolutionScale разрешения): луч от камеры до глубины сцены (небо - до
+  maxDistance), выборки квадратично чаще у камеры, начало сдвинуто шумом по пикселю;
+  в точке - плотность и свет: ambient + `GetLight` всех источников (до 16, свет главной
+  камеры; тени - карта теней кадра) * фаза Хеньи-Гринстейна * `Light.volumetric`.
+  **Отрезок источника**: раз на пиксель для каждого источника - участок луча, где он
+  может светить (сфера range, у spot - ещё его конус, аналитически: конус выпуклый -
+  один отрезок). Источник считается только на шагах, перекрывающих свой отрезок, в
+  точке внутри перекрытия с весом его доли шага: узкий луч прожектора вдали (уже шага)
+  не проскакивает между выборками и почти ничего не стоит пикселям мимо него.
+  Цена - в источниках, чьи отрезки длинные: широкая заливка в тумане стоит как солнце
+  (в шоукейсе 4 заливки с `volumetricIntensity` 0.05-0.12 стоили ~4.5 мс в 4K -
+  выключены в тумане, сцену красят).
+  Интегрирование как у Frostbite (рассеяние внутри шага с учётом ослабления) -
+  точное для постоянной плотности. Результат - RGBA16F: rgb - рассеянный свет, a -
+  пропускание.
+- **Ореол ярких мест**: своя цепочка bloom (`BloomRenderer`: мягкий порог
+  `sceneScatterThreshold`, уменьшения, сборка с разбросом `sceneScatterSpread`) - вклад
+  `sceneScatter * (1 - T)`. Только яркое (неон, окна): раньше бралась копия всего кадра
+  в 1/8 - сквозь туман мылила дальний план (буквы, переплёты), особенно на узком угле
+  камеры.
+- **Сборка**: повышение разрешения по 16 соседям с весом по близости глубины (край
+  предмета не берёт туман фона), `кадр * T + рассеяние + свечение`.
+- `Light::volumetricIntensity` (дефолт 1) - множитель света в тумане; в шейдерах -
+  поле `Light.volumetric` (`u_LightColor[i].w`, layout `LightConstants` не менялся).
+  Заполняющий свет "для лица" с 0 - иначе светил бы вдоль улицы в камеру.
+- Без `ColorRenderableFloat` - кадр копируется как есть (warn-once).
+- Тесты: RenderTests `VolumetricFog` (GL + D3D12: однородный туман = `E*T + A*(1-T)` на
+  3 и 12 м; spot поперёк взгляда светит своим конусом; volumetricIntensity = 0 убирает
+  его из тумана). Шейдер - built-in `VolumetricFog.shader` (`BuiltinShaders::VolumetricFog()`).
+
+## Блики в объективе - LensFlare (прожектор в камеру, солнце)
+
+Unity SRP Lens Flare: компонент на источнике + набор элементов; рисует
+`Graphics::LensFlareRenderer` экранной камеры после стека пост-обработки (туман на
+блик не ложится - он в объективе) и до bloom (яркое ядро даёт ореол).
+
+```cpp
+auto* flare = spotGo->AddComponent<LensFlare>();      // на объекте со spot-Light
+flare->intensity = 1.0f;                              // data - LensFlareData::Spotlight()
+flare->tint      = Color::Hex(0xF4F6FFFF);
+flare->occlusionRadius = 0.08f;                       // м: диск проверки закрытости
+// flare->data = myData;  flare->scale; flare->offset; flare->maxDistance (250 м)
+// flare->attenuationByLightShape (spot - только в конусе), flare->useOcclusion
+
+auto data = std::make_shared<Graphics::LensFlareData>();
+Graphics::LensFlareElement e;
+e.shape    = Graphics::LensFlareShape::Polygon;       // Glow | Ring | Polygon | Streak | Starburst
+e.position = 1.4f;                                    // ось источник -> центр кадра: 0 / 1 / 2 - зеркально
+e.size     = 0.06f;  e.sides = 6;  e.chromatic = 0.05f;
+e.color    = HDRColor(Color::Hex(0x9AFFB8), -4.0f);
+data->elements.push_back(e);
+```
+- **Элементы** процедурные (без текстур): `Glow` (ядро, засветка, вуаль), `Ring` (гало),
+  `Polygon` (призрак диафрагмы, `sides`, `chromatic` - радужная кромка), `Streak`
+  (анаморфная полоса, `aspect` - десятки), `Starburst` (лучи разной длины, `rays`).
+  `rotation`, `alignToAxis`, `softness`, `ringWidth`. Размер - доля высоты кадра.
+- **Spot** с `attenuationByLightShape` бликует, только когда камера в его конусе (ярче к
+  оси) - качающийся прожектор "слепит", проходя лучом по объективу; `Directional` -
+  источник бесконечно далеко против forward; дальше `maxDistance` гаснет.
+- **Закрытость** - в вершинном шейдере: 12 точек диска вокруг источника против
+  `_CameraDepthTexture` (нужен `depthTextureMode = Depth`; без глубины - виден),
+  глубина источника сдвинута к камере на радиус (корпус лампы не закрывает свой блик).
+  У края кадра гаснет; за кадром и за спиной - не рисуется.
+- Кадр с бликами - копия HDR-кадра + элементы сложением (одна полноэкранная копия,
+  только когда блики есть). `LensFlareData::Spotlight()` - готовый набор.
+- Тесты: RenderTests `LensFlare` (GL + D3D12: ядро на проекции источника, закрытый
+  преградой - нет, за кадром / за спиной - кадр не тронут, spot - только в конусе, 6000
+  отрисовок одним набором текстур - все дошли).
+
+## Плоское отражение - PlanarReflection (зеркала, мокрый пол, лужи, вода)
+
+Камера-двойник под плоскостью объекта рисует сцену в текстуру, материал объекта
+сэмплит её по экранным UV (как HDRP Planar Reflection Probe).
+
+```cpp
+auto* floorGo = Instantiate<GameObject>();                 // плоскость - позиция + transform.up()
+floorGo->AddComponent<MeshRenderer>()->material = wetFloor;  // шейдер объявляет _ReflectionTex
+auto* refl = floorGo->AddComponent<PlanarReflection>();
+refl->resolutionScale = 0.5f;            // доля разрешения главной камеры
+refl->clipPlaneOffset = 0.005f;          // отсечение чуть выше зеркала
+refl->cullingMask     = ~RenderLayerMask::GetMask({ "UI" });
+refl->hdr             = true;            // RGBA16F: неон в отражении тоже даёт bloom
+refl->blurLevels      = 5;               // пирамида _ReflectionTex1..5 (каждый уровень вдвое меньше, размыт)
+refl->depthTexture    = true;            // _ReflectionTexDepth + InvVP0..3 / Plane / Params - contact hardening
+```
+```hlsl
+// В шейдере пола (clip - SV_POSITION из VS, прокинутый варьингом):
+float2 suv  = ScreenToTargetUV(ClipToScreenUV(i.clip));          // + искажение рябью
+float3 refl = _ReflectionTex.Sample(_ReflectionTex_sampler, suv).rgb;
+```
+- Двойник: вид = вид главной камеры * `Mat4::Reflection(plane)`, позиция - отражённая
+  (`u_CameraPos`, сортировка, затухание огней), проекция - косая
+  (`CalculateObliqueMatrix`): всё ниже зеркала (и сам пол) отсекается проекцией.
+  Поза - в `Camera::onPreRender` (перед своей отрисовкой - без отставания от главной).
+  Дочерний объект: уничтожается и выключается вместе с отражающим.
+- Текстура задаётся как `textureName` материалам рендереров объекта, у шейдера которых
+  есть такой sampler; `Texture()` / `ReflectionCamera()` / `BlurTexture(level)` - для своих нужд.
+- **Глянцевое отражение** (мокрый асфальт, шероховатый металл): `blurLevels` (0..6) -
+  пирамида `<textureName>1..N`, строится в `Camera::onPostRender` двойника (Unity
+  OnPostRender: зовёт `RenderPipeline` после отрисовки target-камеры) уменьшением Bloom
+  (13 выборок); шейдер выбирает уровень по шероховатости (`SampleLevel`, ручная
+  интерполяция уровней). `depthTexture` - глубина двойника `<textureName>Depth` +
+  `<textureName>InvVP0..3` (столбцы обратной ViewProjection двойника), `<textureName>Plane`
+  (n, d мира), `<textureName>Params` (x - глубина NDC [0,1] у бэкенда, y - уровней, zw -
+  размер текстуры): `ndc = (screenUV * 2 - 1, x ? d : d * 2 - 1)` -> `Q = InvVP * ndc` -
+  настоящая точка отражённого предмета, `L = |Q - P|` - расстояние по лучу: искажение
+  рябью (луч возмущённой нормалью проходит L и проецируется главной камерой) и размытие
+  растущее с L (чётко у точки касания, мягко вдали). Пример - шейдер WetStreet шоукейса.
+- **Камера**: `worldToCameraOverride` (Unity `worldToCameraMatrix`), `CalculateObliqueMatrix(
+  clipPlaneCameraSpace)` (Unity; метод Lengyel'а, NDC-конвенция бэкенда), `BaseProjection()`,
+  `IsMirrored()` (det вида < 0); `Mat4::Reflection(plane)`; `Camera::onPreRender` (Unity
+  OnPreRender - зовёт `RenderPipeline` перед target-камерой, главная - экранная),
+  `Camera::onPostRender` (после отрисовки в `targetTexture`, до сэмплинга - пирамида, размытие).
+- **RHI** `IRenderDevice::SetInvertCulling(bool)` (Unity `GL.invertCulling`): зеркальная камера
+  переворачивает обход граней; `RenderPipeline` включает его сам для камеры с `IsMirrored()`.
+  GL - `glFrontFace`, D3D12 - `FrontCounterClockwise` в ключе PSO.
+- Тесты: EngineTests `ReflectionMath` (отражение, косая проекция: пол на ближней плоскости,
+  под ним - отсечено), RenderTests `PlanarReflection` (GL + D3D12: куб над полом - там, куда
+  проецирует двойник; куб под полом - отсечён; глубина и уровни пирамиды вдвое меньше,
+  размытый куб на месте).
+
 ## RenderTexture - off-screen рендеринг (Unity-inspired)
 
 `Graphics::RenderTexture` - обёртка над RHI render target'ом, которую можно
@@ -3806,6 +4229,11 @@ Graphics::Blit(srcRT, dstRT);              // RT->RT сахар; src==dst => no-
 рендерится в native-ориентации backend'а (GL world-top → texture v=1), ровно как
 uploaded-текстура после flip-on-upload. (Пинится RenderTests
 `RenderTextureOrientation`.)
+
+**Захваты между opaque и transparent** (`_SceneColor`, `_CameraDepthTexture`) - только у
+экранной камеры: `RenderTargetCameras` снимает колбэк `m_OnAfterOpaque` (раньше колбэк
+прошлого кадра срабатывал в проходе target-камеры при `depthTextureMode`/рефракции и уводил
+её прозрачное в кадр экрана - текстура камеры оставалась без текста/спрайтов).
 
 **Лимиты v1** (документированы): target-камера рендерит **ВСЮ** сцену (нет
 `cullingMask` - у движка пока нет layer-системы; зеркало-спрайт видимое своей
@@ -4017,6 +4445,26 @@ uint32_t made = rs.Process(in, inFrames, used, out, outCapacity);  // used вх�
 - **Phase-2** (warn-once при != дефолт): `dopplerLevel`/`spread`, HRTF. (`pitch`
   работает - см. "Pitch, AudioPlayParams".)
   Музыка/радио в мире - обычный AudioClip (`load stream`) на AudioSource.
+
+### Анализ звука - спектр и отсчёты микса (визуализаторы, свет в такт)
+
+```cpp
+#include <Fire2D/Audio/AudioAnalysis.h>
+float spectrum[1024];
+Audio::GetSpectrumData(spectrum, -1, FFTWindow::BlackmanHarris);   // Unity AudioListener.GetSpectrumData
+// полоса k ~ k * SampleRate / 2048 Гц; синусоида полной громкости даёт ~1 в своей полосе
+float wave[512];
+Audio::GetOutputData(wave, 0);                // последние отсчёты: 0 - левый, 1 - правый, -1 - среднее
+Audio::Fft(complexData);                      // radix-2 на месте (+ inverse); Audio::WindowWeight(w, i, n)
+```
+- Источник - итоговый микс после громкости мастера: `AudioEngine::OnData` в конце пишет его в
+  кольцо (`kOutputTapFrames` = 8192 стереокадров, один писатель - audio-thread, без блокировок);
+  читатель копирует последние кадры (`AudioEngine::GetOutputData`).
+- Спектр - БПФ последних `2 * size` отсчётов с окном (`FFTWindow`: Rectangular, Triangle, Hamming,
+  Hanning, Blackman, BlackmanHarris - имена Unity), амплитуды с поправкой на сумму окна. size -
+  степень двойки 64..4096, иначе нули; без движка - нули.
+- Тесты: EngineTests `AudioAnalysis` (БПФ против известных ответов, окна, синус 1500 Гц через
+  микшер без устройства -> пик в полосе 32 из 512 с амплитудой синуса).
 
 ### Threading
 
@@ -4844,6 +5292,18 @@ if (grounded) coyoteTimer = 0.10f; else coyoteTimer -= dt;
 if (jumpBuffer > 0 && coyoteTimer > 0) { Jump(); jumpBuffer = coyoteTimer = 0; }
 ```
 
+### Швы в ячеистом шуме шейдера (капли, звёзды, Ворони)
+
+Эффект по ячейкам с перебором соседей (`for x, y in -1..1: id = cell + (x, y)`): одна
+ячейка считается из разных пикселей через разных соседей. Float-хеш с дробной добавкой
+(`Hash(id + 3.7)`) после раскрутки цикла компилятор сворачивает по-разному (`k + 4.7`
+против `(k + 1) + 3.7` - разный последний бит), а хеш хаотичный - ячейка по разные
+стороны границы получает разные значения, узор рвётся ровными линиями. Хешировать
+ЦЕЛЫЙ номер ячейки целочисленно (`int2(floor(p))`, uint-перемешивание; разные значения
+одной ячейки - разным `stream`, а не добавкой к координате) и гасить вклад раньше
+расстояния, за которым кончаются учтённые соседи. Пример - `CellRandom` / `RippleLayer`
+в WetStreet.shader шоукейса.
+
 ### Atlas bleeding (белые полоски на тайлах)
 
 При движении камеры UV иногда округляются в соседний texel атласа из-за
@@ -4892,11 +5352,19 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Трассировка лучей (DXR)**: `.raytrace` (HLSL raygen/miss/closest-hit/any-hit) -> Fire2DShaderc -> `.frt` (DXIL-библиотека + отражение, payload из RDAT); RHI: ускоряющие структуры, конвейер с таблицей шейдеров, `DispatchRays`, storage-текстуры/буферы; `Graphics::RayTracingShader` (параметры по имени, Unity RayTracingShader) + `RayTracingAccelerationStructure` (BLAS-кэш по сабмешам, данные сцены для `GetHitSurface`) + `AddRayTracingInstances(scene)`; запасной путь без DXR; демо RayTracingDemo, RenderTests `RayTracing/*`
 - **Direct3D 12** (бэкенд по умолчанию на Windows, откат на GL): свой D3D12-бэкенд RHI (кольцо загрузки, кэш PSO, корневая сигнатура b0-b3 + таблицы t/s, отложенное освобождение, swapchain flip-model), DXIL-цель Fire2DShaderc через вшитый DXC, экранные UV-хелперы (`ClipToScreenUV` / `ScreenToTargetUV`), выбор бэкенда с откатом (`FIRE2D_RHI_BACKENDS`, `FIRE2D_RHI`); RenderTests 238/238 и все демо на D3D12
 - **JSON - `IO::Serialization::Json`** (свой, без сторонних библиотек): `Value` (точные int64/uint64, порядок ключей, хеш-индекс с 16 ключей, чтение без исключений и вставок), строгий разбор RFC 8259 + JSONC (без рекурсии, проверка UTF-8, строка/столбец ошибки), запись (отступы, sortKeys, escapeUnicode), JSON Pointer + Merge Patch, структуры через `FIRE2D_JSON` / `_NAMED` / `_ENUM` (все стандартные контейнеры + типы движка, ошибки с путём, requireAll / rejectUnknown, политика имён snake/camel/Pascal), `SaveFile` (атомарно, опционально LZ4) / `LoadFile`, `Assets::LoadJson`; библиотека `Fire2DSerialization`
+- **Плоское отражение**: `PlanarReflection` (камера-двойник под плоскостью, косая проекция, поза в `Camera::onPreRender`, текстура материалам), `BaseCamera::worldToCameraOverride` / `CalculateObliqueMatrix` / `IsMirrored`, `Mat4::Reflection`, RHI `SetInvertCulling` (GL + D3D12)
+- **Объёмный туман**: `Graphics::VolumetricFog` (эффект стека: марш лучей с плотностью слоя/клубов/ветра, свет всех источников с фазой Хеньи-Гринстейна и тенями - каждый на своём отрезке луча (сфера + конус spot), ореол ярких мест цепочкой bloom с порогом, сборка с учётом глубины), `Light::volumetricIntensity`
+- **Профайлер кадра**: `FrameProfiler` + `FIRE2D_PROFILE_SCOPE` / `FIRE2D_PROFILE_CPU_SCOPE`, `FIRE2D_PROFILE=N` - таблица CPU/GPU по этапам кадра (тени, камеры, проходы, эффекты стека); GPU-метки `IRenderDevice::BeginGpuTimer/EndGpuTimer/ReadGpuTimings` (D3D12 query heap, GL `EXT_disjoint_timer_query`), `DeviceFeature::GpuTimestamps`
+- **Блики в объективе**: компонент `LensFlare` + `LensFlareData` (Glow/Ring/Polygon/Streak/Starburst), `LensFlareRenderer` после пост-обработки до bloom, закрытость по глубине кадра, spot - только в конусе
+- **Анализ звука**: `Audio::GetOutputData` / `GetSpectrumData` (отвод итогового микса без блокировок, своё БПФ radix-2, окна Unity `FFTWindow`)
+- **HDR + финальная обработка**: `Camera::allowHDR` (scene RT RGBA16F), `CameraPostProcessing` (тонмапперы Khronos Neutral / ACES / AgX, postExposure, contrast, saturation, colorFilter, bloom с порогом/Карис/13-tap/scatter) в одном проходе вывода кадра; `HDRColor` (цвет + стопы, `Material::SetColor`); CPU-эталон `Tonemap`/`GradeColor`; GL + D3D12
+- **Тени**: каскадная карта теней направленного света (`Render::ShadowPass` до камер кадра; 1/2/4 каскада в атласе, сферы срезов с привязкой к текселям - без дрожания; Hard/Soft PCF, гашение у shadowDistance), `Light::shadows/shadowStrength/shadowBias/shadowNormalBias`, `Renderer::shadowCastingMode/receiveShadows`, отбрасывают MeshRenderer/SkinnedMeshRenderer встроенным `ShadowCaster` (cull по материалу, ALPHA_TEST), принимают освещаемые шейдеры через `Light.shadowAttenuation`; RHI `depthCompare`, `Graphics::SetGlobalTexture`; GL + D3D12
+- **Сжатие текстур BC7 / BC6H** (свои кодировщики, `Fire2DTextureCodec`): `.ftex` v2 с блоками, `.meta` `compression` (+ per-platform) / `quality`, auto по целевой платформе (`fire2d_target_platform`, windows/linux - BC7, `.hdr` - BC6H), порядок строк блоков под основной бэкенд, RHI `PixelFormat::BC7/BC7_SRGB/BC6H` (D3D12 + GL bptc), распаковка на CPU при отсутствии формата / другом порядке строк; аватар шоукейса - видеопамять 632 -> 158 МБ
 - **Frustum culling**: `Math::Plane` / `Math::Frustum` (из ViewProjection, обе конвенции глубины), `BaseCamera::ViewFrustum()` + `frustumCulling`, контракт `Renderer::WorldBounds()` → `std::optional<Math::Bounds>` (поза отрисовки; nullopt = не отсекать), отсечение в `Scene::Render` для каждой камеры + `Scene::LastRenderStats()`; точные границы всех встроенных рендереров (общие углы спрайта с батчем, miter-вынос линий, тесселированные фигуры, повёрнутый/курсивный текст); карта индексов объектов вместо O(N²) поиска при сортировке
 
 ### Не реализовано
 
-- 3D (этапы 2-3): автобатчинг MeshRenderer'ов (Phase X), skybox (hook в clearFlags), тени (directional shadow map), normal-map/тангенты, PBR, анимационные клипы / GPU-скиннинг, 3D-физика твёрдых тел, воксели (Phase 3)
+- 3D (этапы 2-3): автобатчинг MeshRenderer'ов (Phase X), skybox (hook в clearFlags), тени point/spot, normal-map/тангенты, PBR, анимационные клипы / GPU-скиннинг, 3D-физика твёрдых тел, воксели (Phase 3)
 - **Rigidbody + collision response** (пока только триггеры, нет физ-отклика)
 - Layer masks / collision matrix
 - Raycast broadphase для ОБЫЧНЫХ колайдеров - Raycast/RaycastAll по ним всё ещё O(N) (тайлы уже grid-DDA)

@@ -46,6 +46,7 @@ int main(int, char**) {
     RunTilemapTests();
     RunIoTests();
     RunCompressionTests();
+    RunTextureCodecTests();
     RunJsonParseTests();
     RunJsonValueTests();
     RunJsonMappingTests();
@@ -77,6 +78,10 @@ int main(int, char**) {
     RunMeshTests();
     RunSkinningTests();
     RunSpringBoneTests();
+    RunShadowCascadeTests();
+    RunHdrTests();
+    RunReflectionMathTests();
+    RunAudioAnalysisTests();
     RunAtlasCookTests();
     RunFontCookTests();
     RunGamepadTests();

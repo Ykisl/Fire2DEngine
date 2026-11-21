@@ -3,6 +3,8 @@
 #include "Component.h"
 #include "Fire2D/Graphics/BaseCamera.h"
 
+#include <functional>
+
 namespace Fire2D {
 
 class Scene;
@@ -38,6 +40,14 @@ public:
 
     Camera() = default;
     explicit Camera(float viewSize) : Graphics::BaseCamera(viewSize) {}
+
+    // Перед отрисовкой этой камеры в кадре (Unity OnPreRender): RenderPipeline
+    // зовёт его до прохода target-камеры. Камера, зависящая от другой (зеркало,
+    // портал), выставляет здесь позу - главная камера уже на месте этого кадра.
+    std::function<void()> onPreRender;
+    // После отрисовки этой камеры в её targetTexture (Unity OnPostRender):
+    // обработка результата (размытие, пирамида) до того, как его сэмплят.
+    std::function<void()> onPostRender;
 
     // Новый GameObject в сцене + камера + MakeMain, одной строкой.
     // Ортографическая (2D): по высоте видно viewSize мировых единиц.

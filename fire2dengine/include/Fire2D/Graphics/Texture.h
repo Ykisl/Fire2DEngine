@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
-#include "Fire2D/IO/Texture/TextureFlags.h"
+#include "Fire2D/IO/Texture/TextureData.h"
 #include "Fire2D/RHI/ITexture.h"
 #include <cstdint>
 #include <memory>
@@ -19,69 +19,34 @@ struct TextureOptions {
     RHI::TextureWrap   wrapV     = RHI::TextureWrap::ClampToEdge;
     bool               mipmaps   = false;
 };
-// NB: flipY removed by design. Все image-загрузки (PNG/JPG/TGA/BMP) ходят
-// через Fire2D::IO::DecodePng - он ВСЕГДА flip'ит в GL canonical (row 0 =
-// bottom). Никаких per-call knob'ов. `FromPixels` ожидает pixels уже в
-// canonical convention; для top-down pixels'ов используй
-// `Fire2D::IO::FlipPixelsY` ДО передачи в FromPixels.
+// Пиксели движка - строки сверху вниз (как PNG); бэкенд с началом снизу (GL)
+// переворачивает их при заливке сам. Буфер снизу вверх - IO::FlipPixelsY заранее.
 
-// Высокоуровневая обёртка над RHI::ITexture. Загружает PNG/JPG/BMP/TGA/GIF
-// через stb_image (нативно), на web тот же путь сработает если файл
-// предзагружен через Emscripten preload/IDBFS.
+// Текстура на устройстве (Unity Texture2D). О файлах не знает: создаётся из
+// данных (IO::TextureData - запечённый ассет, картинка, процедурные пиксели) или
+// из пикселей формата устройства. Загрузка по пути - Assets::LoadTexture.
 class FIRE2D_EXPORT Texture {
 public:
     using Options = TextureOptions;
 
-    static std::shared_ptr<Texture> FromFile  (std::string_view path,
-                                               const TextureOptions& opts = TextureOptions{});
-    // Универсальный путь: автоматически распознаёт F2DT-blob (pre-baked
-    // .ftex) и обычные форматы (PNG/JPG/TGA/BMP/...). Если magic F2DT -
-    // грузит pixels (+mipchain) напрямую, без stb_image-decode.
-    static std::shared_ptr<Texture> FromMemory(const void* data, size_t size,
-                                               const TextureOptions& opts = TextureOptions{});
-    // Explicit: только pre-baked .ftex blob (с F2DT magic). FromMemory
-    // вызывает это внутри при detection.
-    static std::shared_ptr<Texture> FromTextureBlob(const void* data, size_t size,
-                                                     const TextureOptions& opts = TextureOptions{});
+    // Из данных ассета - главный путь. Формат, который устройство не читает
+    // (BC7 / BC6H без поддержки, блоки под другой порядок строк), распаковывается
+    // на CPU, как в Unity; запечённый фильтр (data.filter) сильнее opts. Главный поток.
+    //   auto tex = Texture::Create(data, opts);
+    static std::shared_ptr<Texture> Create(const IO::TextureData& data,
+                                           const TextureOptions& opts = TextureOptions{});
+
+    // Подготовить данные к текущему устройству заранее, на любом потоке (фоновая
+    // загрузка): распаковать то, что устройство не читает. После этого Create
+    // заливает как есть. false - данные битые.
+    static bool PrepareData(IO::TextureData& data);
+
+    // Пиксели формата устройства (RGBA16F, RGBA32F, R8 ...), один уровень (+ мипы
+    // по opts.mipmaps), строки сверху вниз.
     static std::shared_ptr<Texture> FromPixels(const void* pixels,
                                                uint32_t width, uint32_t height,
                                                RHI::PixelFormat format,
                                                const TextureOptions& opts = TextureOptions{});
-
-    // ---- Async (worker thread decode → main thread upload) -----------------
-    //
-    // DecodedTexture хранит CPU-side pixel data - результат decode'а на
-    // worker thread'е. Никакого RHI-handle'а, никаких GL-вызовов внутри:
-    // worker может строить его параллельно. Main thread потом передаёт его
-    // в CreateFromDecoded() для GL upload'а.
-
-    struct DecodedTexture {
-        uint32_t            width    = 0;
-        uint32_t            height   = 0;
-        RHI::PixelFormat    format   = RHI::PixelFormat::RGBA8;
-        bool                premultiplied = false; // RGB уже умножен на alpha
-        // Per-texture filter choice extracted from TextureHeader::flags (F2DT path).
-        // Default = header has no opinion; CreateFromDecoded uses opts.minFilter/magFilter.
-        // PNG path leaves this Default by struct init.
-        IO::TextureFilterChoice filter = IO::TextureFilterChoice::Default;
-        // Mip levels. Для не-mipchain текстуры - один элемент (mip 0).
-        // Каждый mip размером (max(width/2^i,1) * max(height/2^i,1) * bpp).
-        std::vector<std::vector<uint8_t>> mips;
-        bool                ok       = false; // false если decode failed
-    };
-
-    // Worker-safe: parse F2DT blob ИЛИ DecodePng (PNG/JPG/TGA/BMP). Decode
-    // всегда возвращает pixels в GL canonical convention (row 0 = bottom).
-    // НЕ трогает GL/RHI.
-    static DecodedTexture DecodeFromMemory(const void* data, size_t size,
-                                            const TextureOptions& opts = TextureOptions{});
-
-    // Main-thread only: создаёт RHI::ITexture, заливает mipchain через
-    // glTexImage2D per-level. opts.filter/wrap читаются отсюда (decode их
-    // не использует). opts.mipmaps игнорируется если decoded.mips.size() > 1
-    // (mipchain уже pre-baked).
-    static std::shared_ptr<Texture> CreateFromDecoded(const DecodedTexture& decoded,
-                                                       const TextureOptions& opts = TextureOptions{});
 
     // Встроенные 1×1 заглушки. Используются как property defaults в .shader
     // ("white"/"black"/"gray"/"normal") и как fallback в Material.
@@ -107,7 +72,7 @@ public:
     uint32_t         Width()  const { auto* h = Handle(); return h ? h->Width()  : 0; }
     uint32_t         Height() const { auto* h = Handle(); return h ? h->Height() : 0; }
     RHI::PixelFormat Format() const { auto* h = Handle(); return h ? h->Format() : RHI::PixelFormat::Unknown; }
-    // true если RGB premultiplied на alpha (флаг PremulAlpha из .ftex). Renderer
+    // true если RGB premultiplied на alpha (TextureData::premultiplied). Renderer
     // (SpriteBatch) выбирает premul-blend (srcColor=One) вместо straight-alpha.
     bool IsPremultiplied() const { return m_Premultiplied; }
     // Нативный GPU-handle для interop с внешними API'ями.

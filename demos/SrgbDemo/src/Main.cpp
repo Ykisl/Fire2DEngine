@@ -2,12 +2,12 @@
 // покрытая Sprites-демо, т.к. там белая процедурная текстура).
 //
 // gradient.ftex запечён с --srgb → флаг SRgb в заголовке. При linear ON
-// Texture::FromTextureBlob читает флаг и грузит текстуру как RGBA8_SRGB
+// Texture::Create читает флаг (TextureData::srgb) и создаёт текстуру RGBA8_SRGB
 // (GPU линеаризует sRGB→linear на сэмпле); сцена рендерится в sRGB8 RT;
 // present-pass кодирует linear→sRGB обратно в backbuffer.
 //
 // L - toggle linear ON/OFF. Формат текстуры решается ПРИ ЗАГРУЗКЕ (gate в
-//     FromTextureBlob), поэтому на переключении текстура ПЕРЕЗАГРУЖАется
+//     Texture::Create), поэтому на переключении текстура ПЕРЕЗАГРУЖАется
 //     (Unload+Load), иначе сравнение было бы нечестным. Статус - в заголовке.
 //
 // Что смотреть (gradient полон мид-тонов, где sRGB-кривая важнее всего):

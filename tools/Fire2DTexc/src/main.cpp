@@ -1,32 +1,55 @@
-// Fire2DTexc - offline: PNG/JPG/TGA/BMP → .ftex (Fire2D Texture).
+// Fire2DTexc - offline: PNG/JPG/TGA/BMP/HDR → .ftex (Fire2D Texture).
 //
 // Usage:
-//   Fire2DTexc --input <png> --output <name.ftex>
+//   Fire2DTexc --input <image> --output <name.ftex>
 //              [--mipmaps]            генерить mipchain box-filter'ом
 //              [--srgb]               пометить как sRGB color space
 //              [--premul]             умножить RGB на A (premultiplied)
 //              [--single-channel]     R8 (только красный канал)
+//              [--filter <nearest|linear>]
+//              [--compression <auto|none|bc7|bc6h>]  блочное сжатие (IO::BlockCompression)
+//              [--platform <windows|linux|web|android>]  для auto (дефолт - windows)
+//              [--quality <fast|normal|slow>]    перебор кодировщика BC7
+//              [--flip-y]             сжатые блоки - для бэкенда с началом снизу (GL / WebGL):
+//                                     кодируется перевёрнутая картинка, TextureData::rowsBottomUp
 //              [--verbose]
 //
+// auto (политика платформы): windows / linux - BC7 (HDR-исходник - BC6H); web и
+// android - без сжатия (ASTC / ETC2 - позже). Без сжатия всегда: --single-channel
+// (R8), filter nearest (пиксель-арт), стороны не кратны 4. Явный bc7 / bc6h на
+// картинке, не кратной 4, - ошибка. HDR без сжатия - RGBA16F (half float).
+//
+// Файл пишет IO::WriteTextureData (TextureSerialization.h) - раскладку знает только он.
+//
 // Engine convention: pixel data в .ftex лежит **top-down** (row 0 = top
-// of image, PNG-natural - как мы видим картинку). RHI слой адаптирует под
-// native UV-convention backend'а на upload'е. Никаких per-tool flip опций.
+// of image, PNG-natural). RHI слой адаптирует под native UV-convention
+// backend'а на upload'е. Исключение - сжатые блоки: их нельзя перевернуть на
+// заливке, поэтому под GL кук кодирует уже перевёрнутую картинку (--flip-y).
+//
+// BC7 - RGBA (8 бит/пиксель вместо 32); BC6H - HDR RGB (из .hdr или LDR-картинки,
+// переведённой в линейные значения). Верхний уровень сжатой текстуры - стороны
+// кратны 4 (D3D12); иначе BC7 откатывается на RGBA8 с предупреждением.
 
 #include "Fire2D/IO/Image/PngDecode.h"
-#include "Fire2D/IO/Texture/Texture.h"
-#include "Fire2D/IO/Texture/TextureFlags.h"
-#include "Fire2D/IO/Texture/TextureFormat.h"
-#include "Fire2D/IO/Texture/TextureHeader.h"
+#include "Fire2D/IO/Texture/Codec/Bc6h.h"
+#include "Fire2D/IO/Texture/Codec/BlockCompression.h"
+#include "Fire2D/IO/Texture/TextureSerialization.h"
+
+#include "Mips.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_FAILURE_USERMSG
 #include "stb_image.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <cctype>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -37,6 +60,8 @@ using namespace Fire2D::IO;
 
 namespace {
 
+enum class Compression { Auto, None, Bc7, Bc6h };
+
 struct CliArgs {
     fs::path input;
     fs::path output;
@@ -44,19 +69,25 @@ struct CliArgs {
     bool     srgb           = false;
     bool     premultiplied  = false;
     bool     singleChannel  = false;
+    bool     flipY          = false;
     bool     verbose        = false;
+    Compression  compression = Compression::None;
+    std::string  platform    = "windows";
+    Bc7::Quality quality     = Bc7::Quality::Normal;
     Fire2D::IO::TextureFilterChoice filter =
         Fire2D::IO::TextureFilterChoice::Default;
 };
 
 void PrintUsage() {
     std::cerr <<
-        "Fire2DTexc - compile PNG/JPG/TGA into .ftex blob\n\n"
+        "Fire2DTexc - compile PNG/JPG/TGA/HDR into .ftex blob\n\n"
         "Usage:\n"
         "  Fire2DTexc --input <image> --output <name.ftex>\n"
         "             [--mipmaps] [--srgb] [--premul]\n"
         "             [--single-channel] [--filter <nearest|linear>]\n"
-        "             [--verbose]\n";
+        "             [--compression <auto|none|bc7|bc6h>] [--platform <windows|linux|web|android>]\n"
+        "             [--quality <fast|normal|slow>]\n"
+        "             [--flip-y] [--verbose]\n";
 }
 
 bool ParseCli(int argc, char** argv, CliArgs& out) {
@@ -76,22 +107,45 @@ bool ParseCli(int argc, char** argv, CliArgs& out) {
         else if (a == "--srgb")           { out.srgb = true; }
         else if (a == "--premul")         { out.premultiplied = true; }
         else if (a == "--single-channel") { out.singleChannel = true; }
+        else if (a == "--flip-y")         { out.flipY = true; }
         else if (a == "--filter") {
-            if (i + 1 >= argc) {
-                std::cerr << "Fire2DTexc: --filter requires a value (nearest|linear)\n";
-                return false;
-            }
-            std::string_view v = argv[++i];
-            if      (v == "nearest") out.filter = Fire2D::IO::TextureFilterChoice::Nearest;
-            else if (v == "linear")  out.filter = Fire2D::IO::TextureFilterChoice::Linear;
+            auto v = next(a.data()); if (!v) return false;
+            const std::string_view s = v;
+            if      (s == "nearest") out.filter = Fire2D::IO::TextureFilterChoice::Nearest;
+            else if (s == "linear")  out.filter = Fire2D::IO::TextureFilterChoice::Linear;
             else {
-                std::cerr << "Fire2DTexc: unknown filter '" << v
+                std::cerr << "Fire2DTexc: unknown filter '" << s
                           << "' (expected nearest|linear). Trilinear is "
-                             "implicit when filter=linear + --mipmaps. Other "
-                             "filter modes (anisotropic, etc.) are reserved "
-                             "but not yet supported.\n";
+                             "implicit when filter=linear + --mipmaps.\n";
                 return false;
             }
+        }
+        else if (a == "--compression") {
+            auto v = next(a.data()); if (!v) return false;
+            const std::string_view s = v;
+            if      (s == "auto") out.compression = Compression::Auto;
+            else if (s == "none") out.compression = Compression::None;
+            else if (s == "bc7")  out.compression = Compression::Bc7;
+            else if (s == "bc6h") out.compression = Compression::Bc6h;
+            else { std::cerr << "Fire2DTexc: unknown compression '" << s << "' (expected auto|none|bc7|bc6h)\n"; return false; }
+        }
+        else if (a == "--platform") {
+            auto v = next(a.data()); if (!v) return false;
+            out.platform = v;
+            if (out.platform != "windows" && out.platform != "linux" && out.platform != "web" &&
+                out.platform != "android") {
+                std::cerr << "Fire2DTexc: unknown platform '" << out.platform
+                          << "' (expected windows|linux|web|android)\n";
+                return false;
+            }
+        }
+        else if (a == "--quality") {
+            auto v = next(a.data()); if (!v) return false;
+            const std::string_view s = v;
+            if      (s == "fast")   out.quality = Bc7::Quality::Fast;
+            else if (s == "normal") out.quality = Bc7::Quality::Normal;
+            else if (s == "slow")   out.quality = Bc7::Quality::Slow;
+            else { std::cerr << "Fire2DTexc: unknown quality '" << s << "' (expected fast|normal|slow)\n"; return false; }
         }
         else if (a == "--verbose" || a == "-v") { out.verbose = true; }
         else if (a == "--help"    || a == "-h") { PrintUsage(); return false; }
@@ -99,35 +153,6 @@ bool ParseCli(int argc, char** argv, CliArgs& out) {
     }
     if (out.input.empty() || out.output.empty()) { PrintUsage(); return false; }
     return true;
-}
-
-// Box-filter downsample 2× по каждой оси. (w,h) -> (max(w/2,1), max(h/2,1)).
-// channels - bytes per pixel (1 или 4).
-std::vector<uint8_t> Downsample2x(const uint8_t* src,
-                                    uint32_t srcW, uint32_t srcH,
-                                    uint32_t channels) {
-    const uint32_t dstW = std::max<uint32_t>(srcW / 2, 1);
-    const uint32_t dstH = std::max<uint32_t>(srcH / 2, 1);
-    std::vector<uint8_t> dst(static_cast<std::size_t>(dstW) * dstH * channels);
-
-    for (uint32_t y = 0; y < dstH; ++y) {
-        for (uint32_t x = 0; x < dstW; ++x) {
-            const uint32_t sx0 = std::min(x * 2,     srcW - 1);
-            const uint32_t sx1 = std::min(x * 2 + 1, srcW - 1);
-            const uint32_t sy0 = std::min(y * 2,     srcH - 1);
-            const uint32_t sy1 = std::min(y * 2 + 1, srcH - 1);
-
-            for (uint32_t c = 0; c < channels; ++c) {
-                uint32_t sum =
-                    src[(sy0 * srcW + sx0) * channels + c] +
-                    src[(sy0 * srcW + sx1) * channels + c] +
-                    src[(sy1 * srcW + sx0) * channels + c] +
-                    src[(sy1 * srcW + sx1) * channels + c];
-                dst[(y * dstW + x) * channels + c] = static_cast<uint8_t>(sum / 4);
-            }
-        }
-    }
-    return dst;
 }
 
 void PremultiplyRgba(uint8_t* pixels, std::size_t count) {
@@ -149,14 +174,21 @@ bool WriteFile(const fs::path& path, const void* data, std::size_t size) {
     return f.good();
 }
 
+std::string Lower(std::string s) {
+    for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+float SrgbToLinear(float c) {
+    return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     CliArgs args;
     if (!ParseCli(argc, argv, args)) return 1;
 
-    // Read bytes + decode через canonical DecodePng (всегда RGBA8, всегда
-    // flipped к GL convention). single-channel = drop'аем G/B/A после decode'а.
     std::ifstream f(args.input, std::ios::binary | std::ios::ate);
     if (!f) {
         std::cerr << "Fire2DTexc: cannot open " << args.input << "\n";
@@ -167,73 +199,143 @@ int main(int argc, char** argv) {
     std::vector<uint8_t> srcBytes(static_cast<std::size_t>(sz));
     if (sz > 0) f.read(reinterpret_cast<char*>(srcBytes.data()), sz);
 
-    auto decoded = Fire2D::IO::DecodePng(srcBytes.data(), srcBytes.size());
-    if (!decoded.ok()) {
-        std::cerr << "Fire2DTexc: DecodePng failed for " << args.input
-                  << ": " << (decoded.error ? decoded.error : "fail") << "\n";
+    const bool hdrInput = Lower(args.input.extension().string()) == ".hdr";
+    const bool autoChoice = args.compression == Compression::Auto;
+    if (autoChoice) {
+        // Политика платформы (см. шапку); размер проверяется после декода.
+        const bool pc = args.platform == "windows" || args.platform == "linux";
+        if (hdrInput)                                                    args.compression = Compression::Bc6h;
+        else if (!pc || args.singleChannel ||
+                 args.filter == Fire2D::IO::TextureFilterChoice::Nearest) args.compression = Compression::None;
+        else                                                             args.compression = Compression::Bc7;
+    }
+    if (hdrInput && args.compression == Compression::Bc7) {
+        std::cerr << "Fire2DTexc: " << args.input.filename()
+                  << ": an HDR image is stored as BC6H or RGBA16F (compression none), not BC7\n";
         return 1;
     }
+    if (args.singleChannel && args.compression != Compression::None) {
+        std::cerr << "Fire2DTexc: --single-channel is already 1 byte per pixel (R8) - compression ignored\n";
+        args.compression = Compression::None;
+    }
 
-    const uint32_t w = decoded.width;
-    const uint32_t h = decoded.height;
-    const uint32_t channels = args.singleChannel ? 1u : 4u;
-
-    std::vector<uint8_t> mip0;
-    if (args.singleChannel) {
-        // Берём R-канал из RGBA8 буфера.
-        mip0.resize(std::size_t(w) * h);
-        for (std::size_t i = 0; i < std::size_t(w) * h; ++i) {
-            mip0[i] = decoded.rgba[i * 4];
+    uint32_t w = 0, h = 0;
+    std::vector<uint8_t> rgba;   // LDR
+    std::vector<float>   rgbF;   // HDR / BC6H
+    if (hdrInput) {
+        int iw = 0, ih = 0, comp = 0;
+        float* data = stbi_loadf_from_memory(srcBytes.data(), int(srcBytes.size()), &iw, &ih, &comp, 3);
+        if (!data) {
+            std::cerr << "Fire2DTexc: cannot decode HDR " << args.input << ": " << stbi_failure_reason() << "\n";
+            return 1;
         }
+        w = uint32_t(iw); h = uint32_t(ih);
+        rgbF.assign(data, data + std::size_t(w) * h * 3);
+        stbi_image_free(data);
     } else {
-        mip0 = std::move(decoded.rgba);
+        auto decoded = Fire2D::IO::DecodePng(srcBytes.data(), srcBytes.size());
+        if (!decoded.ok()) {
+            std::cerr << "Fire2DTexc: DecodePng failed for " << args.input
+                      << ": " << (decoded.error ? decoded.error : "fail") << "\n";
+            return 1;
+        }
+        w = decoded.width;
+        h = decoded.height;
+        rgba = std::move(decoded.rgba);
     }
 
-    if (args.premultiplied && channels == 4) {
-        PremultiplyRgba(mip0.data(), std::size_t(w) * h);
+    // Сжатие: верхний уровень кратен 4 (BC в D3D12). auto тихо оставляет без
+    // сжатия (иконки, UI нечётного размера; HDR - RGBA16F), явный выбор - ошибка.
+    if (args.compression != Compression::None && (w % 4 != 0 || h % 4 != 0)) {
+        if (!autoChoice) {
+            std::cerr << "Fire2DTexc: " << args.input.filename() << " is " << w << "x" << h << " - "
+                      << (args.compression == Compression::Bc6h ? "BC6H" : "BC7")
+                      << " needs sides divisible by 4 (resize the image or use compression none)\n";
+            return 1;
+        }
+        if (args.verbose)
+            std::cout << "Fire2DTexc: " << args.input.filename() << " is " << w << "x" << h
+                      << " - not divisible by 4, stored uncompressed\n";
+        args.compression = Compression::None;
     }
+    // Блоки под бэкенд с началом снизу: кодируется перевёрнутая картинка.
+    const bool flip = args.flipY && args.compression != Compression::None;
+    if (args.flipY && !flip && args.verbose)
+        std::cout << "Fire2DTexc: --flip-y applies to compressed blocks only - pixels stay top-down\n";
 
-    // Build mipchain (если --mipmaps).
-    std::vector<std::vector<uint8_t>> mips;
-    mips.push_back(std::move(mip0));
-    uint32_t curW = w, curH = h;
-    if (args.mipmaps) {
-        while (curW > 1 || curH > 1) {
-            const auto& prev = mips.back();
-            auto next = Downsample2x(prev.data(), curW, curH, channels);
-            curW = std::max<uint32_t>(curW / 2, 1);
-            curH = std::max<uint32_t>(curH / 2, 1);
-            mips.push_back(std::move(next));
+    TextureData data;
+    data.width         = w;
+    data.height        = h;
+    data.srgb          = args.srgb;
+    data.premultiplied = args.premultiplied;
+    data.rowsBottomUp  = flip;
+    data.filter        = args.filter;
+
+    const auto t0 = std::chrono::steady_clock::now();
+    std::vector<std::vector<uint8_t>> levels;
+    if (hdrInput || args.compression == Compression::Bc6h) {
+        if (!hdrInput) {
+            // LDR -> линейные значения (sRGB-кривая снимается, если картинка sRGB).
+            rgbF.resize(std::size_t(w) * h * 3);
+            for (std::size_t i = 0; i < std::size_t(w) * h; ++i)
+                for (int c = 0; c < 3; ++c) {
+                    const float v = float(rgba[i * 4 + c]) / 255.0f;
+                    rgbF[i * 3 + c] = args.srgb ? SrgbToLinear(v) : v;
+                }
+        }
+        data.srgb = false;   // HDR - всегда линейный
+        if (flip) Texc::FlipRows(rgbF, w, h, 3);
+        auto mips = Texc::BuildFloatMips(std::move(rgbF), w, h, args.mipmaps);
+        uint32_t lw = w, lh = h;
+        for (const auto& m : mips) {
+            if (args.compression == Compression::Bc6h) {
+                levels.push_back(BlockCompression::CompressBc6h(m.data(), lw, lh));
+            } else {
+                // RGBA16F без сжатия: half float, альфа 1.
+                std::vector<uint8_t> px(std::size_t(lw) * lh * 8);
+                auto* half = reinterpret_cast<uint16_t*>(px.data());
+                for (std::size_t p = 0; p < std::size_t(lw) * lh; ++p) {
+                    for (int c = 0; c < 3; ++c) half[p * 4 + c] = Bc6h::FloatToHalf(m[p * 3 + c]);
+                    half[p * 4 + 3] = 0x3C00;
+                }
+                levels.push_back(std::move(px));
+            }
+            lw = std::max(lw / 2, 1u);
+            lh = std::max(lh / 2, 1u);
+        }
+        data.format = args.compression == Compression::Bc6h ? TextureFormat::BC6H : TextureFormat::RGBA16F;
+    } else {
+        const uint32_t channels = args.singleChannel ? 1u : 4u;
+        std::vector<uint8_t> mip0;
+        if (args.singleChannel) {
+            mip0.resize(std::size_t(w) * h);
+            for (std::size_t i = 0; i < std::size_t(w) * h; ++i) mip0[i] = rgba[i * 4];
+        } else {
+            mip0 = std::move(rgba);
+        }
+        if (args.premultiplied && channels == 4) PremultiplyRgba(mip0.data(), std::size_t(w) * h);
+        if (flip) Texc::FlipRows(mip0, w, h, channels);
+        auto mips = Texc::BuildMips(std::move(mip0), w, h, channels, args.mipmaps);
+        if (args.compression == Compression::Bc7) {
+            data.format = TextureFormat::BC7;
+            uint32_t lw = w, lh = h;
+            for (const auto& m : mips) {
+                levels.push_back(BlockCompression::CompressBc7(m.data(), lw, lh, Bc7::EncodeOptions{ args.quality, 1.0f }));
+                lw = std::max(lw / 2, 1u);
+                lh = std::max(lh / 2, 1u);
+            }
+        } else {
+            data.format = args.singleChannel ? TextureFormat::R8 : TextureFormat::RGBA8;
+            levels = std::move(mips);
         }
     }
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 
-    // Compute total dataSize.
-    std::size_t dataSize = 0;
-    for (const auto& m : mips) dataSize += m.size();
-
-    TextureHeader header{};
-    std::memcpy(header.magic, kTextureBinaryMagic, 4);
-    header.version  = kTextureBinaryVersion;
-    header.flags    = 0;
-    if (args.srgb)          header.flags |= static_cast<uint16_t>(TextureFlags::SRgb);
-    if (args.premultiplied) header.flags |= static_cast<uint16_t>(TextureFlags::PremulAlpha);
-    header.flags |= Fire2D::IO::EncodeFilter(args.filter);
-    // FlipYBaked НЕ устанавливаем - engine convention: pixel data всегда
-    // top-down (PNG-natural). RHI слой адаптирует под native UV-convention
-    // backend'а (GL flips on upload, Vulkan/D3D as-is).
-    header.width    = w;
-    header.height   = h;
-    header.format   = args.singleChannel ? TextureFormat::R8 : TextureFormat::RGBA8;
-    header.mipCount = static_cast<uint16_t>(mips.size());
-    header.dataSize = static_cast<uint32_t>(dataSize);
-
-    // Serialize: header + concatenated mips.
-    std::vector<uint8_t> blob(sizeof(header) + dataSize);
-    std::memcpy(blob.data(), &header, sizeof(header));
-    std::size_t cursor = sizeof(header);
-    for (const auto& m : mips) {
-        std::memcpy(blob.data() + cursor, m.data(), m.size());
-        cursor += m.size();
+    for (const auto& m : levels) data.AddLevel(m);
+    const std::vector<uint8_t> blob = WriteTextureData(data);
+    if (blob.empty()) {
+        std::cerr << "Fire2DTexc: internal error - levels do not match " << TextureFormatName(data.format) << "\n";
+        return 1;
     }
 
     if (!WriteFile(args.output, blob.data(), blob.size())) {
@@ -242,10 +344,12 @@ int main(int argc, char** argv) {
     }
 
     std::cout << "Fire2DTexc: " << args.input.filename()
-              << " " << w << "x" << h
-              << " ch=" << channels
-              << " mips=" << header.mipCount
-              << " " << blob.size() << "B"
-              << " → " << args.output << "\n";
+              << " " << w << "x" << h << " " << TextureFormatName(data.format)
+              << " mips=" << data.mipCount
+              << " " << blob.size() << "B";
+    if (args.compression != Compression::None)
+        std::cout << " (" << std::fixed << std::setprecision(2) << seconds << " s"
+                  << (flip ? ", rows bottom-up" : "") << ")";
+    std::cout << " → " << args.output << "\n";
     return 0;
 }

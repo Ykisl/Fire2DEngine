@@ -14,7 +14,10 @@ namespace Fire2D::Graphics {
     class PostFxMask;
     class SceneColorGrab;
     class DepthGrab;
+    class BloomRenderer;
+    class LensFlareRenderer;
 }
+namespace Fire2D::Render { class ShadowPass; }
 
 namespace Fire2D::Render {
 
@@ -36,6 +39,9 @@ struct RenderFrameContext {
     Graphics::PostFxMask*        postFxMask     = nullptr;  // &m_PostFxMask
     Graphics::SceneColorGrab*    sceneColorGrab = nullptr;  // &m_SceneColorGrab
     Graphics::DepthGrab*         depthGrab      = nullptr;  // &m_DepthGrab (_CameraDepthTexture)
+    ShadowPass*                  shadowPass     = nullptr;  // &m_ShadowPass (карта теней кадра)
+    Graphics::BloomRenderer*     bloom          = nullptr;  // &m_Bloom (ореол HDR-кадра)
+    Graphics::LensFlareRenderer* lensFlare      = nullptr;  // &m_LensFlare (блики в объективе)
     IRenderHost*                 host           = nullptr;  // platform-хуки (present/overlay/capture/sceneRT)
 };
 

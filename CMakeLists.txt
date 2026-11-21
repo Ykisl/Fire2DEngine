@@ -53,6 +53,8 @@ option(FIRE2D_BUILD_TOOLS "Build host tools (Fire2DShaderc, ...)" ON)
 
 # Сжатие движка (IO::Compression, свой LZ4): Engine + Fire2DPackc + программы без движка.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DCompression.cmake)
+# Блочное сжатие текстур (BC7 / BC6H): распаковка в Engine, кодирование в Fire2DTexc.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTextureCodec.cmake)
 # Сериализация (IO::Serialization::Json): Engine + программы без движка.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSerialization.cmake)
 # Аудио-кодеки (QOA + stb_vorbis): .fsnd-декод в Engine и энкод в Fire2DSoundc.
@@ -79,6 +81,8 @@ if(WIN32 AND NOT EMSCRIPTEN)
     enable_language(RC)
 endif()
 
+# fire2d_target_platform() - целевая платформа ассетов (windows/linux/web/android).
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DPlatform.cmake)
 # fire2d_add_shader() - для билда .shader → встроенный C++ массив байт.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DShaders.cmake)
 # fire2d_add_font() - для билда .ttf → .fnt атлас (offline pre-bake).

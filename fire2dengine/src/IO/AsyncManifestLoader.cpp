@@ -1,4 +1,5 @@
 #include "Fire2D/IO/AsyncManifestLoader.h"
+#include "Fire2D/IO/Texture/ImageConversion.h"
 
 #include "Fire2D/Audio/AudioClip.h"
 #include "Fire2D/Audio/AudioEngine.h"
@@ -91,11 +92,11 @@ bool AsyncManifestLoader::Begin(const AssetManifest& manifest,
             const bool gotBytes = AssetManager::ReadAssetBytes(item.path, item.rawBytes);
             if (gotBytes) {
                 if (e.type == ManifestAssetType::Texture) {
-                    item.textureDecoded = Graphics::Texture::DecodeFromMemory(
-                        item.rawBytes.data(), item.rawBytes.size(),
-                        e.textureOptions);
+                    // Разбор + распаковка того, что устройство не читает, - здесь;
+                    // на главном потоке остаётся только заливка.
+                    item.decodeOk = ReadTextureOrImage(std::move(item.rawBytes), item.textureData) &&
+                                    Graphics::Texture::PrepareData(item.textureData);
                     item.rawBytes = {};
-                    item.decodeOk = item.textureDecoded.ok;
                 } else if (e.type == ManifestAssetType::Audio) {
                     item.clip = AudioClip::FromBytes(std::move(item.rawBytes), sampleRate);
                     item.decodeOk = item.clip != nullptr;
@@ -169,8 +170,7 @@ void AsyncManifestLoader::ProcessItem(LoadedItem& item) {
     bool ok = false;
     switch (item.type) {
         case ManifestAssetType::Texture: {
-            auto tex = Graphics::Texture::CreateFromDecoded(
-                item.textureDecoded, item.textureOptions);
+            auto tex = Graphics::Texture::Create(item.textureData, item.textureOptions);
             if (tex) {
                 mgr->CacheTexture(item.path, tex);
                 Hold(tex);

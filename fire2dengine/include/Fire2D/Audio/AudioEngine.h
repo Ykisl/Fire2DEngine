@@ -12,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <span>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
@@ -140,6 +141,12 @@ public:
     // пользователю вызывать не надо.
     void OnData(float* output, uint32_t frames);
 
+    // Последние отсчёты итогового микса (Audio::GetOutputData): channel 0 -
+    // левый, 1 - правый, -1 - среднее; старые - в начале, не больше
+    // kOutputTapFrames. Пишет audio-thread в конце OnData без блокировок.
+    void GetOutputData(std::span<float> samples, int channel) const;
+    static constexpr uint32_t kOutputTapFrames = 8192;
+
 private:
 
     void* m_DeviceHandle = nullptr; // ma_device - opaque для header-clean (реальная структура в .cpp)
@@ -173,6 +180,11 @@ private:
     float RandomSigned();      // [-1, 1)
 
     std::atomic<uint64_t> m_DspFrame{ 0 };
+
+    // Отвод итогового микса (stereo interleaved) для анализа: кольцо, один
+    // писатель (audio-thread), читатель копирует последние кадры.
+    std::vector<float>    m_OutputTap = std::vector<float>(size_t(kOutputTapFrames) * 2, 0.0f);
+    std::atomic<uint64_t> m_OutputTapWrite{ 0 };   // всего записано кадров
 
     uint32_t m_SampleRate   = 0;
     float    m_MasterVolume = 1.0f;

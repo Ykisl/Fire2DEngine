@@ -2,6 +2,7 @@
 
 #include "Fire2D/Core/Time.h"
 #include "Fire2D/Graphics/GraphicsContext.h"   // SetModelMatrix
+#include "ShadowCasterDraw.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Mesh.h"
 #include "Fire2D/Graphics/Model.h"
@@ -163,8 +164,25 @@ void SkinnedMeshRenderer::Render(Graphics::RenderContext& ctx) {
     ctx.FlushBatches();
 
     Graphics::SetModelMatrix(LocalToWorldMatrix());
+    Graphics::SetReceiveShadows(receiveShadows);
     SubMeshDrawOrder(mesh->SubMeshCount(), [this](uint32_t i) { return MaterialFor(i); }, m_DrawOrder);
     for (uint32_t i : m_DrawOrder) mesh->DrawSubMesh(i, *MaterialFor(i));
+    Graphics::SetModelMatrix(Math::Mat4::Identity());
+    Graphics::SetReceiveShadows(true);
+}
+
+bool SkinnedMeshRenderer::CanCastShadows() const {
+    return sharedMesh && detail::CanCastShadowsWith(*sharedMesh);
+}
+
+void SkinnedMeshRenderer::RenderShadowCaster(float renderAlpha) {
+    (void)renderAlpha;   // поза кадра - SkinnedMesh() (скиннинг раз за кадр)
+    if (!IsEnabled()) return;
+    const auto mesh = SkinnedMesh();
+    if (!mesh) return;
+    Graphics::SetModelMatrix(LocalToWorldMatrix());
+    detail::DrawShadowCasterSubMeshes(*mesh, shadowCastingMode,
+                                      [this](uint32_t i) { return MaterialFor(i); }, m_ShadowCasters);
     Graphics::SetModelMatrix(Math::Mat4::Identity());
 }
 

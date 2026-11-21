@@ -1,6 +1,12 @@
 add_executable(TestRender
     src/Main.cpp
     src/LightingTests.cpp
+    src/ShadowTests.cpp
+    src/HdrTests.cpp
+    src/ReflectionTests.cpp
+    src/VolumetricFogTests.cpp
+    src/LensFlareTests.cpp
+    src/TextureCompressionTests.cpp
     src/SkinnedMeshTests.cpp
     src/TextTests.cpp
     src/DebugDrawTests.cpp
@@ -71,6 +77,9 @@ if(TARGET Fire2DMeshc)
     add_dependencies(TestRender TestRender_Meshes)
     target_compile_definitions(TestRender PRIVATE FIRE2D_TEST_MESH_OUT="${_out}")
 endif()
+
+# Тест-фикстура TextureCompression: биты half побайтно в RGBA8 (kShader_HalfBits).
+fire2d_add_shader(TARGET TestRender SHADER shaders/HalfBits.shader MODE EMBED SYMBOL HalfBits)
 
 # Шейдеры трассировки лучей - встроены (kRayTracingShader_<имя>).
 foreach(_rt RtBasic RtSurface RtShadow)

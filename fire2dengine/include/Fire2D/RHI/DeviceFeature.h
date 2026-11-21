@@ -24,6 +24,7 @@ enum class DeviceFeature : uint8_t {
     RayTracing,                // ускоряющие структуры, конвейер трассировки, DispatchRays (DXR 1.0)
     RayQuery,                  // трассировка внутри шейдера (RayQuery, DXR 1.1)
     AccuratePresentTime,       // GetTime() - время по развёртке дисплея, а не часы CPU
+    GpuTimestamps,             // BeginGpuTimer/EndGpuTimer - время отрезков кадра на GPU
     Count
 };
 

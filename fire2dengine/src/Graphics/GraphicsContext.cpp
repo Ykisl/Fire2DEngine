@@ -7,6 +7,9 @@
 #include "Fire2D/RHI/IBuffer.h"
 
 #include <cstring>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace Fire2D::Graphics {
 
@@ -23,11 +26,19 @@ void      SetMainCamera(BaseCamera* c) { s_MainCamera = c; }
 BaseCamera* MainCamera()               { return s_MainCamera; }
 
 static std::shared_ptr<Texture> s_SceneColor;
-void SetSceneColorTexture(std::shared_ptr<Texture> tex) { s_SceneColor = std::move(tex); }
+// Захваты кадра - ещё и глобальные текстуры: материал, не задавший их сам
+// (значение по умолчанию из properties), получает текущий захват.
+void SetSceneColorTexture(std::shared_ptr<Texture> tex) {
+    SetGlobalTexture("_SceneColor", tex);
+    s_SceneColor = std::move(tex);
+}
 const std::shared_ptr<Texture>& SceneColorTexture()     { return s_SceneColor; }
 
 static std::shared_ptr<Texture> s_CameraDepth;
-void SetCameraDepthTexture(std::shared_ptr<Texture> tex) { s_CameraDepth = std::move(tex); }
+void SetCameraDepthTexture(std::shared_ptr<Texture> tex) {
+    SetGlobalTexture("_CameraDepthTexture", tex);
+    s_CameraDepth = std::move(tex);
+}
 const std::shared_ptr<Texture>& CameraDepthTexture()     { return s_CameraDepth; }
 
 void  SetFrameDeltaTime(float dt) {
@@ -49,6 +60,34 @@ float RenderAlpha() { return s_RenderAlpha; }
 static Math::Mat4 s_ModelMatrix = Math::Mat4::Identity();
 void              SetModelMatrix(const Math::Mat4& m) { s_ModelMatrix = m; }
 const Math::Mat4& ModelMatrix()                       { return s_ModelMatrix; }
+
+static bool s_ReceiveShadows = true;
+void SetReceiveShadows(bool receive) { s_ReceiveShadows = receive; }
+bool ReceiveShadows()                { return s_ReceiveShadows; }
+
+namespace {
+std::vector<std::pair<std::string, std::shared_ptr<Texture>>>& GlobalTextures() {
+    static std::vector<std::pair<std::string, std::shared_ptr<Texture>>> s;   // единицы штук
+    return s;
+}
+} // namespace
+
+void SetGlobalTexture(std::string_view name, std::shared_ptr<Texture> tex) {
+    auto& g = GlobalTextures();
+    for (auto it = g.begin(); it != g.end(); ++it) {
+        if (it->first != name) continue;
+        if (tex) it->second = std::move(tex);
+        else     g.erase(it);
+        return;
+    }
+    if (tex) g.emplace_back(std::string(name), std::move(tex));
+}
+
+std::shared_ptr<Texture> GlobalTexture(std::string_view name) {
+    for (const auto& [n, t] : GlobalTextures())
+        if (n == name) return t;
+    return nullptr;
+}
 
 // --- GPU Instancing -------------------------------------------------------
 

@@ -151,7 +151,7 @@ properties {
 _Pixels ("Pixel Art", 2D) = "art.png" { Filter=Nearest, Wrap=Repeat, Mips=Off }
 ```
 
-Применяются только к **default-текстуре** (загруженной по `path` или для built-in `white`/`black`/...). Текстуры, переданные через `Material::SetTexture`, используют свои опции (заданные при `Texture::FromFile`).
+Применяются только к **default-текстуре** (загруженной по `path` или для built-in `white`/`black`/...). Текстуры, переданные через `Material::SetTexture`, используют свои опции (заданные при `Assets::LoadTexture` / `Texture::Create`).
 
 | Опция | Значения |
 |---|---|
@@ -334,8 +334,12 @@ struct Light {
     float3 direction;            // от поверхности НА свет, единичный
     float3 color;                // color * intensity (render-space)
     float  distanceAttenuation;  // point/spot: 1/d^2 с гашением к range; spot - конус; directional = 1
+    float  shadowAttenuation;    // тень: 1 - освещено, 0 - полная тень (Light.shadowStrength);
+                                 // 1 у света без теней и при Renderer.receiveShadows = false
+    float  volumetric;           // множитель в объёмном тумане (Light.volumetricIntensity)
 };
 int    GetLightCount();                          // до 16 (directional первыми, затем ближайшие к камере)
+bool   LightInRange(int i, float3 positionWS);   // дешёвый отбор: point/spot вне range или конуса - false
 Light  GetLight(int i, float3 positionWS);
 float3 SampleAmbient(float3 normalWS);           // градиент небо/горизонт/земля
 float3 LightingLambert(float3 lightColor, float3 lightDir, float3 normal);
@@ -361,12 +365,26 @@ float4 frag(VsOut i) : SV_TARGET {
     float3 n = normalize(i.normalWS);
     float3 c = SampleAmbient(n);
     for (int k = 0; k < GetLightCount(); ++k) {
+        if (!LightInRange(k, i.positionWS)) continue;   // вне range / конуса - мимо (тени и затухание не считаются)
         Light l = GetLight(k, i.positionWS);
-        c += LightingLambert(l.color * l.distanceAttenuation, l.direction, n);
+        c += LightingLambert(l.color * l.distanceAttenuation * l.shadowAttenuation, l.direction, n);
     }
     return float4(_Tint.rgb * c, 1.0);
 }
 ```
+
+**Тени.** Pass, зовущий `GetLight(`, получает карту теней движка: `Texture2D _ShadowMap`
++ `SamplerComparisonState _ShadowMap_sampler` (регистр - сразу за Texture2D-свойствами,
+движок привязывает её сам - глобальная текстура) и `float MainLightShadow(float3
+positionWS)` (её зовёт `GetLight` для света с тенью). Каскад - первая сфера
+`u_CascadeSpheres`, содержащая точку; выборка - `SampleCmpLevelZero` (1 или 3x3).
+Свой отбрасыватель тени (вершины - в мир, затем):
+
+```hlsl
+o.pos = ShadowCasterPositionCS(positionWS, normalWS);   // сдвиг против acne + clip камеры света
+```
+Встроенный - `BuiltinShaders::ShadowCaster(twoSided)` (VertexLit, `ALPHA_TEST`); его
+рисует движок для MeshRenderer/SkinnedMeshRenderer. Подробно - CLAUDE.md "Тени".
 
 Built-in `SimpleLit` (`BuiltinShaders::SimpleLit()`) - готовый вариант:
 albedo/metallic/smoothness/specular/emission, `ALPHA_TEST`, и `INSTANCING_ON`

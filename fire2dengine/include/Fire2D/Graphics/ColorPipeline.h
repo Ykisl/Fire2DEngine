@@ -22,7 +22,7 @@ namespace Fire2D::Graphics {
 // TU по правилу inline-функций) - не требует .cpp и правок CMake.
 class ColorPipeline {
 public:
-    // atomic: DecodeFromMemory читает это с worker-thread'а async-preload'а,
+    // atomic: Texture::PrepareData читает это с worker-thread'а async-preload'а,
     // а SetLinearEnabled может вызываться с main-thread'а в runtime - иначе
     // data race (UB/TSan). relaxed достаточно: флаг ни от чего не зависит,
     // worst-case worker увидит stale-значение на одну текстуру.

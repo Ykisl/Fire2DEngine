@@ -1,11 +1,13 @@
-# Fire2DTextures.cmake - bake PNG/JPG/TGA/BMP в .ftex.
+# Fire2DTextures.cmake - bake PNG/JPG/TGA/BMP/HDR в .ftex.
 #
 # Usage (singular, per-file):
 #   fire2d_add_texture(TARGET <exe> ASSET <file.png>
 #                      [OUTPUT_DIR <dir>]
 #                      [REL_DIR <subdir>]        # relative dir внутри cooked-dir
 #                      [MIPMAPS] [SRGB] [PREMUL]
-#                      [FILTER <nearest|linear>]) # bake filter choice в .ftex header
+#                      [FILTER <nearest|linear>] # bake filter choice в .ftex header
+#                      [COMPRESSION <auto|none|bc7|bc6h>]   # default auto
+#                      [QUALITY <fast|normal|slow>])        # перебор BC7, default normal
 #
 # Usage (bulk, scan SOURCE_DIR):
 #   fire2d_add_textures(TARGET     <exe-target>
@@ -15,8 +17,16 @@
 #                       [FILTER <nearest|linear>] # применяется ко ВСЕМ текстурам;
 #                                                 # per-file override - через
 #                                                 # fire2d_add_assets + .meta
-#                       [EXTENSIONS .png .jpg]    # default: png/jpg/jpeg/tga/bmp
+#                       [COMPRESSION <...>] [QUALITY <...>]
+#                       [EXTENSIONS .png .jpg]    # default: png/jpg/jpeg/tga/bmp/hdr
 #                       [EXCLUDE <regex>])
+#
+# Сжатие (блоки GPU, IO::BlockCompression) - под целевую платформу
+# (fire2d_target_platform): auto = windows / linux - BC7 (HDR-исходник .hdr -
+# BC6H), web / android - без сжатия (ASTC - позже); без сжатия всегда R8,
+# filter nearest (пиксель-арт) и картинки со сторонами не кратными 4. Порядок
+# строк блоков - под основной бэкенд (fire2d_target_rows_bottom_up). Решает
+# Fire2DTexc (знает размер картинки): CMake передаёт ему платформу.
 #
 # Сканит SOURCE_DIR на configure-step, для каждого matching файла
 # регистрирует custom_command: Fire2DTexc.exe <src> → <cooked>/<relpath>.ftex.
@@ -33,9 +43,34 @@
 
 # Per-file texture cooker. Используется fire2d_add_assets (через .meta override
 # на конкретные файлы) и game-кодом для нестандартных одиночных текстур.
+# Аргументы сжатия Fire2DTexc: --compression <c> --platform <p> [--quality q] [--flip-y].
+function(_fire2d_texture_compression_args OUT COMPRESSION QUALITY)
+    if(NOT COMPRESSION)
+        set(COMPRESSION auto)
+    endif()
+    string(TOLOWER "${COMPRESSION}" COMPRESSION)
+    if(NOT COMPRESSION MATCHES "^(auto|none|bc7|bc6h)$")
+        message(FATAL_ERROR "fire2d_add_texture: COMPRESSION '${COMPRESSION}' - ожидается auto | none | bc7 | bc6h")
+    endif()
+    fire2d_target_platform(_plat)
+    set(_args --compression ${COMPRESSION} --platform ${_plat})
+    if(QUALITY)
+        string(TOLOWER "${QUALITY}" QUALITY)
+        if(NOT QUALITY MATCHES "^(fast|normal|slow)$")
+            message(FATAL_ERROR "fire2d_add_texture: QUALITY '${QUALITY}' - ожидается fast | normal | slow")
+        endif()
+        list(APPEND _args --quality ${QUALITY})
+    endif()
+    fire2d_target_rows_bottom_up(_bottomUp)
+    if(_bottomUp)
+        list(APPEND _args --flip-y)   # только сжатым блокам; пиксели остаются сверху вниз
+    endif()
+    set(${OUT} ${_args} PARENT_SCOPE)
+endfunction()
+
 function(fire2d_add_texture)
     set(_opts MIPMAPS SRGB PREMUL)
-    set(_one TARGET ASSET OUTPUT_DIR REL_DIR FILTER)
+    set(_one TARGET ASSET OUTPUT_DIR REL_DIR FILTER COMPRESSION QUALITY)
     cmake_parse_arguments(FT "${_opts}" "${_one}" "" ${ARGN})
 
     if(NOT FT_TARGET OR NOT FT_ASSET)
@@ -84,6 +119,8 @@ function(fire2d_add_texture)
     if(FT_PREMUL)
         list(APPEND _extra "--premul")
     endif()
+    _fire2d_texture_compression_args(_compress "${FT_COMPRESSION}" "${FT_QUALITY}")
+    list(APPEND _extra ${_compress})
 
     add_custom_command(
         OUTPUT  "${_out}"
@@ -101,7 +138,7 @@ endfunction()
 
 function(fire2d_add_textures)
     set(_opts MIPMAPS SRGB PREMUL)
-    set(_one TARGET SOURCE_DIR OUTPUT_DIR EXCLUDE FILTER)
+    set(_one TARGET SOURCE_DIR OUTPUT_DIR EXCLUDE FILTER COMPRESSION QUALITY)
     set(_multi EXTENSIONS)
     cmake_parse_arguments(FT "${_opts}" "${_one}" "${_multi}" ${ARGN})
 
@@ -115,7 +152,7 @@ function(fire2d_add_textures)
     endif()
 
     if(NOT FT_EXTENSIONS)
-        set(FT_EXTENSIONS .png .jpg .jpeg .tga .bmp)
+        set(FT_EXTENSIONS .png .jpg .jpeg .tga .bmp .hdr)
     endif()
 
     if(NOT IS_ABSOLUTE "${FT_SOURCE_DIR}")
@@ -153,6 +190,8 @@ function(fire2d_add_textures)
     if(FT_PREMUL)
         list(APPEND _extra_args "--premul")
     endif()
+    _fire2d_texture_compression_args(_compress "${FT_COMPRESSION}" "${FT_QUALITY}")
+    list(APPEND _extra_args ${_compress})
 
     # Снимок уже-cook'нутых файлов для per-file dedup'а внутри loop.
     get_target_property(_registered ${FT_TARGET} FIRE2D_REGISTERED_ASSETS)

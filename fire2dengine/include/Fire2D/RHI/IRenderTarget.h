@@ -24,6 +24,12 @@ struct RenderTargetDesc {
     // для сэмпла в шейдере (Unity _CameraDepthTexture). Требует hasDepth.
     // Несовместимо с MSAA (sampleCount>1). Backend без поддержки -> depth RB.
     bool           depthAsTexture = false;
+    // depthCompare (с depthAsTexture): глубина сэмплится СО СРАВНЕНИЕМ - карта
+    // теней. В шейдере - SamplerComparisonState + SampleCmp(LevelZero): 1, если
+    // опорная глубина <= сохранённой (LessEqual), с билинейной фильтрацией
+    // результата (аппаратный PCF 2x2). GL - режим сравнения у текстуры
+    // (sampler2DShadow), D3D12 - сравнивающий сэмплер.
+    bool           depthCompare = false;
     // 1 = без MSAA (color → текстура напрямую).
     // 2/4/8 = MSAA renderbuffer; перед sampling требуется Resolve() через
     // BlitRenderTarget - color blittится в обычную texture.

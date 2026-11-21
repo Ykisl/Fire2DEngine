@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/PostProcess/CameraPostProcessing.h"
 #include "Fire2D/Graphics/PostProcess/PostEffect.h"
 #include "Fire2D/Graphics/PostProcess/MaterialEffect.h"
 #include "Fire2D/Graphics/RenderTexture.h"
@@ -10,6 +11,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace Fire2D::Graphics {
@@ -28,8 +30,16 @@ class PostBlitter;
 //                  копирует 1:1 без OETF. Это non-linear пайплайн (RGBA8 store
 //                  без линеаризации).
 struct PostProcessResult {
+    PostProcessResult() = default;
+    PostProcessResult(std::shared_ptr<Texture> tex, bool linear)
+        : texture(std::move(tex)), isLinear(linear) {}
+
     std::shared_ptr<Texture> texture;
     bool                     isLinear = false;
+    // Финальная обработка на выводе кадра (RenderPipeline ставит у экранной
+    // камеры при linear-пайплайне): настройки камеры + ореол BloomRenderer'а.
+    const CameraPostProcessing* grading = nullptr;
+    std::shared_ptr<Texture>    bloom;
 };
 
 // Упорядоченный, именованный стек post-process эффектов. Владеет двумя

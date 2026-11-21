@@ -27,7 +27,7 @@ using Math::Vec4;
 //       float4x4 u_View;
 //       float4x4 u_Projection;
 //       float3   u_CameraPos;   // мировая позиция камеры (Unity _WorldSpaceCameraPos)
-//       float    _engine_pad0;
+//       float    u_ReceiveShadows;   // per-draw: 1 - принимать тени, 0 - нет (Renderer.receiveShadows)
 //       float4   u_Time;        // (t/20, t, t*2, t*3)        Unity _Time
 //       float4   u_DeltaTime;   // (dt, 1/dt, smoothDt, 1/smoothDt)
 //       float4   u_Resolution;  // (w, h, 1/w, 1/h)
@@ -47,7 +47,7 @@ struct EngineConstantsLayout {
     Mat4 u_View               {};   // offset 64  (64 bytes)
     Mat4 u_Projection         {};   // offset 128 (64 bytes)
     Vec3  u_CameraPos         {};   // offset 192 (12 bytes) - мировая позиция камеры
-    float _engine_pad0        = 0;  // offset 204 (4 bytes)
+    float u_ReceiveShadows    = 1;  // offset 204 (4 bytes) - per-draw Renderer.receiveShadows
     Vec4 u_Time               {};   // offset 208 (16 bytes)
     Vec4 u_DeltaTime          {};   // offset 224 (16 bytes)
     Vec4 u_Resolution         {};   // offset 240 (16 bytes)

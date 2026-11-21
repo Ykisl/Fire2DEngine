@@ -383,6 +383,28 @@ void AudioEngine::OnData(float* output, uint32_t frames) {
         else                    ++it;
     }
     m_DspFrame.store(blockStart + frames, std::memory_order_release);
+
+    // Отвод для анализа (визуализаторы): итоговый микс в кольцо.
+    uint64_t w = m_OutputTapWrite.load(std::memory_order_relaxed);
+    for (uint32_t f = 0; f < frames; ++f, ++w) {
+        const std::size_t at = std::size_t(w % kOutputTapFrames) * 2;
+        m_OutputTap[at]     = output[f * 2];
+        m_OutputTap[at + 1] = output[f * 2 + 1];
+    }
+    m_OutputTapWrite.store(w, std::memory_order_release);
+}
+
+void AudioEngine::GetOutputData(std::span<float> samples, int channel) const {
+    const std::size_t n = std::min<std::size_t>(samples.size(), kOutputTapFrames);
+    const uint64_t written = m_OutputTapWrite.load(std::memory_order_acquire);
+    for (std::size_t i = 0; i < n; ++i) {
+        const uint64_t back = uint64_t(n - i);   // n-й с конца ... последний
+        if (back > written) { samples[i] = 0.0f; continue; }
+        const std::size_t at = std::size_t((written - back) % kOutputTapFrames) * 2;
+        const float l = m_OutputTap[at], r = m_OutputTap[at + 1];
+        samples[i] = channel == 0 ? l : channel == 1 ? r : 0.5f * (l + r);
+    }
+    for (std::size_t i = n; i < samples.size(); ++i) samples[i] = 0.0f;
 }
 
 // --- Глобальный доступ ------------------------------------------------------

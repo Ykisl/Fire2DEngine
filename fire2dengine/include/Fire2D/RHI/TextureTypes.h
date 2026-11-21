@@ -16,7 +16,23 @@ enum class PixelFormat : uint8_t {
     RGBA32F,  // 4-канальный full-float (данные, HDR)
     Depth24Stencil8, // sampleable depth(24)+stencil(8) текстура; сэмпл -> .r = depth [0,1]
                      // (Unity _CameraDepthTexture). COMPARE_MODE=NONE (не shadow).
+    // Блочное сжатие (блок 4x4 = 16 байт): данные заливаются как есть, строки
+    // блоков - в соглашении бэкенда (IsYFlipped: GL снизу вверх). Доступность -
+    // SupportsTextureFormat (D3D12 - всегда, GL - BPTC-расширение).
+    BC7,        // RGBA8 UNORM, данные linear
+    BC7_SRGB,   // RGBA8 UNORM, данные sRGB (GPU линеаризует на сэмпле)
+    BC6H,       // RGB half float без знака (HDR), альфа = 1
 };
+
+// Блочно сжатый формат (BC7 / BC6H): уровень - блоки 4x4 по 16 байт.
+inline bool IsBlockCompressed(PixelFormat f) {
+    return f == PixelFormat::BC7 || f == PixelFormat::BC7_SRGB || f == PixelFormat::BC6H;
+}
+
+// Байт на уровень width x height сжатого формата (блоки, края - целым блоком).
+inline uint32_t BlockCompressedBytes(uint32_t width, uint32_t height) {
+    return ((width + 3) / 4) * ((height + 3) / 4) * 16;
+}
 
 enum class TextureFilter : uint8_t {
     Nearest, // pixel-art

@@ -4,7 +4,9 @@
 #include "Fire2D/Math/Mat4.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 
+#include <memory>
 #include <span>
+#include <string_view>
 
 namespace Fire2D::Graphics {
 
@@ -77,6 +79,20 @@ FIRE2D_EXPORT float RenderAlpha();
 // их шейдеры на него не ссылаются, и значение всё равно identity между мешами.
 FIRE2D_EXPORT void              SetModelMatrix(const Math::Mat4& m);
 FIRE2D_EXPORT const Math::Mat4& ModelMatrix();
+
+// --- Per-draw приём теней (Unity Renderer.receiveShadows) ------------------
+// Default true. MeshRenderer / SkinnedMeshRenderer ставят своё значение перед
+// draw'ом и возвращают true после; движок пишет его в EngineConstants
+// (u_ReceiveShadows), GetLight шейдера даёт shadowAttenuation = 1 при false.
+FIRE2D_EXPORT void SetReceiveShadows(bool receive);
+FIRE2D_EXPORT bool ReceiveShadows();
+
+// --- Глобальные текстуры шейдеров (Unity Shader.SetGlobalTexture) ----------
+// Текстура по имени для ВСЕХ материалов: Material::ApplyPass привязывает её к
+// sampler'у шейдера с этим именем, если сам материал такую текстуру не задал.
+// nullptr - убрать. Движок держит так карту теней (_ShadowMap, см. Shadows.h).
+FIRE2D_EXPORT void SetGlobalTexture(std::string_view name, std::shared_ptr<Texture> tex);
+FIRE2D_EXPORT std::shared_ptr<Texture> GlobalTexture(std::string_view name);
 
 // --- GPU Instancing -------------------------------------------------------
 // Phase 2 (см. CLAUDE.md). Unity-parity static API.

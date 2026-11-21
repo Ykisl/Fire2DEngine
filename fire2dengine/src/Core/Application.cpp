@@ -2,12 +2,15 @@
 #include "Fire2D/Animation/TweenManager.h"
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Core/Log.h"
+#include "Fire2D/Core/ProfileScope.h"
 #include "Fire2D/Core/Time.h"
 #include "Fire2D/Graphics/BaseCamera.h"
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Material.h"
+#include "Fire2D/Graphics/ShadowMap.h"
+#include "Fire2D/Graphics/PostProcess/ColorGrading.h"
 #include "Fire2D/Graphics/Mesh.h"
 #include "Fire2D/Graphics/OccluderStencil.h"
 #include "Fire2D/Graphics/Primitives.h"
@@ -30,6 +33,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifdef __EMSCRIPTEN__
@@ -122,6 +126,20 @@ bool Application::InitInfrastructure() {
                     if (m_Device->IsFeatureSupported(RHI::DeviceFeature(f)))
                         features += std::string(features.empty() ? "" : ", ") + RHI::DeviceFeatureName(RHI::DeviceFeature(f));
                 FIRE2D_INFO("Render features: " + (features.empty() ? std::string("none") : features));
+                // Сжатые форматы текстур, которые GPU читает как есть (остальные -
+                // распаковка на CPU; запрос из игры - Graphics::GetTextureFormatSupport).
+                std::string blocks;
+                for (auto [fmt, name] : { std::pair{ RHI::PixelFormat::BC7, "BC7" }, std::pair{ RHI::PixelFormat::BC6H, "BC6H" } })
+                    if (m_Device->SupportsTextureFormat(fmt)) blocks += std::string(blocks.empty() ? "" : ", ") + name;
+                FIRE2D_INFO("Compressed textures: " + (blocks.empty() ? std::string("none (decoded on the CPU)") : blocks));
+                // Профиль кадра: FIRE2D_PROFILE=1 - отчёт каждые 120 кадров, =N - каждые N.
+                if (const char* prof = std::getenv("FIRE2D_PROFILE"); prof && *prof && *prof != '0') {
+                    auto& p = FrameProfiler::Instance();
+                    if (const int n = std::atoi(prof); n > 1) p.reportInterval = n;
+                    p.SetEnabled(true);
+                    FIRE2D_INFO("Frame profiler on (FIRE2D_PROFILE): report every " +
+                                std::to_string(p.reportInterval) + " frames");
+                }
                 break;
             }
             m_Device.reset();
@@ -229,6 +247,11 @@ Application::~Application() {
     // последний grab-RT (anchored через AsTexture) удалялся бы из GL на
     // static-teardown без живого контекста (UB на строгих драйверах).
     Graphics::SetSceneColorTexture(nullptr);
+    // Карта теней (атлас + пустая) - тоже до device.
+    m_ShadowPass.Invalidate();
+    m_Bloom.Invalidate();
+    m_LensFlare.Invalidate();
+    Graphics::ResetShadowMaps();
     Graphics::SetCurrentDevice(nullptr);
     if (m_Device) m_Device->Shutdown();
 
@@ -537,6 +560,8 @@ void Application::Frame() {
         accumDt = maxDt;
     }
     m_FixedAccum += accumDt;
+    {
+    FIRE2D_PROFILE_CPU_SCOPE("Update");
     while (m_FixedAccum >= fixedStep) {
         m_Scene->FixedUpdate(fixedStep);
         m_FixedAccum -= fixedStep;
@@ -551,6 +576,7 @@ void Application::Frame() {
 
     // Переменный шаг - вызывает OnUpdate у объектов один раз.
     m_Scene->Update(dt);
+    }
 
     RenderOnly();
 
@@ -590,14 +616,23 @@ void Application::RenderOnly() {
     ctx.postFxMask     = &m_PostFxMask;
     ctx.sceneColorGrab = &m_SceneColorGrab;
     ctx.depthGrab      = &m_DepthGrab;
+    ctx.shadowPass     = &m_ShadowPass;
+    ctx.bloom          = &m_Bloom;
+    ctx.lensFlare      = &m_LensFlare;
     ctx.host           = this;
-    m_Pipeline.Render(ctx);
-
-    // Кадр показывает окно (GL: glfwSwapBuffers) или само устройство (swapchain D3D12).
-    if (m_Device->OwnsSwapchain())
-        m_Device->Present(m_Window->GetVsyncMode() == VsyncMode::Hardware);
-    else
-        m_Window->SwapBuffers();
+    {
+        FIRE2D_PROFILE_SCOPE("Render");
+        m_Pipeline.Render(ctx);
+    }
+    {
+        // Кадр показывает окно (GL: glfwSwapBuffers) или само устройство (swapchain D3D12).
+        FIRE2D_PROFILE_CPU_SCOPE("Present (CPU, incl. vsync wait)");
+        if (m_Device->OwnsSwapchain())
+            m_Device->Present(m_Window->GetVsyncMode() == VsyncMode::Hardware);
+        else
+            m_Window->SwapBuffers();
+    }
+    FrameProfiler::Instance().EndFrame(m_Device.get());
     m_Rendering = false;
 }
 
@@ -710,6 +745,10 @@ void Application::PresentFrame(const Graphics::PostProcessResult& result) {
                   std::max(1.0f, (float)m_PresentViewport.height / th) };
     }
     m_PresentMat->SetVec4("_SharpTexel", sharp);
+    // Финальная обработка HDR-кадра камеры (экспозиция, bloom, цвет, тонмаппер)
+    // - только для линейного кадра; иначе проход остаётся копией.
+    Graphics::ApplyFinalGrading(*m_PresentMat, result.isLinear ? result.grading : nullptr,
+                                result.isLinear ? result.bloom : nullptr);
     m_PresentMesh->Draw();
     if (m_RenderResolution.IsFixed())
         m_Device->SetViewport({ 0, 0, (int32_t)winW, (int32_t)winH });

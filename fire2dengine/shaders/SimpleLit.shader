@@ -12,6 +12,8 @@
 //              albedo, _Metallic) - metallic/smoothness как у Unity Standard,
 //              _Specular 0.5 = F0 4% (конвенция Blender)
 //   + _EmissionColor
+// Тени - shadowAttenuation источника (карта теней направленного света,
+// Render::ShadowPass); отбрасывает такой материал - встроенный ShadowCaster.
 // ALPHA_TEST - отбрасывание по alpha < _Cutoff (листва, решётки).
 // Render state - opaque (ZTest LEqual, ZWrite On, Cull Back).
 
@@ -86,8 +88,9 @@ shader "SimpleLit" {
                     float3 spec    = float3(0.0, 0.0, 0.0);
                     int count = GetLightCount();
                     for (int li = 0; li < count; ++li) {
+                        if (!LightInRange(li, i.positionWS)) continue;   // вне range / конуса - мимо
                         Light l = GetLight(li, i.positionWS);
-                        float3 radiance = l.color * l.distanceAttenuation;
+                        float3 radiance = l.color * l.distanceAttenuation * l.shadowAttenuation;
                         diffuse += LightingLambert(radiance, l.direction, n);
                         spec    += LightingSpecular(radiance, l.direction, n, v, f0, _Smoothness);
                     }

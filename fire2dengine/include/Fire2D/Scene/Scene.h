@@ -15,6 +15,7 @@
 #include "Fire2D/Scene/RenderSettings.h"
 #include "Fire2D/Scene/RenderStats.h"
 #include "Fire2D/Scene/RendererManager.h"
+#include "Fire2D/Scene/ShadowFrameData.h"
 
 #include <functional>
 #include <memory>
@@ -27,7 +28,7 @@ namespace Fire2D {
 
 class Application; // forward declaration
 class SDFTextBatch;
-namespace Render { class RenderPipeline; } // ставит m_OnAfterOpaque (friend)
+namespace Render { class RenderPipeline; class ShadowPass; } // ставят m_OnAfterOpaque / m_ShadowFrame (friend)
 
 // Scene - полиморфная сущность. Наследуйся и переопредели OnLoad() чтобы
 // наполнить сцену объектами. Application владеет активной сценой и сменяет её
@@ -162,6 +163,7 @@ public:
 private:
     friend class Application;
     friend class Render::RenderPipeline;   // ставит m_OnAfterOpaque (grab-callback)
+    friend class Render::ShadowPass;       // ставит m_ShadowFrame (тени кадра)
 
     void FlushPending();
     void PurgeDestroyed();
@@ -198,6 +200,9 @@ private:
     // нужен scene-color grab И сцена идёт через RT); Scene::Render зовёт его на
     // границе opaque->transparent. Scene не знает про RT/Graphics-внутренности.
     std::function<void()> m_OnAfterOpaque;
+
+    // Тени кадра (Render::ShadowPass, до камер) -> LightConstants в Render().
+    ShadowFrameData m_ShadowFrame;
 };
 
 } // namespace Fire2D

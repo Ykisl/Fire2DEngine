@@ -58,6 +58,7 @@ function(fire2d_apply_render_backends target)
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12DeviceCopy.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12DeviceDraw.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12DeviceRayTracing.cpp
+            ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12DeviceTimers.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12DeviceResources.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12Formats.cpp
             ${FIRE2D_ENGINE_SOURCE_DIR}/src/RHI/D3D12/D3D12GpuDescriptorRing.cpp

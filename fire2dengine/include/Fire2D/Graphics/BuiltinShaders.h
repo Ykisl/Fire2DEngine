@@ -73,5 +73,19 @@ FIRE2D_EXPORT std::shared_ptr<Shader> Refraction();
 // _EmissionColor, _Cutoff.
 FIRE2D_EXPORT std::shared_ptr<Shader> SimpleLit();
 
+// Отбрасыватель тени (Render::ShadowPass): VertexLit-меш в карту теней,
+// ALPHA_TEST - вырез по _MainTex/_Tint/_Cutoff. twoSided - без отсечения
+// граней (материалы с cull Off, ShadowCastingMode::TwoSided).
+FIRE2D_EXPORT std::shared_ptr<Shader> ShadowCaster(bool twoSided);
+
+// Bloom (Graphics::BloomRenderer): keyword'ы BLOOM_PREFILTER / BLOOM_UPSAMPLE.
+FIRE2D_EXPORT std::shared_ptr<Shader> Bloom();
+
+// Объёмный туман (Graphics::VolumetricFog): марш лучей / FOG_COMPOSITE - сборка.
+FIRE2D_EXPORT std::shared_ptr<Shader> VolumetricFog();
+
+// Элемент блика в объективе (Graphics::LensFlareRenderer).
+FIRE2D_EXPORT std::shared_ptr<Shader> LensFlare();
+
 } // namespace BuiltinShaders
 } // namespace Fire2D::Graphics

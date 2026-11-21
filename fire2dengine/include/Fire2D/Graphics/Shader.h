@@ -77,6 +77,12 @@ public:
     // Число pass'ов в активном SubShader'е. Для single-pass = 1.
     uint32_t PassCount() const { return (uint32_t)m_PassPipelines.size(); }
 
+    // Отсечение граней pass'а (`cull` в .shader). Off - двусторонний материал:
+    // его тень встроенный отбрасыватель рисует тоже обеими сторонами.
+    RHI::CullMode PassCullMode(uint32_t passIdx) const {
+        return passIdx < m_PassCull.size() ? m_PassCull[passIdx] : RHI::CullMode::Back;
+    }
+
     // Возвращает bit position keyword'а в keywordMask (1 << index).
     // 0, если keyword не объявлен в .shader - Enable/Disable на таком имени
     // не делают ничего (можно безопасно вызывать).
@@ -136,8 +142,9 @@ private:
     // значения и какой текстурный slot использовать.
     uint32_t                            m_MaterialUboSize = 0;
     std::vector<Shading::UboField>      m_MaterialFields;
-    std::vector<Shading::SamplerBinding> m_Samplers;
+    std::vector<Shading::SamplerBinding> m_Samplers;    // объединение по всем pass'ам
     std::vector<Shading::ShaderProperty> m_Properties;
+    std::vector<RHI::CullMode>           m_PassCull;
     int                                 m_RenderQueue = 2000;  // из Queue-тега; дефолт Geometry
 };
 

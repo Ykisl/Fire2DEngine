@@ -199,7 +199,7 @@ public:
     // Cache-install: положить уже-готовый shared_ptr в кэш под ключом
     // (обходя disk read и decode). Используется AsyncManifestLoader'ом -
     // worker thread читает bytes + decode'ит → main thread upload через
-    // CreateFromDecoded → install в кэш. Дальше Assets::LoadX по тому же
+    // Texture::Create → install в кэш. Дальше Assets::LoadX по тому же
     // ключу возвращает из кэша мгновенно.
     void CacheTexture    (const std::string& key, std::shared_ptr<Graphics::Texture>);
     void CacheFont       (const std::string& key, std::shared_ptr<Graphics::Font>);

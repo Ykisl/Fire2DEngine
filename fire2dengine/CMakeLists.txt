@@ -30,10 +30,22 @@ set(FIRE2D_SOURCES
     src/Graphics/SpriteCorners.cpp
     src/Graphics/LineBatch.cpp
     src/Graphics/Texture.cpp
+    src/Graphics/TextureDecode.cpp
+    src/Graphics/TextureFormatSupport.cpp
     src/Graphics/RenderTexture.cpp
     src/Graphics/ReadbackResult.cpp
     src/Graphics/SceneColorGrab.cpp
     src/Graphics/DepthGrab.cpp
+    src/Graphics/ShadowCascades.cpp
+    src/Graphics/ShadowMap.cpp
+    src/Graphics/HDRColor.cpp
+    src/Graphics/PostProcess/BloomRenderer.cpp
+    src/Graphics/PostProcess/VolumetricFog.cpp
+    src/Core/FrameProfiler.cpp
+    src/Graphics/LensFlareData.cpp
+    src/Graphics/LensFlareRenderer.cpp
+    src/Scene/LensFlare.cpp
+    src/Graphics/PostProcess/ColorGrading.cpp
     src/Graphics/RenderLayerMask.cpp
     src/Graphics/PostProcess/PostBlitter.cpp
     src/Graphics/PostProcess/PostFxMask.cpp
@@ -41,6 +53,7 @@ set(FIRE2D_SOURCES
     src/Graphics/PostProcess/PostProcessStack.cpp
     src/Debug/Debug.cpp
     src/Render/RenderPipeline.cpp
+    src/Render/ShadowPass.cpp
     src/Render/RenderResolution.cpp
     src/Input/Input.cpp
     src/Input/Gamepad.cpp
@@ -68,6 +81,7 @@ set(FIRE2D_SOURCES
     src/ThirdParty/miniaudio_impl.cpp
     src/ThirdParty/tsf_impl.cpp
     src/Audio/AudioEngine.cpp
+    src/Audio/AudioAnalysis.cpp
     src/Audio/AudioClip.cpp
     src/Audio/SoundDecoder.cpp
     src/Audio/OneShotVoice.cpp
@@ -97,6 +111,9 @@ set(FIRE2D_SOURCES
     src/Scene/LineRenderer.cpp
     src/Scene/MeshRenderer.cpp
     src/Scene/SkinnedMeshRenderer.cpp
+    src/Scene/ShadowCasterDraw.cpp
+    src/Scene/ShadowCasterDraw.h
+    src/Scene/PlanarReflection.cpp
     src/Scene/SpringBone.cpp
     src/Scene/SpringBoneCollider.cpp
     src/Scene/RayTracingInstances.cpp
@@ -160,6 +177,7 @@ set(FIRE2D_SOURCES
     src/Particles/ParticleGradient.cpp
     src/Particles/ParticleSystem.cpp
     src/RHI/OpenGL/GLES3Device.cpp
+    src/RHI/OpenGL/GLES3DeviceTimers.cpp
     src/RHI/CreateDevice.cpp
     src/RHI/DeviceFeature.cpp
     src/RHI/OpenGL/GLES3Shader.cpp
@@ -195,9 +213,14 @@ set(FIRE2D_HEADERS
     include/Fire2D/Graphics/Stroke.h
     include/Fire2D/Graphics/Shape.h
     include/Fire2D/Graphics/Texture.h
+    include/Fire2D/Graphics/TextureFormatSupport.h
     include/Fire2D/Graphics/RenderTexture.h
     include/Fire2D/Graphics/SceneColorGrab.h
     include/Fire2D/Graphics/DepthGrab.h
+    include/Fire2D/Graphics/ShadowCascades.h
+    include/Fire2D/Graphics/ShadowMap.h
+    include/Fire2D/Graphics/HDRColor.h
+    include/Fire2D/Graphics/TonemappingMode.h
     include/Fire2D/Graphics/PostProcess/PostEffect.h
     include/Fire2D/Graphics/RayTracing/RayTracingAccelerationStructure.h
     include/Fire2D/Graphics/RayTracing/RayTracingInstanceSettings.h
@@ -344,10 +367,16 @@ set(FIRE2D_HEADERS
     include/Fire2D/IO/Fres/FresFpckEntry.h
     include/Fire2D/IO/Fres/FresFpckFlags.h
     include/Fire2D/IO/Fres/FresHeader.h
-    include/Fire2D/IO/Texture/Texture.h
-    include/Fire2D/IO/Texture/TextureFlags.h
+    include/Fire2D/IO/Texture/TextureData.h
+    include/Fire2D/IO/Texture/TextureFilterChoice.h
     include/Fire2D/IO/Texture/TextureFormat.h
-    include/Fire2D/IO/Texture/TextureHeader.h
+    include/Fire2D/IO/Texture/TextureSerialization.h
+    include/Fire2D/IO/Texture/ImageConversion.h
+    include/Fire2D/IO/Texture/Layout/TextureFlags.h
+    include/Fire2D/IO/Texture/Layout/TextureHeader.h
+    include/Fire2D/IO/Texture/Codec/BlockCompression.h
+    include/Fire2D/IO/Texture/Codec/Bc7.h
+    include/Fire2D/IO/Texture/Codec/Bc6h.h
     include/Fire2D/IO/Manifest/Manifest.h
     include/Fire2D/IO/Manifest/ManifestAssetType.h
     include/Fire2D/IO/Manifest/ManifestEntry.h
@@ -510,6 +539,9 @@ endif()
 # PUBLIC: игры зовут IO::Compression::Lz4 напрямую. Та же библиотека - у Fire2DPackc.
 target_link_libraries(Fire2DEngine PUBLIC Fire2DCompression)
 
+# Блочное сжатие текстур (BC7 / BC6H, см. cmake/Fire2DTextureCodec.cmake): распаковка на CPU.
+target_link_libraries(Fire2DEngine PUBLIC Fire2DTextureCodec)
+
 # Сериализация (IO::Serialization::Json, см. cmake/Fire2DSerialization.cmake). PUBLIC - для игр.
 target_link_libraries(Fire2DEngine PUBLIC Fire2DSerialization)
 
@@ -591,6 +623,11 @@ if(TARGET Fire2DShaderc)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Mesh.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Refraction.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/SimpleLit.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/ShadowCaster.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/ShadowCasterTwoSided.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Bloom.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/VolumetricFog.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/LensFlare.shader)
 endif()
 
 # -----------------------------------------------------------------------------

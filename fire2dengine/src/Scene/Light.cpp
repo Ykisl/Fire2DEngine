@@ -89,7 +89,8 @@ Math::Vec4 RenderColor(Color c, float scale) {
 
 Graphics::LightConstantsLayout BuildLightConstants(std::span<Light* const> lights,
                                                    const RenderSettings& settings,
-                                                   Math::Vec3 cameraPos, float renderAlpha) {
+                                                   Math::Vec3 cameraPos, float renderAlpha,
+                                                   const ShadowFrameData* shadows) {
     Graphics::LightConstantsLayout out{};
 
     const float amb = std::max(settings.ambientIntensity, 0.0f);
@@ -130,7 +131,8 @@ Graphics::LightConstantsLayout BuildLightConstants(std::span<Light* const> light
     int n = 0;
     for (const Item& it : items) {
         const Light& l = *it.light;
-        out.u_LightColor[n] = RenderColor(l.color, l.intensity);
+        out.u_LightColor[n]   = RenderColor(l.color, l.intensity);
+        out.u_LightColor[n].w = std::max(l.volumetricIntensity, 0.0f);   // множитель в тумане
         if (l.type == LightType::Directional) {
             out.u_LightPosition[n]    = ToVec4(-it.fwd, 0.0f);   // направление НА свет
             out.u_LightAttenuation[n] = { 0.0f, 0.0f, 1.0f, 0.0f };
@@ -148,6 +150,16 @@ Graphics::LightConstantsLayout BuildLightConstants(std::span<Light* const> light
                 out.u_LightSpotDir[n] = ToVec4(-it.fwd, 0.0f);
             }
             out.u_LightAttenuation[n] = { 1.0f / (range * range), spotScale, spotOffset, 0.0f };
+        }
+        if (shadows && shadows->light == it.light && shadows->cascadeCount > 0) {
+            out.u_ShadowParams = { float(n + 1), std::clamp(shadows->strength, 0.0f, 1.0f),
+                                   float(shadows->cascadeCount), shadows->soft ? 1.0f : 0.0f };
+            out.u_ShadowAtlasTexel = shadows->atlasTexel;
+            out.u_ShadowFade       = shadows->fade;
+            for (int c = 0; c < Graphics::kMaxShadowCascades; ++c) {
+                out.u_CascadeSpheres[c] = shadows->spheres[size_t(c)];
+                out.u_ShadowMatrix[c]   = shadows->matrices[size_t(c)];
+            }
         }
         ++n;
     }

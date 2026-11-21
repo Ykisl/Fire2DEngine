@@ -4,10 +4,7 @@
 #include "Fire2D/IO/SpriteAtlas/Fsa.h"
 #include "Fire2D/IO/SpriteAtlas/FsaHeader.h"
 #include "Fire2D/IO/SpriteAtlas/FsaSpriteEntry.h"
-#include "Fire2D/IO/Texture/Texture.h"
-#include "Fire2D/IO/Texture/TextureFlags.h"
-#include "Fire2D/IO/Texture/TextureFormat.h"
-#include "Fire2D/IO/Texture/TextureHeader.h"
+#include "Fire2D/IO/Texture/TextureSerialization.h"
 
 #include "stb_rect_pack.h"
 
@@ -588,26 +585,17 @@ bool BuildAtlas(const fs::path& declPath, AtlasResult& atlas, std::string& err) 
     return true;
 }
 
-// --- Сериализация .ftex (F2DT) - minimal Raw RGBA8 без mipchain ----------
+// --- Текстура атласа: RGBA8, один уровень, запечённый фильтр --------------
 
 std::vector<uint8_t> SerializeTextureBlob(const AtlasResult& atlas) {
-    TextureHeader header{};
-    std::memcpy(header.magic, kTextureBinaryMagic, 4);
-    header.version  = kTextureBinaryVersion;
-    const TextureFilterChoice filter =
-        atlas.filter == AtlasFilter::Nearest ? TextureFilterChoice::Nearest :
-        atlas.filter == AtlasFilter::Linear  ? TextureFilterChoice::Linear  : TextureFilterChoice::Default;
-    header.flags    = EncodeFilter(filter);
-    header.width    = (uint32_t)atlas.width;
-    header.height   = (uint32_t)atlas.height;
-    header.format   = TextureFormat::RGBA8;
-    header.mipCount = 1;
-    header.dataSize = (uint32_t)atlas.pixels.size();
-
-    std::vector<uint8_t> blob(sizeof(header) + atlas.pixels.size());
-    std::memcpy(blob.data(), &header, sizeof(header));
-    std::memcpy(blob.data() + sizeof(header), atlas.pixels.data(), atlas.pixels.size());
-    return blob;
+    TextureData data;
+    data.width  = uint32_t(atlas.width);
+    data.height = uint32_t(atlas.height);
+    data.format = TextureFormat::RGBA8;
+    data.filter = atlas.filter == AtlasFilter::Nearest ? TextureFilterChoice::Nearest :
+                  atlas.filter == AtlasFilter::Linear  ? TextureFilterChoice::Linear  : TextureFilterChoice::Default;
+    data.AddLevel(atlas.pixels);
+    return WriteTextureData(data);
 }
 
 // --- Сериализация .fsa (F2DA) -----------------------------------------------

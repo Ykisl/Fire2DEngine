@@ -3,6 +3,7 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/ColorPipeline.h"
+#include "Fire2D/Graphics/HDRColor.h"
 #include "Fire2D/Graphics/Shader.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Math.h"
@@ -47,6 +48,8 @@ public:
     // linear-пайплайне (uniform tint - операнд multiply с linear-текстурой).
     // SetVec4 (raw) НЕ конвертит - иначе double-convert. Toggle OFF → no-op.
     void SetColor (std::string name, Fire2D::Color c) { SetVec4(std::move(name), ColorPipeline::ToRender(c)); }
+    // HDR-цвет (эмиссия ярче 1): ToRender(color) * 2^intensity.
+    void SetColor (std::string name, const Fire2D::HDRColor& c) { SetVec4(std::move(name), c.ToRender()); }
     void SetMatrix(std::string name, const Mat4& m)   { SetMat4(std::move(name), m); }
 
     // Чтение значений (Unity Material.GetFloat / GetColor / GetTexture): то, что
@@ -140,6 +143,10 @@ private:
         std::string              uniformName;
         std::shared_ptr<Texture> texture;
         int                      unit;   // вестигиальный: slot ресолвится из Shader::Samplers (reflection)
+        // Значение по умолчанию из properties (не задано SetTexture): глобальная
+        // текстура с тем же именем (SetGlobalTexture; движок ведёт _CameraDepthTexture,
+        // _SceneColor) его перекрывает.
+        bool                     isDefault = false;
     };
     std::vector<TextureBinding> m_Textures;
 

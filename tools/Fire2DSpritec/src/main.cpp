@@ -37,10 +37,7 @@
 
 #include "Fire2D/IO/Sprite/Fspr.h"
 #include "Fire2D/IO/Sprite/FsprHeader.h"
-#include "Fire2D/IO/Texture/Texture.h"
-#include "Fire2D/IO/Texture/TextureFlags.h"
-#include "Fire2D/IO/Texture/TextureFormat.h"
-#include "Fire2D/IO/Texture/TextureHeader.h"
+#include "Fire2D/IO/Texture/TextureSerialization.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_FAILURE_USERMSG
@@ -249,30 +246,14 @@ std::vector<uint8_t> SerializeTextureBlob(uint32_t w, uint32_t h,
                                             const std::vector<std::vector<uint8_t>>& mips,
                                             const Decl& d)
 {
-    std::size_t dataSize = 0;
-    for (const auto& m : mips) dataSize += m.size();
-
-    TextureHeader header{};
-    std::memcpy(header.magic, kTextureBinaryMagic, 4);
-    header.version  = kTextureBinaryVersion;
-    header.flags    = 0;
-    if (d.srgb)   header.flags |= static_cast<uint16_t>(TextureFlags::SRgb);
-    if (d.premul) header.flags |= static_cast<uint16_t>(TextureFlags::PremulAlpha);
-    // FlipYBaked НЕ устанавливаем - pixel data в engine convention top-down.
-    header.width    = w;
-    header.height   = h;
-    header.format   = TextureFormat::RGBA8;
-    header.mipCount = static_cast<uint16_t>(mips.size());
-    header.dataSize = static_cast<uint32_t>(dataSize);
-
-    std::vector<uint8_t> blob(sizeof(header) + dataSize);
-    std::memcpy(blob.data(), &header, sizeof(header));
-    std::size_t cursor = sizeof(header);
-    for (const auto& m : mips) {
-        std::memcpy(blob.data() + cursor, m.data(), m.size());
-        cursor += m.size();
-    }
-    return blob;
+    TextureData data;
+    data.width         = w;
+    data.height        = h;
+    data.format        = TextureFormat::RGBA8;
+    data.srgb          = d.srgb;
+    data.premultiplied = d.premul;
+    for (const auto& m : mips) data.AddLevel(m);
+    return WriteTextureData(data);
 }
 
 // --- .fspr serialization ---

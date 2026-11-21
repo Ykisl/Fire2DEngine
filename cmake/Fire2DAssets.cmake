@@ -21,7 +21,7 @@
 #             .manifest      → fire2d_add_manifest
 #             .spriteatlas   → fire2d_add_spriteatlas (single-file vis dispatch)
 #             .sprite        → fire2d_add_sprite
-#             .png/.jpg/.jpeg/.tga/.bmp → fire2d_add_texture (per-file, с meta options)
+#             .png/.jpg/.jpeg/.tga/.bmp/.hdr → fire2d_add_texture (per-file, с meta options)
 #             .wav/.ogg/.flac/.mp3      → fire2d_add_sound (per-file, с meta options)
 #             .gltf/.glb/.fbx/.obj      → fire2d_add_mesh (per-file, с meta options);
 #                                         .mtl и .bin рядом с .gltf - сайдкары, не пакуются
@@ -47,6 +47,11 @@
 #                         # форсит этот фильтр независимо от TextureOptions caller'а
 #                         # (pixel-art: filter nearest; default - sentinel "Default" -
 #                         # уважает opts.minFilter/magFilter, обратная совместимость)
+#   compression auto      # auto (default) | none | bc7 | bc6h - блочное сжатие GPU;
+#                         # auto - по платформе (см. Fire2DTextures.cmake)
+#   compression.web none  # то же для одной платформы (windows | linux | web | android),
+#                         # перекрывает compression
+#   quality  normal       # fast | normal | slow - перебор кодировщика BC7
 #
 #   Аудио (wav/ogg/flac/mp3 → .fsnd, см. Fire2DSounds.cmake):
 #   codec       qoa       # pcm16 | qoa | vorbis (default: vorbis для .ogg, иначе qoa)
@@ -341,13 +346,27 @@ function(fire2d_add_assets)
             # fire2d_add_spriteatlases на этот же файл, IN_LIST guard skip'нет.
             set_property(TARGET ${FAA_TARGET} APPEND
                          PROPERTY FIRE2D_REGISTERED_ASSETS "${_file}")
-        elseif(_ext MATCHES "^\\.(png|jpg|jpeg|tga|bmp)$")
+        elseif(_ext MATCHES "^\\.(png|jpg|jpeg|tga|bmp|hdr)$")
             # Read per-file image options из meta.
             _fire2d_read_meta(_srgb    "${_meta_path}" "srgb")
             _fire2d_read_meta(_premul  "${_meta_path}" "premul")
             _fire2d_read_meta(_mipmaps "${_meta_path}" "mipmaps")
             _fire2d_read_meta(_filter  "${_meta_path}" "filter")
+            _fire2d_read_meta(_quality "${_meta_path}" "quality")
+            # Сжатие: ключ платформы перекрывает общий.
+            fire2d_target_platform(_plat)
+            _fire2d_read_meta(_compression "${_meta_path}" "compression")
+            _fire2d_read_meta(_compressionPlat "${_meta_path}" "compression[.]${_plat}")
+            if(NOT "${_compressionPlat}" STREQUAL "")
+                set(_compression "${_compressionPlat}")
+            endif()
             set(_opts)
+            if(NOT "${_compression}" STREQUAL "")
+                list(APPEND _opts COMPRESSION "${_compression}")
+            endif()
+            if(NOT "${_quality}" STREQUAL "")
+                list(APPEND _opts QUALITY "${_quality}")
+            endif()
             if(_srgb STREQUAL "true")
                 list(APPEND _opts SRGB)
             endif()

@@ -155,6 +155,10 @@ static GLTextureFormat ToGLTextureFormat(PixelFormat f) {
         case PixelFormat::RGBA32F: return { GL_RGBA32F,  GL_RGBA, GL_FLOAT };
         case PixelFormat::Depth24Stencil8:
             return { GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8 };
+        // BPTC (EXT/ARB_texture_compression_bptc): format/type не используются.
+        case PixelFormat::BC7:      return { 0x8E8C, GL_RGBA, GL_UNSIGNED_BYTE };   // COMPRESSED_RGBA_BPTC_UNORM
+        case PixelFormat::BC7_SRGB: return { 0x8E8D, GL_RGBA, GL_UNSIGNED_BYTE };   // COMPRESSED_SRGB_ALPHA_BPTC_UNORM
+        case PixelFormat::BC6H:     return { 0x8E8F, GL_RGB,  GL_UNSIGNED_BYTE };   // COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT
         default:                   return { GL_RGBA8,    GL_RGBA, GL_UNSIGNED_BYTE };
     }
 }
@@ -217,10 +221,10 @@ bool GLES3Device::Initialize(const DeviceInitInfo& info) {
         for (GLint i = 0; i < numExt; ++i) {
             const char* ext = reinterpret_cast<const char*>(
                 glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(i)));
-            if (ext && std::strcmp(ext, "GL_EXT_texture_filter_anisotropic") == 0) {
-                m_HasAnisotropy = true;
-                break;
-            }
+            if (!ext) continue;
+            if (std::strcmp(ext, "GL_EXT_texture_filter_anisotropic") == 0) m_HasAnisotropy = true;
+            if (std::strcmp(ext, "GL_EXT_texture_compression_bptc") == 0 ||
+                std::strcmp(ext, "GL_ARB_texture_compression_bptc") == 0) m_HasBptc = true;
         }
         if (m_HasAnisotropy) {
             GLfloat maxAniso = 1.0f;
@@ -250,6 +254,7 @@ bool GLES3Device::Initialize(const DeviceInitInfo& info) {
         }
     }
 
+    InitTimers();
     m_Initialized = true;
     // Диагностика «чьим драйвером рисуем»: с ANGLE-фоллбэком vendor/renderer
     // отличаются от родного драйвера, и это первое, что нужно в багрепорте.
@@ -265,7 +270,8 @@ bool GLES3Device::Initialize(const DeviceInitInfo& info) {
     FIRE2D_INFO(std::string("GLES3Device initialized (maxTexture=")
                 + std::to_string(m_MaxTextureSize)
                 + ", maxAnisotropy=" + std::to_string(m_MaxAnisotropy)
-                + ", floatRT=" + (m_FloatColorRenderable ? "yes" : "no") + ")");
+                + ", floatRT=" + (m_FloatColorRenderable ? "yes" : "no")
+                + ", bptc=" + (m_HasBptc ? "yes" : "no") + ")");
     return true;
 }
 
@@ -279,6 +285,10 @@ bool GLES3Device::SupportsTextureFormat(PixelFormat fmt) const {
         case PixelFormat::RGBA16F:   // sampleable в GLES3 core
         case PixelFormat::RGBA32F:   // linear-filter требует OES_texture_float_linear
             return true;
+        case PixelFormat::BC7:
+        case PixelFormat::BC7_SRGB:
+        case PixelFormat::BC6H:
+            return m_HasBptc;
         case PixelFormat::Unknown:
         default:
             return false;            // задел: compressed форматы - рантайм-проверка
@@ -286,6 +296,7 @@ bool GLES3Device::SupportsTextureFormat(PixelFormat fmt) const {
 }
 
 void GLES3Device::Shutdown() {
+    if (m_Initialized) ShutdownTimers();
     m_Initialized = false;
     // Сбросить state cache: pipelines, которые могли быть переживут shutdown
     // (статические кэши и т.п.), при разрушении попытаются вызвать
@@ -426,6 +437,8 @@ bool GLES3Device::IsFeatureSupported(DeviceFeature feature) const {
             return m_FloatColorRenderable;
         case DeviceFeature::AnisotropicFiltering:
             return m_MaxAnisotropy > 1.0f;
+        case DeviceFeature::GpuTimestamps:            // EXT_disjoint_timer_query
+            return m_HasTimers;
         case DeviceFeature::AccuratePresentTime:
 #ifdef _WIN32
             if (!m_DwmProbed) (void)GetTime();   // probe ленивый - в GetTime
@@ -550,7 +563,20 @@ std::unique_ptr<ITexture> GLES3Device::CreateTexture(const TextureDesc& desc) {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 
     bool hasMipChain = false;
-    if (desc.mipDataCount > 1 && desc.mipData) {
+    if (IsBlockCompressed(desc.format)) {
+        // Блоки - как есть (переворот строк невозможен без перекодирования):
+        // загрузчик подаёт их уже снизу вверх (FlipYBaked) или распаковывает сам.
+        const uint32_t levels = desc.mipDataCount > 1 && desc.mipData ? desc.mipDataCount : 1;
+        uint32_t w = desc.width, h = desc.height;
+        for (uint32_t i = 0; i < levels; ++i) {
+            const void* src = levels > 1 ? desc.mipData[i] : desc.initialData;
+            glCompressedTexImage2D(GL_TEXTURE_2D, (GLint)i, fmt.internalFormat, (GLsizei)w, (GLsizei)h, 0,
+                                   (GLsizei)BlockCompressedBytes(w, h), src);
+            w = w > 1 ? w / 2 : 1;
+            h = h > 1 ? h / 2 : 1;
+        }
+        hasMipChain = levels > 1;
+    } else if (desc.mipDataCount > 1 && desc.mipData) {
         // Pre-baked mipchain - flip каждого уровня before upload.
         uint32_t w = desc.width;
         uint32_t h = desc.height;
@@ -770,6 +796,17 @@ std::unique_ptr<IRenderTarget> GLES3Device::CreateRenderTarget(const RenderTarge
             return nullptr;
         }
         const GLuint dh = static_cast<GLES3Texture*>(depthTex.get())->Handle();
+        if (desc.depthCompare) {
+            // Карта теней: sampler2DShadow сравнивает опорную глубину с texel'ом
+            // (LEQUAL - 1 = освещено) и фильтрует результат билинейно - это
+            // core GLES 3.0 / WebGL2 (LINEAR для сравнения разрешён всегда).
+            glBindTexture(GL_TEXTURE_2D, dh);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glBindTexture(GL_TEXTURE_2D, 0);
+        }
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
                                 GL_TEXTURE_2D, dh, 0);
     } else if (desc.hasDepth || desc.hasStencil) {
@@ -1019,7 +1056,14 @@ void GLES3Device::ApplyCullState(const CullState& cs) {
     }
     glEnable(GL_CULL_FACE);
     glCullFace(cs.mode == CullMode::Front ? GL_FRONT : GL_BACK);
-    glFrontFace(cs.frontFace == FrontFace::CCW ? GL_CCW : GL_CW);
+    const bool ccw = (cs.frontFace == FrontFace::CCW) != m_InvertCulling;
+    glFrontFace(ccw ? GL_CCW : GL_CW);
+}
+
+void GLES3Device::SetInvertCulling(bool invert) {
+    if (m_InvertCulling == invert) return;
+    m_InvertCulling = invert;
+    if (m_CurPipeline) ApplyCullState(m_CurPipeline->State().cull);
 }
 
 void GLES3Device::ApplyDepthState(const DepthState& ds) {

@@ -16,6 +16,7 @@ const char* DeviceFeatureName(DeviceFeature feature) {
         case DeviceFeature::RayTracing:               return "RayTracing";
         case DeviceFeature::RayQuery:                 return "RayQuery";
         case DeviceFeature::AccuratePresentTime:      return "AccuratePresentTime";
+        case DeviceFeature::GpuTimestamps:            return "GpuTimestamps";
         case DeviceFeature::Count:                    break;
     }
     return "Unknown";

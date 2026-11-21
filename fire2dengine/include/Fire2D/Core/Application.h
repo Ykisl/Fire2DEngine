@@ -3,9 +3,12 @@
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Core/AssetManager.h"
+#include "Fire2D/Graphics/PostProcess/BloomRenderer.h"
+#include "Fire2D/Graphics/LensFlareRenderer.h"
 #include "Fire2D/Graphics/PostProcess/PostFxMask.h"
 #include "Fire2D/Graphics/SceneColorGrab.h"
 #include "Fire2D/Graphics/DepthGrab.h"
+#include "Fire2D/Render/ShadowPass.h"
 #include "Fire2D/Graphics/PostProcess/PostProcessStack.h"
 #include "Fire2D/Graphics/ReadbackResult.h"
 #include "Fire2D/Platform/Window.h"
@@ -239,6 +242,12 @@ private:
     // Snapshot opaque-depth (_CameraDepthTexture). Pooled depth-texture RT,
     // инвалидируется при пересоздании scene-RT.
     Graphics::DepthGrab                      m_DepthGrab;
+    // Карта теней кадра (атлас каскадов направленного света), до камер.
+    Render::ShadowPass                       m_ShadowPass;
+    // Ореол HDR-кадра (CameraPostProcessing::bloom) - цепочка RT.
+    Graphics::BloomRenderer                  m_Bloom;
+    // Блики в объективе (компоненты LensFlare) - после пост-обработки, до bloom.
+    Graphics::LensFlareRenderer              m_LensFlare;
 
     // Пересчёт m_TargetInterval после изменения m_TargetFps / refresh detection.
     void UpdateTargetInterval();

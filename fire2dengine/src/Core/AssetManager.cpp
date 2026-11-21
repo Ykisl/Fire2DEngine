@@ -1,4 +1,5 @@
 #include "Fire2D/Core/AssetManager.h"
+#include "Fire2D/IO/Texture/ImageConversion.h"
 #include "Fire2D/Audio/AudioEngine.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/IO/DirMount.h"
@@ -67,9 +68,16 @@ std::shared_ptr<Graphics::Texture> AssetManager::LoadTextureImpl(
             FIRE2D_WARN(("AssetManager::LoadTexture: cannot read " + path).c_str());
         return nullptr;
     }
-    auto tex = Graphics::Texture::FromMemory(bytes.data(), bytes.size(), opts);
+    // Запечённая текстура или картинка (сырой PNG с диска / из папки-оверлея).
+    IO::TextureData data;
+    std::string     error;
+    if (!IO::ReadTextureOrImage(std::move(bytes), data, &error)) {
+        FIRE2D_WARN("AssetManager::LoadTexture: " + path + ": " + error);
+        return nullptr;
+    }
+    auto tex = Graphics::Texture::Create(data, opts);
     if (!tex) {
-        FIRE2D_WARN(("AssetManager::LoadTexture decode failed: " + path).c_str());
+        FIRE2D_WARN(("AssetManager::LoadTexture: cannot create " + path).c_str());
         return nullptr;
     }
     m_Textures[path] = tex;
@@ -250,16 +258,16 @@ std::shared_ptr<Graphics::Model> AssetManager::LoadModel(const std::string& path
         if (t.dataSize > 0) {
             const std::string key = path + "#tex" + std::to_string(index);
             return GetOrCreateTexture(key, [&]() -> std::shared_ptr<Graphics::Texture> {
-                auto dec = Graphics::Texture::DecodeFromMemory(view.TextureData(t), t.dataSize, opts);
-                if (!dec.ok) {
-                    FIRE2D_WARN(("AssetManager::LoadModel: cannot decode embedded texture of " + path).c_str());
+                IO::TextureData data;
+                std::string     error;
+                if (!IO::ReadTextureOrImage(view.TextureData(t), t.dataSize, data, &error)) {
+                    FIRE2D_WARN("AssetManager::LoadModel: embedded texture of " + path + ": " + error);
                     return nullptr;
                 }
                 // Цвет материала - sRGB-картинка: под linear-пайплайном GPU
-                // линеаризует на сэмпле (как .ftex с флагом SRgb).
-                if (dec.format == RHI::PixelFormat::RGBA8 && Graphics::ColorPipeline::LinearEnabled())
-                    dec.format = RHI::PixelFormat::RGBA8_SRGB;
-                return Graphics::Texture::CreateFromDecoded(dec, opts);
+                // линеаризует на сэмпле.
+                if (data.format == IO::TextureFormat::RGBA8) data.srgb = true;
+                return Graphics::Texture::Create(data, opts);
             });
         }
         // Внешний файл: запечённый ключ без расширения, затем как есть.

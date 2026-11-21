@@ -14,6 +14,9 @@ DXGI_FORMAT ResourceFormat(PixelFormat f) {
         case PixelFormat::RGBA16F:         return DXGI_FORMAT_R16G16B16A16_FLOAT;
         case PixelFormat::RGBA32F:         return DXGI_FORMAT_R32G32B32A32_FLOAT;
         case PixelFormat::Depth24Stencil8: return DXGI_FORMAT_R24G8_TYPELESS;
+        case PixelFormat::BC7:             return DXGI_FORMAT_BC7_UNORM;
+        case PixelFormat::BC7_SRGB:        return DXGI_FORMAT_BC7_UNORM_SRGB;
+        case PixelFormat::BC6H:            return DXGI_FORMAT_BC6H_UF16;
         default:                           return DXGI_FORMAT_UNKNOWN;
     }
 }
@@ -160,9 +163,10 @@ D3D12_PRIMITIVE_TOPOLOGY_TYPE TopologyType(PrimitiveType t) {
     }
 }
 
-uint32_t SamplerKey(TextureFilter minF, TextureFilter magF, bool mips, TextureWrap u, TextureWrap v) {
+uint32_t SamplerKey(TextureFilter minF, TextureFilter magF, bool mips, TextureWrap u, TextureWrap v,
+                    bool compare) {
     return uint32_t(minF == TextureFilter::Linear) | (uint32_t(magF == TextureFilter::Linear) << 1) |
-           (uint32_t(mips) << 2) | (uint32_t(u) << 3) | (uint32_t(v) << 5);
+           (uint32_t(mips) << 2) | (uint32_t(u) << 3) | (uint32_t(v) << 5) | (uint32_t(compare) << 7);
 }
 
 namespace {
@@ -188,13 +192,19 @@ D3D12_SAMPLER_DESC SamplerDescFromKey(uint32_t key) {
     if (minLinear && !mips) filter = magLinear ? D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT : D3D12_FILTER_MIN_LINEAR_MAG_MIP_POINT;
     if (!minLinear && !mips) filter = magLinear ? D3D12_FILTER_MIN_POINT_MAG_LINEAR_MIP_POINT : D3D12_FILTER_MIN_MAG_MIP_POINT;
 
+    // Сравнение (карта теней): результат сравнения фильтруется как цвет -
+    // билинейно при Linear (аппаратный PCF 2x2), как GL_COMPARE_REF_TO_TEXTURE.
+    const bool compare = key & 128;
+    if (compare) filter = minLinear ? D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT
+                                    : D3D12_FILTER_COMPARISON_MIN_MAG_MIP_POINT;
+
     D3D12_SAMPLER_DESC d{};
     d.Filter         = filter;
     d.AddressU       = Address((key >> 3) & 3);
     d.AddressV       = Address((key >> 5) & 3);
     d.AddressW       = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
     d.MaxAnisotropy  = 1;
-    d.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
+    d.ComparisonFunc = compare ? D3D12_COMPARISON_FUNC_LESS_EQUAL : D3D12_COMPARISON_FUNC_NEVER;
     d.MinLOD         = 0.0f;
     d.MaxLOD         = mips ? D3D12_FLOAT32_MAX : 0.0f;   // без мипов - только уровень 0, как GL
     return d;

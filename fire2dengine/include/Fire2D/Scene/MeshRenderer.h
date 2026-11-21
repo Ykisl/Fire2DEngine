@@ -55,8 +55,11 @@ public:
 
     int  RenderQueue() const override;
     void Render(Graphics::RenderContext& ctx) override;
+    void RenderShadowCaster(float renderAlpha) override;
+    bool CanCastShadows() const override;
 
 private:
+    std::vector<std::shared_ptr<Graphics::Material>> m_ShadowCasters;   // по сабмешам
     std::vector<uint32_t> m_DrawOrder;
 
     // TRS объекта в позе кадра (RenderPosition/RenderRotation при alpha) -
