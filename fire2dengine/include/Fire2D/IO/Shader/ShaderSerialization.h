@@ -93,7 +93,9 @@ inline constexpr char     kShaderBinaryMagic[8] = { 'F','2','D','S','H','A','D',
 // v13: цель DXIL (Direct3D 12, Shader Model 6.0, DXC) у каждого variant'а -
 //     контейнер DXBC с подписью и входной сигнатурой (ISG1), по которой
 //     D3D12-бэкенд строит input layout. Все .fgs/.fres - перекукить.
-inline constexpr uint32_t kShaderBinaryVersion  = 13;
+// v14: теги pass'а (`tags { "LightMode" = "ShadowCaster" }`) после имени pass'а -
+//     свой проход тени / глубины-нормалей у шейдера. Все .fgs/.fres - перекукить.
+inline constexpr uint32_t kShaderBinaryVersion  = 14;
 
 // Байты начинаются с магии запечённого шейдера.
 inline bool IsSerializedShader(const void* data, std::size_t size) {

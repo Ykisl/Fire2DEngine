@@ -34,7 +34,7 @@ inline Vec4 LerpV4(const Vec4& a, const Vec4& b, float t) {
 std::shared_ptr<TweenImpl> MakeImpl(float duration, GameObject* owner) {
     auto impl = std::make_shared<TweenImpl>();
     impl->duration = duration < 0.0f ? 0.0f : duration;
-    impl->owner    = owner;
+    if (owner) impl->owner = owner->Lifetime();
     return impl;
 }
 

@@ -1,5 +1,6 @@
-// Phase 2 GPU Instancing demo - 5000 кубиков отрендерены за ~6 draw calls
-// через Graphics::DrawMeshInstanced + Primitives::Cube + BuiltinShaders::Standard().
+// GPU Instancing demo - 5000 освещённых кубиков за ~6 draw calls через
+// Graphics::DrawMeshInstanced + Primitives::LitCube + BuiltinShaders::SimpleLit()
+// (вариант INSTANCING_ON включается сам; тот же материал годится и MeshRenderer'у).
 //
 // 17×17×17 = 4913 кубов, спин по Y, перспективная камера на (0,0,30).
 // Без instancing'а это 4913 draw calls; со 1024-chunking - 5 chunks по 1024
@@ -24,8 +25,8 @@ namespace {
 
 class InstancingRoot;
 
-// Кастом-Renderer: эмитит instanced draw'ы для root'а. Меш opaque (Standard
-// shader, renderQueue<2500), так что попадает в OPAQUE pass (zwrite on).
+// Кастом-Renderer: эмитит instanced draw'ы для root'а. Материал opaque (SimpleLit,
+// renderQueue<2500), так что попадает в OPAQUE pass (zwrite on).
 class InstancingRenderer : public Renderer {
 public:
     InstancingRoot* owner = nullptr;
@@ -43,10 +44,18 @@ public:
         m_Camera.backgroundColor = { 0.06f, 0.06f, 0.10f, 1.0f };  // фон экрана
         m_Camera.MakeMain();
 
-        m_Mesh = Graphics::Primitives::Cube({ 0.4f, 0.4f, 0.4f });
+        m_Mesh = Graphics::Primitives::LitCube({ 0.4f, 0.4f, 0.4f });
         m_Material = std::make_shared<Graphics::Material>(
-            Graphics::BuiltinShaders::Standard());
-        m_Material->SetColor("_Tint", Color::White());
+            Graphics::BuiltinShaders::SimpleLit());
+        m_Material->SetColor("_Tint", Color::Hex(0xB8D4FFFF));
+        m_Material->SetFloat("_Smoothness", 0.6f);
+
+        // Свет: солнце сверху-сбоку + ambient сцены.
+        Scene& s = *GetScene();
+        Light::CreateDirectional(s, Quat::Euler(-50.0f, -30.0f, 0.0f), Color::Hex(0xFFF0DCFF), 1.2f);
+        s.renderSettings.ambientSkyColor     = Color::Hex(0x5A6E8CFF);
+        s.renderSettings.ambientEquatorColor = Color::Hex(0x3A4250FF);
+        s.renderSettings.ambientGroundColor  = Color::Hex(0x1E1A16FF);
 
         // Grid 17x17x17 = 4913. Распределён вокруг origin, spacing=1.0 ⇒ diameter ~17,
         // помещается в перспективный фрустум с 30-зум камерой.
@@ -76,7 +85,7 @@ public:
         auto* r = AddComponent<InstancingRenderer>();
         r->owner = this;
         // Кэшируем material'у на rendererе чтобы Scene::Render клал её в OPAQUE
-        // bucket по RenderQueue (Standard - opaque, q<2500).
+        // bucket по RenderQueue (SimpleLit - opaque, q<2500).
         r->material = m_Material;
     }
 

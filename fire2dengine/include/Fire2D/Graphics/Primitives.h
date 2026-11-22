@@ -32,18 +32,10 @@ FIRE2D_EXPORT std::unique_ptr<Mesh> Triangle(
 FIRE2D_EXPORT std::unique_ptr<Mesh> Quad(
     const Rect& rect, Fire2D::Color color = Fire2D::Color::White());
 
-// 3D-куб: 24 уникальных вершины (4 per face, 6 faces) + 36 indices. Pre-baked
-// face-direction тинт (top ярче, bottom темнее, sides medium) - unlit-with-bake
-// освещение, кубы читаемы и без shader-light'а. Для GPU instancing
-// (Graphics::DrawMeshInstanced) и любой 3D-геометрии.
-FIRE2D_EXPORT std::shared_ptr<Mesh> Cube(
-    Vec3 halfSize = { 0.5f, 0.5f, 0.5f },
-    Fire2D::Color color = Fire2D::Color::White());
-
-// --- Освещаемые примитивы (VertexLit: + нормаль) -------------------------
-// Для SimpleLit и своих освещаемых шейдеров (Unity CreatePrimitive). В отличие
-// от raw-примитивов выше - как модели .fmesh: UV top-down (переворот на
-// бэкенде с IsYFlipped), цвет в render-space, bounds выставлены, CCW снаружи.
+// --- 3D-примитивы (VertexLit: + нормаль) -----------------------------------
+// Для встроенных SimpleLit / Unlit и своих 3D-шейдеров (Unity CreatePrimitive).
+// В отличие от raw-примитивов выше - как модели .fmesh: UV top-down (переворот
+// на бэкенде с IsYFlipped), цвет в render-space, bounds выставлены, CCW снаружи.
 
 // Куб: 24 вершины (своя нормаль на грань) + 36 индексов, UV [0,1] на грань.
 FIRE2D_EXPORT std::shared_ptr<Mesh> LitCube(
@@ -61,6 +53,13 @@ FIRE2D_EXPORT std::shared_ptr<Mesh> LitSphere(
 // с wrap Repeat).
 FIRE2D_EXPORT std::shared_ptr<Mesh> LitPlane(
     Vec2 size = { 10.0f, 10.0f },
+    Fire2D::Color color = Fire2D::Color::White(),
+    Vec2 tiles = { 1.0f, 1.0f });
+
+// Квад в плоскости XY нормалью +Z (к камере, смотрящей вдоль -Z), центр в
+// начале координат (Unity Quad). UV: u - слева направо, v - сверху вниз.
+FIRE2D_EXPORT std::shared_ptr<Mesh> LitQuad(
+    Vec2 size = { 1.0f, 1.0f },
     Fire2D::Color color = Fire2D::Color::White(),
     Vec2 tiles = { 1.0f, 1.0f });
 

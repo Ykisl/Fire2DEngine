@@ -1,6 +1,7 @@
 include(GenerateExportHeader)
 
 set(FIRE2D_SOURCES
+    src/Core/Action.cpp
     src/Core/Application.cpp
     src/Core/AssetManager.cpp
     src/Core/AssetManagerRayTracing.cpp
@@ -102,6 +103,7 @@ set(FIRE2D_SOURCES
     src/Tilemap/TilemapRenderer.cpp
     src/Tilemap/TilemapCollider.cpp
     src/Scene/Scene.cpp
+    src/Scene/Component.cpp
     src/Scene/GameObject.cpp
     src/Scene/Camera.cpp
     src/Scene/AudioListener.cpp
@@ -196,7 +198,10 @@ set(FIRE2D_SOURCES
 
 set(FIRE2D_HEADERS
     include/Fire2D/Fire2D.h
+    include/Fire2D/Core/Action.h
     include/Fire2D/Core/Application.h
+    include/Fire2D/Core/ObjectLifetime.h
+    include/Fire2D/Core/WeakRef.h
     include/Fire2D/Core/AssetManager.h
     include/Fire2D/Core/Log.h
     include/Fire2D/Graphics/BaseCamera.h
@@ -672,8 +677,7 @@ if(TARGET Fire2DShaderc)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/SDF_Text.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/LinearPresent.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/MaskResolve.shader)
-    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Standard.shader)
-    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Mesh.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Unlit.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Refraction.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/SimpleLit.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/ShadowCaster.shader)

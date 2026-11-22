@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Fire2D/Core/WeakRef.h"
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Scene/GameObject.h"
 #include "Fire2D/UI/Navigation.h"
@@ -42,7 +43,7 @@ public:
     void OnUpdate(float dt) override;
 
     // --- Навигация ------------------------------------------------------------
-    GameObject* firstSelected        = nullptr;   // выбирается первым движением
+    WeakRef<GameObject> firstSelected;              // выбирается первым движением (пусто после Destroy)
     bool        sendNavigationEvents = true;
     float       moveRepeatDelay      = 0.4f;      // удержание: первый повтор через, сек
     float       moveRepeatRate       = 0.1f;      // дальше - каждые, сек
@@ -60,16 +61,16 @@ public:
     // автоматически по pointer click на Selectable'е (старый - deselect'ится).
     // Передавай nullptr чтобы очистить выделение.
     void        SetSelected(GameObject* go);
-    GameObject* Selected() const { return m_CurrentSelected; }
+    GameObject* Selected() const { return m_CurrentSelected.Get(); }
 
 private:
+    // Слабые ссылки: объект могут уничтожить между кадрами - голый указатель висел бы.
     // GameObject под курсором в прошлом кадре (для Enter/Exit).
-    GameObject* m_LastHover    = nullptr;
-    // GameObject, на котором был зафиксирован OnPointerDown (для Click /
-    // позднего Up).
-    GameObject* m_PressTarget  = nullptr;
+    WeakRef<GameObject> m_LastHover;
+    // GameObject, на котором был зафиксирован OnPointerDown (для Click / позднего Up).
+    WeakRef<GameObject> m_PressTarget;
     // Текущий "selected" - последний кликнутый Selectable.
-    GameObject* m_CurrentSelected = nullptr;
+    WeakRef<GameObject> m_CurrentSelected;
 
     std::unique_ptr<Input::InputActionMap> m_Actions;
     Input::InputAction* m_Navigate = nullptr;

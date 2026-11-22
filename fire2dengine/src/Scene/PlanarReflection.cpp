@@ -36,9 +36,10 @@ void PlanarReflection::OnStart() {
     auto* go = scene->Instantiate<GameObject>();
     go->name = "PlanarReflectionCamera";
     go->SetParent(gameObject);
-    m_Camera = go->AddComponent<Camera>();
-    m_Camera->onPreRender  = [this] { UpdateCamera(); };
-    m_Camera->onPostRender = [this] { BuildPyramid(); };
+    Camera* cam = go->AddComponent<Camera>();
+    cam->onPreRender  = [this] { UpdateCamera(); };
+    cam->onPostRender = [this] { BuildPyramid(); };
+    m_Camera = cam;
     EnsureTexture();
 }
 
@@ -48,9 +49,10 @@ void PlanarReflection::OnLateUpdate(float) {
 }
 
 void PlanarReflection::EnsureTexture() {
-    if (!m_Camera) return;
+    Camera* cam = m_Camera.Get();
+    if (!cam) return;
     const Graphics::BaseCamera* main = Graphics::MainCamera();
-    if (!main || main == m_Camera) return;
+    if (!main || main == cam) return;
     const float k = std::clamp(resolutionScale, 0.05f, 1.0f);
     const uint32_t w = std::max(1u, uint32_t(float(main->ViewportWidth()) * k));
     const uint32_t h = std::max(1u, uint32_t(float(main->ViewportHeight()) * k));
@@ -68,7 +70,7 @@ void PlanarReflection::EnsureTexture() {
     m_H = h;
     m_Levels = levels;
     m_Depth  = depthTexture;
-    m_Camera->targetTexture = m_Texture;
+    cam->targetTexture = m_Texture;
 
     // Пирамида размытия: уровень i - вдвое меньше предыдущего.
     m_Pyramid.clear();
@@ -111,7 +113,7 @@ void PlanarReflection::AssignToMaterials() {
     const Math::Vec3 n = Math::Normalize(gameObject->transform.up());
     const float      d = -Math::Dot(n, gameObject->transform.position());
     Math::Mat4 inv = Math::Mat4::Identity();
-    if (m_Camera) inv = Math::Mat4::Inverse(m_Camera->ViewProjection());
+    if (const Camera* cam = m_Camera.Get()) inv = Math::Mat4::Inverse(cam->ViewProjection());
     const RHI::IRenderDevice* dev = Graphics::CurrentDevice();
     const bool zeroToOne = dev && dev->ClipSpaceDepthZeroToOne();
     auto params = [&](const std::shared_ptr<Graphics::Material>& m) {
@@ -138,7 +140,8 @@ void PlanarReflection::AssignToMaterials() {
 
 void PlanarReflection::UpdateCamera() {
     const Graphics::BaseCamera* main = Graphics::MainCamera();
-    if (!m_Camera || !main || main == m_Camera || !gameObject) return;
+    Camera* cam = m_Camera.Get();
+    if (!cam || !main || main == cam || !gameObject) return;
 
     // Плоскость зеркала: dot(n, p) + d = 0, видимая сторона - по нормали.
     const Math::Vec3 n  = Math::Normalize(gameObject->transform.up());
@@ -148,30 +151,30 @@ void PlanarReflection::UpdateCamera() {
 
     // Двойник: тот же объектив, мир отражён плоскостью (вид = вид главной * R),
     // позиция - отражённая (u_CameraPos, сортировка, затухание огней).
-    m_Camera->projectionType = main->projectionType;
-    m_Camera->fov            = main->fov;
-    m_Camera->nearClipPlane  = main->nearClipPlane;
-    m_Camera->farClipPlane   = main->farClipPlane;
-    m_Camera->zoom           = main->zoom;
-    m_Camera->SetViewSize(main->ViewSize());
-    m_Camera->backgroundColor      = main->backgroundColor;
-    m_Camera->clearFlags           = main->clearFlags;
-    m_Camera->transparencySortMode = main->transparencySortMode;
-    m_Camera->cullingMask          = cullingMask;
+    cam->projectionType = main->projectionType;
+    cam->fov            = main->fov;
+    cam->nearClipPlane  = main->nearClipPlane;
+    cam->farClipPlane   = main->farClipPlane;
+    cam->zoom           = main->zoom;
+    cam->SetViewSize(main->ViewSize());
+    cam->backgroundColor      = main->backgroundColor;
+    cam->clearFlags           = main->clearFlags;
+    cam->transparencySortMode = main->transparencySortMode;
+    cam->cullingMask          = cullingMask;
 
     const Math::Vec3 eye = main->Position();
     const Math::Vec3 reflectedEye = eye - n * (2.0f * (Math::Dot(n, eye) + d));
-    m_Camera->SetPosition(reflectedEye);
-    m_Camera->SetRotation(main->Rotation());
+    cam->SetPosition(reflectedEye);
+    cam->SetRotation(main->Rotation());
     const Math::Mat4 view = main->View() * mirror;
-    m_Camera->worldToCameraOverride = view;
+    cam->worldToCameraOverride = view;
 
     // Отсечение: плоскость (чуть выше зеркала) в пространстве камеры -
     // плоскости переводятся обратно-транспонированной матрицей вида.
     const Math::Vec4 planeWorld{ n.x, n.y, n.z, d - clipPlaneOffset };
     const Math::Vec4 planeCam = Math::Mat4::Inverse(view).Transposed() * planeWorld;
-    m_Camera->projectionOverride.reset();
-    m_Camera->projectionOverride = m_Camera->CalculateObliqueMatrix(planeCam);
+    cam->projectionOverride.reset();
+    cam->projectionOverride = cam->CalculateObliqueMatrix(planeCam);
 }
 
 } // namespace Fire2D

@@ -110,6 +110,7 @@ void LineBatch::Flush() {
         const uint32_t n = std::min(m_MaxLines, m_LineCount - first);
         m_VB->Update(m_VertCPU.data() + size_t(first) * 4, size_t(n) * 4 * sizeof(Vertex), 0);
         for (uint32_t p = 0; p < passes; ++p) {
+            if (!m_Material->IsForwardPass(p)) continue;
             m_Material->ApplyPass(p);
             device->BindVertexBuffer(m_VB.get());
             device->BindIndexBuffer(m_IB.get(), RHI::IndexFormat::UInt16);

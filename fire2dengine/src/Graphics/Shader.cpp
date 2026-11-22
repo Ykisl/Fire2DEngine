@@ -5,6 +5,7 @@
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Core/Log.h"
 
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -106,11 +107,40 @@ std::shared_ptr<Shader> Shader::Create(
     s->m_PassFragmentShaders.resize(subShader.passes.size());
     s->m_PassPipelines.resize(subShader.passes.size());
 
-    // Keywords/UBO-reflection берём из первого pass'а - MVP допущение,
-    // что они общие (см. IO::ShaderPass::keywords / materialFields).
-    s->m_Keywords        = subShader.passes[0].keywords;
+    // UBO-reflection - из первого pass'а: prefix свойств одинаков у всех pass'ов.
+    // Keyword'ы - объединение (порядок: pass 0, затем новые из следующих) +
+    // раскладка каждого pass'а; LightMode - из тега pass'а.
     s->m_MaterialUboSize = subShader.passes[0].materialUboSize;
     s->m_MaterialFields  = subShader.passes[0].materialFields;
+    for (const auto& pass : subShader.passes)
+        for (const auto& k : pass.keywords)
+            if (std::find(s->m_Keywords.begin(), s->m_Keywords.end(), k) == s->m_Keywords.end())
+                s->m_Keywords.push_back(k);
+    if (s->m_Keywords.size() > 64) {
+        FIRE2D_ERROR("Shader::Create: '" + asset.name + "' declares more than 64 keywords");
+        return nullptr;
+    }
+    for (size_t passIdx = 0; passIdx < subShader.passes.size(); ++passIdx) {
+        const auto& pass = subShader.passes[passIdx];
+        std::vector<int8_t> bits(s->m_Keywords.size(), int8_t(-1));
+        for (size_t local = 0; local < pass.keywords.size(); ++local) {
+            const auto it = std::find(s->m_Keywords.begin(), s->m_Keywords.end(), pass.keywords[local]);
+            bits[size_t(it - s->m_Keywords.begin())] = int8_t(local);
+        }
+        s->m_PassKeywordBits.push_back(std::move(bits));
+
+        ShaderLightMode mode = ShaderLightMode::Forward;
+        if (const std::string* tag = pass.FindTag("LightMode")) {
+            const auto parsed = ParseShaderLightMode(*tag);
+            if (!parsed) {
+                FIRE2D_ERROR("Shader::Create: '" + asset.name + "' pass " + std::to_string(passIdx) +
+                             " has unknown LightMode '" + *tag + "' (Forward | ShadowCaster | DepthNormals)");
+                return nullptr;
+            }
+            mode = *parsed;
+        }
+        s->m_PassLightModes.push_back(mode);
+    }
     // Sampler'ы - объединение по pass'ам (регистр текстуры у всех pass'ов один -
     // индекс свойства; карта теней есть только у освещаемых pass'ов).
     for (const auto& pass : subShader.passes) {
@@ -213,6 +243,8 @@ bool Shader::ReloadPipelines(const IO::ShaderData& data) {
     m_PassFragmentShaders = std::move(fresh->m_PassFragmentShaders);
     m_PassPipelines       = std::move(fresh->m_PassPipelines);
     m_Keywords            = std::move(fresh->m_Keywords);
+    m_PassKeywordBits     = std::move(fresh->m_PassKeywordBits);
+    m_PassLightModes      = std::move(fresh->m_PassLightModes);
     m_MaterialUboSize     = fresh->m_MaterialUboSize;
     m_MaterialFields      = std::move(fresh->m_MaterialFields);
     m_Samplers            = std::move(fresh->m_Samplers);
@@ -225,6 +257,12 @@ bool Shader::ReloadPipelines(const IO::ShaderData& data) {
 // =========================================================================
 // Keyword API
 // =========================================================================
+
+int Shader::FindPass(ShaderLightMode mode) const {
+    for (size_t i = 0; i < m_PassLightModes.size(); ++i)
+        if (m_PassLightModes[i] == mode) return int(i);
+    return -1;
+}
 
 uint64_t Shader::KeywordBit(std::string_view name) const {
     for (size_t i = 0; i < m_Keywords.size(); ++i) {
@@ -258,6 +296,15 @@ void Shader::Bind(uint32_t passIdx, uint64_t keywordMask) {
     // multi_compile, имеют KeywordBit=0 и не влияют на mask.
     for (const auto& gk : GlobalKeywords()) {
         keywordMask |= KeywordBit(gk);
+    }
+    // Маска шейдера (объединение keyword'ов) -> варианты этого pass'а.
+    if (passIdx < m_PassKeywordBits.size()) {
+        const auto& bits = m_PassKeywordBits[passIdx];
+        uint64_t local = 0;
+        for (size_t i = 0; i < bits.size(); ++i)
+            if ((keywordMask >> i) & 1u)
+                if (bits[i] >= 0) local |= uint64_t(1) << bits[i];
+        keywordMask = local;
     }
 
     // Fallback на baseline (mask=0), если запрошенный variant не собрался.

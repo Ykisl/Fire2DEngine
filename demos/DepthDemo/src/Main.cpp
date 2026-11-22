@@ -7,7 +7,7 @@
 // геометрии - классический soft-intersection / soft-particle эффект.
 //
 // Сцена: перспективная камера; ряд НЕПРОЗРАЧНЫХ кубов (MeshRenderer + built-in
-// Mesh-шейдер, пишут depth), колеблющихся вдоль Z сквозь плоскость z=0;
+// SimpleLit, пишут depth), колеблющихся вдоль Z сквозь плоскость z=0;
 // большой полупрозрачный спрайт-поле на z=0 (DepthFade). Когда куб приближается
 // к плоскости - вокруг пересечения загорается glow.
 //
@@ -32,7 +32,7 @@ using namespace Fire2D::Math;
 namespace {
 
 // Непрозрачный куб, колеблющийся вдоль Z сквозь плоскость поля (z=0). Пишет
-// depth (built-in Mesh-шейдер - opaque, ZWrite On) -> попадает в _CameraDepthTexture.
+// depth (built-in SimpleLit - opaque, ZWrite On) -> попадает в _CameraDepthTexture.
 class BobCube : public GameObject {
 public:
     BobCube(Color color, float phase, float amp = 1.8f)
@@ -40,11 +40,13 @@ public:
 
     void OnInit() override {
         auto* mr   = AddComponent<MeshRenderer>();
-        mr->mesh   = Graphics::Primitives::Cube(Vec3{ 0.6f, 0.6f, 0.6f }, m_Color);
-        // Mesh-шейдер тегован Queue=Geometry -> Material берёт opaque-бакет (2000)
+        mr->mesh   = Graphics::Primitives::LitCube(Vec3{ 0.6f, 0.6f, 0.6f });
+        // SimpleLit тегован Queue=Geometry -> Material берёт opaque-бакет (2000)
         // из шейдера автоматически (Unity-parity). Кубы пишут depth в Pass1, ДО
         // depth-grab'а -> _CameraDepthTexture их захватывает.
-        mr->material = std::make_shared<Graphics::Material>(Graphics::BuiltinShaders::Mesh());
+        auto mat = std::make_shared<Graphics::Material>(Graphics::BuiltinShaders::SimpleLit());
+        mat->SetColor("_Tint", m_Color);
+        mr->material = mat;
     }
 
     void OnUpdate(float dt) override {
@@ -102,6 +104,12 @@ public:
         cam->SetPosition({ 0.0f, 0.5f, 9.0f });
         cam->backgroundColor  = { 0.06f, 0.07f, 0.10f, 1.0f };
         cam->depthTextureMode = Graphics::BaseCamera::DepthTextureMode::Depth;
+
+        // Свет кубов: солнце + ambient.
+        Light::CreateDirectional(*this, Quat::Euler(-40.0f, -35.0f, 0.0f), Color::White(), 1.1f);
+        renderSettings.ambientSkyColor     = Color::Hex(0x6A7A96FF);
+        renderSettings.ambientEquatorColor = Color::Hex(0x404858FF);
+        renderSettings.ambientGroundColor  = Color::Hex(0x201C18FF);
 
         // Непрозрачные кубы (пишут depth), колеблются сквозь плоскость z=0.
         const Color cubeCols[5] = {

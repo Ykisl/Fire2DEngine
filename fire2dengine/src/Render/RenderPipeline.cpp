@@ -195,6 +195,7 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     // Экранный AO (override AmbientOcclusion): глубина и нормали непрозрачного до
     // основного прохода -> GTAO -> глобальная текстура для освещаемых шейдеров.
     const auto& aoSettings = volumes.Get<Graphics::AmbientOcclusion>();
+    bool aoBound = false;
     if (mainCam && aoSettings.IsActive() && ctx.depthNormals && ctx.ambientOcclusion) {
         FIRE2D_PROFILE_SCOPE("Ambient occlusion");
         bool ready = false;
@@ -205,8 +206,10 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
         if (ready) {
             FIRE2D_PROFILE_SCOPE("GTAO");
             if (auto ao = ctx.ambientOcclusion->Render(ctx.depthNormals->Normals(), ctx.depthNormals->Depth(),
-                                                       W, H, aoSettings, *mainCam))
+                                                       W, H, aoSettings, *mainCam)) {
                 Graphics::SetGlobalTexture(Graphics::kAmbientOcclusionTextureName, std::move(ao));
+                aoBound = true;
+            }
         }
     }
 
@@ -270,10 +273,13 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     Graphics::SetCameraDepthTexture(nullptr);
     const bool doColorGrab = useRT && needGrab;
     const bool doDepthGrab = useRT && needDepth;
-    if (doColorGrab || doDepthGrab) {
+    if (doColorGrab || doDepthGrab || aoBound) {
         auto* cgrab = ctx.sceneColorGrab;
         auto* dgrab = ctx.depthGrab;
-        scene->m_OnAfterOpaque = [host, cgrab, dgrab, doColorGrab, doDepthGrab, W, H] {
+        scene->m_OnAfterOpaque = [host, cgrab, dgrab, doColorGrab, doDepthGrab, aoBound, W, H] {
+            // Экранный AO - только непрозрачным (как URP): полупрозрачных нет в
+            // глубине кадра, AO там - поверхности позади. Дальше - белая (без AO).
+            if (aoBound) Graphics::SetGlobalTexture(Graphics::kAmbientOcclusionTextureName, nullptr);
             // Оба снимка между Pass1/Pass2; каждый Grab ребиндит sceneRT в конце,
             // поэтому Pass2 продолжает в sceneRT независимо от порядка вызовов.
             if (doColorGrab)

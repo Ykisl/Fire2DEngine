@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Component.h"
+#include "Fire2D/Core/ObjectLifetime.h"
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Math/ITransform.h"
 #include "Fire2D/Math/Mathf.h"
@@ -373,6 +374,8 @@ public:
     void Destroy() {
         if (m_PendingDestroy) return;
         m_PendingDestroy = true;
+        if (m_Life) m_Life->alive = false;
+        for (auto& c : m_Components) c->MarkDestroyed();
         if (m_Parent && !m_Parent->m_PendingDestroy) {
             auto& c = m_Parent->m_Children;
             c.erase(std::remove(c.begin(), c.end(), this), c.end());
@@ -382,9 +385,21 @@ public:
     bool   IsAlive()  const { return !m_PendingDestroy; }
     Scene* GetScene() const { return m_Scene; }
 
+    // Флаг жизни для слабых ссылок (WeakRef, Action, твины): сбрасывается в Destroy() и в
+    // деструкторе; держатель флага видит это и после освобождения памяти в конце кадра.
+    // Заводится при первом запросе.
+    std::shared_ptr<const ObjectLifetime> Lifetime() const {
+        if (!m_Life) {
+            m_Life = std::make_shared<ObjectLifetime>();
+            m_Life->alive = !m_PendingDestroy;
+        }
+        return m_Life;
+    }
+
     // Компоненты уничтожаются в обратном порядке добавления: добавленный позже
     // (тело поверх коллайдера) уходит раньше того, на что опирается.
     virtual ~GameObject() {
+        if (m_Life) m_Life->alive = false;
         while (!m_Components.empty()) m_Components.pop_back();
     }
 
@@ -441,6 +456,7 @@ private:
     std::vector<GameObject*> m_Children;
 
     std::vector<std::unique_ptr<Component>> m_Components;   // в порядке добавления
+    mutable std::shared_ptr<ObjectLifetime> m_Life;         // null - ещё никто не спрашивал
 };
 
 // --- Реализация Transform ---------------------------------------------------

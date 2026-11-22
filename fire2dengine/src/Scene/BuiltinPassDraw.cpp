@@ -38,20 +38,35 @@ Graphics::Material* PreparePassMaterial(std::shared_ptr<Graphics::Material>& slo
     return slot.get();
 }
 
-void DrawOpaqueSubMeshesWith(const Graphics::Mesh& mesh, bool forceTwoSided, ShaderFor shaderFor,
-                             const std::function<Graphics::Material*(uint32_t)>& materialFor,
-                             std::vector<std::shared_ptr<Graphics::Material>>& passMaterials) {
-    const uint32_t subMeshes = mesh.SubMeshCount();
+// Сабмеши в проходе mode: свой pass шейдера материала, иначе встроенный shaderFor.
+// Возвращает true, если встроенному не подошла раскладка вершин.
+bool DrawSubMeshesInPass(const Graphics::Mesh& mesh, Graphics::ShaderLightMode mode, bool forceTwoSided,
+                         ShaderFor shaderFor,
+                         const std::function<Graphics::Material*(uint32_t)>& materialFor,
+                         std::vector<std::shared_ptr<Graphics::Material>>& passMaterials) {
+    const bool     builtinLayout = CanDrawBuiltinPassWith(mesh);
+    const uint32_t subMeshes     = mesh.SubMeshCount();
     if (passMaterials.size() < subMeshes) passMaterials.resize(subMeshes);
+    bool missedLayout = false;
     for (uint32_t i = 0; i < subMeshes; ++i) {
-        const Graphics::Material* source = materialFor(i);
-        if (!source || source->RenderQueue() >= kTransparentQueue) continue;
+        Graphics::Material* source = materialFor(i);
+        if (!source) continue;
+        const int own = source->FindPass(mode);
+        if (own >= 0 && (mode == Graphics::ShaderLightMode::ShadowCaster
+                         || source->RenderQueue() < kTransparentQueue)) {
+            mesh.DrawSubMeshPass(i, *source, uint32_t(own));
+            continue;
+        }
+        if (source->RenderQueue() >= kTransparentQueue) continue;
+        if (!builtinLayout) { missedLayout = true; continue; }
         const Graphics::Shader* sourceShader = source->GetShader();
+        const int  forward  = sourceShader ? sourceShader->FindPass(Graphics::ShaderLightMode::Forward) : -1;
         const bool twoSided = forceTwoSided
-            || (sourceShader && sourceShader->PassCullMode(0) == RHI::CullMode::Off);
+            || (forward >= 0 && sourceShader->PassCullMode(uint32_t(forward)) == RHI::CullMode::Off);
         if (Graphics::Material* m = PreparePassMaterial(passMaterials[i], *source, shaderFor(twoSided)))
             mesh.DrawSubMesh(i, *m);
     }
+    return missedLayout;
 }
 
 } // namespace
@@ -61,29 +76,35 @@ bool CanDrawBuiltinPassWith(const Graphics::Mesh& mesh) {
     return a.stride == sizeof(Graphics::VertexLit) && a.normal >= 0;
 }
 
+bool CanDrawEnginePass(const Graphics::Mesh& mesh, Graphics::ShaderLightMode mode,
+                       const std::function<Graphics::Material*(uint32_t)>& materialFor) {
+    if (CanDrawBuiltinPassWith(mesh)) return true;
+    for (uint32_t i = 0; i < mesh.SubMeshCount(); ++i)
+        if (const Graphics::Material* m = materialFor(i); m && m->FindPass(mode) >= 0) return true;
+    return false;
+}
+
 void DrawShadowCasterSubMeshes(const Graphics::Mesh& mesh, ShadowCastingMode mode,
                                const std::function<Graphics::Material*(uint32_t)>& materialFor,
                                std::vector<std::shared_ptr<Graphics::Material>>& passMaterials) {
     if (mode == ShadowCastingMode::Off) return;
-    if (!CanDrawBuiltinPassWith(mesh)) {
+    if (DrawSubMeshesInPass(mesh, Graphics::ShaderLightMode::ShadowCaster, mode == ShadowCastingMode::TwoSided,
+                            &Graphics::BuiltinShaders::ShadowCaster, materialFor, passMaterials)) {
         static bool warned = false;
         if (!warned) {
             warned = true;
             FIRE2D_WARN("Shadows: a mesh without the VertexLit layout casts no shadow "
-                        "(the built-in shadow caster reads position + normal)");
+                        "(the built-in shadow caster reads position + normal; give the shader "
+                        "its own pass with tags { \"LightMode\" = \"ShadowCaster\" })");
         }
-        return;
     }
-    DrawOpaqueSubMeshesWith(mesh, mode == ShadowCastingMode::TwoSided, &Graphics::BuiltinShaders::ShadowCaster,
-                            materialFor, passMaterials);
 }
 
 void DrawDepthNormalsSubMeshes(const Graphics::Mesh& mesh,
                                const std::function<Graphics::Material*(uint32_t)>& materialFor,
                                std::vector<std::shared_ptr<Graphics::Material>>& passMaterials) {
-    if (!CanDrawBuiltinPassWith(mesh)) return;
-    DrawOpaqueSubMeshesWith(mesh, /*forceTwoSided=*/false, &Graphics::BuiltinShaders::DepthNormals,
-                            materialFor, passMaterials);
+    DrawSubMeshesInPass(mesh, Graphics::ShaderLightMode::DepthNormals, /*forceTwoSided=*/false,
+                        &Graphics::BuiltinShaders::DepthNormals, materialFor, passMaterials);
 }
 
 } // namespace Fire2D::detail

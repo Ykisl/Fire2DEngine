@@ -30,7 +30,8 @@ Quat WorldRotation(const GameObject* go) {
 } // namespace
 
 bool SpringBone::IsIgnored(const GameObject* bone) const {
-    return std::find(ignore.begin(), ignore.end(), bone) != ignore.end();
+    return std::any_of(ignore.begin(), ignore.end(),
+                       [bone](const WeakRef<GameObject>& r) { return r == bone; });
 }
 
 void SpringBone::Collect(GameObject* bone, int parentJoint, Quat fromJoint, float distance) {
@@ -115,9 +116,11 @@ void SpringBone::OnLateUpdate(float dt) {
     m_AnchorRotation = anchorRot;
 
     for (Joint& j : m_Joints) {
-        Transform& t = j.bone->transform;
+        GameObject* bone = j.bone.Get();
+        if (!bone) continue;   // уничтожена отдельно - вместе с потомками (каскад)
+        Transform& t = bone->transform;
         const Vec3 P = t.position();
-        const Quat parentRot = WorldRotation(j.bone->GetParent());
+        const Quat parentRot = WorldRotation(bone->GetParent());
         // Поза - повороты анимации (не симуляции) от начала цепи: каждое звено
         // тянется к своему направлению из анимации, изгибы не складываются.
         j.animRot = ((j.parent >= 0 ? m_Joints[j.parent].animRot : parentRot) * j.restFromParent).Normalized();
@@ -153,8 +156,8 @@ void SpringBone::OnLateUpdate(float dt) {
         // снова завести кончик в тело - несколько проходов.
         for (int pass = 0; pass < 4 && !colliders.empty(); ++pass) {
             bool pushed = false;
-            for (const SpringBoneCollider* c : colliders)
-                if (c && c->PushOut(tail, j.radius)) {
+            for (const WeakRef<SpringBoneCollider>& ref : colliders)
+                if (const SpringBoneCollider* c = ref.Get(); c && c->PushOut(tail, j.radius)) {
                     tail   = P + Normalize(tail - P) * j.length;
                     pushed = true;
                 }

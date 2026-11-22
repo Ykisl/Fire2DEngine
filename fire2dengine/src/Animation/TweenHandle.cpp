@@ -1,6 +1,7 @@
 #include "Fire2D/Animation/TweenHandle.h"
 
 #include "Fire2D/Animation/TweenManager.h"
+#include "Fire2D/Scene/GameObject.h"
 
 namespace Fire2D::Animation {
 
@@ -21,7 +22,7 @@ TweenHandle& TweenHandle::SetLoops(int loops, TweenLoopType type) {
     return *this;
 }
 TweenHandle& TweenHandle::SetOwner(GameObject* go) {
-    if (m_Impl) m_Impl->owner = go;
+    if (m_Impl) m_Impl->owner = go ? go->Lifetime() : nullptr;
     return *this;
 }
 TweenHandle& TweenHandle::OnComplete(std::function<void()> cb) {

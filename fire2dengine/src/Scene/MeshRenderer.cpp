@@ -75,7 +75,8 @@ void MeshRenderer::Render(Graphics::RenderContext& ctx) {
 }
 
 bool MeshRenderer::CanCastShadows() const {
-    return mesh && detail::CanDrawBuiltinPassWith(*mesh);
+    return mesh && detail::CanDrawEnginePass(*mesh, Graphics::ShaderLightMode::ShadowCaster,
+                                               [this](uint32_t i) { return MaterialFor(i); });
 }
 
 void MeshRenderer::RenderShadowCaster(float renderAlpha) {
@@ -87,7 +88,8 @@ void MeshRenderer::RenderShadowCaster(float renderAlpha) {
 }
 
 bool MeshRenderer::CanRenderDepthNormals() const {
-    return mesh && detail::CanDrawBuiltinPassWith(*mesh);
+    return mesh && detail::CanDrawEnginePass(*mesh, Graphics::ShaderLightMode::DepthNormals,
+                                               [this](uint32_t i) { return MaterialFor(i); });
 }
 
 void MeshRenderer::RenderDepthNormals(float renderAlpha) {

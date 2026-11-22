@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Fire2D/Core/WeakRef.h"
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Math/Quat.h"
 #include "Fire2D/Math/Vec2.h"
@@ -45,8 +46,9 @@ public:
     // 1 у самой дальней кости, y - множитель; между точками - линейно. Пусто - 1.
     std::vector<Math::Vec2> maxAngleCurve, radiusCurve;
     Math::Vec3 endpoint{ 0.0f, 0.0f, 0.0f };   // кончик концевой кости, локально; ноль - концевая не качается
-    std::vector<SpringBoneCollider*> colliders;
-    std::vector<GameObject*>         ignore;   // поддеревья вне цепи
+    // Слабые ссылки: уничтоженный коллайдер / поддерево просто перестаёт участвовать.
+    std::vector<WeakRef<SpringBoneCollider>> colliders;
+    std::vector<WeakRef<GameObject>>         ignore;   // поддеревья вне цепи
 
     // Сбросить частицы в позу анимации (телепорт, перемотка).
     void ResetSimulation() { m_Initialized = false; }
@@ -56,7 +58,7 @@ public:
 
 private:
     struct Joint {
-        GameObject* bone   = nullptr;
+        WeakRef<GameObject> bone;         // уничтоженная кость (и её потомки) не симулируется
         int         parent = -1;          // звено-предок в цепи; -1 - выше звеньев нет
         Math::Quat  restLocal;            // свой локальный поворот в покое
         Math::Quat  restFromParent;       // поворот от осей звена-предка к своим (через ветвления)

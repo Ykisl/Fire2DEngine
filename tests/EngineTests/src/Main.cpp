@@ -29,6 +29,8 @@ int main(int, char**) {
     // Scene::Update). Корректность проверяется через CHECK, не через лог.
     Fire2D::SetLogLevel(Fire2D::LogLevel::Off);
 
+    RunActionTests();
+
     RunEasingTests();
     RunTileShapeTests();
     RunMathTests();
@@ -40,6 +42,7 @@ int main(int, char**) {
     RunGameObjectActiveTests();
     RunManagerTests();
     RunDestroyTests();
+    RunLifetimeTests();
     RunRendererTests();
     RunSpriteGeometryTests();
     RunFrustumTests();

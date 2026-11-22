@@ -3,6 +3,8 @@ add_executable(TestRender
     src/LightingTests.cpp
     src/ShadowTests.cpp
     src/AmbientOcclusionTests.cpp
+    src/ShaderPassTests.cpp
+    src/UnlitTests.cpp
     src/HdrTests.cpp
     src/ReflectionTests.cpp
     src/VolumetricFogTests.cpp
@@ -81,6 +83,8 @@ endif()
 
 # Тест-фикстура TextureCompression: биты half побайтно в RGBA8 (kShader_HalfBits).
 fire2d_add_shader(TARGET TestRender SHADER shaders/HalfBits.shader MODE EMBED SYMBOL HalfBits)
+# ShaderPasses: свои pass'ы LightMode + #pragma lighting (kShader_CustomPasses).
+fire2d_add_shader(TARGET TestRender SHADER shaders/CustomPasses.shader MODE EMBED SYMBOL CustomPasses)
 
 # Шейдеры трассировки лучей - встроены (kRayTracingShader_<имя>).
 foreach(_rt RtBasic RtSurface RtShadow)

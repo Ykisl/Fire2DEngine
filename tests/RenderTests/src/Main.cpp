@@ -59,6 +59,8 @@ int g_Checks   = 0;
 void RunLightingTests(Fire2D::RHI::IRenderDevice* device);
 void RunShadowTests(Fire2D::RHI::IRenderDevice* device);
 void RunAmbientOcclusionTests(Fire2D::RHI::IRenderDevice* device);
+void RunShaderPassTests(Fire2D::RHI::IRenderDevice* device);
+void RunUnlitTests(Fire2D::RHI::IRenderDevice* device);
 void RunHdrTests(Fire2D::RHI::IRenderDevice* device);
 void RunReflectionTests(Fire2D::RHI::IRenderDevice* device);
 void RunVolumetricFogTests(Fire2D::RHI::IRenderDevice* device);
@@ -386,8 +388,8 @@ void RunMeshModelMatrixTest(RHI::IRenderDevice* device) {
     cam.SetViewport(rtd.width, rtd.height);
     cam.MakeMain();
 
-    auto mesh = Primitives::Quad(Math::Rect{ -0.5f, -0.5f, 1.0f, 1.0f }, Color::White());
-    auto mat  = std::make_shared<Material>(BuiltinShaders::Mesh());
+    auto mesh = Primitives::LitQuad({ 1.0f, 1.0f }, Color::White());
+    auto mat  = std::make_shared<Material>(BuiltinShaders::Unlit());
     mat->SetColor("_Tint", Color::White());
 
     auto drawAt = [&](const Math::Mat4& model) {
@@ -663,10 +665,10 @@ void RunRenderTextureCameraTargetTest(RHI::IRenderDevice* device) {
     cam.SetViewport(32, 32);
     cam.MakeMain();
 
-    auto matM   = std::make_shared<Material>(BuiltinShaders::Mesh());
+    auto matM   = std::make_shared<Material>(BuiltinShaders::Unlit());
     matM->SetColor("_Tint", Color::White());
-    auto greenQ = Primitives::Quad(Math::Rect{ -0.5f, -0.5f, 1.0f, 1.0f }, Color{ 0,1,0,1 });
-    auto redQ   = Primitives::Quad(Math::Rect{ -0.5f, -0.5f, 1.0f, 1.0f }, Color{ 1,0,0,1 });
+    auto greenQ = Primitives::LitQuad({ 1.0f, 1.0f }, Color{ 0,1,0,1 });
+    auto redQ   = Primitives::LitQuad({ 1.0f, 1.0f }, Color{ 1,0,0,1 });
 
     device->BindRenderTarget(rt->Handle());
     device->SetClearColor(Color{ 0.0f, 0.0f, 0.0f, 1.0f });
@@ -917,7 +919,7 @@ void RunDepthTextureTest(RHI::IRenderDevice* device) {
 }
 
 // Render queue из Queue-тега шейдера (Unity-parity). Material с дефолтным
-// renderQueue (-1) берёт очередь из шейдера: Mesh/Standard=Geometry(2000,opaque),
+// renderQueue (-1) берёт очередь из шейдера: Unlit/SimpleLit=Geometry(2000,opaque),
 // Sprite=Transparent(3000). Критично - opaque-меш в opaque-бакете пишет depth ДО
 // _CameraDepthTexture-grab'а (баг "depth-view чёрный" был из-за дефолта 3000).
 void RunRenderQueueTest(RHI::IRenderDevice* device) {
@@ -925,20 +927,20 @@ void RunRenderQueueTest(RHI::IRenderDevice* device) {
     (void)device;
     Test::Suite suite("RenderQueue");
 
-    auto meshSh = BuiltinShaders::Mesh();
+    auto meshSh = BuiltinShaders::Unlit();
     auto sprSh  = BuiltinShaders::Sprite();
     CHECK(meshSh != nullptr);
     CHECK(sprSh  != nullptr);
     if (!meshSh || !sprSh) return;
 
     // Shader парсит Queue-тег активного SubShader'а.
-    CHECK_MSG(meshSh->RenderQueue() == 2000, "Mesh shader Queue=Geometry -> 2000");
+    CHECK_MSG(meshSh->RenderQueue() == 2000, "Unlit shader Queue=Geometry -> 2000");
     CHECK_MSG(sprSh->RenderQueue()  == 3000, "Sprite shader Queue=Transparent -> 3000");
 
     // Material с дефолтным (-1) renderQueue берёт значение ИЗ ШЕЙДЕРА (THE FIX).
     Material meshMat(meshSh);
     Material sprMat(sprSh);
-    CHECK_MSG(meshMat.RenderQueue() == 2000, "Material(Mesh) default(-1) -> opaque 2000 (THE FIX)");
+    CHECK_MSG(meshMat.RenderQueue() == 2000, "Material(Unlit) default(-1) -> opaque 2000 (THE FIX)");
     CHECK_MSG(sprMat.RenderQueue()  == 3000, "Material(Sprite) default(-1) -> transparent 3000");
 
     // Явный override на инстанс + возврат к шейдеру через -1.
@@ -1070,6 +1072,8 @@ int main(int, char**) {
     RunLightingTests(device.get());
     RunShadowTests(device.get());
     RunAmbientOcclusionTests(device.get());
+    RunShaderPassTests(device.get());
+    RunUnlitTests(device.get());
     RunHdrTests(device.get());
     RunReflectionTests(device.get());
     RunVolumetricFogTests(device.get());

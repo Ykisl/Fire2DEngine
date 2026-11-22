@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Fire2D/Core/WeakRef.h"
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/VertexLit.h"
 #include "Fire2D/Math/Bounds.h"
@@ -42,9 +43,10 @@ class FIRE2D_EXPORT SkinnedMeshRenderer : public Renderer {
 public:
     std::shared_ptr<Graphics::Mesh> sharedMesh;
     std::vector<std::shared_ptr<Graphics::Material>> materials;   // по сабмешам
-    // Кость i = bindpose i меша. null - кость стоит в позе привязки.
-    std::vector<GameObject*> bones;
-    GameObject* rootBone = nullptr;
+    // Кость i = bindpose i меша. Пусто (null или уничтоженный объект) - кость стоит в
+    // позе привязки. Слабые ссылки: кость можно уничтожить отдельно от рендерера.
+    std::vector<WeakRef<GameObject>> bones;
+    WeakRef<GameObject>              rootBone;
 
     // sharedMesh + materials модели; у модели со скелетом - объекты-кости в позе
     // покоя дочерними объектами рендерера (прежние кости SetModel удаляются).
@@ -88,7 +90,7 @@ private:
 
     std::vector<float>       m_BlendShapeWeights;
     std::vector<uint32_t>    m_DrawOrder;
-    std::vector<GameObject*> m_CreatedBones;   // кости, созданные SetModel
+    std::vector<WeakRef<GameObject>> m_CreatedBones;   // кости, созданные SetModel
 
     // Кэш позы кадра (меняется из const-методов: это кэш, не состояние).
     mutable std::shared_ptr<Graphics::Mesh> m_Skinned;

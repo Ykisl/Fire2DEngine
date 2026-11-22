@@ -59,6 +59,7 @@ add_executable(Fire2DShaderc
     src/ShaderParser.cpp
     src/AstJsonDump.cpp
     src/HlslInjector.cpp
+    src/LitInjector.cpp
     src/SpirvCompiler.cpp
     src/SpirvTranspiler.cpp
     src/ShaderReflection.cpp

@@ -2,13 +2,11 @@
 
 #include "Fire2D/Animation/Easing.h"
 #include "Fire2D/Animation/TweenLoopType.h"
+#include "Fire2D/Core/ObjectLifetime.h"
 
 #include <cstdint>
 #include <functional>
-
-namespace Fire2D {
-class GameObject;
-}
+#include <memory>
 
 namespace Fire2D::Animation {
 
@@ -43,9 +41,10 @@ struct TweenImpl {
 
     TweenState  state          = TweenState::Playing;
 
-    // Lifetime - если owner есть И owner->IsAlive() false → tween killed
-    // в начале next Tick'а. nullptr = lifetime не отслеживается.
-    GameObject* owner          = nullptr;
+    // Флаг жизни объекта-владельца (GameObject::Lifetime): объект уничтожен -> tween
+    // killed в начале следующего Tick'а (флаг переживает объект - память уже может быть
+    // освобождена). nullptr = lifetime не отслеживается.
+    std::shared_ptr<const ObjectLifetime> owner;
 
     // apply(t) - вызывается с eased value t∈[0,1] (для Yoyo backward t
     // тоже инверсирован - apply всегда видит "progress" 0→1 от start

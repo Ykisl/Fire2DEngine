@@ -4,6 +4,7 @@
 // в своём .cpp, вызывается из Main.cpp. Добавляешь suite -> объявляешь тут +
 // вызываешь в Main + добавляешь .cpp в CMakeLists.
 
+void RunActionTests();     // Action<Args...> - делегат как в C#: функции/методы/лямбды, += / -=, вызов, изменения во время вызова
 void RunEasingTests();      // Animation::Easing - 16 кривых + CubicBezier + HumanBodyBones
 void RunTileShapeTests();   // Tilemap TileShape surface-height/edge-interval math
 void RunMathTests();        // Vec2/3/4, Mat3/4, Quat, Rect, Mathf
@@ -26,6 +27,7 @@ void RunComponentTests();   // несколько компонентов одн�
 void RunSceneGraphTests();  // Transform chain, component, Destroy cascade, lifecycle
 void RunBehaviourTests();   // Behaviour : Component (Unity-parity) - IsEnabled() + lifecycle skip
 void RunGameObjectActiveTests(); // GameObject.SetActive / activeSelf / activeInHierarchy cascade
+void RunLifetimeTests();    // флаг жизни объектов: WeakRef, Action без методов уничтоженных, твины / Sequence / EventSystem после удаления
 void RunDestroyTests();     // отложенный Destroy: поиск (GetComponent/GetChildren/Find*) и тики не видят уничтоженное
 void RunManagerTests();     // Unity-like manager-based dispatch: ComponentList + 4 managers + Register/Unregister/OnEnable/OnDisable
 void RunRendererTests();    // Renderer base: name-hiding pin, sort defaults, RenderQueue, polymorphic collect

@@ -148,6 +148,7 @@ void DrawMeshInstanced(Mesh& mesh, uint32_t subMeshIndex, Material& material,
         // конфликта нет. Но binding=2 (instance) надо переставить ПОСЛЕ
         // ApplyPass (на случай, если backend сбросил при BindPipeline).
         for (uint32_t p = 0; p < passes; ++p) {
+            if (!material.IsForwardPass(p)) continue;   // ShadowCaster / DepthNormals - проходы движка
             material.ApplyPass(p, instancingBit);
             device->BindUniformBuffer(kInstanceConstantsBinding, instUbo);
 

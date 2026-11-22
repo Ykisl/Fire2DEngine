@@ -14,8 +14,7 @@ namespace Fire2D::Shading {
     extern const std::uint8_t kShader_SDF_Text[];      extern const std::size_t kShader_SDF_Text_Size;
     extern const std::uint8_t kShader_LinearPresent[]; extern const std::size_t kShader_LinearPresent_Size;
     extern const std::uint8_t kShader_MaskResolve[];   extern const std::size_t kShader_MaskResolve_Size;
-    extern const std::uint8_t kShader_Standard[];    extern const std::size_t kShader_Standard_Size;
-    extern const std::uint8_t kShader_Mesh[];          extern const std::size_t kShader_Mesh_Size;
+    extern const std::uint8_t kShader_Unlit[];         extern const std::size_t kShader_Unlit_Size;
     extern const std::uint8_t kShader_Refraction[];    extern const std::size_t kShader_Refraction_Size;
     extern const std::uint8_t kShader_SimpleLit[];     extern const std::size_t kShader_SimpleLit_Size;
     extern const std::uint8_t kShader_ShadowCaster[];  extern const std::size_t kShader_ShadowCaster_Size;
@@ -82,14 +81,9 @@ std::shared_ptr<Shader> SDFText(const RHI::VertexLayout& vertexLayout) {
     return FromBlob(Shading::kShader_SDF_Text, Shading::kShader_SDF_Text_Size, vertexLayout);
 }
 
-std::shared_ptr<Shader> Standard() {
+std::shared_ptr<Shader> Unlit() {
     static std::weak_ptr<Shader> cache;
-    return Cached(cache, Shading::kShader_Standard, Shading::kShader_Standard_Size);
-}
-
-std::shared_ptr<Shader> Mesh() {
-    static std::weak_ptr<Shader> cache;
-    return Cached(cache, Shading::kShader_Mesh, Shading::kShader_Mesh_Size);
+    return Cached(cache, Shading::kShader_Unlit, Shading::kShader_Unlit_Size);
 }
 
 std::shared_ptr<Shader> Refraction() {

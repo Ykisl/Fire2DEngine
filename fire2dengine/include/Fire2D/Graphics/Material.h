@@ -116,6 +116,11 @@ public:
 
     // Сколько pass'ов у шейдера. Для single-pass = 1.
     uint32_t PassCount() const;
+    // Pass рисуется обычной отрисовкой объекта (LightMode Forward / без тега).
+    // ShadowCaster / DepthNormals рисуют только проходы движка.
+    bool IsForwardPass(uint32_t passIdx) const { return !m_Shader || m_Shader->IsForwardPass(passIdx); }
+    // Первый pass с этим LightMode; -1 - нет (движок берёт встроенный).
+    int FindPass(ShaderLightMode mode) const { return m_Shader ? m_Shader->FindPass(mode) : -1; }
 
     // Применить конкретный pass: биндит соответствующий pipeline + engine
     // built-ins + material UBO + текстуры. Между двумя ApplyPass'ами должен
@@ -125,9 +130,12 @@ public:
     // один draw: DrawMeshInstanced включает INSTANCING_ON, не трогая материал).
     void ApplyPass(uint32_t passIdx, uint64_t extraKeywordMask);
 
-    // Shortcut: один pass (idx=0). Для multi-pass нужно явно вызывать
+    // Shortcut: первый Forward-pass. Для multi-pass нужно явно вызывать
     // ApplyPass(i) с draw между ними - обычно это делает Mesh::Draw сам.
-    void Apply() { ApplyPass(0); }
+    void Apply() {
+        const int p = FindPass(ShaderLightMode::Forward);
+        ApplyPass(p >= 0 ? uint32_t(p) : 0u);
+    }
 
 private:
     std::shared_ptr<Shader> m_Shader;

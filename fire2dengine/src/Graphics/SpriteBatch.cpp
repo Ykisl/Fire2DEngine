@@ -179,6 +179,7 @@ void SpriteBatch::Flush() {
     // но если пользователь подсунет multi-pass material - отрисуем все.
     const uint32_t passes = mat->PassCount();
     for (uint32_t p = 0; p < passes; ++p) {
+        if (!mat->IsForwardPass(p)) continue;   // ShadowCaster / DepthNormals - проходы движка
         mat->ApplyPass(p);
         // ApplyPass биндит pipeline → ставит baked straight-blend шейдера.
         // Override ПОСЛЕ него; сбросится следующим BindPipeline (next Flush/

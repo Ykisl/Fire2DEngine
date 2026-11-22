@@ -23,6 +23,7 @@
 #include <string>
 #include <unordered_map>
 #include <variant>
+#include <utility>
 #include <vector>
 
 namespace Fire2D::Shaderc {
@@ -155,6 +156,8 @@ struct ShaderProgram {
 
 struct ShaderPass {
     std::string    name;                // опц.: pass "name" { ... }
+    // tags { "LightMode" = "ShadowCaster" } - в порядке файла (LightMode проверен парсером).
+    std::vector<std::pair<std::string, std::string>> tags;
     RenderStateAST state;
     ShaderProgram  program;             // hlslprogram { ... }
 };

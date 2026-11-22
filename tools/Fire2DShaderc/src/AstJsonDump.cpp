@@ -100,6 +100,16 @@ std::string DumpAstJson(const ShaderAsset& asset) {
                 EmitString(o, p.name);
                 o << ",";
             }
+            if (!p.tags.empty()) {
+                o << "\"tags\":{";
+                for (size_t t = 0; t < p.tags.size(); ++t) {
+                    if (t) o << ",";
+                    EmitString(o, p.tags[t].first);
+                    o << ":";
+                    EmitString(o, p.tags[t].second);
+                }
+                o << "},";
+            }
             // blend
             o << "\"blend\":";
             if (p.state.blend.enabled) {

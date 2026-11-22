@@ -334,6 +334,11 @@ void WriteRenderState(Writer& w, const ShaderRenderState& s) {
 
 void WritePass(Writer& w, const ShaderPass& p) {
     w.Str(p.name);
+    w.U32(uint32_t(p.tags.size()));
+    for (const auto& [k, v] : p.tags) {
+        w.Str(k);
+        w.Str(v);
+    }
     WriteRenderState(w, p.state);
     w.U32(p.materialUboSize);
     w.U32(uint32_t(p.materialFields.size()));
@@ -439,6 +444,11 @@ void ReadRenderState(Reader& r, ShaderRenderState& s) {
 
 void ReadPass(Reader& r, ShaderPass& p) {
     p.name = r.Str();
+    p.tags.resize(r.Count());
+    for (auto& [k, v] : p.tags) {
+        k = r.Str();
+        v = r.Str();
+    }
     ReadRenderState(r, p.state);
     p.materialUboSize = r.U32();
     p.materialFields.resize(r.Count());

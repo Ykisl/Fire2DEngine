@@ -137,6 +137,21 @@ void RunShaderBinaryTests() {
         CHECK(rs.blend.enabled && rs.blend.opColor == RHI::BlendOp::Min);
     }
 
+    // ---------- теги pass'а (LightMode) ----------
+    if (bop && bop->subShaders.size() == 1 && bop->subShaders[0].passes.size() == 2) {
+        CHECK_MSG(bop->subShaders[0].passes[0].tags.empty(), "a pass without tags has none (Forward)");
+        IO::ShaderData tagged = *bop;
+        tagged.subShaders[0].passes[1].tags = { { "LightMode", "ShadowCaster" }, { "Custom", "x" } };
+        const std::vector<std::uint8_t> bytes = IO::WriteShaderData(tagged);
+        auto back = ParseShaderBinary(bytes.data(), bytes.size());
+        CHECK(back.has_value());
+        if (back) {
+            const auto& p1 = back->subShaders[0].passes[1];
+            CHECK(p1.tags.size() == 2 && p1.FindTag("LightMode") && *p1.FindTag("LightMode") == "ShadowCaster");
+            CHECK(p1.FindTag("Custom") && *p1.FindTag("Custom") == "x" && !p1.FindTag("Queue"));
+        }
+    }
+
     // ---------- rejection ----------
     const std::uint8_t bad[16] = { 'X','X','X','X','X','X','X','X', 0,0,0,0,0,0,0,0 };
     CHECK(!ParseShaderBinary(bad, 16).has_value());   // bad magic
@@ -148,7 +163,7 @@ void RunShaderBinaryTests() {
             if (ParseShaderBinary(line.data(), n)) truncatedOk = false;
         CHECK_MSG(truncatedOk, "every truncated .fgs must be rejected");
         std::vector<std::uint8_t> old = line;
-        old[8] = 12;                                    // версия 12
+        old[8] = 13;                                    // версия 13 (без тегов pass'а)
         IO::ShaderData data;
         std::string    error;
         CHECK(!IO::ReadShaderData(old.data(), old.size(), data, &error) &&

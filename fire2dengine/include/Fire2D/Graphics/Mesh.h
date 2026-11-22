@@ -117,6 +117,9 @@ public:
     void Draw(Material& material) const;
     // Один сабмеш (индекс-диапазон) материалом material.
     void DrawSubMesh(uint32_t index, Material& material) const;
+    // Сабмеш одним pass'ом материала (любой LightMode) - проходы движка рисуют
+    // им свой ShadowCaster / DepthNormals шейдера.
+    void DrawSubMeshPass(uint32_t index, Material& material, uint32_t passIdx) const;
 
     // --- Сабмеши (Unity Mesh.subMeshCount / GetSubMesh) -------------------
     // Пустой список = один неявный сабмеш на весь меш: SubMeshCount() == 1,

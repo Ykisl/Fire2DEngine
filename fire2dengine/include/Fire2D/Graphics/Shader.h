@@ -4,6 +4,7 @@
 #include "Fire2D/Math/Math.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 #include "Fire2D/IO/Shader/ShaderData.h"
+#include "Fire2D/Graphics/ShaderLightMode.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -64,6 +65,15 @@ public:
     // Число pass'ов в активном SubShader'е. Для single-pass = 1.
     uint32_t PassCount() const { return (uint32_t)m_PassPipelines.size(); }
 
+    // В каком проходе движка рисуется pass (тег LightMode; без тега - Forward).
+    // Обычная отрисовка объекта берёт только Forward-pass'ы.
+    ShaderLightMode PassLightMode(uint32_t passIdx) const {
+        return passIdx < m_PassLightModes.size() ? m_PassLightModes[passIdx] : ShaderLightMode::Forward;
+    }
+    bool IsForwardPass(uint32_t passIdx) const { return PassLightMode(passIdx) == ShaderLightMode::Forward; }
+    // Первый pass с этим LightMode; -1 - такого нет.
+    int FindPass(ShaderLightMode mode) const;
+
     // Отсечение граней pass'а (`cull` в .shader). Off - двусторонний материал:
     // его тень встроенный отбрасыватель рисует тоже обеими сторонами.
     RHI::CullMode PassCullMode(uint32_t passIdx) const {
@@ -72,7 +82,9 @@ public:
 
     // Возвращает bit position keyword'а в keywordMask (1 << index).
     // 0, если keyword не объявлен в .shader - Enable/Disable на таком имени
-    // не делают ничего (можно безопасно вызывать).
+    // не делают ничего (можно безопасно вызывать). Keyword'ы - объединение по
+    // pass'ам (у ShadowCaster может быть свой набор multi_compile); Bind
+    // переводит маску в варианты конкретного pass'а.
     uint64_t KeywordBit(std::string_view name) const;
 
     // --- Глобальные keyword'ы --------------------------------------------
@@ -120,10 +132,12 @@ private:
     std::vector<std::vector<std::unique_ptr<RHI::IShader>>>   m_PassVertexShaders;
     std::vector<std::vector<std::unique_ptr<RHI::IShader>>>   m_PassFragmentShaders;
     std::vector<std::vector<std::unique_ptr<RHI::IPipeline>>> m_PassPipelines;
-    // MVP: keywords/properties/UBO-layout общие для всех pass'ов одного
-    // шейдера (HLSL prefix инжектится одинаково). Если когда-то понадобятся
-    // per-pass keywords - добавим внешний массив.
-    std::vector<std::string>                     m_Keywords;     // bit → name
+    // Keyword'ы - объединение по pass'ам (bit -> name); m_PassKeywordBits[pass][i] -
+    // бит keyword'а i в вариантах этого pass'а (-1 - pass его не объявляет).
+    // Properties/UBO-layout общие для всех pass'ов (prefix инжектится одинаково).
+    std::vector<std::string>                     m_Keywords;
+    std::vector<std::vector<int8_t>>             m_PassKeywordBits;
+    std::vector<ShaderLightMode>                 m_PassLightModes;
 
     // UBO-reflection: Material'у нужны эти поля, чтобы знать куда писать
     // значения и какой текстурный slot использовать.

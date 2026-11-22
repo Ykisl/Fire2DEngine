@@ -8,6 +8,8 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace Fire2D::IO {
@@ -16,6 +18,9 @@ namespace Fire2D::IO {
 // текстуры, вершинный вход) и скомпилированные варианты.
 struct ShaderPass {
     std::string                       name;
+    // Теги pass'а (`tags { "LightMode" = "ShadowCaster" }`) в порядке файла.
+    // LightMode решает, в каком проходе движка pass рисуется (Graphics::ShaderLightMode).
+    std::vector<std::pair<std::string, std::string>> tags;
     ShaderRenderState                 state;
     uint32_t                          materialUboSize = 0;
     std::vector<ShaderUboField>       materialFields;
@@ -28,6 +33,13 @@ struct ShaderPass {
     // Пусто - только базовый вариант.
     std::vector<std::string>          keywords;
     std::vector<ShaderVariant>        variants;
+
+    // Значение тега; nullptr - тега нет.
+    const std::string* FindTag(std::string_view key) const {
+        for (const auto& [k, v] : tags)
+            if (k == key) return &v;
+        return nullptr;
+    }
 };
 
 } // namespace Fire2D::IO

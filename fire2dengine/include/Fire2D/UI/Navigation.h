@@ -3,6 +3,8 @@
 // Навигация по UI с геймпада и клавиатуры (Unity Navigation): куда переходит
 // выделение из Selectable по стрелкам / крестовине / стику.
 
+#include "Fire2D/Core/WeakRef.h"
+
 #include <cstdint>
 
 namespace Fire2D {
@@ -19,11 +21,11 @@ struct Navigation {
         Vertical,       // только вверх / вниз
         Explicit,       // заданные соседи
     };
-    Mode        mode          = Mode::Automatic;
-    Selectable* selectOnUp    = nullptr;   // Explicit
-    Selectable* selectOnDown  = nullptr;
-    Selectable* selectOnLeft  = nullptr;
-    Selectable* selectOnRight = nullptr;
+    Mode                mode = Mode::Automatic;
+    WeakRef<Selectable> selectOnUp;      // Explicit; уничтоженный сосед - пусто
+    WeakRef<Selectable> selectOnDown;
+    WeakRef<Selectable> selectOnLeft;
+    WeakRef<Selectable> selectOnRight;
 };
 
 } // namespace Fire2D

@@ -17,7 +17,8 @@ Fire2D/
 │   │   │                   # Spatializer/ (spatial DSP), AudioHandle.
 │   │   │                   # AudioListener/AudioSource-компонент - в Scene/.
 │   │   │                   # Полный spatial: docs/AudioSpatial.md
-│   │   ├── Core/           # Application, AssetManager, Log
+│   │   ├── Core/           # Application, AssetManager, Log, Action (делегат как в C#),
+│   │   │                   # WeakRef + ObjectLifetime (ссылки на уничтоженные объекты)
 │   │   ├── Graphics/       # BaseCamera, Texture (+ TextureFormatSupport), Shader, Material, Mesh,
 │   │   │                   # Model (импорт .fmesh), Primitives, Sprite,
 │   │   │                   # SpriteBatch, Vertex, VertexLit, VertexLayout,
@@ -74,7 +75,7 @@ Fire2D/
 │   │                       # SpriteWave.shader - подводный тинт по world.y + u_Time
 │   ├── UiDemo/             # Canvas/RectTransform/Image - HP-бар, corner icon, центр-logo
 │   │                       # (CanvasScaler автоматом подстраивает разрешение)
-│   ├── InstancingDemo/     # GPU instancing: 4913 кубов в 17x17x17 perspective grid,
+│   ├── InstancingDemo/     # GPU instancing: 4913 освещённых кубов (SimpleLit) в 17x17x17 grid,
 │   │                       # один Graphics::DrawMeshInstanced -> 5 draw calls
 │   ├── ModelDemo/          # 3D-модели glTF/OBJ/FBX (.fmesh) + Light + SimpleLit
 │   ├── RayTracingDemo/     # трассировка лучей (DXR): тени, отражения, A/B с растром
@@ -591,6 +592,81 @@ if (auto* hp = target->GetComponent<Health>()) hp->Damage(10);   // nullptr - в
 теперь получает `nullptr` (берите компоненты до `Destroy()`). Тесты: EngineTests `Destroy`.
 
 **PurgeDestroyed** корректно разрывает parent/child связи - никаких dangling pointers.
+
+### WeakRef - ссылка на объект, который могут уничтожить (`Core/WeakRef.h`)
+
+Голый `T*` на чужой объект висит после конца кадра, в котором объект уничтожили (память
+освобождена, `ptr->IsAlive()` - уже чтение освобождённой памяти). Цель пули, преследуемый
+игрок, выбранная кнопка - держи `WeakRef<T>` (как UE TWeakObjectPtr; в Unity
+уничтоженный объект `== null`):
+```cpp
+WeakRef<Enemy> m_Target = enemy;                      // GameObject, Component и наследники
+if (Enemy* e = m_Target.Get()) e->TakeDamage(10);     // nullptr сразу после Destroy()
+if (m_Target) m_Target->Stun();
+if (m_Target == other) ...                            // по объекту; уничтоженный == nullptr
+WeakRef<GameObject> any = m_Target;                   // Derived -> Base
+```
+- Пустая сразу после `Destroy()` (как `GetComponent` и поиск по сцене), после освобождения
+  памяти, после удаления без `Destroy` (`Scene::Clear`, смена сцены, деструктор объекта вне
+  сцены). Компонент - вместе со своим объектом; ссылка, взятая после `Destroy()`, сразу пустая.
+- Под капотом - флаг жизни `ObjectLifetime` (`Core/ObjectLifetime.h`), который переживает
+  объект: `GameObject::Lifetime()` / `Component::Lifetime()` отдают
+  `std::shared_ptr<const ObjectLifetime>`, `Destroy()` и деструктор его сбрасывают. Флаг
+  заводится при первом запросе (объекты без ссылок ничего не платят). Его же держат
+  `Action` (методы уничтоженных объектов не вызываются), твины и последовательности
+  (уничтоженный владелец - kill), `EventSystem` и `Navigation`, кости `SkinnedMeshRenderer`,
+  коллайдеры / `ignore` / звенья `SpringBone`, камера-двойник `PlanarReflection`.
+- T в объявлении поля может быть неполным типом.
+- Тесты: EngineTests `Lifetime`.
+
+---
+
+## Action - делегаты как в C# (`Core/Action.h`)
+
+`Action<Args...>` - System.Action / Action<T1> / Action<T1, T2>...: список обработчиков
+(функции, методы объектов, лямбды), вызывается одной строкой. Без параметров - `Action<>`
+(в C++ шаблон без `<>` не пишется).
+
+```cpp
+class Player : public GameObject {
+public:
+    Action<>          onDeath;             // C# Action
+    Action<int>       onDamage;            // C# Action<int>
+    Action<int, Vec2> onHit;               // C# Action<int, Vector2>
+    void TakeDamage(int d) { onDamage(d); if ((m_Hp -= d) <= 0) onDeath(); }
+};
+
+player->onDamage += &PlaySound;                        // функция / статический метод
+player->onDamage += { this, &HealthBar::OnDamage };    // метод объекта (C#: += bar.OnDamage)
+player->onDamage += [this](int d) { Shake(d); };       // лямбда / функтор
+player->onDamage -= { this, &HealthBar::OnDamage };    // снять (последнее вхождение)
+player->onDamage.Invoke(10);                           // или onDamage(10)
+if (player->onDamage) { ... }                          // есть подписчики (C#: != null)
+player->onDamage = nullptr;                            // снять всех; = &F - заменить одним
+Action<int> both = a + b;  a -= b;                     // список целиком (C# Combine / Remove)
+```
+- Обработчик - всё, что вызывается с аргументами делегата (`void f(int)`, `void f(const int&)`,
+  const-метод const-объекта, метод базового класса); результат отбрасывается; не та
+  сигнатура - ошибка компиляции. `Action<const T&>` передаёт без копий, `Action<T&>` -
+  обработчики меняют переменную вызывающего; `Action<T&&>` запрещён.
+- Снятие по равенству (C# Delegate.Remove): функция - адрес, метод - объект + метод,
+  лямбда - тот же экземпляр делегата (`Action<> h = [] {}; ev += h; ev -= h;`; новая лямбда
+  в `-=` ничего не снимет). `==` - те же обработчики в том же порядке; `Count()`.
+- Копия дешёвая (общий неизменяемый список): копия не видит последующих подписок, как в C#.
+- Во время вызова: добавленный обработчик в этот вызов не попадает; снятый (или после
+  `= nullptr` / замены), до которого не дошла очередь, не вызывается (в C# вызвался бы).
+  Обработчик может снять себя и вызвать делегат рекурсивно. Пустой делегат - вызов ничего не
+  делает (без NullReferenceException).
+- **Время жизни**: метод объекта сцены (GameObject, Component и наследники) защищён флагом
+  жизни (см. WeakRef): после `Destroy()` объекта не вызывается - и в этом кадре, и после
+  освобождения памяти, даже без отписки (`Count` / `bool` / `==` его не считают, запись
+  уходит при следующем `+=` / `-=`). Отписываться всё равно правильно - как в Unity,
+  подписка в `OnEnable`, отписка в `OnDisable` (Behaviour: приходит и при SetEnabled(false), и
+  при удалении). Лямбды и методы прочих объектов не отслеживаются: лямбда с `this`
+  компонента переживёт компонент - бери метод `{ this, &T::M }`. Удалять сам делегат из его
+  обработчика нельзя (делегат на объекте сцены - можно: память живёт до конца кадра).
+- Один поток: подписка и вызов одновременно из разных потоков - гонка.
+- Тесты: EngineTests `Action`, `Lifetime`.
 
 ---
 
@@ -2752,9 +2828,12 @@ OutBounce. Закрытые формы (easings.net стандарт).
 переноса анимации между скелетами с разными именами костей.
 
 **Lifetime:** factories с GameObject/Component автоматически устанавливают
-owner. Если owner destroyed (`IsAlive() == false`) → tween auto-killed
-с onKill callback'ом. При смене сцены `TweenManager::KillAll()` вызывается
-автоматически Application'ом.
+owner (флаг жизни объекта, см. WeakRef). Owner уничтожен → tween auto-killed
+с onKill callback'ом в начале следующего Tick'а - и когда память уже освобождена
+(раньше tween читал `owner->IsAlive()` у освобождённого объекта). Sequence
+убивается целиком, когда уничтожен объект любого её tween'а (как DOTween):
+дочерние tween'ы пишут в цель голой ссылкой. При смене сцены
+`TweenManager::KillAll()` вызывается автоматически Application'ом.
 
 **LoopType:**
 - `Restart` - elapsed обнуляется, начинается с frame 0
@@ -3291,10 +3370,9 @@ mesh->Draw();
 // Или через Primitives
 namespace P = Fire2D::Graphics::Primitives;
 auto tri  = P::Triangle(a, ca, b, cb, c, cc);              // z=0
-auto quad = P::Quad(Rect{-0.5f, -0.5f, 1, 1}, {1, 1, 1, 1}); // z=0, единый Quad
-auto cube = P::Cube({0.5f, 0.5f, 0.5f}, {1, 1, 0, 1});     // 3D, для instancing (unlit Vertex)
-// Освещаемые (VertexLit, + нормаль): P::LitCube / P::LitSphere / P::LitPlane -
-// см. "3D-модели и освещение".
+auto quad = P::Quad(Rect{-0.5f, -0.5f, 1, 1}, {1, 1, 1, 1}); // z=0, единый Quad (2D, fullscreen)
+// 3D (VertexLit, + нормаль): P::LitCube / LitSphere / LitPlane / LitQuad -
+// для SimpleLit / Unlit, см. "3D-модели и освещение".
 ```
 
 ### SpriteBatch (низкоуровневый, ручной)
@@ -3345,7 +3423,7 @@ void main() { o_Color = texture(u_MainTex, v_UV) * v_Color * u_Tint; }
 - `vec3 u_CameraForward`, `vec3 u_CameraUp` (perspective billboarding / skybox)
 - `vec2 u_NearFar` + fov/aspect в `u_NearFarFovAspect` (depth recovery в шейдерах)
 - `mat4 u_Model` - per-draw MODEL (Unity UNITY_MATRIX_M). MeshRenderer ставит TRS
-  объекта; identity для batched sprite/line. Mesh-шейдер: `mul(u_ViewProj, mul(u_Model, pos))`
+  объекта; identity для batched sprite/line. 3D-шейдер: `mul(u_ViewProj, mul(u_Model, pos))`
 
 ### Depth texture (`_CameraDepthTexture`, Unity-style)
 
@@ -3472,9 +3550,9 @@ const RenderStats& st = scene.LastRenderStats();   // st.rendered / st.frustumCu
 Render queue **Unity-parity**: `Material` берёт очередь из `tags { "Queue" = ... }`
 шейдера (Background=1000/Geometry=2000/AlphaTest=2450/Transparent=3000/Overlay=4000
 + оффсет "Geometry+10"; НЕТ тега → Geometry). Built-in Sprite/Line/SDF/Refraction =
-Transparent, Mesh/Standard = Geometry. Material дефолтит `renderQueue=-1` ("из
+Transparent, SimpleLit/Unlit = Geometry. Material дефолтит `renderQueue=-1` ("из
 шейдера"); `mat->SetRenderQueue(q)` - override на инстанс, `SetRenderQueue(-1)` -
-вернуть к шейдеру. То есть opaque-меш (Mesh/Standard) **автоматически** в opaque-
+вернуть к шейдеру. То есть opaque-меш (SimpleLit/Unlit) **автоматически** в opaque-
 бакете - явный SetRenderQueue не нужен. Shader-baked depth state перебивает runtime
 `device.SetDepthState(...)` (Unity-pattern).
 
@@ -3508,7 +3586,7 @@ for (int i = 0; i < 5000; ++i) {
 }
 
 // Draw - auto-chunks при >1024 instances.
-Graphics::DrawMeshInstanced(*cubeMesh, *standard3DMat, instances);
+Graphics::DrawMeshInstanced(*cubeMesh, *litMaterial, instances);   // SimpleLit / Unlit - вариант INSTANCING_ON сам
 // 5000 cubes -> 5 draw calls (4×1024 + 1×904). Без instancing'а - 5000.
 ```
 
@@ -3522,27 +3600,32 @@ Graphics::DrawMeshInstanced(*cubeMesh, *standard3DMat, instances);
 - RHI: `IRenderDevice::DrawIndexedInstanced(indexCount, instanceCount, ...)`
   + `SetVertexAttribDivisor(loc, divisor)` (GLES3 core, no extension).
 
-**Built-in 3D Standard shader** (`BuiltinShaders::Standard()`):
-- vec3 a_Pos + vec2 a_UV + vec4 color
-- Uses `GetInstanceModel(gl_InstanceID)` для per-instance TRS
-- Opaque (`ZWrite On, ZTest LEqual, Cull Back`), `_MainTex * _Tint`
-- Подходит для voxel-mobs, projectiles, items
+**Встроенные 3D-шейдеры** (как URP Simple Lit + Unlit) - оба на `VertexLit`, оба работают
+и с MeshRenderer (`u_Model`), и с instancing (вариант `INSTANCING_ON` включает
+`DrawMeshInstanced` сам - один материал на оба пути):
+- `BuiltinShaders::SimpleLit()` - освещаемый (см. "SimpleLit");
+- `BuiltinShaders::Unlit()` - без света: `_MainTex * цвет вершин * _Tint`, `ALPHA_TEST`
+  (`_Cutoff`); тень отбрасывает и в экранный AO попадает встроенными проходами.
+Свой шейдер для instancing: `u_InstanceModels[SV_InstanceID]` под `#ifdef INSTANCING_ON`
+(`#pragma multi_compile _ INSTANCING_ON`) - как у встроенных.
 
-**Primitives::Cube(halfSize, color)** - 24 unique vertex / 36 index куб
-(Vertex layout), per-face baked color tint (top=1.0/sides=0.85/bottom=0.7
-для unlit pseudo-shading). Хорошо смотрится без lighting'а.
+**HARD BREAK (2026-11)**: `BuiltinShaders::Standard()` (unlit, только instancing),
+`BuiltinShaders::Mesh()` (unlit, только MeshRenderer) и `Primitives::Cube` (unlit `Vertex` с
+запечённым тоном граней) удалены -> `BuiltinShaders::Unlit()` (или `SimpleLit()` со светом)
++ `Primitives::LitCube`; квад под 3D-шейдер - `Primitives::LitQuad` (XY, нормаль +Z).
+Меш с раскладкой `Vertex` встроенные 3D-шейдеры не рисуют - только свой шейдер.
 
 **`MeshRenderer` Component** (Unity single-mesh) - РЕАЛИЗОВАН: рисует свой Mesh в
 общем sorted-проходе, уважает transform объекта через per-draw `u_Model`
-(built-in `BuiltinShaders::Mesh()` или кастом-шейдер с `mul(u_Model, pos)`).
-Standard (GPU instancing) - отдельный путь через `u_InstanceModels`.
+(встроенные SimpleLit / Unlit или кастом-шейдер с `mul(u_Model, pos)`).
 
 **Что отложено** (см. [[project_phase_25_and_x_deferred]] в auto-memory):
 - Auto-batching `MeshRenderer`'ов с shared mesh+material - Phase X
 - `Material::enableInstancing` flag - вместе с Phase X
 
-**Демо**: `demos/InstancingDemo` - 17×17×17 = 4913 кубов в perspective-камере,
-каждый со своим phase-offset spin'ом. 5 draw calls на 4913 кубов.
+**Демо**: `demos/InstancingDemo` - 17×17×17 = 4913 освещённых кубов (LitCube + SimpleLit,
+солнце + ambient) в perspective-камере, каждый со своим phase-offset spin'ом. 5 draw calls
+на 4913 кубов.
 
 **No shader binary version bump** (Phase 2 не трогает EngineConstants UBO -
 `InstanceConstants` отдельный binding=2, opt-in). v10 (Phase 1) остаётся.
@@ -3707,7 +3790,7 @@ smr->materials = myMaterials;       // по сабмешам, как у MeshRend
 smr->FindBone("Head")->transform.localRotation = Quat::Euler(0, 30, 0);   // поза
 smr->SetBlendShapeWeight("Blink", 100.0f);                                 // 0..100 (Unity)
 smr->sharedMesh->GetBlendShapeIndex("vrc.v_aa");   // + BlendShapeCount / GetBlendShapeName
-smr->bones; smr->rootBone;                          // кость i = bindpose i
+smr->bones; smr->rootBone;                          // кость i = bindpose i; WeakRef<GameObject>
 auto posed = smr->SkinnedMesh();                    // Mesh позы кадра (трассировка, свои проходы)
 ```
 - **Скиннинг на CPU** (`Graphics::Skinning.h`: `ApplyBlendShape` + `SkinVertices`,
@@ -3715,7 +3798,9 @@ auto posed = smr->SkinnedMesh();                    // Mesh позы кадра 
   (отсечение, Render, трассировка), в Dynamic-буфер `Mesh::CreateSkinTarget()`.
   Вершины - в пространстве объекта рендерера: skin = inv(мир рендерера) * мир
   кости * bindpose; рисуется с `u_Model` = мир объекта (как MeshRenderer).
-  Границы - по позе кадра. Формат вершины - `VertexLit`: SimpleLit и любые
+  Границы - по позе кадра. Кость уничтожена отдельно от рендерера (`bones` -
+  `WeakRef<GameObject>`) - её вершины в позе привязки, слот остаётся пустым.
+  Формат вершины - `VertexLit`: SimpleLit и любые
   lit-шейдеры без правок.
 - **Mesh** (Unity Mesh): `GetBindposes()`, `GetBoneWeights()` (`Graphics::BoneWeight`),
   шейпкеи (`Graphics::BlendShape` + `GetBlendShapeDeltas(i)`), CPU-копии
@@ -3797,6 +3882,8 @@ ear->ResetSimulation();                                  // телепорт / �
   `y`, `z` кватерниона - с обратным знаком.
 - Несколько PhysBone на одной кости - несколько компонентов `SpringBone` с разными
   `ignore` (Hair.Root: задние пряди без ExtBangs + ExtBangs без задних прядей).
+- `colliders` / `ignore` - `WeakRef` (уничтоженный коллайдер просто не участвует); звено
+  цепи, уничтоженное отдельно (с потомками), не симулируется.
 - Параметры - за шаг 1/60 с, пересчитываются по dt (не зависит от FPS, dt <= 0.05).
   Работает в `OnLateUpdate`: после анимации из `OnUpdate`; цепь-родитель создавай
   раньше вложенной.
@@ -3861,8 +3948,9 @@ mr->receiveShadows    = false;                         // Renderer: не при�
 - **Без дрожания**: сфера каскада - по срезу пирамиды камеры, не зависит от её поворота;
   центр - на целых текселях света (`Graphics::ComputeShadowCascades`, `ShadowAtlasLayout`
   - чистая математика, EngineTests `ShadowCascades`). Сфера с запасом под фильтр 3x3.
-- **Отбрасывают** `MeshRenderer` и `SkinnedMeshRenderer` (поза кадра) - встроенным
-  `BuiltinShaders::ShadowCaster(twoSided)`; нужна раскладка `VertexLit`. Сабмеш с
+- **Отбрасывают** `MeshRenderer` и `SkinnedMeshRenderer` (поза кадра) - своим pass'ом шейдера
+  `LightMode = ShadowCaster`, если он есть (см. "Свои шейдеры освещения"), иначе встроенным
+  `BuiltinShaders::ShadowCaster(twoSided)`; ему нужна раскладка `VertexLit`. Сабмеш с
   полупрозрачным материалом (очередь >= 2500) тени не отбрасывает; материал с `cull Off`
   - двусторонний отбрасыватель; материал с `ALPHA_TEST` - вырез по его `_MainTex`/`_Tint`/
   `_Cutoff`. Свой рендерер: `Renderer::RenderShadowCaster(alpha)` + `CanCastShadows()`.
@@ -3920,11 +4008,12 @@ ao.halfResolution.Override(true);          // GTAO в половине + раз�
   прочитанного текселя) -> двустороннее размытие с весом по глубине -> полное разрешение
   (4 соседа с весом по глубине) -> RGBA8 `r` = на ambient, `g` = на прямой -> глобальная
   `_ScreenSpaceOcclusionTexture` (`Graphics::kAmbientOcclusionTextureName`).
-- **Шейдер**: `AmbientOcclusion ao = GetAmbientOcclusion(i.pos)` (SV_POSITION; инжект
-  Fire2DShaderc по ссылке) -> `ao.indirect` множит `SampleAmbient`, `ao.direct` - свет
-  источников. Нет AO (выключен, target-камеры, вне кадра) - белая текстура, без
-  затенения. **Полупрозрачным не звать**: их нет в глубине кадра, AO там - поверхности
-  позади. Встроенный SimpleLit применяет сам.
+- **Шейдер**: `FragmentLit` применяет сам; ручной цикл - `AmbientOcclusion ao =
+  GetAmbientOcclusion(i.pos)` (SV_POSITION; инжект Fire2DShaderc по ссылке) -> `ao.indirect`
+  множит `SampleAmbient`, `ao.direct` - свет источников. Нет AO (выключен, target-камеры, вне
+  кадра) - белая текстура, без затенения. Полупрозрачные AO не получают: их нет в глубине
+  кадра, движок снимает текстуру после непрозрачного прохода. Объект попадает в проход
+  глубины-нормалей своим pass'ом `LightMode = DepthNormals` или встроенным (VertexLit).
 - Промежуточные цели RGBA16F: без `DeviceFeature::ColorRenderableFloat` AO выключен (warn-once).
 - Рендереры без `RenderDepthNormals` (спрайты, тайлы, instancing, свои меши без
   `VertexLit`) соседей не затеняют.
@@ -3938,6 +4027,54 @@ ao.halfResolution.Override(true);          // GTAO в половине + раз�
   текстуру, запечённый AO и лайтмапы (`.flgt`, запекание в игре `--bake-lighting`, в Release
   не собирается).
 
+### Свои шейдеры освещения - как в URP (FragmentLit, `#pragma lighting`, LightMode)
+
+Как в URP: шейдер описывает поверхность, движок считает свет одной функцией
+`FragmentLit` - новые возможности освещения (AO-карты, лайтмапы, тени point/spot) приходят
+во все такие шейдеры правкой одного места. Свои проходы тени и глубины-нормалей - pass'ами
+с тегом `LightMode`. Подробно - docs/Shaders.md "Освещение и 3D-хелперы" и "Multi-pass".
+
+```hlsl
+#pragma lighting Toon                                   // своя модель на источник (необязательно)
+float3 LightingToon(SurfaceData s, Light light, InputData input) { ... }
+
+float4 frag(VsOut i) : SV_TARGET {
+    SurfaceData s = InitializeSurfaceData();            // albedo 1, metallic 0, smoothness 0.5, specular 0.5,
+    s.albedo   = albedo.rgb;                            // occlusion 1, emission 0, alpha 1
+    s.emission = glow;
+    return FragmentLit(InitializeInputData(i.positionWS, i.normalWS, i.pos), s);
+}
+```
+- **`FragmentLit(InputData, SurfaceData)`** (инжект Fire2DShaderc по ссылке, как URP
+  `UniversalFragmentPBR`): `albedo * (1 - metallic) * ambient * min(экранный AO, occlusion)` +
+  для каждого источника (`LightInRange` -> `GetLight`, свет * доля прямого AO) модель
+  освещения + `emission`. Модель по умолчанию - `LightingStandard` (Lambert + нормированный
+  Blinn-Phong, F0 = `lerp(0.08 * specular, albedo, metallic)` - математика SimpleLit).
+- **`#pragma lighting Name`** + `float3 Lighting<Name>(SurfaceData, Light, InputData)` (как
+  `Lighting<Имя>` у Unity Surface Shaders): своя модель на источник, ambient / AO / тени /
+  эмиссия - движковые. Пример - toon аватара шоукейса (`AvatarToon.hlsli`).
+- Полный ручной цикл (`GetLight` / `SampleAmbient` / `GetAmbientOcclusion`) остаётся - для
+  поверхностей, которые не укладываются в `SurfaceData` (мокрый асфальт: два слоя, отражения).
+- **Pass'ы `tags { "LightMode" = "ShadowCaster" | "DepthNormals" }`**: карту теней и проход
+  глубины-нормалей рисует сам шейдер (сдвиг вершин, свой вырез, любая раскладка вершин);
+  нет такого pass'а - встроенный (VertexLit). Обычная отрисовка берёт только Forward-pass'ы
+  (без тега). Хелперы: `ShadowCasterPositionCS`, `EncodeDepthNormals(normalWS, positionWS)`.
+  Свой ShadowCaster отбрасывает тень и у полупрозрачного материала; его `cull` - свой
+  (`ShadowCastingMode::TwoSided` на него не действует).
+- Keyword'ы шейдера - объединение по pass'ам (у ShadowCaster свой `multi_compile`), каждый pass
+  берёт свои биты (`Shader::Bind` переводит маску).
+- Runtime: `Graphics::ShaderLightMode` (`Graphics/ShaderLightMode.h`), `Shader::PassLightMode` /
+  `IsForwardPass` / `FindPass`, `Material::FindPass` / `IsForwardPass`,
+  `Mesh::DrawSubMeshPass`; данные - `IO::ShaderPass::tags` (`FindTag`).
+- Полупрозрачные материалы экранный AO не получают: `RenderPipeline` снимает его текстуру
+  после непрозрачного прохода (как URP для Transparent).
+- Тесты: RenderTests `ShaderPasses` (фикстура `CustomPasses.shader`: своя модель через
+  FragmentLit, свой ShadowCaster и DepthNormals, keyword только своего pass'а, неизвестный
+  LightMode), EngineTests `ShaderBinary` (теги pass'а в `.fgs`).
+- **HARD BREAK (2026-11)**: `.fgs` v13 -> v14 (теги pass'а) - шейдеры перекукиваются (в
+  дереве и у проектов на движке - сами при сборке), старые `.fres` - перепаковать.
+  `PostEffect`/материалы не меняются; `Material::Apply()` берёт первый Forward-pass.
+
 ### SimpleLit (`BuiltinShaders::SimpleLit()`)
 
 Vertex layout = `VertexLit` (pos + normal + uv + color, 48 B). Properties:
@@ -3946,12 +4083,12 @@ Vertex layout = `VertexLit` (pos + normal + uv + color, 48 B). Properties:
 `ALPHA_TEST`). Модель: `albedo*(1-metallic)*(ambient + Σ Lambert) + Σ F0*нормированный
 Blinn-Phong + emission`, `F0 = lerp(0.08*_Specular, albedo, _Metallic)`,
 блеск `exp2(10*smoothness+1)` (как URP). Свет источника * `shadowAttenuation` (тени).
-Экранный AO камеры (`GetAmbientOcclusion`): ambient * `indirect`, свет * `direct`.
-Opaque, ZWrite, Cull Back.
+Тонкая обёртка над `FragmentLit` (модель `LightingStandard`): экранный AO - ambient *
+`indirect`, свет * `direct`. Opaque, ZWrite, Cull Back.
 - **`INSTANCING_ON`**: `Graphics::DrawMeshInstanced` включает вариант сам (Unity
   `multi_compile_instancing`) - ОДИН материал для MeshRenderer и instancing'а.
-  Шейдер без этого keyword'а (Standard) рисуется как раньше. Есть перегрузка
-  `DrawMeshInstanced(mesh, subMeshIndex, mat, matrices)`.
+  Шейдер без этого keyword'а рисуется как раньше. Так же устроен встроенный `Unlit`
+  (без света). Есть перегрузка `DrawMeshInstanced(mesh, subMeshIndex, mat, matrices)`.
 - Свой освещаемый шейдер: `GetLight`/`SampleAmbient`/`LightingLambert`/
   `LightingSpecular`/`ObjectToWorldNormal`/`GetWorldSpaceViewDir` инжектит
   Fire2DShaderc по ссылке - см. docs/Shaders.md "Освещение и 3D-хелперы".
@@ -3967,9 +4104,11 @@ Opaque, ZWrite, Cull Back.
 P::LitCube({ 0.5f, 0.5f, 0.5f }, color);   // 24 вершины, нормаль на грань
 P::LitSphere(0.5f, 32, 16, color);          // UV-сфера
 P::LitPlane({ 10, 10 }, color, { 5, 5 });   // XZ, нормаль +Y, tiles - повтор UV
+P::LitQuad({ 1, 1 }, color);                // XY, нормаль +Z (к камере вдоль -Z), Unity Quad
 ```
 Как `.fmesh`: UV top-down (+переворот на GL), цвет в render-space, bounds выставлены.
-Старые `Cube/Quad/Triangle` - unlit `Vertex` (без нормали), не тронуты.
+Для встроенных SimpleLit / Unlit и своих 3D-шейдеров. `Quad`/`Triangle` - raw `Vertex`
+(2D, полноэкранные проходы, свои шейдеры).
 
 ### Ограничения v1
 
@@ -5522,14 +5661,21 @@ es->Move(MoveDirection::Down); es->Submit(); es->Cancel();  // то же про�
 ```
 - Сосед: `Selectable::navigation` (`UI/Navigation.h`): `Automatic` (ближайший по
   направлению в том же Canvas, оценка Unity dot/dist^2), `Horizontal`/`Vertical`,
-  `Explicit` (`selectOnUp/Down/Left/Right`), `None`. `FindSelectableOnUp()` и т.п.,
-  `Selectable::AllSelectables()`. Неактивные и `interactable=false` пропускаются.
+  `Explicit` (`selectOnUp/Down/Left/Right` - `WeakRef<Selectable>`: уничтоженный сосед -
+  пусто), `None`. `FindSelectableOnUp()` и т.п., `Selectable::AllSelectables()`. Неактивные
+  и `interactable=false` пропускаются.
 - События выбранному: `OnSubmit()` (Button - onClick, Toggle - переключить), `OnMove(dir)`
   (Slider / Scrollbar вдоль своей оси меняют значение на `navigationStep` и съедают
   шаг, поперёк - выделение уходит), `OnCancel()`.
 - Выделение видно: `selectedColor` по умолчанию = hoverColor (раньше = normal).
 - Ничего не выбрано -> первое движение / Submit выбирает `firstSelected` или верхний
   левый Selectable сцены.
+- Выбранный, наведённый, нажатый объект и `firstSelected` (`WeakRef<GameObject>`) - слабые
+  ссылки: уничтоженный объект просто перестаёт быть выбранным (`Selected() == nullptr`).
+- **HARD BREAK (2026-11)**: `EventSystem::firstSelected` и `Navigation::selectOn*` (а также
+  `SkinnedMeshRenderer::bones` / `rootBone`, `SpringBone::colliders` / `ignore`) -
+  `WeakRef<...>` вместо голых указателей. Присваивание (`= button`) и `if (x)` / `x->` /
+  `x == ptr` работают как раньше; голый указатель - `x.Get()`.
 
 ### Scene helpers
 
@@ -5711,6 +5857,18 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Профайлер кадра**: `FrameProfiler` + `FIRE2D_PROFILE_SCOPE` / `FIRE2D_PROFILE_CPU_SCOPE`, `FIRE2D_PROFILE=N` - таблица CPU/GPU по этапам кадра (тени, камеры, проходы, эффекты стека); GPU-метки `IRenderDevice::BeginGpuTimer/EndGpuTimer/ReadGpuTimings` (D3D12 query heap, GL `EXT_disjoint_timer_query`), `DeviceFeature::GpuTimestamps`
 - **Блики в объективе**: компонент `LensFlare` + `LensFlareData` (Glow/Ring/Polygon/Streak/Starburst), `LensFlareRenderer` после пост-обработки до bloom, закрытость по глубине кадра, spot - только в конусе
 - **Анализ звука**: `Audio::GetOutputData` / `GetSpectrumData` (отвод итогового микса без блокировок, своё БПФ radix-2, окна Unity `FFTWindow`)
+- **Шейдеры освещения как в URP**: общий вход `FragmentLit` (`SurfaceData` / `InputData`,
+  модель `LightingStandard`), своя модель на источник `#pragma lighting Name`, pass'ы с тегом
+  `LightMode` (ShadowCaster / DepthNormals рисует сам шейдер, иначе встроенный), keyword'ы
+  по pass'ам, `.fgs` v14; SimpleLit и шейдеры шоукейса (здания, toon аватара) - на `FragmentLit`;
+  встроенные 3D-шейдеры - SimpleLit + Unlit (как URP: оба VertexLit, MeshRenderer и instancing),
+  `Primitives::LitQuad`; Standard / Mesh / `Primitives::Cube` удалены
+- **Action<Args...> - делегаты как в C#** (`Core/Action.h`): функции, методы объектов, лямбды;
+  `+=` / `-=` / вызов / `= nullptr`, снятие во время вызова не вызывает снятых, методы
+  уничтоженных объектов сцены не вызываются
+- **WeakRef<T> + флаг жизни объектов** (`Core/WeakRef.h`, `ObjectLifetime`): ссылка, пустая
+  после Destroy() и после освобождения памяти; на нём Action, твины (Sequence - kill при
+  уничтоженном объекте tween'а), EventSystem / Navigation
 - **Volume-система (Unity HDRP/URP)**: `Volume` (глобальный / коробка / шар, priority, weight,
   blendDistance, слой), `VolumeProfile` override'ов (`VolumeComponent` + `VolumeParameter<T>`,
   свои - тоже), `VolumeStack` камеры (`VolumeManager::Evaluate` перед кадром экранной камеры),

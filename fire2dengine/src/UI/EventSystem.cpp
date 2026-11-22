@@ -53,9 +53,10 @@ void EventSystem::OnUpdate(float dt) {
     GameObject* hovered = HitTestAllCanvases(mouse);
 
     // --- Enter / Exit ---------------------------------------------------
+    // Ссылки слабые: объект, уничтоженный с прошлого кадра, - уже nullptr (не висит).
     if (hovered != m_LastHover) {
-        if (m_LastHover && m_LastHover->IsAlive()) {
-            if (auto* h = m_LastHover->GetComponent<IPointerHandler>())
+        if (GameObject* last = m_LastHover.Get()) {
+            if (auto* h = last->GetComponent<IPointerHandler>())
                 h->OnPointerExit();
         }
         if (hovered) {
@@ -68,66 +69,59 @@ void EventSystem::OnUpdate(float dt) {
     // --- Down (только ЛКМ для MVP) -------------------------------------
     if (Input::IsMousePressed(Input::MouseButton::Left)) {
         m_PressTarget = hovered;
-        if (m_PressTarget) {
-            if (auto* h = m_PressTarget->GetComponent<IPointerHandler>())
+        if (hovered) {
+            if (auto* h = hovered->GetComponent<IPointerHandler>())
                 h->OnPointerDown();
         }
 
         // Эксклюзивный фокус: новый Selectable под кликом перехватывает
         // выделение. Если кликнули в пустоту - снимаем все выделения.
-        Selectable* newSel = m_PressTarget
-            ? m_PressTarget->GetComponent<Selectable>()
-            : nullptr;
-        SetSelected(newSel ? m_PressTarget : nullptr);
+        GameObject* pressed = m_PressTarget.Get();
+        Selectable* newSel  = pressed ? pressed->GetComponent<Selectable>() : nullptr;
+        SetSelected(newSel ? pressed : nullptr);
     }
 
     // --- Up / Click ----------------------------------------------------
     if (Input::IsMouseReleased(Input::MouseButton::Left)) {
-        if (m_PressTarget && m_PressTarget->IsAlive()) {
-            if (auto* h = m_PressTarget->GetComponent<IPointerHandler>()) {
+        if (GameObject* pressed = m_PressTarget.Get()) {
+            if (auto* h = pressed->GetComponent<IPointerHandler>()) {
                 h->OnPointerUp();
                 // Click fires только если up на том же target, что и down.
-                if (hovered == m_PressTarget) h->OnPointerClick();
+                if (hovered == pressed) h->OnPointerClick();
             }
         }
         m_PressTarget = nullptr;
     }
 
     UpdateNavigation(dt);
-
-    // Безопасность от висящих указателей на удалённые объекты.
-    if (m_LastHover && !m_LastHover->IsAlive())     m_LastHover   = nullptr;
-    if (m_PressTarget && !m_PressTarget->IsAlive()) m_PressTarget = nullptr;
-    if (m_CurrentSelected && !m_CurrentSelected->IsAlive()) {
-        m_CurrentSelected = nullptr;
-    }
 }
 
 void EventSystem::SetSelected(GameObject* go) {
     if (m_CurrentSelected == go) return;
 
-    if (m_CurrentSelected && m_CurrentSelected->IsAlive()) {
-        if (auto* s = m_CurrentSelected->GetComponent<Selectable>()) {
+    if (GameObject* old = m_CurrentSelected.Get()) {
+        if (auto* s = old->GetComponent<Selectable>()) {
             s->NotifySelectionChanged(false);
         }
     }
     m_CurrentSelected = go;
-    if (m_CurrentSelected) {
-        if (auto* s = m_CurrentSelected->GetComponent<Selectable>()) {
+    if (go) {
+        if (auto* s = go->GetComponent<Selectable>()) {
             s->NotifySelectionChanged(true);
         }
     }
 }
 
 Selectable* EventSystem::CurrentSelectable() const {
-    if (!m_CurrentSelected || !m_CurrentSelected->IsAlive()) return nullptr;
-    auto* s = m_CurrentSelected->GetComponent<Selectable>();
+    GameObject* current = m_CurrentSelected.Get();
+    if (!current) return nullptr;
+    auto* s = current->GetComponent<Selectable>();
     return s && s->IsNavigable() ? s : nullptr;
 }
 
 Selectable* EventSystem::FirstSelectable() const {
-    if (firstSelected && firstSelected->IsAlive()) {
-        if (auto* s = firstSelected->GetComponent<Selectable>(); s && s->IsNavigable()) return s;
+    if (GameObject* first = firstSelected.Get()) {
+        if (auto* s = first->GetComponent<Selectable>(); s && s->IsNavigable()) return s;
     }
     // Верхний, при равенстве - левый Selectable своей сцены.
     Selectable* best = nullptr;

@@ -1,8 +1,10 @@
 #pragma once
 
+#include "Fire2D/Core/Action.h"
 #include "Fire2D/Core/Application.h"
 #include "Fire2D/Core/AssetManager.h"
 #include "Fire2D/Core/Log.h"
+#include "Fire2D/Core/WeakRef.h"
 #include "Fire2D/Core/Time.h"
 #include "Fire2D/Graphics/BuiltinShaders.h"
 #include "Fire2D/Graphics/BaseCamera.h"

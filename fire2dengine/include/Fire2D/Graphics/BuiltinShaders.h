@@ -43,18 +43,12 @@ FIRE2D_EXPORT std::shared_ptr<Shader> MaskResolve();
 // UI::VertexSDFTextLayout(). НЕ кэшируется (layout - параметр).
 FIRE2D_EXPORT std::shared_ptr<Shader> SDFText(const RHI::VertexLayout& vertexLayout = {});
 
-// Phase 2 instancing - стандартный 3D-шейдер с per-instance Mat4 из
-// InstanceConstants (cbuffer b2). Vertex layout = StandardVertexLayout
-// (Vec3 pos + Vec2 uv + Color color). Подходит для Graphics::DrawMeshInstanced
-// с Primitives::Cube и любой Vertex-геометрией. Opaque (ZWrite On,
-// ZTest LEqual, CullBack).
-FIRE2D_EXPORT std::shared_ptr<Shader> Standard();
-
-// Одиночный (НЕ-instanced) 3D-меш для MeshRenderer'а: VS умножает на u_Model
-// (per-draw MODEL, который MeshRenderer ставит из transform объекта) затем
-// u_ViewProj - настоящая world-space геометрия. Vertex layout = standard Vertex.
-// Opaque (ZWrite On, ZTest LEqual, Cull Back). Контраст со Standard (instancing).
-FIRE2D_EXPORT std::shared_ptr<Shader> Mesh();
+// Неосвещённый 3D-шейдер (Unity URP Unlit): _MainTex * цвет вершин * _Tint, без
+// света. Vertex layout = VertexLitLayout (модели .fmesh, Primitives::Lit*).
+// MeshRenderer (u_Model) и Graphics::DrawMeshInstanced (вариант INSTANCING_ON
+// включается сам) - один материал. Opaque; keyword ALPHA_TEST (_Cutoff).
+// Отбрасывает тень и попадает в экранный AO встроенными проходами.
+FIRE2D_EXPORT std::shared_ptr<Shader> Unlit();
 
 // Per-object refraction/water (transparent bucket). Сэмплит scene-color grab
 // `_SceneColor` (снимок opaque-прохода за объектом) с волновым смещением =

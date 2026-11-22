@@ -87,6 +87,7 @@ void SDFTextBatch::Flush() {
 
     const uint32_t passes = m_Material->PassCount();
     for (uint32_t p = 0; p < passes; ++p) {
+        if (!m_Material->IsForwardPass(p)) continue;
         m_Material->ApplyPass(p);
         device->BindVertexBuffer(m_VB.get());
         device->BindIndexBuffer(m_IB.get(), RHI::IndexFormat::UInt16);

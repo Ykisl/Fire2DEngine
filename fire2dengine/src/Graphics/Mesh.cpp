@@ -119,6 +119,7 @@ void DrawMultiPass(Material& material,
     // сбрасывается после draw'а (не полагаемся на implicit reset след. BindPipeline).
     const bool occluder = material.IsPostFxOccluder();
     for (uint32_t p = 0; p < passes; ++p) {
+        if (!material.IsForwardPass(p)) continue;   // ShadowCaster / DepthNormals - проходы движка
         material.ApplyPass(p);
         if (occluder) device->SetStencilState(OccluderStencilWrite());
         IssueDraw(*device, vb, ib, first, count, indexFormat);
@@ -142,6 +143,14 @@ void Mesh::DrawSubMesh(uint32_t index, Material& material) const {
     const SubMesh sm = GetSubMesh(index);
     if (sm.indexCount == 0) return;
     DrawMultiPass(material, m_VB.get(), m_IB.get(), sm.indexStart, sm.indexCount, m_IndexFormat);
+}
+
+void Mesh::DrawSubMeshPass(uint32_t index, Material& material, uint32_t passIdx) const {
+    auto* device = CurrentDevice();
+    const SubMesh sm = GetSubMesh(index);
+    if (!device || !m_VB || sm.indexCount == 0 || passIdx >= material.PassCount()) return;
+    material.ApplyPass(passIdx);
+    IssueDraw(*device, m_VB.get(), m_IB.get(), sm.indexStart, sm.indexCount, m_IndexFormat);
 }
 
 SubMesh Mesh::GetSubMesh(uint32_t index) const {

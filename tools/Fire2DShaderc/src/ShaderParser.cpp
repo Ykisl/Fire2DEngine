@@ -17,7 +17,8 @@
 //   tags         = "tags" '{' (string '=' string)* '}'
 //
 //   pass         = "pass" string? '{' pass-body '}'
-//   pass-body    = (state-line | stencil-block | hlslprogram)*
+//   pass-body    = (tags | state-line | stencil-block | hlslprogram)*
+//                  ; tags pass'а: "LightMode" = Forward | ShadowCaster | DepthNormals
 //   state-line   = "blend"   factor factor (',' factor factor)?
 //                | "blendop" op (',' op)?
 //                | "cull"    ("off"|"front"|"back")
@@ -33,6 +34,10 @@
 // =========================================================================
 
 #include "ShaderParser.h"
+
+#include "LitInjector.h"
+
+#include "Fire2D/Graphics/ShaderLightMode.h"
 
 #include <cctype>
 #include <charconv>
@@ -384,6 +389,13 @@ static std::expected<ShaderProgram, ParseError> ParseHlslProgram(Cursor& c) {
                     p.vertexEntry = eatWord();
                 } else if (IEquals(keyword, "fragment")) {
                     p.fragmentEntry = eatWord();
+                } else if (IEquals(keyword, "lighting")) {
+                    // #pragma lighting Name - своя модель света в FragmentLit (LitInjector).
+                    std::string model = eatWord();
+                    if (!IsValidLightingModelName(model))
+                        return std::unexpected(ParseError{ "#pragma lighting expects a model name "
+                            "(the shader defines float3 Lighting<Name>(SurfaceData, Light, InputData)), got '"
+                            + model + "'", c.line, c.column });
                 } else if (IEquals(keyword, "multi_compile")) {
                     VariantGroup g;
                     while (!rest.empty()) {
@@ -466,7 +478,25 @@ static std::expected<ShaderPass, ParseError> ParsePass(Cursor& c) {
         EXPECT(kw.has_value(), "expected pass directive");
         const std::string k = Lower(*kw);
 
-        if (k == "blend") {
+        if (k == "tags") {
+            EXPECT(MatchChar(c, '{'), "expected '{' after 'tags'");
+            while (true) {
+                SkipWs(c);
+                if (c.Peek() == '}') { c.Advance(); break; }
+                const auto line = c.line;
+                const auto column = c.column;
+                auto key = ParseString(c); EXPECT(key.has_value(), "expected tag key string");
+                EXPECT(MatchChar(c, '='), "expected '=' in tag");
+                auto val = ParseString(c); EXPECT(val.has_value(), "expected tag value string");
+                if (*key == "LightMode" && !Graphics::ParseShaderLightMode(*val))
+                    return std::unexpected(ParseError{ "unknown LightMode \"" + *val +
+                        "\" - expected Forward | ShadowCaster | DepthNormals", line, column });
+                bool replaced = false;
+                for (auto& [k2, v2] : p.tags)
+                    if (k2 == *key) { v2 = *val; replaced = true; }
+                if (!replaced) p.tags.emplace_back(*key, *val);
+            }
+        } else if (k == "blend") {
             p.state.blend.enabled = true;
             auto a = ParseIdent(c); EXPECT(a.has_value(), "expected blend src factor");
             auto b = ParseIdent(c); EXPECT(b.has_value(), "expected blend dst factor");

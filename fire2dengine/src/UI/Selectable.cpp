@@ -60,11 +60,10 @@ Selectable* Selectable::FindSelectable(MoveDirection dir) const {
         case Navigation::Mode::Horizontal: if (!horizontal) return nullptr; break;
         case Navigation::Mode::Vertical:   if (horizontal) return nullptr; break;
         case Navigation::Mode::Explicit: {
-            Selectable* t = dir == MoveDirection::Up   ? navigation.selectOnUp
-                          : dir == MoveDirection::Down ? navigation.selectOnDown
-                          : dir == MoveDirection::Left ? navigation.selectOnLeft : navigation.selectOnRight;
-            return t && t->interactable && t->gameObject && t->gameObject->IsAlive() &&
-                   t->gameObject->IsActiveInHierarchy() ? t : nullptr;
+            Selectable* t = (dir == MoveDirection::Up   ? navigation.selectOnUp
+                           : dir == MoveDirection::Down ? navigation.selectOnDown
+                           : dir == MoveDirection::Left ? navigation.selectOnLeft : navigation.selectOnRight).Get();
+            return t && t->interactable && t->gameObject && t->gameObject->IsActiveInHierarchy() ? t : nullptr;
         }
         case Navigation::Mode::Automatic: break;
     }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Fire2D/Graphics/ShaderLightMode.h"
 #include "Fire2D/Scene/ShadowCastingMode.h"
 
 #include <cstdint>
@@ -14,13 +15,16 @@ class Mesh;
 
 namespace Fire2D::detail {
 
-// Сабмеши меша встроенным шейдером служебного прохода - общий код MeshRenderer /
+// Сабмеши меша в служебном проходе движка - общий код MeshRenderer /
 // SkinnedMeshRenderer. u_Model выставляет вызывающий.
-//   - пропускаются сабмеши без материала и полупрозрачные (очередь >= 2500);
-//   - двусторонний вариант - материал с `cull Off` (или forceTwoSided);
-//   - материал с ALPHA_TEST - вырез по его _MainTex / _Tint / _Cutoff;
-//   - нужна раскладка VertexLit (иначе меш в проход не попадает).
-// passMaterials - материалы прохода на сабмеш, живут в рендерере.
+//   - у шейдера материала свой pass этого LightMode (ShadowCaster / DepthNormals) -
+//     сабмеш рисуется им (любая раскладка вершин, его cull и keyword'ы материала);
+//     свой ShadowCaster отбрасывает тень и у полупрозрачного материала;
+//   - иначе встроенный шейдер: пропускаются сабмеши без материала и полупрозрачные
+//     (очередь >= 2500); двусторонний вариант - материал с `cull Off` (или
+//     forceTwoSided); ALPHA_TEST - вырез по его _MainTex / _Tint / _Cutoff; нужна
+//     раскладка VertexLit.
+// passMaterials - материалы встроенного прохода на сабмеш, живут в рендерере.
 
 // Карта теней (Render::ShadowPass): BuiltinShaders::ShadowCaster, TwoSided - mode.
 void DrawShadowCasterSubMeshes(const Graphics::Mesh& mesh, ShadowCastingMode mode,
@@ -34,5 +38,9 @@ void DrawDepthNormalsSubMeshes(const Graphics::Mesh& mesh,
 
 // Подходит ли меш для встроенных служебных проходов (раскладка VertexLit).
 bool CanDrawBuiltinPassWith(const Graphics::Mesh& mesh);
+// Участвует ли меш в проходе mode: подходит встроенному или у материала
+// какого-то сабмеша свой pass этого LightMode.
+bool CanDrawEnginePass(const Graphics::Mesh& mesh, Graphics::ShaderLightMode mode,
+                       const std::function<Graphics::Material*(uint32_t)>& materialFor);
 
 } // namespace Fire2D::detail

@@ -429,6 +429,7 @@ BuildShaderData(const ShaderAsset& asset) {
         for (const auto& p : ss.passes) {
             IO::ShaderPass pass;
             pass.name = p.name;
+            pass.tags = p.tags;
             auto state = MakeRenderState(p.state);
             if (!state) return std::unexpected(state.error());
             pass.state = *state;

@@ -151,6 +151,21 @@ void RunSkinnedMeshTests(RHI::IRenderDevice* device) {
         CHECK(smr->SkinnedMesh()->IndexCount() == 3);
     }
 
+    // Кость уничтожена отдельно от модели (кости - слабые ссылки): её вершины и вершины
+    // её потомков - в позе привязки, память после конца кадра не читается.
+    smr->SetBlendShapeWeight(0, 0.0f);
+    tip->transform.localRotation = Math::Quat::AngleAxis(90.0f, { 0, 0, 1 });
+    r.Render();
+    CHECK(smr->Bounds().Min().x < -1.4f);
+    tip->Destroy();
+    r.Render();             // PurgeDestroyed: Tip и End освобождены
+    r.Render();
+    CHECK_MSG(!smr->FindBone("Tip") && !smr->FindBone("End") && smr->FindBone("Root"),
+              "destroyed bones (with their children) are gone from bones");
+    CHECK_MSG(smr->bones.size() == 4 && !smr->bones[2] && !smr->bones[3], "the slots stay, empty");
+    CHECK_MSG(Near(smr->Bounds().Min(), { -0.5f, -1.0f, 0.0f }),
+              "vertices of a destroyed bone are back in the bind pose");
+
     // Меш без скина и шейпкеев рисуется как есть (SkinnedMesh == sharedMesh).
     smr->sharedMesh = nullptr;
     CHECK(smr->SkinnedMesh() == nullptr);

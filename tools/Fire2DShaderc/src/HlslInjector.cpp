@@ -10,6 +10,7 @@
 // runtime будет писать в UBO через offsets, прочитанные из SPIR-V reflection.
 
 #include "HlslInjector.h"
+#include "LitInjector.h"
 
 #include <ostream>
 #include <sstream>
@@ -49,6 +50,7 @@ bool NeedsCameraDepthHelpers(std::string_view passSource) {
 // Освещение сцены: cbuffer LightConstants (b3) + Light/GetLight/SampleAmbient/
 // LightingLambert/LightingSpecular - только если pass их зовёт.
 bool NeedsLightConstants(std::string_view passSource) {
+    if (NeedsLitSurface(passSource)) return true;
     for (std::string_view token : { "LightConstants", "u_Light", "u_Ambient", "GetLight",
                                     "SampleAmbient", "LightingLambert", "LightingSpecular", "LightInRange",
                                     "MainLightShadow", "ShadowCasterPositionCS", "u_Shadow",
@@ -62,13 +64,14 @@ bool NeedsLightConstants(std::string_view passSource) {
 // выборку тени) или зовут её сами; отбрасыватель (ShadowCasterPositionCS) и
 // ambient-only - без неё: атлас - цель прохода теней, не вход.
 bool NeedsShadowMap(std::string_view passSource) {
-    return passSource.find("GetLight(") != std::string_view::npos
+    return NeedsLitSurface(passSource)
+        || passSource.find("GetLight(") != std::string_view::npos
         || passSource.find("MainLightShadow") != std::string_view::npos;
 }
 
 // Экранный AO (GetAmbientOcclusion) - текстура затенения кадра.
 bool NeedsAmbientOcclusion(std::string_view passSource) {
-    return passSource.find("GetAmbientOcclusion") != std::string_view::npos;
+    return NeedsLitSurface(passSource) || passSource.find("GetAmbientOcclusion") != std::string_view::npos;
 }
 
 // Экранные UV <-> UV render target'а (разная ориентация у GL и D3D12).
@@ -82,6 +85,7 @@ bool NeedsScreenUvHelpers(std::string_view passSource) {
 bool NeedsSpaceHelpers(std::string_view passSource) {
     return passSource.find("ObjectToWorldNormal") != std::string_view::npos
         || passSource.find("GetWorldSpaceViewDir") != std::string_view::npos
+        || passSource.find("EncodeDepthNormals") != std::string_view::npos
         || NeedsLightConstants(passSource);
 }
 
@@ -153,6 +157,13 @@ void AppendSpaceHelpers(std::ostream& o) {
     o << "float3 GetWorldSpaceViewDir(float3 positionWS) {\n";
     o << "    if (u_Projection[3][3] > 0.5) return -u_CameraForward.xyz;\n";
     o << "    return normalize(u_CameraPos - positionWS);\n";
+    o << "}\n";
+    // Выход своего pass'а LightMode DepthNormals (Render::DepthNormalsPass): нормаль
+    // в пространстве камеры * 0.5 + 0.5, повёрнутая к камере (как встроенный).
+    o << "float4 EncodeDepthNormals(float3 normalWS, float3 positionWS) {\n";
+    o << "    float3 n = normalize(mul((float3x3)u_View, normalWS));\n";
+    o << "    if (dot(n, mul(u_View, float4(positionWS, 1.0)).xyz) > 0.0) n = -n;\n";
+    o << "    return float4(n * 0.5 + 0.5, 1.0);\n";
     o << "}\n\n";
 }
 
@@ -407,6 +418,10 @@ std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSourc
         o << "    return r;\n";
         o << "}\n\n";
     }
+
+    // Общий вход в освещение (URP SurfaceData / InputData / FragmentLit) + своя
+    // модель света на источник (#pragma lighting) - LitInjector.
+    if (NeedsLitSurface(passSource)) AppendLitSurface(o, FindLightingModel(passSource));
 
     // -------------------------------------------------------------------
     // Material properties (non-texture) → cbuffer MaterialConstants (b1)

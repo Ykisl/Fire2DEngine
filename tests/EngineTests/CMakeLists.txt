@@ -49,7 +49,9 @@ add_executable(TestEngine
     src/SpringBoneTests.cpp
     src/ShadowCascadeTests.cpp
     src/HdrTests.cpp
+    src/ActionTests.cpp
     src/DestroyTests.cpp
+    src/LifetimeTests.cpp
     src/VolumeTests.cpp
     src/ReflectionMathTests.cpp
     src/AudioAnalysisTests.cpp

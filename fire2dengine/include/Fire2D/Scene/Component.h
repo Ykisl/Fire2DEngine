@@ -1,8 +1,11 @@
 #pragma once
 
+#include "Fire2D/Core/ObjectLifetime.h"
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Math/Quat.h"
 #include "Fire2D/Math/Vec2.h"
+
+#include <memory>
 
 namespace Fire2D {
 
@@ -12,10 +15,15 @@ class GameObject;
 // Добавляй через GameObject::AddComponent<T>(), получай через GetComponent<T>().
 class FIRE2D_EXPORT Component {
 public:
-    virtual ~Component() = default;
+    virtual ~Component() { MarkDestroyed(); }
 
     // Указатель на объект-владелец. Задаётся автоматически при AddComponent.
     GameObject* gameObject = nullptr;
+
+    // Флаг жизни для слабых ссылок (WeakRef, Action, твины): сбрасывается, когда объект
+    // компонента уничтожен (Destroy) или удалён сам компонент; держатель флага видит это и
+    // после освобождения памяти. Заводится при первом запросе.
+    std::shared_ptr<const ObjectLifetime> Lifetime() const;
 
     // Вызывается сразу после того, как gameObject установлен.
     // Для Collider: регистрация в PhysicsWorld сцены.
@@ -83,6 +91,9 @@ private:
     friend class FixedBehaviourManager;
     friend class LateBehaviourManager;
     bool m_Started = false;   // выставляется Scene'ом / BehaviourManager'ом перед первым OnUpdate
+
+    void MarkDestroyed() { if (m_Life) m_Life->alive = false; }
+    mutable std::shared_ptr<ObjectLifetime> m_Life;   // null - ещё никто не спрашивал
 };
 
 } // namespace Fire2D

@@ -81,7 +81,7 @@ void TweenManager::TickOne(TweenImpl& t, float dt) {
     if (t.state == TweenState::Completed || t.state == TweenState::Killed) return;
 
     // 1. Lifetime - если owner мёртв, kill.
-    if (t.owner && !t.owner->IsAlive()) {
+    if (t.owner && !t.owner->alive) {
         t.state = TweenState::Killed;
         if (t.onKill) t.onKill();
         return;
@@ -200,6 +200,16 @@ void ResetSteps(SequenceImpl& s) {
 
 void TweenManager::TickSequence(SequenceImpl& s, float dt) {
     if (s.state == TweenState::Completed || s.state == TweenState::Killed) return;
+
+    // Объект одного из tween'ов уничтожен - kill всю sequence (как DOTween): иначе
+    // apply писал бы в освобождённую память (target'ы tween'ов - голые ссылки).
+    for (const auto& step : s.steps) {
+        if (step.child && step.child->owner && !step.child->owner->alive) {
+            s.state = TweenState::Killed;
+            if (s.onKill) s.onKill();
+            return;
+        }
+    }
     if (s.state == TweenState::Paused) return;
 
     // Delay.

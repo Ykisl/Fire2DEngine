@@ -31,8 +31,8 @@ GameObject* SkinnedMeshRenderer::SetModel(const Graphics::Model& model) {
     materials  = model.materials;
     m_BlendShapeWeights.assign(sharedMesh ? sharedMesh->BlendShapeCount() : 0, 0.0f);
 
-    for (GameObject* b : m_CreatedBones)
-        if (b && b->IsAlive()) b->Destroy();
+    for (const WeakRef<GameObject>& b : m_CreatedBones)
+        if (GameObject* bone = b.Get()) bone->Destroy();
     m_CreatedBones.clear();
     bones.clear();
     rootBone = nullptr;
@@ -45,7 +45,7 @@ GameObject* SkinnedMeshRenderer::SetModel(const Graphics::Model& model) {
         const Graphics::SkeletonBone& b = src[i];
         auto* go = scene.Instantiate<GameObject>();
         go->name = b.name;
-        go->SetParent(b.parent >= 0 ? bones[size_t(b.parent)] : gameObject);
+        go->SetParent(b.parent >= 0 ? bones[size_t(b.parent)].Get() : gameObject);
         go->transform.localPosition = b.localPosition;
         go->transform.localRotation = b.localRotation;
         go->transform.localScale    = b.localScale;
@@ -54,12 +54,12 @@ GameObject* SkinnedMeshRenderer::SetModel(const Graphics::Model& model) {
     }
     m_CreatedBones = bones;
     m_SkinnedFrame = ~0ull;
-    return rootBone;
+    return rootBone.Get();
 }
 
 GameObject* SkinnedMeshRenderer::FindBone(std::string_view name) const {
-    for (GameObject* b : bones)
-        if (b && b->name == name) return b;
+    for (const WeakRef<GameObject>& b : bones)
+        if (GameObject* bone = b.Get(); bone && bone->name == name) return bone;
     return nullptr;
 }
 
@@ -137,7 +137,7 @@ void SkinnedMeshRenderer::UpdateSkinnedMesh() const {
         const Math::Mat4 toLocal = Math::Mat4::Inverse(LocalToWorldMatrix());
         m_SkinMatrices.resize(bindposes.size());
         for (size_t b = 0; b < bindposes.size(); ++b) {
-            const GameObject* bone = b < bones.size() ? bones[b] : nullptr;
+            const GameObject* bone = b < bones.size() ? bones[b].Get() : nullptr;
             m_SkinMatrices[b] = bone ? toLocal * WorldMatrix(*bone) * bindposes[b] : Math::Mat4::Identity();
         }
         Graphics::SkinVertices(m_Morphed, mesh.GetBoneWeights(), m_SkinMatrices, m_Output, &bounds);
@@ -172,7 +172,8 @@ void SkinnedMeshRenderer::Render(Graphics::RenderContext& ctx) {
 }
 
 bool SkinnedMeshRenderer::CanCastShadows() const {
-    return sharedMesh && detail::CanDrawBuiltinPassWith(*sharedMesh);
+    return sharedMesh && detail::CanDrawEnginePass(*sharedMesh, Graphics::ShaderLightMode::ShadowCaster,
+                                               [this](uint32_t i) { return MaterialFor(i); });
 }
 
 void SkinnedMeshRenderer::RenderShadowCaster(float renderAlpha) {
@@ -187,7 +188,8 @@ void SkinnedMeshRenderer::RenderShadowCaster(float renderAlpha) {
 }
 
 bool SkinnedMeshRenderer::CanRenderDepthNormals() const {
-    return sharedMesh && detail::CanDrawBuiltinPassWith(*sharedMesh);
+    return sharedMesh && detail::CanDrawEnginePass(*sharedMesh, Graphics::ShaderLightMode::DepthNormals,
+                                               [this](uint32_t i) { return MaterialFor(i); });
 }
 
 void SkinnedMeshRenderer::RenderDepthNormals(float renderAlpha) {

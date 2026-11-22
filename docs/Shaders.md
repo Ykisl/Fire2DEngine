@@ -176,8 +176,8 @@ _Pixels ("Pixel Art", 2D) = "art.png" { Filter=Nearest, Wrap=Repeat, Mips=Off }
 ## Pass и render state
 
 ```
-pass {
-    name "outline"           // опционально, для дебага
+pass "outline" {             // имя - опционально, для дебага
+    tags { "LightMode" = "Forward" }   // опционально: Forward (дефолт) | ShadowCaster | DepthNormals - см. "Multi-pass"
     blend  SrcAlpha OneMinusSrcAlpha
     cull   Off
     zwrite Off
@@ -347,7 +347,54 @@ float3 LightingSpecular(float3 lightColor, float3 lightDir, float3 normal,
                         float3 viewDir, float3 specular, float smoothness);  // нормированный Blinn-Phong
 ```
 
-Свой освещаемый шейдер (вход - `VertexLit`: pos/normal/uv/color):
+**Общий вход в освещение (как URP: `SurfaceData` + `InputData` + `UniversalFragmentPBR`).**
+Шейдер описывает поверхность, движок считает свет: ambient с экранным AO (и AO
+материала - меньший из двух), все источники с тенями, эмиссию. Новые возможности
+освещения (AO-карты, лайтмапы, тени point/spot) приходят во все такие шейдеры сами.
+
+```hlsl
+struct SurfaceData {          // заполняй после InitializeSurfaceData() (умолчания ниже)
+    float3 albedo;            // 1
+    float  metallic;          // 0
+    float  smoothness;        // 0.5
+    float  specular;          // 0.5 = F0 4% (конвенция Blender); 0 - диэлектрик без бликов
+    float  occlusion;         // 1: AO материала (с экранным - меньший)
+    float3 emission;          // 0: не затеняется
+    float  alpha;             // 1
+};
+struct InputData { float3 positionWS; float3 normalWS; float3 viewDirectionWS; float4 positionCS; };
+SurfaceData InitializeSurfaceData();
+InputData   InitializeInputData(float3 positionWS, float3 normalWS, float4 positionCS);   // нормаль нормализует, взгляд - сам
+float4      FragmentLit(InputData input, SurfaceData surface);   // rgb + alpha
+float3      LightingStandard(SurfaceData s, Light light, InputData i);   // модель SimpleLit на источник
+
+float4 frag(VsOut i) : SV_TARGET {
+    SurfaceData s = InitializeSurfaceData();
+    s.albedo     = _MainTex.Sample(_MainTex_sampler, i.uv).rgb * _Tint.rgb;
+    s.smoothness = _Smoothness;
+    return FragmentLit(InitializeInputData(i.positionWS, i.normalWS, i.pos), s);   // i.pos - SV_POSITION
+}
+```
+
+**Своя модель света** (как `Lighting<Имя>` у Unity Surface Shaders): прагма + функция на
+источник; ambient, AO, тени и эмиссию по-прежнему считает `FragmentLit`.
+
+```hlsl
+#pragma lighting Toon
+float3 LightingToon(SurfaceData s, Light light, InputData input) {   // light.color уже с долей AO
+    float ramp = step(0.5, dot(input.normalWS, light.direction) * 0.5 + 0.5) * light.shadowAttenuation;
+    return s.albedo * light.color * light.distanceAttenuation * lerp(0.4, 1.0, ramp);
+}
+```
+- Прагма - в `hlslprogram` (или во включённом `.hlsli`), имя - `[A-Za-z_][A-Za-z0-9_]*`;
+  кривое имя - ошибка Fire2DShaderc. Без прагмы (или `Standard`) - `LightingStandard`.
+- Имена `SurfaceData`, `InputData`, `FragmentLit`, `LightingStandard`, `Init*` - движковые
+  (инжектятся по ссылке), свои типы так не называй.
+- Полупрозрачные материалы экранный AO не получают: движок снимает его текстуру после
+  непрозрачного прохода (как URP для Transparent).
+
+**Полный ручной контроль** (своя поверхность целиком: два слоя, отражения - мокрый асфальт
+шоукейса): свой цикл по источникам теми же функциями. Пример (вход - `VertexLit`):
 
 ```hlsl
 struct VsIn  { float3 pos : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; };
@@ -382,8 +429,9 @@ struct AmbientOcclusion { float indirect; float direct; };
 AmbientOcclusion GetAmbientOcclusion(float4 positionCS);   // SV_POSITION фрагмента
 // float3 c = SampleAmbient(n) * ao.indirect; ... radiance *= ao.direct;
 ```
-Только непрозрачным: полупрозрачные не пишут глубину кадра. Подробно - CLAUDE.md
-"Экранный AO".
+`FragmentLit` применяет его сам. Только непрозрачным: полупрозрачные не пишут глубину
+кадра - движок снимает текстуру после непрозрачного прохода (дальше - белая). Подробно -
+CLAUDE.md "Экранный AO".
 
 **Тени.** Pass, зовущий `GetLight(`, получает карту теней движка: `Texture2D _ShadowMap`
 + `SamplerComparisonState _ShadowMap_sampler` (регистр - сразу за Texture2D-свойствами,
@@ -396,12 +444,15 @@ positionWS)` (её зовёт `GetLight` для света с тенью). Ка�
 o.pos = ShadowCasterPositionCS(positionWS, normalWS);   // сдвиг против acne + clip камеры света
 ```
 Встроенный - `BuiltinShaders::ShadowCaster(twoSided)` (VertexLit, `ALPHA_TEST`); его
-рисует движок для MeshRenderer/SkinnedMeshRenderer. Подробно - CLAUDE.md "Тени".
+рисует движок для MeshRenderer/SkinnedMeshRenderer, если у шейдера материала нет своего
+pass'а `LightMode = ShadowCaster` (см. "Multi-pass"). Подробно - CLAUDE.md "Тени".
 
-Built-in `SimpleLit` (`BuiltinShaders::SimpleLit()`) - готовый вариант:
-albedo/metallic/smoothness/specular/emission, `ALPHA_TEST`, и `INSTANCING_ON`
+Built-in `SimpleLit` (`BuiltinShaders::SimpleLit()`) - готовый вариант (тонкая обёртка над
+`FragmentLit`): albedo/metallic/smoothness/specular/emission, `ALPHA_TEST`, и `INSTANCING_ON`
 (`#pragma multi_compile _ INSTANCING_ON` - `Graphics::DrawMeshInstanced` включает
-вариант сам, тот же материал годится и для MeshRenderer).
+вариант сам, тот же материал годится и для MeshRenderer). Без света - built-in `Unlit`
+(`BuiltinShaders::Unlit()`, как URP Unlit): `_MainTex * цвет вершин * _Tint`, те же
+`ALPHA_TEST` / `INSTANCING_ON`, вершины `VertexLit`.
 
 ---
 
@@ -470,6 +521,51 @@ shader "Outline" {
 ```
 
 Material делит **один UBO** + **один набор текстур** между всеми pass'ами (HLSL prefix injection одинакова). Для разных state'ов используй разные `pass { ... }` блоки с разными `blend/cull/...`.
+
+### Проходы движка: тег `LightMode` (как URP)
+
+Pass с тегом рисуется не обычной отрисовкой объекта, а соответствующим проходом движка:
+
+```glsl
+pass {
+    tags { "LightMode" = "ShadowCaster" }   // Forward (без тега) | ShadowCaster | DepthNormals
+    cull Back
+    hlslprogram {
+        #pragma vertex vert
+        #pragma fragment frag
+        VsOut vert(VsIn i) {                // свой сдвиг вершин (ветер, волны) - и в тени тоже
+            VsOut o;
+            o.pos = ShadowCasterPositionCS(mul(u_Model, float4(i.pos, 1.0)).xyz,
+                                           ObjectToWorldNormal(u_Model, i.normal));
+            return o;
+        }
+        void frag(VsOut i) { /* свой вырез: clip(...) */ }
+    }
+}
+pass {
+    tags { "LightMode" = "DepthNormals" }   // глубина и нормали для экранного AO
+    hlslprogram {
+        ...
+        float4 frag(VsOut i) : SV_TARGET { return EncodeDepthNormals(i.normalWS, i.positionWS); }
+    }
+}
+```
+- **Forward** (без тега) - обычная отрисовка: `Mesh::Draw`, батчи, instancing берут только такие
+  pass'ы, по порядку.
+- **ShadowCaster** - карта теней (`Render::ShadowPass`); `ShadowCasterPositionCS` - сдвиг против
+  acne + clip камеры света. Свой отбрасыватель работает с любой раскладкой вершин и отбрасывает
+  тень и у полупрозрачного материала. `cull` задаёт сам pass (`ShadowCastingMode::TwoSided`
+  на свой pass не действует).
+- **DepthNormals** - проход глубины-нормалей экранного AO; выход - `EncodeDepthNormals(normalWS,
+  positionWS)` (нормаль камеры * 0.5 + 0.5, повёрнутая к камере). Только непрозрачные материалы.
+- Нет своего pass'а - движок берёт встроенный (нужна раскладка `VertexLit`, вырез - по
+  `ALPHA_TEST` + `_MainTex`/`_Tint`/`_Cutoff` материала).
+- У pass'ов может быть свой набор `multi_compile`: keyword'ы шейдера - объединение по pass'ам,
+  материал включает их по имени, каждый pass берёт свои.
+- Неизвестный LightMode - ошибка Fire2DShaderc ("unknown LightMode ... - expected Forward |
+  ShadowCaster | DepthNormals"); в данных из кода - `Shader::Create` отказывает.
+- Runtime: `Shader::PassLightMode(i)`, `IsForwardPass(i)`, `FindPass(ShaderLightMode)`;
+  `Material::FindPass` / `IsForwardPass`; `Mesh::DrawSubMeshPass(index, material, pass)`.
 
 ---
 
@@ -746,7 +842,7 @@ auto shader = Assets::LoadShader("Path.fgs");        // кэширован че�
 
 ### Binary format
 
-Текущая версия: **v8**.
+Текущая версия: **v14**.
 
 | Section | Содержание |
 |---|---|
@@ -754,7 +850,7 @@ auto shader = Assets::LoadShader("Path.fgs");        // кэширован че�
 | Shader name | PascalString |
 | Properties | array of `ShaderProperty` (+ texture opts для 2D) |
 | SubShaders | array of `{ tags, passes }` |
-| Pass | `name + RenderState + UBO reflection + samplers + vertexLayout + keywords + variants` |
+| Pass | `name + tags + RenderState + UBO reflection + samplers + vertexLayout + keywords + variants` |
 | Variant | `keywordMask + (target × blob)` for each variant |
 | Fallback | shader name |
 | Hot-reload metadata | `sourcePath + .hlsli deps` (v7+) |
@@ -771,6 +867,12 @@ auto shader = Assets::LoadShader("Path.fgs");        // кэширован че�
 | v6 | Vertex layout reflection per-pass |
 | v7 | Hot-reload metadata (sourcePath + deps) |
 | v8 | Texture property options (Filter/Wrap/Mips) |
+| v9 | `u_InvViewProj` в EngineConstants |
+| v10 | `u_CameraForward` / `u_CameraUp` / `u_NearFarFovAspect` (3D) |
+| v11 | Единый `Vertex` (float3 a_Pos у встроенных) |
+| v12 | `u_Model` в EngineConstants |
+| v13 | Цель DXIL (Direct3D 12) |
+| v14 | Теги pass'а (`LightMode`) |
 
 ### Bindings
 

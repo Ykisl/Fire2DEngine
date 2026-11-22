@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Fire2D/Core/WeakRef.h"
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Graphics/RenderLayerMask.h"
 #include "Fire2D/Scene/Component.h"
@@ -55,7 +56,7 @@ public:
     bool                   depthTexture = false;       // глубина + матрица для contact hardening
 
     const std::shared_ptr<Graphics::RenderTexture>& Texture() const { return m_Texture; }
-    Camera* ReflectionCamera() const { return m_Camera; }
+    Camera* ReflectionCamera() const { return m_Camera.Get(); }
     // Уровень пирамиды размытия 1..blurLevels (вдвое меньше предыдущего), иначе null.
     std::shared_ptr<Graphics::RenderTexture> BlurTexture(int level) const {
         return level >= 1 && level <= int(m_Pyramid.size()) ? m_Pyramid[size_t(level - 1)] : nullptr;
@@ -70,7 +71,7 @@ private:
     void AssignToMaterials();
     void BuildPyramid();      // onPostRender двойника: уровни размытия
 
-    Camera*                                  m_Camera = nullptr;
+    WeakRef<Camera>                          m_Camera;   // дочерний объект: его могут уничтожить отдельно
     std::shared_ptr<Graphics::RenderTexture> m_Texture;
     std::vector<std::shared_ptr<Graphics::RenderTexture>> m_Pyramid;
     std::shared_ptr<Graphics::Material>      m_Downsample;
