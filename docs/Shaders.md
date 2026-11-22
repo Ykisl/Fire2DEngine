@@ -281,6 +281,10 @@ struct VsIn {
 
 Stride рассчитывается auto-tight-pack (sum of attribute sizes). Если нужно padding - передавай custom `VertexLayout` вторым аргументом в `Shader::Create`.
 
+При отрисовке шаг берётся у буфера вершин меша (`IBuffer::Stride()`, `Mesh::Create` ставит
+размер вершины), шаг шейдера - только у буфера без него: шейдер может объявить начало вершины
+(pos, normal, uv, color у 64-байтной `VertexLit` - без tangent) и читать её по своим смещениям.
+
 ---
 
 ## Built-in переменные
@@ -324,7 +328,17 @@ cbuffer EngineConstants : register(b0) {
 ```hlsl
 float3 ObjectToWorldNormal(float4x4 model, float3 normalOS); // верно и при неравномерном масштабе
 float3 GetWorldSpaceViewDir(float3 positionWS);              // к камере; у ортокамеры = -forward
+
+// Карта нормалей (имена Unity). Тангент вершины - VertexLit.tangent (MikkTSpace):
+// xyz - рост U, w - знак битангента; B = cross(N, T) * w - вверх по картинке (+Y карты).
+float4   ObjectToWorldTangent(float4x4 model, float4 tangentOS);   // w * знак det (зеркальный объект)
+float3x3 CreateTangentToWorld(float3 normal, float3 tangent, float flipSign);   // строки T, B, N
+float3   TransformTangentToWorld(float3 dirTS, float3x3 tangentToWorld);
+float3   UnpackNormalScale(float4 packedNormal, float bumpScale);  // rgb * 2 - 1, xy * scale (glTF)
 ```
+Встроенные Lit и SimpleLit: `_BumpMap` + `_BumpScale` под `#pragma multi_compile _ _NORMALMAP`
+(`Model::CreateMaterial` включает его по карте файла); базис - из интерполированных N и T,
+нормирует `InitializeInputData`. Подробно - CLAUDE.md "Карты нормалей - тангенты MikkTSpace".
 
 Освещение сцены - `cbuffer LightConstants : register(b3)`, заливается движком в
 `Scene::Render` из компонентов `Light` и `Scene::renderSettings` (ambient):
@@ -367,6 +381,10 @@ SurfaceData InitializeSurfaceData();
 InputData   InitializeInputData(float3 positionWS, float3 normalWS, float4 positionCS);   // нормаль нормализует, взгляд - сам
 float4      FragmentLit(InputData input, SurfaceData surface);   // rgb + alpha
 float3      LightingStandard(SurfaceData s, Light light, InputData i);   // модель SimpleLit на источник
+float3      LightingStandard_GI(SurfaceData s, InputData i);             // её непрямой: albedo * (1 - metallic) * ambient
+float3      LightingPBR(SurfaceData s, Light light, InputData i);        // GGX как URP Lit (#pragma lighting PBR)
+float3      LightingPBR_GI(SurfaceData s, InputData i);                  // ambient + отражение окружения (EnvironmentBRDF)
+BRDFData    InitializeBRDFData(SurfaceData s);                           // diffuse, specular (F0), roughness... как URP
 
 float4 frag(VsOut i) : SV_TARGET {
     SurfaceData s = InitializeSurfaceData();
@@ -387,9 +405,14 @@ float3 LightingToon(SurfaceData s, Light light, InputData input) {   // light.co
 }
 ```
 - Прагма - в `hlslprogram` (или во включённом `.hlsli`), имя - `[A-Za-z_][A-Za-z0-9_]*`;
-  кривое имя - ошибка Fire2DShaderc. Без прагмы (или `Standard`) - `LightingStandard`.
-- Имена `SurfaceData`, `InputData`, `FragmentLit`, `LightingStandard`, `Init*` - движковые
-  (инжектятся по ссылке), свои типы так не называй.
+  кривое имя - ошибка Fire2DShaderc. Без прагмы (или `Standard`) - `LightingStandard`;
+  `#pragma lighting PBR` - встроенная `LightingPBR` (GGX как URP Lit, её берёт встроенный `Lit`).
+- Свой непрямой свет - необязательная `float3 Lighting<Имя>_GI(SurfaceData s, InputData i)`
+  (как `Lighting<Имя>_GI` у Unity): ambient и отражения без затенения - экранный AO и
+  `s.occlusion` множит `FragmentLit`. Нет её - `LightingStandard_GI`.
+- Имена `SurfaceData`, `InputData`, `BRDFData`, `FragmentLit`, `LightingStandard`,
+  `LightingPBR` (и их `_GI`), `Init*` - движковые (инжектятся по ссылке), свои типы и функции
+  так не называй.
 - Полупрозрачные материалы экранный AO не получают: движок снимает его текстуру после
   непрозрачного прохода (как URP для Transparent).
 

@@ -261,7 +261,7 @@ std::shared_ptr<Graphics::Model> AssetManager::LoadModel(const std::string& path
     opts.wrapV   = RHI::TextureWrap::Repeat;
     opts.mipmaps = true;
 
-    auto resolve = [&](uint32_t index) -> std::shared_ptr<Graphics::Texture> {
+    auto resolve = [&](uint32_t index, bool srgb) -> std::shared_ptr<Graphics::Texture> {
         const IO::ModelTexture& t = data.textures[index];
         if (t.IsEmbedded()) {
             const std::string key = path + "#tex" + std::to_string(index);
@@ -272,9 +272,10 @@ std::shared_ptr<Graphics::Model> AssetManager::LoadModel(const std::string& path
                     FIRE2D_WARN("AssetManager::LoadModel: embedded texture of " + path + ": " + error);
                     return nullptr;
                 }
-                // Цвет материала - sRGB-картинка: под linear-пайплайном GPU
-                // линеаризует на сэмпле.
-                if (image.format == IO::TextureFormat::RGBA8) image.srgb = true;
+                // Цвет материала (base, emission) - sRGB-картинка: под linear-пайплайном
+                // GPU линеаризует на сэмпле; карты данных (metallic-roughness, occlusion) -
+                // linear, как есть.
+                if (image.format == IO::TextureFormat::RGBA8) image.srgb = srgb;
                 return Graphics::Texture::Create(image, opts);
             });
         }

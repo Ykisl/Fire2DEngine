@@ -1,6 +1,7 @@
 #include "MeshWriter.h"
 #include "SkinWriter.h"
 
+#include "Fire2D/IO/Mesh/MeshTangents.h"
 #include "Fire2D/IO/Mesh/ModelSerialization.h"
 
 #include <algorithm>
@@ -27,7 +28,7 @@ struct VertexKey {
     uint32_t point;
     bool operator==(const VertexKey& o) const { return std::memcmp(this, &o, sizeof *this) == 0; }
 };
-static_assert(sizeof(VertexKey) == 84, "VertexKey must have no padding (memcmp/hash)");
+static_assert(sizeof(VertexKey) == 100, "VertexKey must have no padding (memcmp/hash)");
 
 struct VertexHash {
     size_t operator()(const VertexKey& k) const {
@@ -38,23 +39,25 @@ struct VertexHash {
     }
 };
 
-IO::FmeshVertex ToFmesh(const ImportVertex& s) {
+IO::FmeshVertex ToFmesh(const ImportVertex& s, const Math::Vec4& tangent) {
     IO::FmeshVertex v{};
     std::memcpy(v.position, s.position, sizeof v.position);
     std::memcpy(v.normal,   s.normal,   sizeof v.normal);
     std::memcpy(v.uv,       s.uv,       sizeof v.uv);
     std::memcpy(v.color,    s.color,    sizeof v.color);
+    v.tangent[0] = tangent.x; v.tangent[1] = tangent.y; v.tangent[2] = tangent.z; v.tangent[3] = tangent.w;
     // -0.0 и 0.0 - одна вершина для сварки.
     for (float& f : v.position) if (f == 0.0f) f = 0.0f;
     for (float& f : v.normal)   if (f == 0.0f) f = 0.0f;
     for (float& f : v.uv)       if (f == 0.0f) f = 0.0f;
+    for (float& f : v.tangent)  if (f == 0.0f) f = 0.0f;
     return v;
 }
 
-VertexKey MakeKey(const ImportVertex& s, bool keyPoint) {
+VertexKey MakeKey(const ImportVertex& s, const Math::Vec4& tangent, bool keyPoint) {
     VertexKey k;
     std::memset(&k, 0, sizeof k);
-    k.v = ToFmesh(s);
+    k.v = ToFmesh(s, tangent);
     for (int i = 0; i < 2; ++i) k.uv1[i] = s.uv1[i] == 0.0f ? 0.0f : s.uv1[i];
     std::memcpy(k.bones,   s.bones,   sizeof k.bones);
     std::memcpy(k.weights, s.weights, sizeof k.weights);
@@ -153,13 +156,30 @@ bool BuildFmesh(const ImportScene& scene, const fs::path& modelFile,
     std::unordered_map<VertexKey, uint32_t, VertexHash> weld;
     const bool keyPoint = !scene.blendShapes.empty();
 
+    // Тангенты MikkTSpace - по углам всей модели до сварки (как Blender и Unity
+    // "Calculate Mikktspace"): угол со своим тангентом на шве / зеркале - своя вершина.
+    std::vector<size_t> cornerBase(scene.materials.size(), 0);
+    std::vector<Math::Vec3> cp, cn;
+    std::vector<Math::Vec2> cuv;
+    for (size_t m = 0; m < scene.materials.size(); ++m) {
+        cornerBase[m] = cp.size();
+        for (const ImportVertex& iv : scene.triangles[m]) {
+            cp.push_back({ iv.position[0], iv.position[1], iv.position[2] });
+            cn.push_back({ iv.normal[0], iv.normal[1], iv.normal[2] });
+            cuv.push_back({ iv.uv[0], iv.uv[1] });
+        }
+    }
+    std::vector<Math::Vec4> tangents(cp.size(), Math::Vec4{ 1.0f, 0.0f, 0.0f, 1.0f });
+    IO::ComputeMikkTangents(cp, cn, cuv, tangents);
+
     for (size_t m = 0; m < scene.materials.size(); ++m) {
         const auto& tris = scene.triangles[m];
         if (tris.size() < 3) continue;
         Graphics::SubMesh sm;
         sm.indexStart = uint32_t(mesh.indices.size());
-        for (const ImportVertex& iv : tris) {
-            const VertexKey key = MakeKey(iv, keyPoint);
+        for (size_t c = 0; c < tris.size(); ++c) {
+            const ImportVertex& iv = tris[c];
+            const VertexKey key = MakeKey(iv, tangents[cornerBase[m] + c], keyPoint);
             auto [it, inserted] = weld.try_emplace(key, uint32_t(mesh.vertices.size()));
             if (inserted) {
                 Graphics::VertexLit v;
@@ -227,7 +247,14 @@ bool BuildFmesh(const ImportScene& scene, const fs::path& modelFile,
         mm.alphaCutoff      = im.alphaCutoff;
         mm.alphaMode        = IO::ModelMaterial::AlphaMode(im.alphaMode);
         mm.doubleSided      = im.doubleSided;
-        mm.baseColorTexture = textureFor(im.baseColorTexture);
+        mm.physicallyBased  = im.physicallyBased;
+        mm.baseColorTexture         = textureFor(im.baseColorTexture);
+        mm.metallicRoughnessTexture = textureFor(im.metallicRoughnessTexture);
+        mm.occlusionTexture         = textureFor(im.occlusionTexture);
+        mm.occlusionStrength        = im.occlusionStrength;
+        mm.emissionTexture          = textureFor(im.emissionTexture);
+        mm.normalTexture            = textureFor(im.normalTexture);
+        mm.normalScale              = im.normalScale;
         model.materials.push_back(std::move(mm));
     }
 

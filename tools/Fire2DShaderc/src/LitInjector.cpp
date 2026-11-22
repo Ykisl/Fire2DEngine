@@ -11,10 +11,63 @@ namespace {
 
 bool IsSpace(char c) { return c == ' ' || c == '\t' || c == '\r'; }
 
+// Модель PBR - BRDF как URP Lit (BRDFData, DirectBRDF: "minimalist Cook-Torrance", GGX):
+// диэлектрик - F0 4% и диффузный 96%, металл - F0 = albedo без диффузного. Непрямой
+// свет - ambient сцены по нормали (диффузный) и по отражённому лучу, размытому к нормали
+// шероховатостью (отражение окружения вместо отражающих проб), с EnvironmentBRDF URP.
+void AppendPbrModel(std::ostream& o) {
+    o << "struct BRDFData {\n";
+    o << "    float3 diffuse;\n";
+    o << "    float3 specular;               // F0\n";
+    o << "    float  perceptualRoughness;    // 1 - smoothness\n";
+    o << "    float  roughness;\n";
+    o << "    float  roughness2;\n";
+    o << "    float  grazingTerm;\n";
+    o << "    float  normalizationTerm;\n";
+    o << "    float  roughness2MinusOne;\n";
+    o << "};\n";
+    o << "BRDFData InitializeBRDFData(SurfaceData s) {\n";
+    o << "    BRDFData b;\n";
+    o << "    float oneMinusReflectivity = 0.96 * (1.0 - s.metallic);\n";
+    o << "    b.diffuse  = s.albedo * oneMinusReflectivity;\n";
+    o << "    b.specular = lerp(float3(0.04, 0.04, 0.04), s.albedo, s.metallic);\n";
+    o << "    b.perceptualRoughness = 1.0 - s.smoothness;\n";
+    o << "    b.roughness  = max(b.perceptualRoughness * b.perceptualRoughness, 0.0078125);\n";
+    o << "    b.roughness2 = max(b.roughness * b.roughness, 6.103515625e-5);\n";
+    o << "    b.grazingTerm        = saturate(s.smoothness + 1.0 - oneMinusReflectivity);\n";
+    o << "    b.normalizationTerm  = b.roughness * 4.0 + 2.0;\n";
+    o << "    b.roughness2MinusOne = b.roughness2 - 1.0;\n";
+    o << "    return b;\n";
+    o << "}\n";
+    o << "float3 LightingPBR(SurfaceData s, Light light, InputData i) {\n";
+    o << "    BRDFData b = InitializeBRDFData(s);\n";
+    o << "    float  NdotL    = saturate(dot(i.normalWS, light.direction));\n";
+    o << "    float3 radiance = light.color * (light.distanceAttenuation * light.shadowAttenuation * NdotL);\n";
+    o << "    float3 h   = light.direction + i.viewDirectionWS;\n";
+    o << "    h *= rsqrt(max(dot(h, h), 1e-12));\n";
+    o << "    float  NoH = saturate(dot(i.normalWS, h));\n";
+    o << "    float  LoH = saturate(dot(light.direction, h));\n";
+    o << "    float  d   = NoH * NoH * b.roughness2MinusOne + 1.00001;\n";
+    o << "    float  specularTerm = b.roughness2 / ((d * d) * max(0.1, LoH * LoH) * b.normalizationTerm);\n";
+    o << "    specularTerm = min(specularTerm, 100.0);   // как URP на мобильных: блик гладкой поверхности конечен\n";
+    o << "    return (b.diffuse + b.specular * specularTerm) * radiance;\n";
+    o << "}\n";
+    o << "float3 LightingPBR_GI(SurfaceData s, InputData i) {\n";
+    o << "    BRDFData b = InitializeBRDFData(s);\n";
+    o << "    float3 reflectDir = reflect(-i.viewDirectionWS, i.normalWS);\n";
+    o << "    float3 envDir     = normalize(lerp(reflectDir, i.normalWS, b.roughness));\n";
+    o << "    float  t          = 1.0 - saturate(dot(i.normalWS, i.viewDirectionWS));\n";
+    o << "    float  fresnel    = t * t * t * t;\n";
+    o << "    float3 envBrdf    = lerp(b.specular, b.grazingTerm.xxx, fresnel) / (b.roughness2 + 1.0);\n";
+    o << "    return SampleAmbient(i.normalWS) * b.diffuse + SampleAmbient(envDir) * envBrdf;\n";
+    o << "}\n";
+}
+
 } // namespace
 
 bool NeedsLitSurface(std::string_view passSource) {
     for (std::string_view token : { "FragmentLit", "SurfaceData", "InputData", "LightingStandard",
+                                    "LightingPBR", "BRDFData",
                                     "InitializeSurfaceData", "InitializeInputData" })
         if (passSource.find(token) != std::string_view::npos) return true;
     return !FindLightingModel(passSource).empty();
@@ -50,9 +103,15 @@ bool IsValidLightingModelName(std::string_view name) {
     return true;
 }
 
-void AppendLitSurface(std::ostream& o, std::string_view model) {
-    const std::string function = (model.empty() || model == "Standard")
-        ? std::string("LightingStandard") : "Lighting" + std::string(model);
+void AppendLitSurface(std::ostream& o, std::string_view model, std::string_view passSource) {
+    const std::string name     = model.empty() ? std::string("Standard") : std::string(model);
+    const bool        builtin  = name == "Standard" || name == "PBR";
+    const std::string function = "Lighting" + name;
+    // Непрямой свет модели: у встроенной - свой; у своей - Lighting<Имя>_GI, если шейдер
+    // её определил, иначе как у Standard.
+    std::string gi = function + "_GI";
+    const bool ownGI = !builtin && passSource.find(gi) != std::string_view::npos;
+    if (!builtin && !ownGI) gi = "LightingStandard_GI";
 
     o << "// Поверхность материала (URP SurfaceData): цвета - в render-space (linear).\n";
     o << "struct SurfaceData {\n";
@@ -97,14 +156,20 @@ void AppendLitSurface(std::ostream& o, std::string_view model) {
     o << "    return s.albedo * (1.0 - s.metallic) * LightingLambert(radiance, light.direction, i.normalWS)\n";
     o << "         + LightingSpecular(radiance, light.direction, i.normalWS, i.viewDirectionWS, f0, s.smoothness);\n";
     o << "}\n";
-    if (function != "LightingStandard")
+    o << "float3 LightingStandard_GI(SurfaceData s, InputData i) {\n";
+    o << "    return s.albedo * (1.0 - s.metallic) * SampleAmbient(i.normalWS);\n";
+    o << "}\n";
+    AppendPbrModel(o);
+    if (!builtin) {
         o << "float3 " << function << "(SurfaceData s, Light light, InputData i);   // #pragma lighting - определяет шейдер\n";
-    // Ambient (+ экранный AO и AO материала), источники (свет * доля прямого AO,
-    // тени - в Light), эмиссия.
+        if (ownGI) o << "float3 " << gi << "(SurfaceData s, InputData i);\n";
+    }
+    // Непрямой свет модели (* экранный AO и AO материала), источники (свет * доля
+    // прямого AO, тени - в Light), эмиссия.
     o << "float4 FragmentLit(InputData i, SurfaceData s) {\n";
     o << "    AmbientOcclusion ao = GetAmbientOcclusion(i.positionCS);\n";
     o << "    float  indirect = min(ao.indirect, s.occlusion);\n";
-    o << "    float3 color    = s.albedo * (1.0 - s.metallic) * SampleAmbient(i.normalWS) * indirect;\n";
+    o << "    float3 color    = " << gi << "(s, i) * indirect;\n";
     o << "    int count = GetLightCount();\n";
     o << "    for (int li = 0; li < count; ++li) {\n";
     o << "        if (!LightInRange(li, i.positionWS)) continue;   // вне range / конуса - мимо\n";

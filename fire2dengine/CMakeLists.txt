@@ -51,6 +51,7 @@ set(FIRE2D_SOURCES
     src/Graphics/LensFlareRenderer.cpp
     src/Scene/LensFlare.cpp
     src/Graphics/PostProcess/ColorGrading.cpp
+    src/Graphics/PostProcess/ColorGradingLutRenderer.cpp
     src/Graphics/RenderLayerMask.cpp
     src/Graphics/PostProcess/PostBlitter.cpp
     src/Graphics/PostProcess/PostFxMask.cpp
@@ -131,6 +132,7 @@ set(FIRE2D_SOURCES
     src/Scene/Animator.cpp
     src/Scene/KinematicBody2D.cpp
     src/Scene/ShapeRenderer.cpp
+    src/IO/Mesh/MeshTangents.cpp
     src/IO/Shader/RayTracingShaderSerialization.cpp
     src/IO/Shader/ShaderSerialization.cpp
     src/UI/RectTransform.cpp
@@ -675,11 +677,14 @@ if(TARGET Fire2DShaderc)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Sprite.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Line.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/SDF_Text.shader)
-    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/LinearPresent.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/FinalPost.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Blit.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/ColorGradingLut.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/MaskResolve.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Unlit.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Refraction.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/SimpleLit.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Lit.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/ShadowCaster.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/ShadowCasterTwoSided.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/DepthNormals.shader)

@@ -50,6 +50,13 @@ void SkinVertices(std::span<const VertexLit> in, std::span<const BoneWeight> wei
                            m[2] * nr.x + m[5] * nr.y + m[8] * nr.z };
             const float len = std::sqrt(nn.x * nn.x + nn.y * nn.y + nn.z * nn.z);
             dst.normal = len > 1e-12f ? nn * (1.0f / len) : src.normal;
+            // Тангент - направление по поверхности: той же матрицей (знак w - как был).
+            const Math::Vec4 t = src.tangent;
+            Math::Vec3 tt{ m[0] * t.x + m[3] * t.y + m[6] * t.z,
+                           m[1] * t.x + m[4] * t.y + m[7] * t.z,
+                           m[2] * t.x + m[5] * t.y + m[8] * t.z };
+            const float tl = std::sqrt(tt.x * tt.x + tt.y * tt.y + tt.z * tt.z);
+            if (tl > 1e-12f) dst.tangent = { tt.x / tl, tt.y / tl, tt.z / tl, t.w };
         }
         const Math::Vec3 p = dst.position;
         mn = { std::min(mn.x, p.x), std::min(mn.y, p.y), std::min(mn.z, p.z) };

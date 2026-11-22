@@ -29,12 +29,15 @@ namespace Fire2D::IO {
 
 inline constexpr char     kFmeshBinaryMagic[4] = { 'F', '2', 'M', 'S' };
 // v2: заголовок 128 байт + скелет, веса, шейпкеи и второй UV-канал.
-inline constexpr uint16_t kFmeshBinaryVersion  = 2;
+// v3: материал 76 байт - карты PBR (metallic-roughness, occlusion, emission) и флаг PBR.
+// v4: вершина 64 байта (тангент MikkTSpace), материал 84 байта (карта нормалей).
+inline constexpr uint16_t kFmeshBinaryVersion  = 4;
 
 static_assert(sizeof(Graphics::VertexLit) == sizeof(FmeshVertex), "VertexLit must mirror FmeshVertex");
 static_assert(offsetof(Graphics::VertexLit, normal) == offsetof(FmeshVertex, normal), "normal offset");
 static_assert(offsetof(Graphics::VertexLit, uv)     == offsetof(FmeshVertex, uv),     "uv offset");
 static_assert(offsetof(Graphics::VertexLit, color)  == offsetof(FmeshVertex, color),  "color offset");
+static_assert(offsetof(Graphics::VertexLit, tangent) == offsetof(FmeshVertex, tangent), "tangent offset");
 
 // Байты начинаются с магии запечённой модели.
 inline bool IsSerializedModel(const void* data, std::size_t size) {
@@ -108,7 +111,9 @@ inline bool ValidateFmesh(const uint8_t* base, std::size_t size, const FmeshHead
     for (uint32_t i = 0; i < h.materialCount; ++i) {
         const auto m = ReadAt<FmeshMaterial>(base, h.materialOffset + std::size_t(i) * sizeof(FmeshMaterial));
         if (!strOk(m.nameOffset, m.nameLength))  return fail("material name out of bounds");
-        if (m.baseColorTexture < -1 || m.baseColorTexture >= int32_t(h.textureCount))
+        for (const int32_t t : { m.baseColorTexture, m.metallicRoughnessTexture,
+                                 m.occlusionTexture, m.emissionTexture, m.normalTexture })
+            if (t < -1 || t >= int32_t(h.textureCount))
                                                  return fail("material texture index out of range");
         if (m.alphaMode > FmeshAlphaMode::Blend) return fail("unknown alpha mode");
     }
@@ -191,7 +196,14 @@ inline bool ReadModelData(const void* blob, std::size_t size, ModelData& out, st
         mm.alphaCutoff      = m.alphaCutoff;
         mm.alphaMode        = ModelMaterial::AlphaMode(m.alphaMode);
         mm.doubleSided      = m.doubleSided != 0;
-        mm.baseColorTexture = m.baseColorTexture;
+        mm.physicallyBased  = (m.flags & kFmeshMaterialPhysicallyBased) != 0;
+        mm.baseColorTexture         = m.baseColorTexture;
+        mm.metallicRoughnessTexture = m.metallicRoughnessTexture;
+        mm.occlusionTexture         = m.occlusionTexture;
+        mm.occlusionStrength        = m.occlusionStrength;
+        mm.emissionTexture          = m.emissionTexture;
+        mm.normalTexture            = m.normalTexture;
+        mm.normalScale              = m.normalScale;
         out.materials.push_back(std::move(mm));
     }
     for (uint32_t i = 0; i < h.textureCount; ++i) {
@@ -299,7 +311,16 @@ inline std::vector<uint8_t> WriteModelData(const ModelData& data, std::string* e
         fm.baseColorTexture = m.baseColorTexture;
         fm.alphaMode        = FmeshAlphaMode(m.alphaMode);
         fm.doubleSided      = m.doubleSided ? 1 : 0;
-        if (m.baseColorTexture >= 0) emitTexture(std::size_t(m.baseColorTexture));
+        fm.flags            = m.physicallyBased ? kFmeshMaterialPhysicallyBased : 0;
+        fm.metallicRoughnessTexture = m.metallicRoughnessTexture;
+        fm.occlusionTexture         = m.occlusionTexture;
+        fm.occlusionStrength        = m.occlusionStrength;
+        fm.emissionTexture          = m.emissionTexture;
+        fm.normalTexture            = m.normalTexture;
+        fm.normalScale              = m.normalScale;
+        for (const int32_t t : { m.baseColorTexture, m.metallicRoughnessTexture,
+                                 m.occlusionTexture, m.emissionTexture, m.normalTexture })
+            if (t >= 0) emitTexture(std::size_t(t));
         materials.push_back(fm);
     }
     for (std::size_t i = 0; i < data.textures.size(); ++i) emitTexture(i);

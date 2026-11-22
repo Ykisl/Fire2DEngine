@@ -12,11 +12,14 @@ namespace Fire2D::Shading {
     extern const std::uint8_t kShader_Sprite[];        extern const std::size_t kShader_Sprite_Size;
     extern const std::uint8_t kShader_Line[];          extern const std::size_t kShader_Line_Size;
     extern const std::uint8_t kShader_SDF_Text[];      extern const std::size_t kShader_SDF_Text_Size;
-    extern const std::uint8_t kShader_LinearPresent[]; extern const std::size_t kShader_LinearPresent_Size;
+    extern const std::uint8_t kShader_FinalPost[];     extern const std::size_t kShader_FinalPost_Size;
+    extern const std::uint8_t kShader_Blit[];          extern const std::size_t kShader_Blit_Size;
+    extern const std::uint8_t kShader_ColorGradingLut[]; extern const std::size_t kShader_ColorGradingLut_Size;
     extern const std::uint8_t kShader_MaskResolve[];   extern const std::size_t kShader_MaskResolve_Size;
     extern const std::uint8_t kShader_Unlit[];         extern const std::size_t kShader_Unlit_Size;
     extern const std::uint8_t kShader_Refraction[];    extern const std::size_t kShader_Refraction_Size;
     extern const std::uint8_t kShader_SimpleLit[];     extern const std::size_t kShader_SimpleLit_Size;
+    extern const std::uint8_t kShader_Lit[];           extern const std::size_t kShader_Lit_Size;
     extern const std::uint8_t kShader_ShadowCaster[];  extern const std::size_t kShader_ShadowCaster_Size;
     extern const std::uint8_t kShader_ShadowCasterTwoSided[];
     extern const std::size_t  kShader_ShadowCasterTwoSided_Size;
@@ -65,9 +68,19 @@ std::shared_ptr<Shader> Line() {
     return Cached(cache, Shading::kShader_Line, Shading::kShader_Line_Size);
 }
 
-std::shared_ptr<Shader> LinearPresent() {
+std::shared_ptr<Shader> FinalPost() {
     static std::weak_ptr<Shader> cache;
-    return Cached(cache, Shading::kShader_LinearPresent, Shading::kShader_LinearPresent_Size);
+    return Cached(cache, Shading::kShader_FinalPost, Shading::kShader_FinalPost_Size);
+}
+
+std::shared_ptr<Shader> Blit() {
+    static std::weak_ptr<Shader> cache;
+    return Cached(cache, Shading::kShader_Blit, Shading::kShader_Blit_Size);
+}
+
+std::shared_ptr<Shader> ColorGradingLut() {
+    static std::weak_ptr<Shader> cache;
+    return Cached(cache, Shading::kShader_ColorGradingLut, Shading::kShader_ColorGradingLut_Size);
 }
 
 std::shared_ptr<Shader> MaskResolve() {
@@ -94,6 +107,11 @@ std::shared_ptr<Shader> Refraction() {
 std::shared_ptr<Shader> SimpleLit() {
     static std::weak_ptr<Shader> cache;
     return Cached(cache, Shading::kShader_SimpleLit, Shading::kShader_SimpleLit_Size);
+}
+
+std::shared_ptr<Shader> Lit() {
+    static std::weak_ptr<Shader> cache;
+    return Cached(cache, Shading::kShader_Lit, Shading::kShader_Lit_Size);
 }
 
 std::shared_ptr<Shader> ShadowCaster(bool twoSided) {

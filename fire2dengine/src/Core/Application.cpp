@@ -250,6 +250,7 @@ Application::~Application() {
     // Карта теней (атлас + пустая) - тоже до device.
     m_ShadowPass.Invalidate();
     m_Bloom.Invalidate();
+    m_GradingLut.Invalidate();
     m_Fog.Invalidate();
     m_LensFlare.Invalidate();
     m_DepthNormals.Invalidate();
@@ -622,6 +623,7 @@ void Application::RenderOnly() {
     ctx.depthGrab      = &m_DepthGrab;
     ctx.shadowPass     = &m_ShadowPass;
     ctx.bloom          = &m_Bloom;
+    ctx.gradingLut     = &m_GradingLut;
     ctx.fog            = &m_Fog;
     ctx.lensFlare      = &m_LensFlare;
     ctx.depthNormals   = &m_DepthNormals;
@@ -701,15 +703,13 @@ bool Application::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFm
 }
 
 void Application::PresentFrame(const Graphics::PostProcessResult& result) {
-    // Lazy-init present-ресурсов. Шейдер - движковый built-in LinearPresent
-    // (HLSL → Fire2DShaderc → мульти-таргет .fgs). НИКАКОГО backend-специфичного
-    // GLSL в Application - RHI-абстракция не протекает, present-pass портируется
-    // на Vulkan/D3D/Metal автоматически. VS - passthrough (a_Pos уже clip-space,
-    // без камеры/u_ViewProj), FS - OETF.
+    // Финальный проход - движковый built-in FinalPost (HLSL → Fire2DShaderc →
+    // мульти-таргет .fgs); что он делает, решают keyword'ы: _SHARP_UPSCALE,
+    // _COLOR_GRADING, _BLOOM, _LINEAR_TO_SRGB. Без них - копия.
     if (!m_PresentMat) {
-        auto shader = Graphics::BuiltinShaders::LinearPresent();
+        auto shader = Graphics::BuiltinShaders::FinalPost();
         if (!shader) {
-            FIRE2D_ERROR("Application: built-in LinearPresent shader unavailable");
+            FIRE2D_ERROR("Application: built-in FinalPost shader unavailable");
             return;
         }
         m_PresentMat  = std::make_shared<Graphics::Material>(shader);
@@ -718,6 +718,10 @@ void Application::PresentFrame(const Graphics::PostProcessResult& result) {
         m_PresentMesh->SetMaterial(m_PresentMat);
     }
     if (!m_PresentMat || !m_PresentMesh || !result.texture) return;
+    auto keyword = [this](const char* name, bool on) {
+        if (on) m_PresentMat->EnableKeyword(name);
+        else    m_PresentMat->DisableKeyword(name);
+    };
 
     // Фиксированное разрешение: кадр ложится в present-rect, вокруг - чёрные
     // поля (backbuffer чистим целиком: окно могло сменить размер).
@@ -735,27 +739,27 @@ void Application::PresentFrame(const Graphics::PostProcessResult& result) {
     }
 
     m_PresentMat->SetTexture("_MainTex", result.texture, 0);
-    // OETF (linear→sRGB) нужен ТОЛЬКО если сэмпл финальной текстуры linear
+    // linear -> sRGB нужен ТОЛЬКО если сэмпл финальной текстуры linear
     // (result.isLinear) И backbuffer НЕ кодирует аппаратно (GLES3/WebGL2).
     // Non-linear post-цепочка отдаёт уже gamma-space значения → копия 1:1.
-    const bool applyOetf = result.isLinear && !m_Device->IsFeatureSupported(RHI::DeviceFeature::SrgbBackbuffer);
-    m_PresentMat->SetFloat("_ApplyOETF", applyOetf ? 1.0f : 0.0f);
+    keyword("_LINEAR_TO_SRGB", result.isLinear && !m_Device->IsFeatureSupported(RHI::DeviceFeature::SrgbBackbuffer));
     // Fit/Stretch - нецелый масштаб: sharp bilinear (пиксели одного размера и
     // чёткие, переход в один пиксель на стыке). Integer и обычный путь - как есть.
-    Math::Vec4 sharp{ 0.0f, 0.0f, 0.0f, 0.0f };
-    if (m_RenderResolution.IsFixed()
-        && m_RenderResolution.scaling != Render::PresentScaling::Integer) {
+    const bool sharp = m_RenderResolution.IsFixed()
+                    && m_RenderResolution.scaling != Render::PresentScaling::Integer;
+    keyword("_SHARP_UPSCALE", sharp);
+    if (sharp) {
         const float tw = (float)result.texture->Width();
         const float th = (float)result.texture->Height();
-        sharp = { tw, th,
-                  std::max(1.0f, (float)m_PresentViewport.width  / tw),
-                  std::max(1.0f, (float)m_PresentViewport.height / th) };
+        m_PresentMat->SetVec4("_SharpTexel", { tw, th,
+                                               std::max(1.0f, (float)m_PresentViewport.width  / tw),
+                                               std::max(1.0f, (float)m_PresentViewport.height / th) });
     }
-    m_PresentMat->SetVec4("_SharpTexel", sharp);
-    // Финальная обработка HDR-кадра камеры (экспозиция, bloom, цвет, тонмаппер)
-    // - только для линейного кадра; иначе проход остаётся копией.
+    // Финальная обработка HDR-кадра камеры (экспозиция + LUT, bloom) - только для
+    // линейного кадра; иначе проход остаётся копией.
     Graphics::ApplyFinalGrading(*m_PresentMat, result.isLinear ? result.volumes : nullptr,
-                                result.isLinear ? result.bloom : nullptr);
+                                result.isLinear ? result.bloom : nullptr,
+                                result.isLinear ? result.lut : nullptr);
     m_PresentMesh->Draw();
     if (m_RenderResolution.IsFixed())
         m_Device->SetViewport({ 0, 0, (int32_t)winW, (int32_t)winH });

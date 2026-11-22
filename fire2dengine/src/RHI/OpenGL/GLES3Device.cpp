@@ -510,7 +510,7 @@ std::unique_ptr<IBuffer> GLES3Device::CreateBuffer(const BufferDesc& desc) {
     glBindBuffer(target, handle);
     glBufferData(target, (GLsizeiptr)desc.size, desc.initialData, ToGLBufferAccess(desc.access));
 
-    return std::make_unique<GLES3Buffer>(desc.usage, desc.size, handle, target);
+    return std::make_unique<GLES3Buffer>(desc.usage, desc.size, desc.stride, handle, target);
 }
 
 // Convention: engine-space pixel data - top-down (row 0 = top of image).
@@ -1144,8 +1144,9 @@ void GLES3Device::BindVertexBuffer(IBuffer* buffer) {
 
     // Настраиваем атрибуты по сохранённому в pipeline описанию.
     // glVertexAttribPointer связывает атрибут с текущим GL_ARRAY_BUFFER
-    // (который мы только что привязали к этому VBO).
-    const GLsizei stride = (GLsizei)m_CurPipeline->Stride();
+    // (который мы только что привязали к этому VBO). Шаг - буфера (меш знает
+    // свою вершину), без него - конвейера.
+    const GLsizei stride = (GLsizei)(b->Stride() ? b->Stride() : m_CurPipeline->Stride());
     for (const auto& a : m_CurPipeline->Attribs()) {
         glEnableVertexAttribArray(a.location);
         glVertexAttribPointer(

@@ -13,7 +13,7 @@ struct FmeshHeader {
     uint16_t version;         // == kFmeshBinaryVersion
     uint16_t flags;           // FmeshFlags bitset
     uint32_t vertexCount;
-    uint32_t vertexStride;    // == sizeof(FmeshVertex) (48)
+    uint32_t vertexStride;    // == sizeof(FmeshVertex) (64)
     uint32_t indexCount;
     uint32_t subMeshCount;    // >= 1
     uint32_t materialCount;   // >= 1 (у модели без материалов - один дефолтный)
@@ -52,8 +52,9 @@ struct FmeshVertex {
     float normal[3];
     float uv[2];
     float color[4];
+    float tangent[4];   // MikkTSpace: xyz - рост U, w - знак битангента
 };
-static_assert(sizeof(FmeshVertex) == 48, "FmeshVertex layout");
+static_assert(sizeof(FmeshVertex) == 64, "FmeshVertex layout");
 
 // Диапазон индексов, рисуемый одним материалом (Unity SubMesh).
 struct FmeshSubMesh {
@@ -82,12 +83,22 @@ struct FmeshMaterial {
     float          specular;           // 0..1, Blender-конвенция: 0.5 = F0 4% у диэлектрика,
                                        // 0 = без бликов (Lambert)
     float          alphaCutoff;        // для FmeshAlphaMode::Mask
-    int32_t        baseColorTexture;   // индекс в таблице текстур, -1 = нет
+    int32_t        baseColorTexture;   // индекс в таблице текстур, -1 = нет (sRGB)
     FmeshAlphaMode alphaMode;
     uint8_t        doubleSided;
-    uint16_t       reserved;
+    uint16_t       flags;              // FmeshMaterialFlags
+    // Карты PBR (индексы в таблице текстур, -1 = нет). Раскладка каналов - glTF.
+    int32_t        metallicRoughnessTexture;   // G - roughness, B - metallic (linear)
+    int32_t        occlusionTexture;           // R - затенение окружения (linear)
+    float          occlusionStrength;          // 0..1
+    int32_t        emissionTexture;            // rgb (sRGB), умножается на emission
+    int32_t        normalTexture;              // карта нормалей касательных (+Y - вверх, linear)
+    float          normalScale;                // сила наклона
 };
-static_assert(sizeof(FmeshMaterial) == 60, "FmeshMaterial layout");
+static_assert(sizeof(FmeshMaterial) == 84, "FmeshMaterial layout");
+
+// FmeshMaterial::flags.
+inline constexpr uint16_t kFmeshMaterialPhysicallyBased = 1u << 0;   // PBR-материал (glTF, PBR FBX)
 
 // Текстура материала: либо встроенная картинка (dataSize > 0, байты PNG/JPG в
 // секции data), либо ссылка - путь относительно папки модели ('/' как

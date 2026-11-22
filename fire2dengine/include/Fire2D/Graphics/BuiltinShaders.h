@@ -31,8 +31,17 @@ FIRE2D_EXPORT std::shared_ptr<Shader> Sprite();
 // _MainTex по умолчанию "white" → color-only для обычных линий.
 FIRE2D_EXPORT std::shared_ptr<Shader> Line();
 
-// Present-pass linear-пайплайна: blit scene-RT + sRGB OETF (_ApplyOETF).
-FIRE2D_EXPORT std::shared_ptr<Shader> LinearPresent();
+// Финальный проход кадра в backbuffer (Unity URP UberPost + FinalPost): keyword'ы
+// _SHARP_UPSCALE, _COLOR_GRADING (экспозиция + LUT), _BLOOM, _LINEAR_TO_SRGB -
+// включает движок (Application::PresentFrame, ApplyFinalGrading); без них - копия.
+FIRE2D_EXPORT std::shared_ptr<Shader> FinalPost();
+
+// Копия текстуры 1:1 (Unity CoreBlit): Graphics::Blit без своего материала.
+FIRE2D_EXPORT std::shared_ptr<Shader> Blit();
+
+// Запекание цветокоррекции и тонмаппера в LUT (Unity LutBuilderHdr) - рисует
+// ColorGradingLutRenderer: _LutSize, _ColorFilter, _GradeParams.
+FIRE2D_EXPORT std::shared_ptr<Shader> ColorGradingLut();
 
 // Резолв post-fx occluder stencil -> R8 mask: fullscreen quad возвращает
 // R=1; движок гейтит per-draw stencil-TEST'ом (см. PostFxMask/OccluderStencil).
@@ -64,8 +73,16 @@ FIRE2D_EXPORT std::shared_ptr<Shader> Refraction();
 // Работает и с MeshRenderer (u_Model), и с Graphics::DrawMeshInstanced
 // (вариант INSTANCING_ON включается автоматически). Opaque; keyword ALPHA_TEST.
 // Properties: _MainTex, _Tint, _Metallic, _Smoothness, _Specular,
-// _EmissionColor, _Cutoff.
+// _EmissionColor, _EmissionMap, _Cutoff. Модели: материалы не-PBR (Phong / Lambert).
 FIRE2D_EXPORT std::shared_ptr<Shader> SimpleLit();
+
+// PBR-шейдер (Unity URP Lit, metallic workflow): модель LightingPBR (GGX), отражение
+// окружения от ambient сцены, карты в раскладке glTF - _MetallicRoughnessMap (G -
+// roughness, B - metallic; ORM подходит как есть), _OcclusionMap (R) + _OcclusionStrength
+// (только окружающий свет), _EmissionMap. Остальное как у SimpleLit: _MainTex, _Tint,
+// _Metallic, _Smoothness, _EmissionColor, _Cutoff (ALPHA_TEST), VertexLit, MeshRenderer и
+// instancing. Assets::LoadModel ставит его PBR-материалам (glTF, PBR FBX).
+FIRE2D_EXPORT std::shared_ptr<Shader> Lit();
 
 // Отбрасыватель тени (Render::ShadowPass): VertexLit-меш в карту теней,
 // ALPHA_TEST - вырез по _MainTex/_Tint/_Cutoff. twoSided - без отсечения

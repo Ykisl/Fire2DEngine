@@ -81,7 +81,7 @@ inline constexpr char     kShaderBinaryMagic[8] = { 'F','2','D','S','H','A','D',
 //     встроенные Sprite/Line шейдеры теперь читают vec3 a_Pos вместо vec2 -
 //     SpriteBatch/LineBatch перешли на StandardVertexLayout.
 // v11: унификация Vertex2D + Vertex3D -> единый Graphics::Vertex (Vec3 pos +
-//     Vec2 uv + Color). Встроенные fullscreen-NDC шейдеры (LinearPresent,
+//     Vec2 uv + Color). Встроенные fullscreen-NDC шейдеры (FinalPost,
 //     MaskResolve) перешли с float2 на float3 a_Pos - vertex-layout reflection
 //     этих .fgs изменился (stride 32->36). EngineConstants НЕ менялся (400 б).
 //     SDF_Text по-прежнему float2 (отдельный VertexSDFText с weight). Все v10

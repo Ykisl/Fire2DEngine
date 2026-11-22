@@ -1,6 +1,6 @@
 // MaskResolve - резолв post-fx occluder stencil -> R8 mask.
 //
-// Движковый built-in (как LinearPresent). Рисуется fullscreen-квадом в R8
+// Движковый built-in (как FinalPost). Рисуется fullscreen-квадом в R8
 // mask-RT, чей FBO делит depth/stencil renderbuffer со scene-RT. Резолв
 // активируется per-draw stencil-TEST override'ом (OccluderStencilTest:
 // compare=Equal, ref=1, readMask=0x01, writeMask=0) - поэтому фрагменты

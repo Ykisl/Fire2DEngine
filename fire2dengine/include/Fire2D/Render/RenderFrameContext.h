@@ -15,6 +15,7 @@ namespace Fire2D::Graphics {
     class SceneColorGrab;
     class DepthGrab;
     class BloomRenderer;
+    class ColorGradingLutRenderer;
     class LensFlareRenderer;
     class AmbientOcclusionRenderer;
     class VolumetricFogRenderer;
@@ -43,6 +44,7 @@ struct RenderFrameContext {
     Graphics::DepthGrab*         depthGrab      = nullptr;  // &m_DepthGrab (_CameraDepthTexture)
     ShadowPass*                  shadowPass     = nullptr;  // &m_ShadowPass (карта теней кадра)
     Graphics::BloomRenderer*     bloom          = nullptr;  // &m_Bloom (ореол HDR-кадра)
+    Graphics::ColorGradingLutRenderer* gradingLut = nullptr; // &m_GradingLut (LUT цветокоррекции)
     Graphics::VolumetricFogRenderer* fog        = nullptr;  // &m_Fog (туман объёмов, первым в пост-обработке)
     Graphics::LensFlareRenderer* lensFlare      = nullptr;  // &m_LensFlare (блики в объективе)
     DepthNormalsPass*            depthNormals   = nullptr;  // &m_DepthNormals (глубина+нормали для AO)

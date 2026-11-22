@@ -5,6 +5,7 @@ add_executable(TestRender
     src/AmbientOcclusionTests.cpp
     src/ShaderPassTests.cpp
     src/UnlitTests.cpp
+    src/PbrTests.cpp
     src/HdrTests.cpp
     src/ReflectionTests.cpp
     src/VolumetricFogTests.cpp
@@ -76,6 +77,13 @@ if(TARGET Fire2DMeshc)
         COMMENT "Fire2DMeshc: Skinned.fmesh (render test fixture)"
         VERBATIM)
     list(APPEND _outs "${_out}/Skinned.fmesh")
+    add_custom_command(
+        OUTPUT  "${_out}/PbrMaps.fmesh"
+        COMMAND $<TARGET_FILE:Fire2DMeshc> --input "${_src}/PbrMaps.gltf" --output "${_out}/PbrMaps.fmesh"
+        DEPENDS "${_src}/PbrMaps.gltf" Fire2DMeshc
+        COMMENT "Fire2DMeshc: PbrMaps.fmesh (render test fixture)"
+        VERBATIM)
+    list(APPEND _outs "${_out}/PbrMaps.fmesh")
     add_custom_target(TestRender_Meshes DEPENDS ${_outs})
     add_dependencies(TestRender TestRender_Meshes)
     target_compile_definitions(TestRender PRIVATE FIRE2D_TEST_MESH_OUT="${_out}")

@@ -3,6 +3,7 @@
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/PostProcess/Bloom.h"
 #include "Fire2D/Graphics/PostProcess/ColorAdjustments.h"
+#include "Fire2D/Graphics/PostProcess/ColorGradingLutRenderer.h"
 #include "Fire2D/Graphics/PostProcess/Tonemapping.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Graphics/Volume/VolumeStack.h"
@@ -99,7 +100,11 @@ Math::Vec3 Tonemap(TonemappingMode mode, Math::Vec3 c) {
 }
 
 bool IsFinalGradingActive(const VolumeStack& v) {
-    return v.Get<ColorAdjustments>().IsActive() || v.Get<Tonemapping>().IsActive() || v.Get<Bloom>().IsActive();
+    return IsColorGradingActive(v) || v.Get<Bloom>().IsActive();
+}
+
+bool IsColorGradingActive(const VolumeStack& v) {
+    return v.Get<ColorAdjustments>().IsActive() || v.Get<Tonemapping>().IsActive();
 }
 
 Math::Vec3 GradeColor(const VolumeStack& v, Math::Vec3 c, Math::Vec3 bloom) {
@@ -124,21 +129,29 @@ Math::Vec3 GradeColor(const VolumeStack& v, Math::Vec3 c, Math::Vec3 bloom) {
     return Tonemap(v.Get<Tonemapping>().mode.value, c);
 }
 
-void ApplyFinalGrading(Material& m, const VolumeStack* v, const std::shared_ptr<Texture>& bloom) {
-    const bool on = v && (IsFinalGradingActive(*v) || bloom);
-    m.SetFloat("_Grade", on ? 1.0f : 0.0f);
-    if (!on) return;
-    const ColorAdjustments& adj = v->Get<ColorAdjustments>();
-    const Bloom&            bl  = v->Get<Bloom>();
-    m.SetFloat("_Exposure", std::exp2(adj.postExposure.value));
-    const Color tint = bl.tint.value.ToRender();
-    const float bi   = bloom ? bl.intensity.value : 0.0f;
-    m.SetVec4("_BloomColor", { tint.r * bi, tint.g * bi, tint.b * bi, 0.0f });
-    m.SetTexture("_BloomTex", bloom ? bloom : Texture::Black(), 1);
-    const Color filter = adj.colorFilter.value.ToRender();
-    m.SetVec4("_ColorFilter", { filter.r, filter.g, filter.b, 1.0f });
-    m.SetVec4("_GradeParams", { 1.0f + adj.contrast.value / 100.0f, 1.0f + adj.saturation.value / 100.0f,
-                                float(int(v->Get<Tonemapping>().mode.value)), adj.contrast.value != 0.0f ? 1.0f : 0.0f });
+void ApplyFinalGrading(Material& m, const VolumeStack* v, const std::shared_ptr<Texture>& bloom,
+                       const std::shared_ptr<Texture>& lut) {
+    const bool grading = v && lut;
+    const bool glow    = v && bloom;
+    if (grading) {
+        m.EnableKeyword("_COLOR_GRADING");
+        m.SetFloat("_Exposure", std::exp2(v->Get<ColorAdjustments>().postExposure.value));
+        m.SetTexture("_LutTex", lut, 2);
+        constexpr float n = float(ColorGradingLutRenderer::kSize);
+        m.SetVec4("_LutParams", { 1.0f / (n * n), 1.0f / n, n - 1.0f, 0.0f });
+    } else {
+        m.DisableKeyword("_COLOR_GRADING");
+    }
+    if (glow) {
+        const Bloom& bl   = v->Get<Bloom>();
+        const Color  tint = bl.tint.value.ToRender();
+        m.EnableKeyword("_BLOOM");
+        m.SetVec4("_BloomColor", { tint.r * bl.intensity.value, tint.g * bl.intensity.value,
+                                   tint.b * bl.intensity.value, 0.0f });
+        m.SetTexture("_BloomTex", bloom, 1);
+    } else {
+        m.DisableKeyword("_BLOOM");
+    }
 }
 
 } // namespace Fire2D::Graphics

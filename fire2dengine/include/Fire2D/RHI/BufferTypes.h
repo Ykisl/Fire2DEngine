@@ -31,7 +31,8 @@ struct BufferDesc {
     BufferAccess access = BufferAccess::Static;
     size_t       size   = 0;
     const void*  initialData = nullptr; // nullptr = пустой буфер
-    // Storage: размер элемента StructuredBuffer<T> (sizeof(T)); 0 - сырой
+    // Vertex: шаг вершины - отрисовка берёт его вместо шага конвейера (0 - шаг
+    // конвейера). Storage: размер элемента StructuredBuffer<T> (sizeof(T)); 0 - сырой
     // ByteAddressBuffer.
     uint32_t     stride = 0;
     std::string_view debugName = {};

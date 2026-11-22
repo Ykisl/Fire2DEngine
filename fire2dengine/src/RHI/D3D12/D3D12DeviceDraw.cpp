@@ -248,7 +248,7 @@ bool D3D12Device::FlushDrawState() {
         D3D12_VERTEX_BUFFER_VIEW vb{};
         vb.BufferLocation = m_VertexBuffer->Address();
         vb.SizeInBytes    = m_VertexBuffer->ViewSize();
-        vb.StrideInBytes  = m_Pipeline->Stride();
+        vb.StrideInBytes  = m_VertexBuffer->Stride() ? m_VertexBuffer->Stride() : m_Pipeline->Stride();
         m_List->IASetVertexBuffers(0, 1, &vb);
     }
     return true;

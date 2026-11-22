@@ -201,6 +201,28 @@ int UfbxImporter::MaterialIndex(const ufbx_material* mat) {
     m.doubleSided  = mat->features.double_sided.enabled;
     m.baseColorTexture = TextureIndex(pbr.base_color.texture ? pbr.base_color.texture
                                                              : mat->fbx.diffuse_color.texture);
+    // PBR-материал FBX (Stingray PBS, 3ds Max Physical, Arnold ...) - Lit; Phong / Lambert
+    // и OBJ - SimpleLit.
+    m.physicallyBased  = mat->features.pbr.enabled;
+    m.occlusionTexture = TextureIndex(pbr.ambient_occlusion.texture);
+    m.emissionTexture  = TextureIndex(pbr.emission_color.texture ? pbr.emission_color.texture
+                                                                 : mat->fbx.emission_color.texture);
+    // Карта нормалей (NormalMap Phong / PBR): сила - BumpFactor FBX, если задан.
+    m.normalTexture = TextureIndex(pbr.normal_map.texture ? pbr.normal_map.texture
+                                                          : mat->fbx.normal_map.texture);
+    if (m.normalTexture >= 0 && mat->fbx.bump_factor.has_value)
+        m.normalScale = float(mat->fbx.bump_factor.value_real);
+    if (m.normalTexture < 0 && mat->fbx.bump.texture)
+        std::fprintf(stderr, "Fire2DMeshc: warning: material '%s': bump (height) map is not imported - "
+                             "convert it to a tangent-space normal map\n", m.name.c_str());
+    // Карта эмиссии при чёрном цвете эмиссии ничего бы не дала - цвет из карты.
+    if (m.emissionTexture >= 0 && m.emission[0] <= 0.0f && m.emission[1] <= 0.0f && m.emission[2] <= 0.0f)
+        for (float& c : m.emission) c = emissionFactor > 0.0f ? emissionFactor : 1.0f;
+    // Roughness и metalness у FBX - отдельными картами, а Lit ждёт одну (glTF: G, B).
+    if (pbr.roughness.texture || pbr.metalness.texture)
+        std::fprintf(stderr, "Fire2DMeshc: warning: material '%s': separate roughness / metalness maps "
+                             "are not imported - pack them into one texture (glTF: G roughness, B metallic) "
+                             "or export glTF\n", m.name.c_str());
     for (float& c : m.baseColor) c = std::fmax(c, 0.0f);
     m.smoothness = std::fmin(std::fmax(m.smoothness, 0.0f), 1.0f);
     m.metallic   = std::fmin(std::fmax(m.metallic,   0.0f), 1.0f);

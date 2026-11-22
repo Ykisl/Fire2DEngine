@@ -5,6 +5,7 @@
 #include "Fire2D/Graphics/BoneWeight.h"
 #include "Fire2D/Graphics/SubMesh.h"
 #include "Fire2D/Graphics/VertexLit.h"
+#include "Fire2D/IO/Mesh/MeshTangents.h"
 #include "Fire2D/Math/Bounds.h"
 #include "Fire2D/Math/Mat4.h"
 #include "Fire2D/Math/Vec2.h"
@@ -59,6 +60,10 @@ struct MeshData {
         }
         bounds = Math::Bounds::FromMinMax(lo, hi);
     }
+
+    // Тангенты MikkTSpace по позициям, нормалям и UV (Unity Mesh.RecalculateTangents) -
+    // для карт нормалей у процедурного меша; модели их получают из Fire2DMeshc.
+    void RecalculateTangents() { IO::RecalculateTangents(vertices, indices); }
 
     // Индексы и сабмеши в пределах, массивы по вершинам / костям - нужной длины,
     // смещения шейпкеев - на существующие вершины. false - причина в error.

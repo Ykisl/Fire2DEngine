@@ -50,6 +50,12 @@ inline constexpr Vec3  Cross(Vec3 a, Vec3 b) {
 inline constexpr float LengthSq(Vec3 v) { return Dot(v, v); }
 inline           float Length(Vec3 v)   { return std::sqrt(LengthSq(v)); }
 inline           Vec3  Normalize(Vec3 v){ float l = Length(v); return l > 0.0f ? v / l : v; }
+// Проекция v на плоскость с нормалью planeNormal (Unity Vector3.ProjectOnPlane):
+// нормаль не обязана быть единичной; нулевая - v как есть.
+inline constexpr Vec3 ProjectOnPlane(Vec3 v, Vec3 planeNormal) {
+    const float sqrMag = Dot(planeNormal, planeNormal);
+    return sqrMag > 0.0f ? v - planeNormal * (Dot(v, planeNormal) / sqrMag) : v;
+}
 
 // --- Vec2(Vec3) implicit slice -----------------------------------------------
 // Defined here because Vec3 must be complete. Forward-declared in Vec2.h.

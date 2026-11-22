@@ -37,8 +37,8 @@ public:
     // Материал файла сабмеша i (индекс в importedMaterials): свои материалы
     // по описанию из файла - importedMaterials[subMeshMaterials[i]].
     std::vector<uint32_t>                  subMeshMaterials;
-    // Текстуры модели по индексу ModelMaterial::baseColorTexture (null - не
-    // найдена / не нужна ни одному материалу).
+    // Текстуры модели по индексам из описаний материалов (baseColorTexture,
+    // metallicRoughnessTexture, ...); null - не найдена / не нужна ни одному материалу.
     std::vector<std::shared_ptr<Texture>>  textures;
     std::shared_ptr<const Skeleton>        skeleton;           // null - без костей
 
@@ -47,19 +47,22 @@ public:
         return index >= 0 && size_t(index) < textures.size() ? textures[size_t(index)] : nullptr;
     }
 
-    // Материал built-in SimpleLit по описанию из файла: _MainTex, _Tint,
-    // _Metallic, _Smoothness, _Specular, _EmissionColor; Mask → ALPHA_TEST +
-    // _Cutoff. Blend в v1 рисуется как Opaque, doubleSided - с отсечением
-    // задних граней (у SimpleLit фиксированный cull).
-    static std::shared_ptr<Material> CreateLitMaterial(const IO::ModelMaterial& info,
-                                                       std::shared_ptr<Texture> baseColorTexture = nullptr);
+    // Материал по описанию из файла (как Unity: импортированный материал) с текстурами
+    // этой модели. PBR-материал (physicallyBased: glTF, PBR FBX) - встроенный Lit:
+    // _MainTex, _Tint, _Metallic, _Smoothness, _MetallicRoughnessMap, _OcclusionMap +
+    // _OcclusionStrength, _EmissionMap, _EmissionColor; остальные (Phong / Lambert) -
+    // SimpleLit: _MainTex, _Tint, _Metallic, _Smoothness, _Specular, _EmissionMap,
+    // _EmissionColor. Mask → ALPHA_TEST + _Cutoff. Blend в v1 рисуется как Opaque,
+    // doubleSided - с отсечением задних граней (cull шейдера фиксированный).
+    std::shared_ptr<Material> CreateMaterial(const IO::ModelMaterial& info) const;
 
     // Текстура модели по индексу (встроенная или по пути) - решает вызывающий
-    // (AssetManager: кэш, путь относительно модели, sRGB).
-    using TextureResolver = std::function<std::shared_ptr<Texture>(uint32_t textureIndex)>;
+    // (AssetManager: кэш, путь относительно модели). srgb - роль у материалов: цвет
+    // (base, emission) - sRGB, данные (metallic-roughness, occlusion) - linear.
+    using TextureResolver = std::function<std::shared_ptr<Texture>(uint32_t textureIndex, bool srgb)>;
 
     // Сборка из данных модели и уже созданного меша (Mesh::Create(data.mesh)):
-    // скелет, текстуры (только нужные материалам), материалы SimpleLit.
+    // скелет, текстуры (только нужные материалам), материалы (CreateMaterial).
     static std::shared_ptr<Model> Create(const IO::ModelData& data, std::shared_ptr<Mesh> mesh,
                                          const TextureResolver& resolveTexture);
 };

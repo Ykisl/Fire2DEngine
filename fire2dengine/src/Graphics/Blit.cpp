@@ -27,13 +27,12 @@ std::shared_ptr<Mesh> FullscreenQuad() {
 
 namespace {
 
-// Passthrough copy-материал: built-in LinearPresent с OETF off = 1:1 сэмпл
-// _MainTex без цвето-преобразований. weak_ptr-кэш (как FullscreenQuad).
+// Passthrough copy-материал: built-in Blit - 1:1 сэмпл _MainTex без
+// цвето-преобразований. weak_ptr-кэш (как FullscreenQuad).
 std::shared_ptr<Material> CopyMaterial() {
     static std::weak_ptr<Material> cache;
     if (auto m = cache.lock()) return m;
-    auto m = std::make_shared<Material>(BuiltinShaders::LinearPresent());
-    m->SetFloat("_ApplyOETF", 0.0f);   // plain copy (без linear->sRGB)
+    auto m = std::make_shared<Material>(BuiltinShaders::Blit());
     cache = m;
     return m;
 }

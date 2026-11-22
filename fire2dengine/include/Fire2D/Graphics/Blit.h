@@ -23,7 +23,7 @@ FIRE2D_EXPORT std::shared_ptr<Mesh> FullscreenQuad();
 // эффектов ВНЕ PostProcessStack (downsample/blur/composite). Main-thread /
 // GL-context only; НЕ звать во время активного scene render-pass'а.
 
-// Копия src -> dst через built-in passthrough (LinearPresent, OETF off). Биндит
+// Копия src -> dst через built-in Blit (1:1, без цвето-преобразований). Биндит
 // dst, рисует fullscreen-quad, Resolve'ит dst. Unity ~ Graphics.Blit(src, dst).
 FIRE2D_EXPORT void Blit(const std::shared_ptr<Texture>& src, RenderTexture& dst);
 

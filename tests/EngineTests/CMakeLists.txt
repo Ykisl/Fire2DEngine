@@ -45,6 +45,7 @@ add_executable(TestEngine
     src/SoundAssetTests.cpp
     src/AudioPlayTests.cpp
     src/MeshTests.cpp
+    src/TangentTests.cpp
     src/SkinningTests.cpp
     src/SpringBoneTests.cpp
     src/ShadowCascadeTests.cpp
@@ -165,6 +166,7 @@ if(TARGET Fire2DMeshc)
     fire2d_add_mesh(TARGET TestEngine ASSET meshes/Cube.obj            OUTPUT_DIR "${_mesh_out}")
     fire2d_add_mesh(TARGET TestEngine ASSET meshes/ZUpCentimeters.fbx  OUTPUT_DIR "${_mesh_out}")
     fire2d_add_mesh(TARGET TestEngine ASSET meshes/Skinned.fbx         OUTPUT_DIR "${_mesh_out}")
+    fire2d_add_mesh(TARGET TestEngine ASSET meshes/PbrMaps.gltf        OUTPUT_DIR "${_mesh_out}")
 
     set(_mesh_variants
         "Cube.obj|Cube_embed.fmesh|--embed-textures"

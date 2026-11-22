@@ -40,7 +40,9 @@ struct ModelData {
         for (uint32_t m : subMeshMaterials)
             if (m >= materials.size())             return fail("submesh material index out of range");
         for (const auto& m : materials)
-            if (m.baseColorTexture < -1 || m.baseColorTexture >= int32_t(textures.size()))
+            for (const int32_t t : { m.baseColorTexture, m.metallicRoughnessTexture,
+                                     m.occlusionTexture, m.emissionTexture, m.normalTexture })
+                if (t < -1 || t >= int32_t(textures.size()))
                                                    return fail("material texture index out of range");
         for (const auto& t : textures)
             if (t.bytes.empty() && t.path.empty()) return fail("texture has neither data nor path");

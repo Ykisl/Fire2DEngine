@@ -39,9 +39,10 @@ struct PostProcessResult {
     bool                     isLinear = false;
     // Финальная обработка на выводе кадра (RenderPipeline ставит у экранной
     // камеры при linear-пайплайне): её объёмы (Tonemapping, ColorAdjustments,
-    // Bloom) + ореол BloomRenderer'а.
+    // Bloom), ореол BloomRenderer'а и LUT ColorGradingLutRenderer'а.
     const VolumeStack*       volumes = nullptr;
     std::shared_ptr<Texture> bloom;
+    std::shared_ptr<Texture> lut;
 };
 
 // Упорядоченный, именованный стек post-process эффектов. Владеет двумя

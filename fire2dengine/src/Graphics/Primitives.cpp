@@ -1,8 +1,10 @@
 #include "Fire2D/Graphics/Primitives.h"
+
 #include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Vertex.h"
 #include "Fire2D/Graphics/VertexLit.h"
+#include "Fire2D/IO/Mesh/MeshTangents.h"
 #include "Fire2D/Math/Constants.h"
 #include "Fire2D/Math/Math.h"
 
@@ -51,6 +53,9 @@ namespace {
 // цвет вершин - в render-space; bounds - по вершинам.
 std::shared_ptr<Mesh> MakeLitMesh(std::vector<VertexLit>& v, const std::vector<uint16_t>& idx,
                                   const char* name) {
+    // Тангенты MikkTSpace - по top-down UV, до переворота под бэкенд.
+    const std::vector<uint32_t> idx32(idx.begin(), idx.end());
+    IO::RecalculateTangents(v, idx32);
     auto* device = CurrentDevice();
     const bool flipV  = device && device->IsYFlipped();
     const bool linear = ColorPipeline::LinearEnabled();

@@ -230,6 +230,7 @@ int GltfImporter::MaterialIndex(const cgltf_material* mat) {
         m.metallic         = pbr.metallic_factor;
         m.smoothness       = 1.0f - pbr.roughness_factor;
         m.baseColorTexture = TextureIndex(pbr.base_color_texture);
+        m.metallicRoughnessTexture = TextureIndex(pbr.metallic_roughness_texture);
     } else if (mat->has_pbr_specular_glossiness) {
         const auto& sg = mat->pbr_specular_glossiness;
         for (int c = 0; c < 3; ++c) m.baseColor[c] = LinearToSrgb(sg.diffuse_factor[c]);
@@ -239,6 +240,27 @@ int GltfImporter::MaterialIndex(const cgltf_material* mat) {
     }
     const float strength = mat->has_emissive_strength ? mat->emissive_strength.emissive_strength : 1.0f;
     for (int c = 0; c < 3; ++c) m.emission[c] = LinearToSrgb(mat->emissive_factor[c] * strength);
+    m.physicallyBased   = true;   // glTF - PBR по определению
+    m.occlusionTexture  = TextureIndex(mat->occlusion_texture);
+    m.occlusionStrength = mat->occlusion_texture.texture ? mat->occlusion_texture.scale : 1.0f;
+    m.emissionTexture   = TextureIndex(mat->emissive_texture);
+    m.normalTexture     = TextureIndex(mat->normal_texture);
+    m.normalScale       = mat->normal_texture.texture ? mat->normal_texture.scale : 1.0f;
+
+    // В вершине один UV-канал (по base color): карта с другим TEXCOORD читается им же.
+    const int baseSet = mat->has_pbr_metallic_roughness && mat->pbr_metallic_roughness.base_color_texture.texture
+                      ? mat->pbr_metallic_roughness.base_color_texture.texcoord : 0;
+    auto checkSet = [&](const cgltf_texture_view& view, const char* what) {
+        if (view.texture && view.texcoord != baseSet)
+            std::fprintf(stderr, "Fire2DMeshc: warning: material '%s': %s map uses TEXCOORD_%d, "
+                                 "the model keeps one UV set - TEXCOORD_%d is used\n",
+                         m.name.c_str(), what, view.texcoord, baseSet);
+    };
+    if (mat->has_pbr_metallic_roughness)
+        checkSet(mat->pbr_metallic_roughness.metallic_roughness_texture, "metallic-roughness");
+    checkSet(mat->occlusion_texture, "occlusion");
+    checkSet(mat->emissive_texture, "emission");
+    checkSet(mat->normal_texture, "normal");   // и тангенты MikkTSpace - по этому же UV
     switch (mat->alpha_mode) {
         case cgltf_alpha_mode_mask:  m.alphaMode = 1; break;
         case cgltf_alpha_mode_blend: m.alphaMode = 2; break;

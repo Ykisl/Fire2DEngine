@@ -16,9 +16,14 @@ namespace Fire2D::Shaderc {
 //   surface.albedo = ...; surface.smoothness = ...;
 //   return FragmentLit(input, surface);
 //
-// Своя модель света на источник - `#pragma lighting Toon` + функция
+// Модель света: без прагмы - LightingStandard (Lambert + нормированный Blinn-Phong,
+// математика SimpleLit); `#pragma lighting PBR` - LightingPBR (GGX, как URP Lit). Своя -
+// `#pragma lighting Toon` + функция на источник
 //   float3 LightingToon(SurfaceData s, Light light, InputData i)
-// (как Lighting<Имя> у Unity Surface Shaders); без прагмы - LightingStandard.
+// (как Lighting<Имя> у Unity Surface Shaders) и, необязательно, непрямой свет
+//   float3 LightingToon_GI(SurfaceData s, InputData i)   // без затенения - его множит FragmentLit
+// (как Lighting<Имя>_GI у Unity); без неё - LightingStandard_GI. Имена Standard и PBR -
+// встроенные (свою функцию с таким именем не объявлять).
 
 // Pass зовёт общий вход (по ссылкам на имена в тексте) или объявил свою модель.
 bool NeedsLitSurface(std::string_view passSource);
@@ -30,10 +35,10 @@ std::string FindLightingModel(std::string_view passSource);
 // Корректное имя модели: [A-Za-z_][A-Za-z0-9_]*.
 bool IsValidLightingModelName(std::string_view name);
 
-// SurfaceData / InputData / Init* / LightingStandard / FragmentLit. Нужны уже
-// вставленные LightConstants (GetLight, SampleAmbient, Lighting*) и экранный AO.
-// model - имя из прагмы ("" - Standard): для своей - объявление её функции
-// (определяет её шейдер ниже) и вызов из цикла по источникам.
-void AppendLitSurface(std::ostream& o, std::string_view model);
+// SurfaceData / InputData / Init* / встроенные модели (Standard, PBR + BRDFData) /
+// FragmentLit. Нужны уже вставленные LightConstants (GetLight, SampleAmbient, Lighting*) и
+// экранный AO. model - имя из прагмы ("" - Standard): для своей - объявления её функций
+// (определяет шейдер ниже; _GI - если она есть в passSource) и вызовы из FragmentLit.
+void AppendLitSurface(std::ostream& o, std::string_view model, std::string_view passSource);
 
 } // namespace Fire2D::Shaderc

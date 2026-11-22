@@ -18,6 +18,8 @@
 #include "Fire2D/Graphics/ShadowMap.h"
 #include "Fire2D/Graphics/PostProcess/Bloom.h"
 #include "Fire2D/Graphics/PostProcess/BloomRenderer.h"
+#include "Fire2D/Graphics/PostProcess/ColorGrading.h"
+#include "Fire2D/Graphics/PostProcess/ColorGradingLutRenderer.h"
 #include "Fire2D/Graphics/PostProcess/VolumetricFogRenderer.h"
 #include "Fire2D/Graphics/LensFlareRenderer.h"
 #include "Fire2D/Scene/LensFlare.h"
@@ -387,8 +389,8 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     }
 
     // Финальная обработка экранной камеры (override'ы Bloom / ColorAdjustments /
-    // Tonemapping её объёмов): ореол - здесь, остальное - в проходе вывода кадра
-    // (ApplyFinalGrading). Linear-кадр.
+    // Tonemapping её объёмов): ореол и LUT цветокоррекции - здесь, применяет их
+    // финальный проход FinalPost (ApplyFinalGrading). Linear-кадр.
     if (linear && mainCam) {
         finalFrame.volumes = &volumes;
         const auto& bloom = volumes.Get<Graphics::Bloom>();
@@ -396,6 +398,10 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
         {
             FIRE2D_PROFILE_SCOPE("Bloom");
             finalFrame.bloom = ctx.bloom->Render(finalFrame.texture, W, H, bloom.Settings());
+        }
+        if (ctx.gradingLut && Graphics::IsColorGradingActive(volumes)) {
+            FIRE2D_PROFILE_SCOPE("Color grading LUT");
+            finalFrame.lut = ctx.gradingLut->Render(volumes);
         }
     }
 

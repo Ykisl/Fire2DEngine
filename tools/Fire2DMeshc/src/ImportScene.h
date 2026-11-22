@@ -76,6 +76,14 @@ struct ImportMaterial {
     int     baseColorTexture = -1;   // индекс в ImportScene::textures
     uint8_t alphaMode        = 0;    // FmeshAlphaMode
     bool    doubleSided      = false;
+    bool    physicallyBased  = false;   // glTF, PBR-материал FBX -> Lit
+    // Карты PBR (индексы в ImportScene::textures), раскладка каналов - glTF.
+    int     metallicRoughnessTexture = -1;   // G - roughness, B - metallic
+    int     occlusionTexture         = -1;   // R
+    float   occlusionStrength        = 1.0f;
+    int     emissionTexture          = -1;   // rgb
+    int     normalTexture            = -1;   // нормали касательных, +Y - вверх по картинке
+    float   normalScale              = 1.0f;
 };
 
 // Меш исходника (узел): имя и диапазон его точек в сквозной нумерации

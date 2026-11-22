@@ -61,6 +61,7 @@ void RunShadowTests(Fire2D::RHI::IRenderDevice* device);
 void RunAmbientOcclusionTests(Fire2D::RHI::IRenderDevice* device);
 void RunShaderPassTests(Fire2D::RHI::IRenderDevice* device);
 void RunUnlitTests(Fire2D::RHI::IRenderDevice* device);
+void RunPbrTests(Fire2D::RHI::IRenderDevice* device);
 void RunHdrTests(Fire2D::RHI::IRenderDevice* device);
 void RunReflectionTests(Fire2D::RHI::IRenderDevice* device);
 void RunVolumetricFogTests(Fire2D::RHI::IRenderDevice* device);
@@ -633,8 +634,7 @@ void RunRenderTextureBlitTest(RHI::IRenderDevice* device) {
 
     // Material overload (caller-supplied passthrough copy material).
     clearRT(*dst, Color{ 1.0f, 0.0f, 0.0f, 1.0f });
-    auto copyMat = std::make_shared<Material>(BuiltinShaders::LinearPresent());
-    copyMat->SetFloat("_ApplyOETF", 0.0f);
+    auto copyMat = std::make_shared<Material>(BuiltinShaders::Blit());
     Blit(src->AsTexture(), *dst, *copyMat);
     CHECK_MSG(center(*dst, 2) > 200 && center(*dst, 0) < 60,
               "Blit(src,dst,material) did not copy");
@@ -950,12 +950,12 @@ void RunRenderQueueTest(RHI::IRenderDevice* device) {
     CHECK_MSG(meshMat.RenderQueue() == 2000, "SetRenderQueue(-1) reverts to shader queue");
 }
 
-// Sharp bilinear present (LinearPresent _SharpTexel; PresentScaling::Fit/Stretch):
+// Sharp bilinear present (FinalPost _SHARP_UPSCALE + _SharpTexel; PresentScaling::Fit/Stretch):
 // нецелый масштаб пиксель-арта. Источник 4x1 (чёрный/белый через тексель, Linear)
 // растягивается на 17 пикселей (4.25x). Пиксель, целиком лежащий в одном текселе,
 // обязан быть ТОЧНО его цветом (чёткий, все пиксели одного размера); смешанным
 // может быть только пиксель на стыке текселей - их 3. Контроль: обычный bilinear
-// (_SharpTexel.z = 0) на том же растяжении размывает больше - тест различает.
+// (без _SHARP_UPSCALE) на том же растяжении размывает больше - тест различает.
 // Целый масштаб (4x на 16 пикселей) с sharp вырождается в nearest.
 void RunSharpPresentTest(RHI::IRenderDevice* device) {
     using namespace Fire2D::Graphics;
@@ -965,16 +965,17 @@ void RunSharpPresentTest(RHI::IRenderDevice* device) {
         0, 0, 0, 255,   255, 255, 255, 255,   0, 0, 0, 255,   255, 255, 255, 255,
     };
     auto src = Texture::FromPixels(px, 4, 1, RHI::PixelFormat::RGBA8);  // Linear, ClampToEdge
-    auto mat = std::make_shared<Material>(BuiltinShaders::LinearPresent());
+    auto mat = std::make_shared<Material>(BuiltinShaders::FinalPost());
     CHECK(src != nullptr);
     if (!src) return;
-    mat->SetFloat("_ApplyOETF", 0.0f);
 
     // Растянуть src на w пикселей; красный канал каждого пикселя.
     auto stretch = [&](uint32_t w, float pixelsPerTexel) {
         std::vector<int> out;
         auto dst = RenderTexture::Create(w, 1);
         if (!dst) return out;
+        if (pixelsPerTexel > 0.0f) mat->EnableKeyword("_SHARP_UPSCALE");
+        else                       mat->DisableKeyword("_SHARP_UPSCALE");
         mat->SetVec4("_SharpTexel", Math::Vec4{ 4.0f, 1.0f, pixelsPerTexel, 1.0f });
         Blit(src, *dst, *mat);
         device->BindRenderTarget(nullptr);
@@ -1074,6 +1075,7 @@ int main(int, char**) {
     RunAmbientOcclusionTests(device.get());
     RunShaderPassTests(device.get());
     RunUnlitTests(device.get());
+    RunPbrTests(device.get());
     RunHdrTests(device.get());
     RunReflectionTests(device.get());
     RunVolumetricFogTests(device.get());

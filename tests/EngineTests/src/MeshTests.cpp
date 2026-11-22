@@ -67,7 +67,10 @@ std::vector<uint8_t> MakeTriangleFmesh() {
     IO::FmeshMaterial mat{};
     mat.nameOffset = 0; mat.nameLength = 4;
     for (float& c : mat.baseColor) c = 1.0f;
-    mat.baseColorTexture = -1;
+    mat.baseColorTexture = mat.metallicRoughnessTexture = mat.occlusionTexture = mat.emissionTexture = -1;
+    mat.normalTexture = -1;
+    mat.normalScale = 1.0f;
+    mat.occlusionStrength = 1.0f;
     const char names[] = "Mat0";
 
     std::vector<uint8_t> b(sizeof(IO::FmeshHeader));
@@ -133,14 +136,15 @@ void RunMeshTests() {
 
     // ---------- VertexLit == FmeshVertex, layout ----------
     {
-        CHECK(sizeof(Graphics::VertexLit) == 48);
+        CHECK(sizeof(Graphics::VertexLit) == 64);
         const RHI::VertexLayout l = Graphics::VertexLitLayout();
-        CHECK(l.stride == 48);
-        CHECK(l.attributes.size() == 4);
-        if (l.attributes.size() == 4) {
+        CHECK(l.stride == 64);
+        CHECK(l.attributes.size() == 5);
+        if (l.attributes.size() == 5) {
             CHECK(l.attributes[1].offset == 12);   // normal
             CHECK(l.attributes[2].offset == 24);   // uv
             CHECK(l.attributes[3].offset == 32);   // color
+            CHECK(l.attributes[4].offset == 48);   // tangent - последним: шейдер без него читает начало вершины
         }
     }
 
@@ -254,6 +258,45 @@ void RunMeshTests() {
             const auto png = ReadBytes(Src("Tex/checker.png"));
             CHECK(e.textures[0].bytes == png);
         }
+    }
+
+    // ---------- glTF PBR: карты metallic-roughness / occlusion / emission / нормалей ----------
+    {
+        IO::ModelData m;
+        const auto blob = ReadBytes(Out("PbrMaps.fmesh"));
+        CHECK(Load(blob, m));
+        CHECK(m.materials.size() == 2 && m.textures.size() == 4);
+        if (m.materials.size() == 2 && m.textures.size() == 4) {
+            const IO::ModelMaterial& pbr   = m.materials[0];
+            const IO::ModelMaterial& plain = m.materials[1];
+            CHECK(pbr.name == "Pbr" && plain.name == "Plain");
+            CHECK_MSG(pbr.physicallyBased && plain.physicallyBased, "glTF materials are PBR");
+            CHECK(pbr.baseColorTexture >= 0 && pbr.metallicRoughnessTexture >= 0 && pbr.emissionTexture >= 0);
+            CHECK_MSG(pbr.occlusionTexture == pbr.metallicRoughnessTexture,
+                      "packed ORM: one texture for metallic-roughness and occlusion");
+            CHECK_NEAR(pbr.occlusionStrength, 0.5, 1e-6);
+            CHECK_NEAR(pbr.metallic, 1.0, 1e-6);
+            CHECK_NEAR(pbr.smoothness, 0.5, 1e-6);
+            CHECK_NEAR(pbr.emission.r, 1.0, 1e-6);
+            CHECK_MSG(pbr.normalTexture >= 0 && pbr.normalTexture != pbr.baseColorTexture, "glTF normalTexture");
+            CHECK_NEAR(pbr.normalScale, 0.75, 1e-6);
+            CHECK(plain.baseColorTexture == -1 && plain.metallicRoughnessTexture == -1 &&
+                  plain.occlusionTexture == -1 && plain.emissionTexture == -1 && plain.normalTexture == -1);
+            CHECK_NEAR(plain.occlusionStrength, 1.0, 1e-6);
+            CHECK_NEAR(plain.normalScale, 1.0, 1e-6);
+            // Квад в XY, U вправо, V вниз (сверху вниз): тангент +X, битангент - +Y.
+            bool tangentsOk = !m.mesh.vertices.empty();
+            for (const auto& v : m.mesh.vertices)
+                tangentsOk = tangentsOk && std::fabs(v.tangent.x - 1.0f) < 1e-5f && std::fabs(v.tangent.y) < 1e-5f
+                          && std::fabs(v.tangent.z) < 1e-5f && v.tangent.w == 1.0f;
+            CHECK_MSG(tangentsOk, "Fire2DMeshc: MikkTSpace tangents (+X, w = +1) in the vertices");
+            for (const auto& t : m.textures) CHECK(t.IsEmbedded());
+            CHECK_MSG(IO::WriteModelData(m) == blob, ".fmesh v4: PBR fields and tangents survive read -> write");
+        }
+        // FBX (Phong / Lambert из Blender) - не PBR -> SimpleLit.
+        IO::ModelData fbx;
+        CHECK(Load(ReadBytes(Out("Skinned.fmesh")), fbx));
+        for (const auto& mat : fbx.materials) CHECK_MSG(!mat.physicallyBased, "Phong FBX material is not PBR");
     }
 
     // ---------- FBX (ASCII): Z-up + сантиметры -> Y-up + метры ----------

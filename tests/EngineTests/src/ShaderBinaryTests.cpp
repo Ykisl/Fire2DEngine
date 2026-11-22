@@ -14,7 +14,7 @@
 namespace Fire2D::Shading {
     extern const std::uint8_t kShader_Sprite[]; extern const std::size_t kShader_Sprite_Size;
     extern const std::uint8_t kShader_Line[];   extern const std::size_t kShader_Line_Size;
-    extern const std::uint8_t kShader_LinearPresent[]; extern const std::size_t kShader_LinearPresent_Size;
+    extern const std::uint8_t kShader_FinalPost[]; extern const std::size_t kShader_FinalPost_Size;
     extern const std::uint8_t kShader_MaskResolve[];   extern const std::size_t kShader_MaskResolve_Size;
     extern const std::uint8_t kShader_BlendOpTest[];   extern const std::size_t kShader_BlendOpTest_Size;
 }
@@ -75,7 +75,7 @@ void RunShaderBinaryTests() {
     // stride защищает от регрессии обратно в float2 (которую ни сборка, ни RenderTests
     // не ловят - Mesh layout-agnostic, mismatch = тихий GPU-мусор). Кормятся
     // Primitives::Quad (Vertex/vec3), поэтому ДОЛЖНЫ быть 36.
-    auto present = ParseShaderBinary(Shading::kShader_LinearPresent, Shading::kShader_LinearPresent_Size);
+    auto present = ParseShaderBinary(Shading::kShader_FinalPost, Shading::kShader_FinalPost_Size);
     CHECK(present.has_value());
     if (present && !present->subShaders.empty() && !present->subShaders[0].passes.empty())
         CHECK(present->subShaders[0].passes[0].vertexLayout.stride == 36);
@@ -126,7 +126,7 @@ void RunShaderBinaryTests() {
     // ---------- запись = файл тула ----------
     CHECK(RoundTrips(Shading::kShader_Sprite, Shading::kShader_Sprite_Size));
     CHECK(RoundTrips(Shading::kShader_Line, Shading::kShader_Line_Size));
-    CHECK(RoundTrips(Shading::kShader_LinearPresent, Shading::kShader_LinearPresent_Size));
+    CHECK(RoundTrips(Shading::kShader_FinalPost, Shading::kShader_FinalPost_Size));
     CHECK(RoundTrips(Shading::kShader_MaskResolve, Shading::kShader_MaskResolve_Size));
     CHECK(RoundTrips(Shading::kShader_BlendOpTest, Shading::kShader_BlendOpTest_Size));
     if (bop && bop->subShaders.size() == 1) {

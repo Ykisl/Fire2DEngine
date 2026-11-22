@@ -5,6 +5,7 @@
 #include "Fire2D/Core/AssetManager.h"
 #include "Fire2D/Graphics/AmbientOcclusionRenderer.h"
 #include "Fire2D/Graphics/PostProcess/BloomRenderer.h"
+#include "Fire2D/Graphics/PostProcess/ColorGradingLutRenderer.h"
 #include "Fire2D/Graphics/LensFlareRenderer.h"
 #include "Fire2D/Graphics/PostProcess/PostFxMask.h"
 #include "Fire2D/Graphics/PostProcess/VolumetricFogRenderer.h"
@@ -249,6 +250,8 @@ private:
     Render::ShadowPass                       m_ShadowPass;
     // Ореол HDR-кадра (override Bloom объёмов камеры) - цепочка RT.
     Graphics::BloomRenderer                  m_Bloom;
+    // LUT цветокоррекции (override'ы ColorAdjustments / Tonemapping) для FinalPost.
+    Graphics::ColorGradingLutRenderer        m_GradingLut;
     // Объёмный туман (override VolumetricFog) - первым эффектом пост-обработки.
     Graphics::VolumetricFogRenderer          m_Fog;
     // Блики в объективе (компоненты LensFlare) - после пост-обработки, до bloom.

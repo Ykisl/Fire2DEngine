@@ -1,6 +1,7 @@
-// HDR на живом устройстве: проход вывода кадра (LinearPresent + Graphics::
-// ApplyFinalGrading) сверяется с CPU-эталоном Graphics::GradeColor для каждого
-// тонмаппера, BloomRenderer даёт ореол вокруг яркого квадрата.
+// HDR на живом устройстве: финальный проход (FinalPost + LUT ColorGradingLutRenderer +
+// Graphics::ApplyFinalGrading) сверяется с CPU-эталоном Graphics::GradeColor для каждого
+// тонмаппера (с допуском огрубления таблицы), BloomRenderer даёт ореол вокруг яркого
+// квадрата, без keyword'ов проход - копия.
 //
 // HDR-источник - RGBA16F, очищенный цветом ярче 1 (float-цель clear не
 // обрезает); результат - RGBA8 после sRGB OETF, как на экране.
@@ -15,6 +16,7 @@
 #include <Fire2D/Graphics/PostProcess/BloomRenderer.h>
 #include <Fire2D/Graphics/PostProcess/ColorAdjustments.h>
 #include <Fire2D/Graphics/PostProcess/ColorGrading.h>
+#include <Fire2D/Graphics/PostProcess/ColorGradingLutRenderer.h>
 #include <Fire2D/Graphics/PostProcess/Tonemapping.h>
 #include <Fire2D/Graphics/Volume/VolumeProfile.h>
 #include <Fire2D/Graphics/Volume/VolumeStack.h>
@@ -77,27 +79,35 @@ void RunHdrTests(RHI::IRenderDevice* device) {
         CHECK_MSG(true, "no float render targets - HDR checks skipped");
         return;
     }
-    auto present = std::make_shared<Material>(BuiltinShaders::LinearPresent());
+    auto present = std::make_shared<Material>(BuiltinShaders::FinalPost());
+    ColorGradingLutRenderer lut;
     auto hdr = Target(4, 4, RHI::PixelFormat::RGBA16F);
     auto out = Target(4, 4, RHI::PixelFormat::RGBA8);
     CHECK(present && hdr && out);
     if (!present || !hdr || !out) return;
 
-    const Math::Vec3 scene{ 4.0f, 1.0f, 0.2f };   // ярче 1 по красному
-    device->BindRenderTarget(hdr->Handle());
-    device->SetClearColor(Color{ scene.x, scene.y, scene.z, 1.0f });
-    device->Clear(RHI::ClearFlag_Color);
+    Math::Vec3 scene{ 4.0f, 1.0f, 0.2f };   // ярче 1 по красному
+    auto fill = [&](Math::Vec3 c) {
+        scene = c;
+        device->BindRenderTarget(hdr->Handle());
+        device->SetClearColor(Color{ c.x, c.y, c.z, 1.0f });
+        device->Clear(RHI::ClearFlag_Color);
+    };
+    fill(scene);
 
     // ---------- Проход вывода = CPU-эталон, для всех тонмапперов ----------
     auto check = [&](Grading& g, const char* what) {
         const VolumeStack& v = g.Stack();
-        ApplyFinalGrading(*present, &v, nullptr);
-        present->SetFloat("_ApplyOETF", 1.0f);
+        auto table = lut.Render(v);
+        CHECK_MSG(table != nullptr, "LUT built");
+        ApplyFinalGrading(*present, &v, nullptr, table);
+        present->EnableKeyword("_LINEAR_TO_SRGB");
         Blit(hdr->AsTexture(), *out, *present);
         const auto px = Read(device, *out, 1, 1);
         const Math::Vec3 ref = GradeColor(v, scene);
-        const bool ok = std::abs(px[0] - Expected(ref.x)) <= 2 && std::abs(px[1] - Expected(ref.y)) <= 2
-                     && std::abs(px[2] - Expected(ref.z)) <= 2;
+        // Таблица 32^3 в LogC: между узлами - интерполяция, отсюда допуск.
+        const bool ok = std::abs(px[0] - Expected(ref.x)) <= 3 && std::abs(px[1] - Expected(ref.y)) <= 3
+                     && std::abs(px[2] - Expected(ref.z)) <= 3;
         CHECK_MSG(ok, what);
         if (!ok) std::printf("      got %d %d %d, want %d %d %d\n", px[0], px[1], px[2],
                              Expected(ref.x), Expected(ref.y), Expected(ref.z));
@@ -113,9 +123,24 @@ void RunHdrTests(RHI::IRenderDevice* device) {
     p.adj.colorFilter.Override(HDRColor(Color{ 1.0f, 0.8f, 0.6f, 1.0f }, 0.5f));
     check(p, "exposure + filter + contrast + saturation + AgX match");
 
-    // Обработка выключена - копия бит в бит (Graphics::Blit по-прежнему копирует).
-    ApplyFinalGrading(*present, nullptr, nullptr);
-    present->SetFloat("_ApplyOETF", 0.0f);
+    // Тёмные тона (ночная сцена): у таблицы здесь самые редкие узлы.
+    fill({ 0.012f, 0.004f, 0.0015f });
+    Grading dark;
+    dark.tone.mode.Override(TonemappingMode::Neutral); check(dark, "dark tones: Neutral");
+    dark.tone.mode.Override(TonemappingMode::ACES);    check(dark, "dark tones: ACES");
+    dark.tone.mode.Override(TonemappingMode::AgX);     check(dark, "dark tones: AgX");
+    dark.adj.contrast.Override(30.0f);                 check(dark, "dark tones: AgX + contrast");
+    fill({ 0.0f, 0.0f, 0.0f });
+    check(dark, "black stays black through the LUT");
+
+    {
+        Grading none;
+        CHECK_MSG(lut.Render(none.Stack()) == nullptr, "no color overrides - no LUT");
+    }
+
+    // Обработка выключена (нет keyword'ов) - копия бит в бит.
+    ApplyFinalGrading(*present, nullptr, nullptr, nullptr);
+    present->DisableKeyword("_LINEAR_TO_SRGB");
     {
         auto ldr = Target(4, 4, RHI::PixelFormat::RGBA8);
         device->BindRenderTarget(ldr->Handle());
@@ -144,8 +169,9 @@ void RunHdrTests(RHI::IRenderDevice* device) {
             // Квадрат яркости 16 (+4 EV) в HDR-цель.
             Grading boost;
             boost.adj.postExposure.Override(4.0f);
-            ApplyFinalGrading(*present, &boost.Stack(), nullptr);
-            present->SetFloat("_ApplyOETF", 0.0f);
+            const VolumeStack& bv = boost.Stack();
+            ApplyFinalGrading(*present, &bv, nullptr, lut.Render(bv));
+            present->DisableKeyword("_LINEAR_TO_SRGB");
             Blit(square, *bright, *present);
 
             BloomRenderer bloom;
@@ -156,8 +182,8 @@ void RunHdrTests(RHI::IRenderDevice* device) {
             CHECK_MSG(halo != nullptr, "bloom texture produced");
 
             auto shot = [&](const std::shared_ptr<Texture>& b) {
-                ApplyFinalGrading(*present, &p2.Stack(), b);
-                present->SetFloat("_ApplyOETF", 1.0f);
+                ApplyFinalGrading(*present, &p2.Stack(), b, nullptr);   // только bloom - без LUT
+                present->EnableKeyword("_LINEAR_TO_SRGB");
                 Blit(bright->AsTexture(), *shown, *present);
                 return Read(device, *shown, 32 + 10, 32);   // 6 пикселей правее квадрата
             };

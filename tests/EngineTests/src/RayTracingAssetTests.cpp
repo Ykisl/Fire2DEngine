@@ -164,7 +164,7 @@ void RunRayTracingAssetTests() {
     const Graphics::VertexAttributes v = Graphics::VertexAttributesOf<Graphics::Vertex>::Get();
     CHECK(v.stride == 36 && v.position == 0 && v.normal == -1 && v.uv == 12 && v.color == 20);
     const Graphics::VertexAttributes l = Graphics::VertexAttributesOf<Graphics::VertexLit>::Get();
-    CHECK(l.stride == 48 && l.position == 0 && l.normal == 12 && l.uv == 24 && l.color == 32);
+    CHECK(l.stride == 64 && l.position == 0 && l.normal == 12 && l.uv == 24 && l.color == 32);
     struct Custom { float p[3]; float extra; };
     const Graphics::VertexAttributes c = Graphics::VertexAttributesOf<Custom>::Get();
     CHECK(c.stride == 16 && c.position == 0 && c.normal == -1 && c.uv == -1 && c.color == -1);

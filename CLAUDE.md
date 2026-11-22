@@ -407,7 +407,7 @@ RHI::Viewport vp = PresentViewport();   // куда лёг кадр (пиксе�
   `Fit` (не обрезает). `Fit` - во всю высоту (или ширину) с сохранением пропорций,
   масштаб нецелый. `Stretch` - всё окно. Математика - `Render::ComputePresentViewport(...)`.
 - **Нецелый масштаб без "пляшущих" пикселей**: `Fit`/`Stretch` выводят кадр через
-  sharp bilinear (`LinearPresent` `_SharpTexel`) - внутри пикселя его точный цвет,
+  sharp bilinear (`FinalPost` `_SHARP_UPSCALE`) - внутри пикселя его точный цвет,
   все пиксели одного размера, сглажен только один выходной пиксель на стыке. Голый
   Nearest на 5.5x давал бы строки по 5 и 6 пикселей (дрожь при прокрутке).
 - Камера получает viewport W x H; scene-RT - Nearest при `Integer`, Linear при
@@ -2940,7 +2940,8 @@ Vec2::Zero()  Vec2::One()  Vec2::Up()  Vec2::Down()  Vec2::Left()  Vec2::Right()
 
 ### Другие типы
 
-- `Vec3/4`, `Mat3/4`, `Quat` (`AngleAxis`, `Euler`, `LookRotation`, `FromToRotation`, `Slerp`)
+- `Vec3/4`, `Mat3/4`, `Quat` (`AngleAxis`, `Euler`, `LookRotation`, `FromToRotation`, `Slerp`);
+  `Math::Dot/Cross/Length/Normalize/ProjectOnPlane` (Vec3)
 - `Transform2D` - структура (position/rotation/scale). Используется низкоуровневыми API; `GameObject` использует обёртку `Transform` с иерархией.
 - `Rect` - (x, y, width, height), Y-вверх. `.Left()/.Right()/.Bottom()/.Top()/.Center()/.Size()/.Contains/.Intersects`
 - `Bounds` (Unity Bounds) - 3D AABB: центр + `extents`, `FromMinMax`, `Encapsulate`, `Contains`, `Intersects`, `Transformed(Mat4)`
@@ -3356,7 +3357,8 @@ auto shader = Graphics::Shader::Create(data, overrideLayout);   // + ReloadPipel
 using namespace Fire2D::Graphics;
 auto mat = std::make_shared<Material>(BuiltinShaders::Sprite());  // texture*color*_Tint
 // BuiltinShaders::Line()          - линии/Debug/ShapeRenderer (_MainTex=white)
-// BuiltinShaders::LinearPresent() - present-pass linear-пайплайна (OETF blit)
+// BuiltinShaders::FinalPost()     - финальный проход в backbuffer (keyword'ы, см. "HDR")
+// BuiltinShaders::Blit()          - копия текстуры 1:1 (Graphics::Blit без материала)
 // BuiltinShaders::SDFText(layout) - SDF-текст (вершина шире Vertex → layout явно)
 ```
 
@@ -3570,6 +3572,14 @@ depth state PEREVA**живёт** runtime override (Unity-pattern). Voxel-шей�
 - **`VertexSDFText`** (+ per-vertex `weight` для bold) - ЕДИНСТВЕННОЕ исключение:
   UI SDF-текст (SDFTextBatch). Шире стандартного Vertex, поэтому отдельный
   (шейдер SDF_Text по-прежнему `float2 a_Pos`).
+- **`VertexLit`** (3D: pos, normal, uv, color, tangent `Vec4`; 64 B) - модели `.fmesh`,
+  `Primitives::Lit*`, встроенные 3D-шейдеры.
+
+**Шаг вершины - у меша, не у шейдера** (как Unity: раскладку задаёт меш): буфер вершин
+знает свой шаг (`RHI::BufferDesc::stride`, `IBuffer::Stride()`; `Mesh::Create` ставит размер
+вершины), отрисовка берёт его, а шейдер читает по своим смещениям. Шейдер может объявить
+только начало вершины: тень / глубина-нормали / свой unlit на `VertexLit` объявляют pos,
+normal, uv, color - и работают с 64-байтной вершиной. Буфер без шага (0) - шаг из шейдера.
 
 ---
 
@@ -3600,10 +3610,11 @@ Graphics::DrawMeshInstanced(*cubeMesh, *litMaterial, instances);   // SimpleLit 
 - RHI: `IRenderDevice::DrawIndexedInstanced(indexCount, instanceCount, ...)`
   + `SetVertexAttribDivisor(loc, divisor)` (GLES3 core, no extension).
 
-**Встроенные 3D-шейдеры** (как URP Simple Lit + Unlit) - оба на `VertexLit`, оба работают
+**Встроенные 3D-шейдеры** (как URP Lit + Simple Lit + Unlit) - все на `VertexLit`, все работают
 и с MeshRenderer (`u_Model`), и с instancing (вариант `INSTANCING_ON` включает
 `DrawMeshInstanced` сам - один материал на оба пути):
-- `BuiltinShaders::SimpleLit()` - освещаемый (см. "SimpleLit");
+- `BuiltinShaders::Lit()` - PBR (GGX) с картами metallic-roughness / occlusion / emission (см. "Lit");
+- `BuiltinShaders::SimpleLit()` - освещаемый Blinn-Phong (см. "SimpleLit");
 - `BuiltinShaders::Unlit()` - без света: `_MainTex * цвет вершин * _Tint`, `ALPHA_TEST`
   (`_Cutoff`); тень отбрасывает и в экранный AO попадает встроенными проходами.
 Свой шейдер для instancing: `u_InstanceModels[SV_InstanceID]` под `#ifdef INSTANCING_ON`
@@ -3640,7 +3651,7 @@ built-in шейдер `SimpleLit`.
 
 ```cpp
 // assets/Models/Ship.fbx (+ текстуры рядом) - fire2d_add_assets сам запечёт в .fmesh.
-auto model = Assets::LoadModel("fres://Models/Ship");   // меш + материалы SimpleLit + текстуры
+auto model = Assets::LoadModel("fres://Models/Ship");   // меш + материалы (Lit / SimpleLit) + текстуры
 auto* ship = Instantiate<GameObject>();
 ship->AddComponent<MeshRenderer>()->SetModel(*model);   // materials[i] рисует сабмеш i
 
@@ -3656,21 +3667,31 @@ renderSettings.ambientSkyColor = Color::Hex(0x5A6E8CFF);   // Scene::renderSetti
 
 | Исходник | Библиотека (только в туле) | Перевод |
 |---|---|---|
-| `.gltf` (+`.bin`) / `.glb` | cgltf | без перевода осей (glTF = движок); linear-факторы → sRGB |
-| `.fbx` (binary + ASCII) | ufbx | любые оси/единицы → Y-up + метры (UnitScaleFactor, UpAxis) |
+| `.gltf` (+`.bin`) / `.glb` | cgltf | без перевода осей (glTF = движок); linear-факторы → sRGB; материал PBR: base, metallic-roughness, occlusion (+ strength), emission, нормали (+ scale) |
+| `.fbx` (binary + ASCII) | ufbx | любые оси/единицы → Y-up + метры (UnitScaleFactor, UpAxis); PBR-материал (Stingray PBS, Physical...) - PBR; карты AO, эмиссии, нормалей (NormalMap, сила - BumpFactor) |
 | `.obj` (+`.mtl`) | ufbx | Y-up как есть; Kd/Ks/Ns/map_Kd → материал |
 
 Что делает тул: запекает иерархию узлов в одну геометрию пространства модели
 (зеркальные узлы - разворот обхода), триангулирует n-угольники, достраивает
 нормали (glTF без NORMAL - плоские по спеке, FBX/OBJ - ufbx), переводит UV в
 top-down движка (FBX/OBJ: `v = 1 - v`), группирует треугольники по материалу в
-**сабмеши**, сваривает вершины, считает bounds, u16-индексы если <= 65536 вершин.
+**сабмеши**, считает тангенты MikkTSpace (по углам, до сварки - см. "Карты нормалей"),
+сваривает вершины, считает bounds, u16-индексы если <= 65536 вершин.
 
-Текстуры base color: **встроенные** в исходник (GLB, data-URI, FBX embedded) -
-вшиваются в `.fmesh`; **внешние** - ССЫЛКОЙ (путь от папки модели), картинка
-пекётся своим `.ftex` рядом (`fire2d_add_assets`). Файл вне `ASSET_ROOT` или
-`embed_textures true` - вшивается. Под linear-пайплайном внешним текстурам нужен
-`srgb true` в `.meta` (вшитые ставятся sRGB сами).
+Текстуры материала (base color, metallic-roughness, occlusion, emission, нормалей): **встроенные** в
+исходник (GLB, data-URI, FBX embedded) - вшиваются в `.fmesh`; **внешние** - ССЫЛКОЙ (путь от
+папки модели), картинка пекётся своим `.ftex` рядом (`fire2d_add_assets`). Файл вне
+`ASSET_ROOT` или `embed_textures true` - вшивается. Вшитые загружаются в пространстве своей
+роли сами (цвет - sRGB, данные и нормали - linear); под linear-пайплайном внешним картам цвета
+(base, emission) нужен `srgb true` в `.meta`, картам данных и нормалей - нет (по умолчанию linear).
+- **PBR** (`ModelMaterial::physicallyBased`): материалы glTF и PBR-материалы FBX - их рисует
+  встроенный `Lit`; Phong / Lambert FBX и OBJ - `SimpleLit`. Карты - в раскладке glTF:
+  metallic-roughness (G - roughness, B - metallic; упакованная ORM - одна текстура и для
+  occlusion), occlusion (R) + strength, emission (* цвет эмиссии). Все карты - по UV base color
+  (в вершине один UV: карта с другим TEXCOORD - warning). Раздельные roughness / metalness
+  карты FBX не импортируются (warning: упакуйте в одну или экспортируйте glTF). Карта нормалей
+  (`normalTexture` + `normalScale`) - у Lit и SimpleLit; bump-карта высот FBX не импортируется
+  (warning: переведите в карту нормалей).
 
 ```cmake
 fire2d_add_assets(TARGET MyGame SOURCE_DIR assets)   # .gltf/.glb/.fbx/.obj -> .fmesh
@@ -3694,20 +3715,23 @@ Fire2DMeshc --input <model.gltf|glb|fbx|obj> --output <out.fmesh>
             [--depfile <path>] [--verbose]                         # verbose: меши, кости, шейпкеи
 ```
 
-Формат v2 (раскладка - `Fire2D/IO/Mesh/Layout/FmeshHeader.h`, читает и пишет только
+Формат v4 (раскладка - `Fire2D/IO/Mesh/Layout/FmeshHeader.h`, читает и пишет только
 `IO/Mesh/ModelSerialization.h`, header-only, общий с тулом):
-`FmeshHeader` (128 B, magic `F2MS`) + `FmeshVertex[]` (= `VertexLit`, 48 B) +
-индексы u16/u32 + `FmeshSubMesh[]` + `FmeshMaterial[]` (60 B: имя, baseColor,
-emission, smoothness, metallic, specular, alphaCutoff, alphaMode, doubleSided,
-индекс текстуры) + `FmeshTexture[]` + пул строк + встроенные картинки; у
+`FmeshHeader` (128 B, magic `F2MS`) + `FmeshVertex[]` (= `VertexLit`, 64 B, с тангентом) +
+индексы u16/u32 + `FmeshSubMesh[]` + `FmeshMaterial[]` (84 B: имя, baseColor,
+emission, smoothness, metallic, specular, alphaCutoff, alphaMode, doubleSided, флаги (PBR),
+индексы текстур base / metallic-roughness / occlusion / emission / нормалей, occlusionStrength,
+normalScale) +
+`FmeshTexture[]` + пул строк + встроенные картинки; у
 скинированной модели ещё `FmeshBone[]` (116 B: имя, родитель, локальная TRS
 покоя, inverseBind по столбцам), `FmeshSkin[vertexCount]` (24 B: 4 кости + веса),
 `FmeshBlendShape[]` + `FmeshBlendShapeDelta[]` (28 B: вершина, смещения позиции
 и нормали) и второй UV (`FmeshFlags::HasUv1`, float2 на вершину).
 `IO::ReadModelData` валидирует ВСЁ (секции, индексы < vertexCount, сабмеши, ссылки,
 родитель кости раньше неё, кости весов и вершины шейпкеев в диапазоне).
-**HARD BREAK (2026-11)**: v1 → v2 (заголовок 96 → 128 B) - `.fmesh` перекукиваются
-(в дереве - сами при сборке), старые бандлы - перепаковать.
+**HARD BREAK (2026-11)**: v1 → v2 (заголовок 96 → 128 B), v2 → v3 (материал 60 → 76 B: карты
+PBR), v3 → v4 (вершина 48 → 64 B: тангент; материал 76 → 84 B: карта нормалей) - `.fmesh`
+перекукиваются (в дереве - сами при сборке), старые бандлы - перепаковать.
 Структуры формата - на голых `float[]`, не `Color`/`Vec3`: раскладка файла
 заморожена независимо от рантайм-типов (как у остальных форматов IO).
 
@@ -3721,15 +3745,16 @@ IO::ReadModelData(bytes.data(), bytes.size(), data, &error);
 std::vector<uint8_t> file = IO::WriteModelData(data);   // импортёр (Fire2DMeshc) пишет так же
 
 // data.mesh (IO::MeshData, Unity Mesh.MeshData): vertices (VertexLit: UV сверху вниз,
-// цвет author), indices (u32), subMeshes, bounds, uv2, bindposes, boneWeights,
-// blendShapes + blendShapeDeltas; RecalculateBounds(), IsValid(&error).
+// цвет author, тангент), indices (u32), subMeshes, bounds, uv2, bindposes, boneWeights,
+// blendShapes + blendShapeDeltas; RecalculateBounds(), RecalculateTangents(), IsValid(&error).
 // data.materials (IO::ModelMaterial - описание из файла, baseColorTexture - индекс),
 // data.subMeshMaterials, data.textures (IO::ModelTexture: вшитые байты или путь), data.bones.
 auto mesh  = Graphics::Mesh::Create(data.mesh, "Ship");          // UV под бэкенд, цвет в render-space
 auto model = Graphics::Model::Create(data, mesh, resolveTexture); // скелет, текстуры, SimpleLit
 
 // Процедурный меш - тот же путь (UV сверху вниз, без ручного переворота под GL):
-IO::MeshData m; m.vertices = { ... }; m.indices = { 0, 1, 2 }; m.RecalculateBounds();
+IO::MeshData m; m.vertices = { ... }; m.indices = { 0, 1, 2 };
+m.RecalculateBounds(); m.RecalculateTangents();   // тангенты - под карту нормалей
 auto tri = Graphics::Mesh::Create(m);
 ```
 - Файлы (`IO/Mesh/`): `MeshData.h`, `ModelData.h`, `ModelMaterial.h`, `ModelTexture.h`,
@@ -3741,7 +3766,7 @@ auto tri = Graphics::Mesh::Create(m);
   `IO::ReadModelData` + `Mesh::Create(data.mesh)` / `Model::Create(data, ...)` (по пути -
   `Assets::LoadMesh / LoadModel`). `Graphics::ImportedMaterial` -> `IO::ModelMaterial`
   (`baseColorTexture` - индекс): текстура - `model->TextureAt(info.baseColorTexture)`,
-  `Model::CreateLitMaterial(info, texture)`. `AssetManager::LoadModel(path, bytes)` ->
+  материал - `model->CreateMaterial(info)`. `AssetManager::LoadModel(path, bytes)` ->
   `LoadModel(path, IO::ModelData)`. `Graphics::SubMesh` - в своём `Graphics/SubMesh.h`.
 
 ### Рантайм: Mesh / Model / MeshRenderer
@@ -3752,7 +3777,7 @@ auto model = Assets::LoadModel("fres://Models/Ship");   // + materials (по с�
 model->importedMaterials[0].baseColor;                  // описание из файла (IO::ModelMaterial)
 model->importedMaterials[model->subMeshMaterials[i]];   // материал файла сабмеша i
 model->TextureAt(info.baseColorTexture);                // его текстура (null - нет)
-auto mat = Graphics::Model::CreateLitMaterial(info, model->TextureAt(info.baseColorTexture));
+auto mat = model->CreateMaterial(info);                 // свой экземпляр: Lit (PBR) / SimpleLit + карты
 
 mesh->SubMeshCount(); mesh->GetSubMesh(i);              // Unity SubMeshDescriptor
 mesh->GetBounds();                                      // Math::Bounds (AABB пространства меша)
@@ -4046,13 +4071,23 @@ float4 frag(VsOut i) : SV_TARGET {
 }
 ```
 - **`FragmentLit(InputData, SurfaceData)`** (инжект Fire2DShaderc по ссылке, как URP
-  `UniversalFragmentPBR`): `albedo * (1 - metallic) * ambient * min(экранный AO, occlusion)` +
-  для каждого источника (`LightInRange` -> `GetLight`, свет * доля прямого AO) модель
-  освещения + `emission`. Модель по умолчанию - `LightingStandard` (Lambert + нормированный
-  Blinn-Phong, F0 = `lerp(0.08 * specular, albedo, metallic)` - математика SimpleLit).
+  `UniversalFragmentPBR`): непрямой свет модели (`Lighting<Модель>_GI`) * min(экранный AO,
+  occlusion) + для каждого источника (`LightInRange` -> `GetLight`, свет * доля прямого AO)
+  модель освещения + `emission`.
+- **Модели**: по умолчанию `LightingStandard` (Lambert + нормированный Blinn-Phong, F0 =
+  `lerp(0.08 * specular, albedo, metallic)` - математика SimpleLit; непрямой -
+  `albedo * (1 - metallic) * ambient`). `#pragma lighting PBR` - `LightingPBR`: BRDF как URP Lit
+  (`BRDFData` / `InitializeBRDFData(s)`, GGX "minimalist Cook-Torrance", диэлектрик F0 4% +
+  диффузный 96%, металл F0 = albedo; блик ограничен 100, как URP на мобильных); непрямой -
+  ambient по нормали * диффузный + ambient по отражённому лучу (размыт к нормали
+  шероховатостью - вместо отражающих проб) * EnvironmentBRDF URP: гладкий металл в ambient
+  не чёрный. `specular` у PBR не участвует.
 - **`#pragma lighting Name`** + `float3 Lighting<Name>(SurfaceData, Light, InputData)` (как
   `Lighting<Имя>` у Unity Surface Shaders): своя модель на источник, ambient / AO / тени /
-  эмиссия - движковые. Пример - toon аватара шоукейса (`AvatarToon.hlsli`).
+  эмиссия - движковые; необязательно `float3 Lighting<Name>_GI(SurfaceData, InputData)` - свой
+  непрямой свет (без затенения: его множит FragmentLit), без неё - как у Standard. Имена
+  `Standard` / `PBR` - встроенные. Свои модели могут звать `LightingPBR` / `LightingStandard`
+  внутри. Пример - toon аватара шоукейса (`AvatarToon.hlsli`).
 - Полный ручной цикл (`GetLight` / `SampleAmbient` / `GetAmbientOcclusion`) остаётся - для
   поверхностей, которые не укладываются в `SurfaceData` (мокрый асфальт: два слоя, отражения).
 - **Pass'ы `tags { "LightMode" = "ShadowCaster" | "DepthNormals" }`**: карту теней и проход
@@ -4075,11 +4110,91 @@ float4 frag(VsOut i) : SV_TARGET {
   дереве и у проектов на движке - сами при сборке), старые `.fres` - перепаковать.
   `PostEffect`/материалы не меняются; `Material::Apply()` берёт первый Forward-pass.
 
+### Lit (`BuiltinShaders::Lit()`) - PBR, как URP Lit
+
+Vertex layout = `VertexLit`, MeshRenderer и instancing (`INSTANCING_ON`), `ALPHA_TEST`, opaque.
+Модель - `LightingPBR` (см. "Свои шейдеры освещения"). Свойства (карты - в раскладке glTF,
+по первому UV; без назначения - белые):
+```cpp
+auto mat = std::make_shared<Material>(BuiltinShaders::Lit());
+mat->SetTexture("_MainTex", albedo);           mat->SetColor("_Tint", Color::White());
+mat->SetFloat("_Metallic", 1.0f);              // metallic = _Metallic * map.b
+mat->SetFloat("_Smoothness", 0.8f);            // smoothness = 1 - (1 - _Smoothness) * map.g (glTF roughness)
+mat->SetTexture("_MetallicRoughnessMap", orm); // G - roughness, B - metallic
+mat->SetTexture("_OcclusionMap", orm);         // R; упакованная ORM - та же текстура
+mat->SetFloat("_OcclusionStrength", 1.0f);     // lerp(1, map.r, strength) - только окружающий свет
+mat->SetTexture("_EmissionMap", glow);         mat->SetColor("_EmissionColor", HDRColor(Color::White(), 1));
+mat->SetTexture("_BumpMap", normalMap);        // карта нормалей (+Y - вверх по картинке, linear)
+mat->SetFloat("_BumpScale", 1.0f);  mat->EnableKeyword("_NORMALMAP");   // см. "Карты нормалей"
+```
+- `Assets::LoadModel` ставит его PBR-материалам (glTF, PBR FBX) с картами из файла; карты
+  данных и нормалей грузятся linear, карты цвета - sRGB (`Model::CreateMaterial`; карта
+  нормалей включает `_NORMALMAP` сама).
+- Отличия от SimpleLit: GGX вместо Blinn-Phong (блик шире у шероховатых, острее у гладких),
+  диффузный диэлектрика 96% (F0 4% уходит в блик), отражение окружения (металл и скользящий
+  угол в ambient светлее), карта AO материала. `_Specular` нет (metallic workflow).
+- Трассировка (`GetHitSurface`) берёт факторы материала, карты metallic-roughness / occlusion
+  пока не читает.
+- Тесты: RenderTests `Lit (PBR)` (GL + D3D12: GPU == CPU-эталон формул URP - прямой свет в
+  лоб и под углом, металл / диэлектрик и roughness по карте, металл в ambient, occlusion
+  только окружающий и по strength, эмиссия; LoadModel: шейдер по материалу, sRGB / linear
+  карт), EngineTests `Mesh3D` (glTF-фикстура `PbrMaps.gltf` из `PbrMaps.py`: ORM, strength,
+  emission, карта нормалей, тангенты, v4).
+
+### Карты нормалей - тангенты MikkTSpace
+
+Как Unity / Blender / glTF: тангенты вершин - **MikkTSpace** (своя реализация алгоритма
+Mikkelsen, без сторонних библиотек), карта нормалей - в пространстве касательных, **+Y - вверх
+по картинке** (OpenGL / glTF / Blender; DirectX-карты с -Y - перевернуть зелёный канал).
+```cpp
+// Встроенные Lit и SimpleLit (LoadModel ставит сам по карте файла):
+mat->SetTexture("_BumpMap", Assets::LoadTexture("fres://Textures/Brick_normal"));   // linear!
+mat->SetFloat("_BumpScale", 1.0f);         // сила наклона (glTF normalTexture.scale)
+mat->EnableKeyword("_NORMALMAP");          // без него - нормаль вершины, тангент не читается
+
+// Тангенты своего меша (Unity Mesh.RecalculateTangents):
+meshData.RecalculateTangents();            // VertexLit.tangent: xyz - рост U, w - знак битангента
+IO::ComputeMikkTangents(positions, normals, uvs, tangents);   // по углам треугольников (IO/Mesh/MeshTangents.h)
+```
+- **VertexLit.tangent** (`Vec4`, 4-й атрибут): xyz - направление роста U, w = +-1 - знак
+  битангента, `B = cross(N, T) * w` смотрит вверх по картинке (зеркальная развёртка - w = -1).
+  Тангенты есть у всех `VertexLit`-мешей: Fire2DMeshc считает их при импорте (glTF-атрибут
+  TANGENT не читается - MikkTSpace, как советует спека), `Primitives::Lit*` - при создании,
+  CPU-скиннинг поворачивает их вместе с нормалью.
+- **`IO::ComputeMikkTangents`** - по углам треугольников (до сварки): сварка по точным
+  позиции / нормали / UV, вырожденные треугольники (совпавшие позиции) берут тангент той же
+  вершины, треугольник без площади в UV примыкает к группе соседа, группы углов вершины - по
+  общим рёбрам и ориентации развёртки, тангент группы - сумма направлений U по треугольникам
+  с весом угла при вершине. Сверено с MikkTSpace Blender (`mesh.calc_tangents`) угол в угол:
+  куб, UV-сфера, Сюзанна, цилиндр, зеркальная развёртка, треугольники без площади в UV.
+  **`IO::RecalculateTangents(vertices, indices)`** (и `MeshData::RecalculateTangents`) -
+  углы сводятся к вершине индексного меша (среднее, проекция на плоскость нормали, знак -
+  большинством; на шве развёртки вершины и так разные).
+- **Шейдер** (хелперы инжектит Fire2DShaderc по ссылке, имена Unity):
+  ```hlsl
+  float4 tangent : TANGENT;                                   // VsIn, после color
+  o.tangentWS = ObjectToWorldTangent(model, i.tangent);       // xyz в мир, w * знак det (зеркало)
+  float3 nTS  = UnpackNormalScale(_BumpMap.Sample(s, uv), _BumpScale);   // rgb * 2 - 1, xy * scale
+  float3 nWS  = TransformTangentToWorld(nTS, CreateTangentToWorld(i.normalWS, i.tangentWS.xyz, i.tangentWS.w));
+  return FragmentLit(InitializeInputData(i.positionWS, nWS, i.pos), s);   // нормирует сам
+  ```
+  Базис - из интерполированных N и T без нормировки (как требует MikkTSpace для точного
+  совпадения с запечённой картой).
+- `Math::ProjectOnPlane(v, n)` (Unity `Vector3.ProjectOnPlane`) - проекция на плоскость.
+- Тесты: EngineTests `Tangents` (фикстура `meshes/MikkTangents.bin` из `MikkTangents.py`
+  - эталон Blender по 6 мешам, квад, зеркальный UV, RecalculateTangents, скиннинг),
+  RenderTests `Lit (PBR)` (GL + D3D12: ровный тексель = нормаль вершины, наклон вверх по
+  картинке - Lambert / GGX от света сверху и снизу, `_BumpScale` 0, повёрнутый объект).
+- **HARD BREAK (2026-11)**: `VertexLit` 48 → 64 B (+ `tangent`), `.fmesh` v4; свои меши с
+  `VertexLit` получают тангент `(1, 0, 0, 1)` по умолчанию - под карту нормалей зовите
+  `RecalculateTangents`. `RHI::IBuffer::Stride()` - новый чистый виртуальный метод.
+
 ### SimpleLit (`BuiltinShaders::SimpleLit()`)
 
-Vertex layout = `VertexLit` (pos + normal + uv + color, 48 B). Properties:
+Vertex layout = `VertexLit` (pos + normal + uv + color + tangent, 64 B). Properties:
 `_MainTex`, `_Tint`, `_Metallic`, `_Smoothness`, `_Specular` (0.5 = F0 4%,
-конвенция Blender; 0 - матовый Lambert), `_EmissionColor`, `_Cutoff` (+ keyword
+конвенция Blender; 0 - матовый Lambert), `_EmissionColor` (* `_EmissionMap`), `_BumpMap` +
+`_BumpScale` (keyword `_NORMALMAP`, см. "Карты нормалей"), `_Cutoff` (+ keyword
 `ALPHA_TEST`). Модель: `albedo*(1-metallic)*(ambient + Σ Lambert) + Σ F0*нормированный
 Blinn-Phong + emission`, `F0 = lerp(0.08*_Specular, albedo, _Metallic)`,
 блеск `exp2(10*smoothness+1)` (как URP). Свет источника * `shadowAttenuation` (тени).
@@ -4106,18 +4221,21 @@ P::LitSphere(0.5f, 32, 16, color);          // UV-сфера
 P::LitPlane({ 10, 10 }, color, { 5, 5 });   // XZ, нормаль +Y, tiles - повтор UV
 P::LitQuad({ 1, 1 }, color);                // XY, нормаль +Z (к камере вдоль -Z), Unity Quad
 ```
-Как `.fmesh`: UV top-down (+переворот на GL), цвет в render-space, bounds выставлены.
+Как `.fmesh`: UV top-down (+переворот на GL), цвет в render-space, bounds и тангенты выставлены.
 Для встроенных SimpleLit / Unlit и своих 3D-шейдеров. `Quad`/`Triangle` - raw `Vertex`
 (2D, полноэкранные проходы, свои шейдеры).
 
 ### Ограничения v1
 
-- Тени - только у одного направленного света (Point/Spot - нет); нет normal-map/
-  тангентов, анимационных клипов (скелет + шейпкеи FBX есть -
+- Тени - только у одного направленного света (Point/Spot - нет); нет анимационных
+  клипов (скелет + шейпкеи FBX есть -
   SkinnedMeshRenderer; glTF skins игнорируются - меш в bind-позе), Draco/meshopt
   (тул отказывается).
-- Материал: только base color texture (+факторы); `Blend` рисуется как Opaque,
-  `doubleSided` игнорируется (SimpleLit - Cull Back).
+- Материал: base color, metallic-roughness, occlusion, emission, нормали (Lit; SimpleLit -
+  base, emission, нормали); `Blend` рисуется как Opaque, `doubleSided` игнорируется
+  (Cull Back); отражающих проб нет - отражение окружения от ambient сцены.
+- Карта нормалей: проход глубины-нормалей (экранный AO) и трассировка (`GetHitSurface`) берут
+  нормаль вершины; BC5 для карт нормалей нет (пекутся BC7); шейпкеи тангент не сдвигают.
 - Иерархия модели запекается в один меш (нет префаба с узлами).
 - Свет: один набор на кадр (не per-object), без cullingMask; 16 источников.
 - MeshRenderer: очередь рендера - наименьшая из материалов; полупрозрачные
@@ -4470,11 +4588,21 @@ bloom.clamp.Override(65472.0f);  bloom.maxIterations.Override(6);
 
 mat->SetColor("_EmissionColor", HDRColor(Color::Hex(0x66CCFF), 2.0f));   // эмиссия x4 - светится
 ```
-- **Порядок**: сцена -> `PostProcessStack` (свои эффекты, видят HDR-значения) -> bloom
-  (`Graphics::BloomRenderer`) -> проход вывода кадра (`LinearPresent` с `_Grade`):
-  экспозиция -> + bloom * tint -> цветовой фильтр -> контраст -> насыщенность ->
-  тонмаппер -> sRGB OETF. Одним проходом, без лишних полноэкранных копий. Дефолты ничего
-  не меняют (`IsFinalGradingActive(stack)`), выключенная обработка - копия бит в бит.
+- **Порядок** (как Unity URP): сцена -> `PostProcessStack` (свои эффекты, видят HDR-значения)
+  -> bloom (`Graphics::BloomRenderer`, свой шейдер) -> LUT цветокоррекции
+  (`Graphics::ColorGradingLutRenderer`, шейдер `ColorGradingLut` - аналог URP LutBuilderHdr:
+  цветовой фильтр -> контраст -> насыщенность -> тонмаппер запекаются в таблицу 32^3,
+  перерисовка только при смене настроек) -> финальный проход `FinalPost` (аналог URP
+  UberPost + FinalPost одним проходом): экспозиция -> + bloom * tint -> выборка из LUT ->
+  sRGB. Эффекты в `FinalPost` не живут: он применяет готовые текстуры, части включают
+  keyword'ы `_COLOR_GRADING` / `_BLOOM` / `_SHARP_UPSCALE` / `_LINEAR_TO_SRGB` (без них -
+  копия бит в бит). Новый override цвета (баланс белого, кривые) добавляется только в
+  `ColorGradingLut`. Дефолты ничего не меняют (`IsFinalGradingActive(stack)`,
+  `IsColorGradingActive(stack)` - нужна ли LUT).
+- **LUT**: 2D-полоса 1024 x 32 (срезы синего по X), RGBA16F (без float-целей - RGBA8_SRGB);
+  вход - ARRI LogC (как Unity), сдвинутый так, что чёрный - ровно узел 0 (иначе LogC(0)
+  между узлами поднимал бы чёрный до ~2/255); узлы покрывают linear 0..~59. Против
+  формул - до ±3 уровней из 255 (тесты, включая тёмные тона).
 - **Тонмапперы**: `Neutral` - Khronos PBR Neutral (цвета до ~0.76 как есть, выше -
   сжатие к 1; хорош для стилизации/toon), `ACES` - RRT+ODT (аппроксимация Hill;
   контрастный "киношный"), `AgX` - Sobotka/Blender 4 (мягкий уход ярких цветов в белый).
@@ -4488,13 +4616,17 @@ mat->SetColor("_EmissionColor", HDRColor(Color::Hex(0x66CCFF), 2.0f));   // эм
   `RGBA8_SRGB`). Пока - у экранной (главной) камеры; target-камеры (`targetTexture`) без
   HDR и без обработки.
 - **CPU-эталон**: `Graphics::Tonemap(mode, linear)`, `Graphics::GradeColor(volumeStack, linear,
-  bloom)` - та же математика, что шейдер (превью, тесты); `Graphics::ApplyFinalGrading(mat,
-  &volumeStack, bloomTex)` - параметры в материал вывода кадра; `BloomRenderer` берёт
-  `BloomSettings` (`Bloom::Settings()`).
-- **`PostProcessResult`** несёт `volumes` (стек объёмов экранной камеры) + `bloom` до
+  bloom)` - та же математика, что LUT + FinalPost без огрубления таблицы (превью, тесты);
+  `Graphics::ApplyFinalGrading(mat, &volumeStack, bloomTex, lutTex)` - keyword'ы и параметры в
+  материал `FinalPost`; `BloomRenderer` берёт `BloomSettings` (`Bloom::Settings()`).
+- **`PostProcessResult`** несёт `volumes` (стек объёмов экранной камеры) + `bloom` + `lut` до
   `IRenderHost::PresentFrame`; получил конструктор `(texture, isLinear)`.
+- **HARD BREAK (2026-11)**: `BuiltinShaders::LinearPresent()` -> `FinalPost()` (keyword'ы вместо
+  uniform'ов `_ApplyOETF` / `_Grade` / `_GradeParams` / `_ColorFilter`) и `Blit()` (копия);
+  `ApplyFinalGrading(mat, volumes, bloom)` -> `(mat, volumes, bloom, lut)`.
 - Тесты: RenderTests `HDR` (GL + D3D12: вывод кадра = CPU-эталон для None/Neutral/ACES/AgX и
-  цветокоррекции, выключенная обработка - копия, bloom даёт затухающий ореол), EngineTests
+  цветокоррекции в ярких и тёмных тонах, чёрный остаётся чёрным, без keyword'ов - копия,
+  bloom даёт затухающий ореол), EngineTests
   `HDR` (HDRColor, тонмапперы, цветокоррекция). Демо: `demos/ModelDemo` (HDR + ACES + bloom,
   маркеры огней +2 стопа; 6 - вкл/выкл).
 
@@ -5857,6 +5989,10 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **Профайлер кадра**: `FrameProfiler` + `FIRE2D_PROFILE_SCOPE` / `FIRE2D_PROFILE_CPU_SCOPE`, `FIRE2D_PROFILE=N` - таблица CPU/GPU по этапам кадра (тени, камеры, проходы, эффекты стека); GPU-метки `IRenderDevice::BeginGpuTimer/EndGpuTimer/ReadGpuTimings` (D3D12 query heap, GL `EXT_disjoint_timer_query`), `DeviceFeature::GpuTimestamps`
 - **Блики в объективе**: компонент `LensFlare` + `LensFlareData` (Glow/Ring/Polygon/Streak/Starburst), `LensFlareRenderer` после пост-обработки до bloom, закрытость по глубине кадра, spot - только в конусе
 - **Анализ звука**: `Audio::GetOutputData` / `GetSpectrumData` (отвод итогового микса без блокировок, своё БПФ radix-2, окна Unity `FFTWindow`)
+- **PBR - встроенный Lit (URP Lit)**: модель `LightingPBR` (GGX, BRDF URP, отражение окружения
+  от ambient), хук непрямого света `Lighting<Имя>_GI`, карты metallic-roughness (ORM) /
+  occlusion / emission; `.fmesh` v3 (карты и флаг PBR), Fire2DMeshc из glTF и FBX,
+  `LoadModel` - Lit для PBR-материалов, карты в sRGB / linear по роли; SimpleLit - карта эмиссии
 - **Шейдеры освещения как в URP**: общий вход `FragmentLit` (`SurfaceData` / `InputData`,
   модель `LightingStandard`), своя модель на источник `#pragma lighting Name`, pass'ы с тегом
   `LightMode` (ShadowCaster / DepthNormals рисует сам шейдер, иначе встроенный), keyword'ы
@@ -5869,6 +6005,11 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
 - **WeakRef<T> + флаг жизни объектов** (`Core/WeakRef.h`, `ObjectLifetime`): ссылка, пустая
   после Destroy() и после освобождения памяти; на нём Action, твины (Sequence - kill при
   уничтоженном объекте tween'а), EventSystem / Navigation
+- **Карты нормалей**: `VertexLit.tangent` (64 B), свой MikkTSpace (`IO::ComputeMikkTangents`,
+  `MeshData::RecalculateTangents`; угол в угол с Blender), Fire2DMeshc (тангенты при импорте,
+  glTF normalTexture + scale, FBX NormalMap), `.fmesh` v4, `_BumpMap`/`_BumpScale`/`_NORMALMAP`
+  у Lit и SimpleLit, хелперы `ObjectToWorldTangent`/`CreateTangentToWorld`/
+  `TransformTangentToWorld`/`UnpackNormalScale`; шаг вершины - у буфера меша (`IBuffer::Stride`)
 - **Volume-система (Unity HDRP/URP)**: `Volume` (глобальный / коробка / шар, priority, weight,
   blendDistance, слой), `VolumeProfile` override'ов (`VolumeComponent` + `VolumeParameter<T>`,
   свои - тоже), `VolumeStack` камеры (`VolumeManager::Evaluate` перед кадром экранной камеры),
@@ -5879,14 +6020,14 @@ floating-point. Решение - half-texel inset: сужаем UV на 0.5 пи
   GTAO в половинном разрешении + размытие и повышение с учётом глубины
   (`Graphics::AmbientOcclusionRenderer`), `GetAmbientOcclusion` в шейдерах (ambient + доля
   прямого), SimpleLit; GL + D3D12
-- **HDR + финальная обработка**: `Camera::allowHDR` (scene RT RGBA16F), override'ы объёмов Tonemapping / ColorAdjustments / Bloom (тонмапперы Khronos Neutral / ACES / AgX, postExposure, contrast, saturation, colorFilter, bloom с порогом/Карис/13-tap/scatter) в одном проходе вывода кадра; `HDRColor` (цвет + стопы, `Material::SetColor`); CPU-эталон `Tonemap`/`GradeColor`; GL + D3D12
+- **HDR + финальная обработка**: `Camera::allowHDR` (scene RT RGBA16F), override'ы объёмов Tonemapping / ColorAdjustments / Bloom (тонмапперы Khronos Neutral / ACES / AgX, postExposure, contrast, saturation, colorFilter, bloom с порогом/Карис/13-tap/scatter); как URP: цвет и тонмаппер запекаются в LUT (`ColorGradingLutRenderer`), финальный проход `FinalPost` на keyword'ах только применяет; копии - отдельный `Blit`; `HDRColor` (цвет + стопы, `Material::SetColor`); CPU-эталон `Tonemap`/`GradeColor`; GL + D3D12
 - **Тени**: каскадная карта теней направленного света (`Render::ShadowPass` до камер кадра; 1/2/4 каскада в атласе, сферы срезов с привязкой к текселям - без дрожания; Hard/Soft PCF, гашение у shadowDistance), `Light::shadows/shadowStrength/shadowBias/shadowNormalBias`, `Renderer::shadowCastingMode/receiveShadows`, отбрасывают MeshRenderer/SkinnedMeshRenderer встроенным `ShadowCaster` (cull по материалу, ALPHA_TEST), принимают освещаемые шейдеры через `Light.shadowAttenuation`; RHI `depthCompare`, `Graphics::SetGlobalTexture`; GL + D3D12
 - **Сжатие текстур BC7 / BC6H** (свои кодировщики, `Fire2DTextureCodec`): `.ftex` v2 с блоками, `.meta` `compression` (+ per-platform) / `quality`, auto по целевой платформе (`fire2d_target_platform`, windows/linux - BC7, `.hdr` - BC6H), порядок строк блоков под основной бэкенд, RHI `PixelFormat::BC7/BC7_SRGB/BC6H` (D3D12 + GL bptc), распаковка на CPU при отсутствии формата / другом порядке строк; аватар шоукейса - видеопамять 632 -> 158 МБ
 - **Frustum culling**: `Math::Plane` / `Math::Frustum` (из ViewProjection, обе конвенции глубины), `BaseCamera::ViewFrustum()` + `frustumCulling`, контракт `Renderer::WorldBounds()` → `std::optional<Math::Bounds>` (поза отрисовки; nullopt = не отсекать), отсечение в `Scene::Render` для каждой камеры + `Scene::LastRenderStats()`; точные границы всех встроенных рендереров (общие углы спрайта с батчем, miter-вынос линий, тесселированные фигуры, повёрнутый/курсивный текст); карта индексов объектов вместо O(N²) поиска при сортировке
 
 ### Не реализовано
 
-- 3D (этапы 2-3): автобатчинг MeshRenderer'ов (Phase X), skybox (hook в clearFlags), тени point/spot, normal-map/тангенты, PBR, анимационные клипы / GPU-скиннинг, 3D-физика твёрдых тел, воксели (Phase 3)
+- 3D (этапы 2-3): автобатчинг MeshRenderer'ов (Phase X), skybox (hook в clearFlags), тени point/spot, анимационные клипы / GPU-скиннинг, 3D-физика твёрдых тел, воксели (Phase 3)
 - **Rigidbody + collision response** (пока только триггеры, нет физ-отклика)
 - Layer masks / collision matrix
 - Raycast broadphase для ОБЫЧНЫХ колайдеров - Raycast/RaycastAll по ним всё ещё O(N) (тайлы уже grid-DDA)

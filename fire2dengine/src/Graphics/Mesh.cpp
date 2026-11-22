@@ -33,6 +33,7 @@ std::unique_ptr<Mesh> Mesh::CreateRaw(
     vb.usage       = RHI::BufferUsage::Vertex;
     vb.access      = access;
     vb.size        = vertexBytes;
+    vb.stride      = uint32_t(vertexBytes / vertexCount);   // шаг вершины - отрисовка берёт его
     vb.initialData = vertexData;
     vb.debugName   = debugName;
 

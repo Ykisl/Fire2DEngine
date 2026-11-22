@@ -80,6 +80,7 @@ int main(int, char**) {
     RunSoundAssetTests();
     RunAudioPlayTests();
     RunMeshTests();
+    RunTangentTests();
     RunSkinningTests();
     RunSpringBoneTests();
     RunShadowCascadeTests();

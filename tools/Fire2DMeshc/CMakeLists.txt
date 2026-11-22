@@ -16,6 +16,7 @@ add_executable(Fire2DMeshc
     src/ImportOptions.cpp
     src/cgltf_impl.c
     external/ufbx/ufbx.c
+    ${PROJECT_SOURCE_DIR}/fire2dengine/src/IO/Mesh/MeshTangents.cpp   # тангенты MikkTSpace - общие с движком
 )
 
 target_include_directories(Fire2DMeshc PRIVATE

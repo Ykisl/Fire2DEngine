@@ -31,7 +31,7 @@ public:
     D3D12_GPU_VIRTUAL_ADDRESS Address();
     // Сколько байт видно вершинному/индексному view.
     uint32_t ViewSize() const;
-    uint32_t Stride() const { return m_Stride; }
+    uint32_t Stride() const override { return m_Stride; }
     // SRV для шейдеров трассировки в dest: StructuredBuffer (stride > 0 и не
     // raw) или ByteAddressBuffer. false - буфера нет / пустой.
     bool WriteSrv(D3D12_CPU_DESCRIPTOR_HANDLE dest, bool raw);

@@ -83,6 +83,9 @@ bool NeedsScreenUvHelpers(std::string_view passSource) {
 
 // 3D-хелперы без UBO (только EngineConstants): нормаль в мир, взгляд на камеру.
 bool NeedsSpaceHelpers(std::string_view passSource) {
+    for (std::string_view token : { "ObjectToWorldTangent", "CreateTangentToWorld", "TransformTangentToWorld",
+                                    "UnpackNormalScale" })
+        if (passSource.find(token) != std::string_view::npos) return true;
     return passSource.find("ObjectToWorldNormal") != std::string_view::npos
         || passSource.find("GetWorldSpaceViewDir") != std::string_view::npos
         || passSource.find("EncodeDepthNormals") != std::string_view::npos
@@ -153,6 +156,27 @@ void AppendSpaceHelpers(std::ostream& o) {
     o << "    float3 c2 = float3(m[0][2], m[1][2], m[2][2]);\n";
     o << "    float3 s  = n / max(float3(dot(c0, c0), dot(c1, c1), dot(c2, c2)), 1e-12);\n";
     o << "    return normalize(c0 * s.x + c1 * s.y + c2 * s.z);\n";
+    o << "}\n";
+    // Тангент (VertexLit.tangent: xyz - рост U, w - знак битангента) в мир; зеркальная
+    // матрица (det < 0) переворачивает знак (Unity GetOddNegativeScale).
+    o << "float4 ObjectToWorldTangent(float4x4 m, float4 tangentOS) {\n";
+    o << "    float3x3 m3 = (float3x3)m;\n";
+    o << "    return float4(normalize(mul(m3, tangentOS.xyz)), determinant(m3) < 0.0 ? -tangentOS.w : tangentOS.w);\n";
+    o << "}\n";
+    // Базис касательных (Unity CreateTangentToWorld): строки T, B = cross(N, T) * знак, N.
+    // B - вверх по картинке: карты нормалей +Y (OpenGL / glTF / Blender).
+    o << "float3x3 CreateTangentToWorld(float3 normal, float3 tangent, float flipSign) {\n";
+    o << "    return float3x3(tangent, cross(normal, tangent) * flipSign, normal);\n";
+    o << "}\n";
+    o << "float3 TransformTangentToWorld(float3 dirTS, float3x3 tangentToWorld) {\n";
+    o << "    return mul(dirTS, tangentToWorld);\n";
+    o << "}\n";
+    // Нормаль из карты (glTF: normalize((rgb * 2 - 1) * (scale, scale, 1)); нормирует
+    // вызывающий после перевода в мир).
+    o << "float3 UnpackNormalScale(float4 packedNormal, float bumpScale) {\n";
+    o << "    float3 n = packedNormal.rgb * 2.0 - 1.0;\n";
+    o << "    n.xy *= bumpScale;\n";
+    o << "    return n;\n";
     o << "}\n";
     o << "float3 GetWorldSpaceViewDir(float3 positionWS) {\n";
     o << "    if (u_Projection[3][3] > 0.5) return -u_CameraForward.xyz;\n";
@@ -421,7 +445,7 @@ std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSourc
 
     // Общий вход в освещение (URP SurfaceData / InputData / FragmentLit) + своя
     // модель света на источник (#pragma lighting) - LitInjector.
-    if (NeedsLitSurface(passSource)) AppendLitSurface(o, FindLightingModel(passSource));
+    if (NeedsLitSurface(passSource)) AppendLitSurface(o, FindLightingModel(passSource), passSource);
 
     // -------------------------------------------------------------------
     // Material properties (non-texture) → cbuffer MaterialConstants (b1)
