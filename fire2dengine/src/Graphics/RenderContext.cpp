@@ -8,7 +8,7 @@ namespace Fire2D::Graphics {
 
 RenderContext::RenderContext(SpriteBatch& sprites, LineBatch& sceneLines,
                              RHI::IRenderDevice* dev, BaseCamera* cam, float alpha,
-                             Fire2D::SDFTextBatch* sdfText)
+                             Fire2D::UI::SDFTextBatch* sdfText)
     : device(dev), camera(cam), renderAlpha(alpha),
       m_Sprites(sprites), m_Lines(sceneLines), m_Text(sdfText) {}
 
@@ -50,7 +50,7 @@ LineBatch& RenderContext::Lines() {
     return m_Lines;
 }
 
-Fire2D::SDFTextBatch* RenderContext::Text() {
+Fire2D::UI::SDFTextBatch* RenderContext::Text() {
     if (!m_Text) return nullptr;
     FlushSprites();
     FlushLines();

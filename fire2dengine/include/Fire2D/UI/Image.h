@@ -9,7 +9,7 @@
 
 #include <memory>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 // UI-картинка. Текстура + цвет + uv-rect. Без texture рисует залитый rect
 // (через Texture::White() как fallback). Конкретный Graphic, кладёт quad
@@ -50,4 +50,4 @@ public:
     void Render(RectTransform& rt, GraphicContext& ctx) override;
 };
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

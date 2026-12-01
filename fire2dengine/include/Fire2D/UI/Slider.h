@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <functional>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 class RectTransform;
 
@@ -66,4 +66,4 @@ private:
     void EmitIfChanged();
 };
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

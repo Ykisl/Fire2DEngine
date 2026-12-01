@@ -8,7 +8,7 @@
 
 #include <cmath>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 namespace {
 
@@ -149,4 +149,4 @@ void Slider::EmitIfChanged() {
     if (onValueChanged) onValueChanged(value);
 }
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

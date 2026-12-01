@@ -13,7 +13,7 @@
 #include <memory>
 #include <vector>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 // Glyph quad для SDFTextBatch.
 //
@@ -68,4 +68,4 @@ private:
     std::shared_ptr<Graphics::Texture>       m_CurTexture;
 };
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

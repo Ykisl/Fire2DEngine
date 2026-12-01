@@ -26,7 +26,7 @@ void RunSpriteGeometryTests() {
     // geometry под ortho клипалась бы). >0 = LEGACY ortho fake-divide.
     CHECK(Graphics::Sprite{}.perspectiveStrength == 0.0f);
     CHECK(SpriteRenderer{}.perspectiveStrength == 0.0f);
-    CHECK(Image{}.perspectiveStrength == 1.0f);
+    CHECK(UI::Image{}.perspectiveStrength == 1.0f);
 
     // Pure-Z поворот (2D player aim / spin): offset остаётся в XY-плоскости
     // (z == 0) → fast-path плоский quad, как в чистом 2D.

@@ -5,7 +5,7 @@
 
 #include <functional>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 // Кнопка - Selectable + callback на click. Аналог Unity Button.
 //
@@ -30,4 +30,4 @@ public:
     }
 };
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

@@ -5,7 +5,7 @@
 
 #include <cmath>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 using Math::Rect;
 using Math::Vec2;
@@ -126,4 +126,4 @@ Vec2 RectTransform::size() const {
     return { r.width, r.height };
 }
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

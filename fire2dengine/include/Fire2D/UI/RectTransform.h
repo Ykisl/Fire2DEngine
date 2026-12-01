@@ -7,7 +7,7 @@
 #include "Fire2D/Math/Vec2.h"
 #include "Fire2D/Scene/Component.h"
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 class Canvas; // forward
 
@@ -73,4 +73,4 @@ private:
     Math::Rect ParentRect() const;
 };
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

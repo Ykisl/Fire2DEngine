@@ -9,6 +9,7 @@
 #include <Fire2D/Scene/GameObject.h>
 
 using namespace Fire2D;
+using namespace Fire2D::UI;
 using Selectable_State = Selectable::State;
 
 void RunUiLogicTests() {

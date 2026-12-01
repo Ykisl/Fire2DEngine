@@ -8,6 +8,7 @@
 #include <Fire2D/Math/Vec2.h>
 
 using namespace Fire2D;
+using namespace Fire2D::UI;
 using namespace Fire2D::Math;
 
 namespace {

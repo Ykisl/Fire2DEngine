@@ -10,7 +10,7 @@
 
 namespace Fire2D {
 
-class Image;
+namespace UI { class Image; }
 class SpriteRenderer;
 
 // SpriteAnimator - компонент, проигрывающий SpriteAnimation на sibling
@@ -77,7 +77,7 @@ private:
 
     // Resolved sibling - кэшируется при первом OnUpdate. Только один из
     // них non-null (Image имеет приоритет если оба).
-    Image*          m_Image = nullptr;
+    UI::Image*      m_Image = nullptr;
     SpriteRenderer* m_SR    = nullptr;
     bool            m_TargetResolved = false;
     bool            m_NoTargetWarned = false;

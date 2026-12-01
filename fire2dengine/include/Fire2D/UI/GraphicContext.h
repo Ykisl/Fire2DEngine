@@ -2,9 +2,10 @@
 
 #include "Fire2D/Fire2DExport.h"
 
-namespace Fire2D {
+namespace Fire2D::Graphics { class SpriteBatch; }
 
-namespace Graphics { class SpriteBatch; }
+namespace Fire2D::UI {
+
 class SDFTextBatch;
 
 // Контекст рендера, который Canvas передаёт каждому Graphic. Медиирует два
@@ -44,4 +45,4 @@ private:
     bool                   m_TextActive   = false;   // в m_Text есть незаслитый run
 };
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

@@ -38,8 +38,8 @@ public:
     std::string text;                        // UTF-8, '\n' - новая строка
     Color       color     = Color::White();
     float       fontSize  = 1.0f;            // мировые единицы на baseSize шрифта
-    TextAlign   alignH    = TextAlign::Center;
-    VertAlign   alignV    = VertAlign::Middle;
+    UI::TextAlign alignH  = UI::TextAlign::Center;
+    UI::VertAlign alignV  = UI::VertAlign::Middle;
     bool        richText  = false;
     bool        pixelSnap = true;
 

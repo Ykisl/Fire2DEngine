@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 EventSystem::EventSystem() {
     name = "EventSystem";
@@ -194,4 +194,4 @@ void EventSystem::UpdateNavigation(float dt) {
     if (m_Cancel->IsPressed()) Cancel();
 }
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

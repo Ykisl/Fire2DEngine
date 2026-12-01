@@ -21,6 +21,7 @@ using namespace Math;
 
 class GameObject; // forward
 class Scene;      // forward
+namespace UI { class RectTransform; }
 
 // Transform - полностью 3D (Vec3 position + Quat rotation + Vec3 scale),
 // Unity-API parity. Поведение в 2D-сценах идентично прежнему: Z-axis Quat
@@ -408,7 +409,7 @@ public:
 private:
     friend class Scene;
     friend class Transform;
-    friend class RectTransform;   // иерархия трансформов работает и у уничтоженного до конца кадра
+    friend class UI::RectTransform; // иерархия трансформов работает и у уничтоженного до конца кадра
 
     // Поиск без учёта Destroy (иерархия RectTransform, проверка AddComponent).
     template<typename T>

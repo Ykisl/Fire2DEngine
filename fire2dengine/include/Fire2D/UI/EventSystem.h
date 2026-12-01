@@ -10,7 +10,7 @@
 
 namespace Fire2D::Input { class InputAction; class InputActionMap; }
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 class Selectable;
 
@@ -88,4 +88,4 @@ private:
     GameObject* HitTestAllCanvases(Math::Vec2 screenMouse) const;
 };
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

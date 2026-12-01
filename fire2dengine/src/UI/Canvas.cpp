@@ -15,7 +15,7 @@
 
 #include <cmath>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 using Math::Rect;
 using Math::Vec2;
@@ -230,4 +230,4 @@ Canvas* FindCanvasInAncestors(const GameObject* obj) {
     return nullptr;
 }
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

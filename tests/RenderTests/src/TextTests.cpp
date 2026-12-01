@@ -45,6 +45,7 @@
 #include <vector>
 
 using namespace Fire2D;
+using namespace Fire2D::UI;
 
 namespace {
 
@@ -664,7 +665,7 @@ void RunCanvasSdfText(RHI::IRenderDevice* device, const std::string& dir) {
         return go;
     };
     auto image = [&](Color c, Math::Vec2 offset, Math::Vec2 size) {
-        auto* img = node(offset, size)->AddComponent<Fire2D::Image>();
+        auto* img = node(offset, size)->AddComponent<Fire2D::UI::Image>();
         img->color = c;
     };
     auto text = [&](std::shared_ptr<Graphics::Font> f, Math::Vec2 offset) {

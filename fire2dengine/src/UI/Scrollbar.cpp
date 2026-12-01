@@ -6,7 +6,7 @@
 #include "Fire2D/UI/Canvas.h"
 #include "Fire2D/UI/RectTransform.h"
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 namespace {
 
@@ -145,4 +145,4 @@ void Scrollbar::EmitIfChanged() {
     if (onValueChanged) onValueChanged(value);
 }
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

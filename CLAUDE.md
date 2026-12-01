@@ -2662,7 +2662,7 @@ auto anim = Graphics::SpriteAnimation::FromNames(
 
 // Использование:
 auto* go = Instantiate<GameObject>();
-go->AddComponent<Image>();  // или SpriteRenderer
+go->AddComponent<UI::Image>();  // или SpriteRenderer
 auto* sa = go->AddComponent<SpriteAnimator>();
 sa->Play(anim);
 sa->speed = 2.0f;             // ускорить
@@ -5368,34 +5368,28 @@ texel-bleeding при движении камеры. Никаких артефа
 
 ## UI - Canvas / Graphic / Image / Text + SDF (Unity-style, TMP-inspired)
 
-`Fire2D::Canvas` + `RectTransform` + `Image` - UI-система в духе Unity uGUI.
-Все UI-элементы живут в **reference pixel** пространстве (логические 1920×1080
-или другое), `CanvasScaler` переводит их в screen pixels автоматически.
-
-> **TODO (арх-долг, namespace непоследователен):** Canvas/RectTransform/
-> Selectable/Button/Image/Text/Graphic/EventSystem/Slider/Scrollbar/Toggle
-> сейчас в голом `Fire2D`, а RichText/Utf8 и layout-группы - в `Fire2D::UI`.
-> Надо унести ВЕСЬ UI в `Fire2D::UI` (отдельная задача). До тех пор в коде/
-> тестах миксуй `using namespace Fire2D;` (Canvas/Selectable/…) с
-> `Fire2D::UI::` (layout-группы, RichText).
+`Fire2D::UI::Canvas` + `RectTransform` + `Image` - UI-система в духе Unity uGUI.
+Все публичные UI-типы находятся в `Fire2D::UI`. UI-элементы живут в
+**reference pixel** пространстве (логические 1920×1080 или другое),
+`CanvasScaler` переводит их в screen pixels автоматически.
 
 ### Быстрый старт
 
 ```cpp
-auto* canvas = Instantiate<Canvas>();
+auto* canvas = Instantiate<UI::Canvas>();
 canvas->referenceResolution = { 1920, 1080 };
 canvas->matchWidthOrHeight  = 0.5f;          // 0=width, 1=height, 0.5=log-blend
 
 auto* btn = Instantiate<GameObject>();
 btn->SetParent(canvas);                       // ← все UI-узлы дети Canvas'а
 
-auto* rt = btn->AddComponent<RectTransform>();
+auto* rt = btn->AddComponent<UI::RectTransform>();
 rt->anchorMin = rt->anchorMax = { 0.5f, 0.5f }; // pinpoint-центр
 rt->pivot     = { 0.5f, 0.5f };
 rt->sizeDelta = { 200, 60 };
 rt->anchoredPosition = { 0, 0 };
 
-auto* img = btn->AddComponent<Image>();
+auto* img = btn->AddComponent<UI::Image>();
 img->color = { 0.3f, 0.6f, 1.0f, 1.0f };       // без texture → закрашенный rect
 ```
 
@@ -5650,9 +5644,9 @@ font->PageTexture(glyph->page);                 // 0 - свой атлас, 1..N
 font->AtlasCount(); font->AtlasReference(i); font->BoundAtlas(i); font->IsReady();
 
 // UI (внутри Canvas):
-auto* t = go->AddComponent<Text>();             // + RectTransform
+auto* t = go->AddComponent<UI::Text>();         // + RectTransform
 t->font = font; t->text = "♥♥♥ ●042"; t->fontSize = 48;   // canvas-px на baseSize
-t->alignH = TextAlign::Left; t->alignV = VertAlign::Top;
+t->alignH = UI::TextAlign::Left; t->alignV = UI::VertAlign::Top;
 t->richText = true; t->pixelSnap = true;        // pixelSnap - дефолт
 
 // Мир (Unity TextMeshPro/TextMesh): цифры урона, имена, таблички.
@@ -5747,8 +5741,8 @@ Image/Text реализуют `Render()`, всё логика построени
 
 ### EventSystem + Button (Unity-style pointer events)
 
-`Fire2D::EventSystem` - GameObject, который каждый кадр опрашивает мышь и
-диспатчит указательные события. Создаётся `Instantiate<EventSystem>()` в
+`Fire2D::UI::EventSystem` - GameObject, который каждый кадр опрашивает мышь и
+диспатчит указательные события. Создаётся `Instantiate<UI::EventSystem>()` в
 сцене. Без него UI рендерится, но ни на что не реагирует.
 
 Любой Component может имплементировать `IPointerHandler`:

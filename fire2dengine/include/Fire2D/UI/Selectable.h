@@ -8,7 +8,7 @@
 
 #include <vector>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 class Image;
 
@@ -91,4 +91,4 @@ private:
     bool  m_IsSelected = false;
 };
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

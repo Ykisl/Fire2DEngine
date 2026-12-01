@@ -3,7 +3,7 @@
 #include "Fire2D/Graphics/SpriteBatch.h"
 #include "Fire2D/UI/SDFTextBatch.h"
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 GraphicContext::GraphicContext(Graphics::SpriteBatch* sprites, SDFTextBatch* sdfText, float ppu)
     : pixelsPerUnit(ppu), m_Sprites(sprites), m_Text(sdfText) {}
@@ -54,4 +54,4 @@ void GraphicContext::EndPass() {
     m_TextActive   = false;
 }
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

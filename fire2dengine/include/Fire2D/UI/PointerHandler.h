@@ -2,7 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 // Unity-style интерфейс обработки указателя (мыши/touch). Любой Component
 // может его реализовать - EventSystem найдёт через GameObject::GetComponent
@@ -21,4 +21,4 @@ public:
     virtual void OnPointerClick() {}  // down + up внутри одного rect'а
 };
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

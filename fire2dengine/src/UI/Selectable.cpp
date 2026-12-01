@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 namespace {
 
@@ -153,4 +153,4 @@ void Selectable::NotifySelectionChanged(bool selected) {
     else          OnDeselect();
 }
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

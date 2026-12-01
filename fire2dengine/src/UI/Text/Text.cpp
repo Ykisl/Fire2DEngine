@@ -11,7 +11,7 @@
 
 #include <vector>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 void Text::Render(RectTransform& rt, GraphicContext& ctx) {
     if (!IsEnabled() || !font || text.empty()) return;
@@ -68,4 +68,4 @@ void Text::Render(RectTransform& rt, GraphicContext& ctx) {
     }
 }
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

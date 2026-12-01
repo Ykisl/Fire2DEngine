@@ -11,12 +11,12 @@
 
 namespace Fire2D::Graphics { class Font; }
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 enum class TextAlign : uint8_t { Left,   Center, Right };
 enum class VertAlign : uint8_t { Top,    Middle, Bottom };
 
-} // namespace Fire2D
+} // namespace Fire2D::UI
 
 namespace Fire2D::UI {
 

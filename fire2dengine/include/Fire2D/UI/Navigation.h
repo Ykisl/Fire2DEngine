@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 class Selectable;
 
@@ -28,4 +28,4 @@ struct Navigation {
     WeakRef<Selectable> selectOnRight;
 };
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

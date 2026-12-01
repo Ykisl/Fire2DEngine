@@ -6,7 +6,7 @@
 
 #include <functional>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 // Unity-style Toggle (checkbox / radio). Selectable + bool state + опц.
 // `checkmark` Graphic, который показывается/прячется по isOn.
@@ -54,4 +54,4 @@ private:
     }
 };
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

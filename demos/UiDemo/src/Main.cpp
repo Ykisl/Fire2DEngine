@@ -25,6 +25,7 @@
 #include <vector>
 
 using namespace Fire2D;
+using namespace Fire2D::UI;
 using namespace Fire2D::Math;
 
 namespace {

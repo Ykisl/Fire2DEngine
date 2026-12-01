@@ -10,7 +10,7 @@
 #include <memory>
 #include <string>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 // UI текст. Кладётся как Component на GameObject с RectTransform.
 // SDF-шрифт (FontType::Sdf) рисуется через sdfTextBatch (Text шейдер со
@@ -52,4 +52,4 @@ public:
     void Render(RectTransform& rt, GraphicContext& ctx) override;
 };
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

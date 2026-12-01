@@ -4,7 +4,7 @@
 #include "Fire2D/Graphics/VertexLayout.h"
 #include "Fire2D/Math/Vec2.h"
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 // Вершина SDF-текста: Vec2 pos + uv + color + `weight` (для bold). ОТЛИЧАЕТСЯ
 // от стандартного Graphics::Vertex (тот Vec3 pos) - SDF_Text.shader намеренно
@@ -30,4 +30,4 @@ inline RHI::VertexLayout VertexSDFTextLayout() {
         .Build();
 }
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

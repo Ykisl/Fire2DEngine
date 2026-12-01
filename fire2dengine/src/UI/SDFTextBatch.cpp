@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 SDFTextBatch::SDFTextBatch(std::shared_ptr<Graphics::Material> material,
                            uint32_t maxGlyphsPerBatch)
@@ -147,4 +147,4 @@ void SDFTextBatch::Draw(const SDFTextQuad& q) {
     ++m_Count;
 }
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

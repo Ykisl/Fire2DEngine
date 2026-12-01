@@ -4,7 +4,7 @@
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/UI/RectTransform.h"
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 void Image::Render(RectTransform& rt, GraphicContext& ctx) {
     if (!IsEnabled() || !ctx.HasSprites()) return;
@@ -23,4 +23,4 @@ void Image::Render(RectTransform& rt, GraphicContext& ctx) {
     ctx.Sprites()->Draw(s);
 }
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

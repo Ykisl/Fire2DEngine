@@ -10,7 +10,7 @@
 
 #include <memory>
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 class GraphicContext;
 
@@ -118,4 +118,4 @@ private:
 // nullptr если не нашли. Используется RectTransform'ом для fallback'а.
 FIRE2D_EXPORT Canvas* FindCanvasInAncestors(const GameObject* obj);
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

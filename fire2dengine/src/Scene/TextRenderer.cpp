@@ -122,14 +122,14 @@ void TextRenderer::Render(Graphics::RenderContext& ctx) {
     }
 
     // SDF: свой батч (SDF_Text шейдер), поворот вокруг Z.
-    SDFTextBatch* tb = ctx.Text();
+    UI::SDFTextBatch* tb = ctx.Text();
     if (!tb) return;
     const float angle = 2.0f * std::atan2(rot.z, rot.w);
     const float c = std::cos(angle), s = std::sin(angle);
     for (const auto& g : quads) {
         const float lx = (g.rect.x + g.rect.width * 0.5f) * scl.x;
         const float ly = (g.rect.y + g.rect.height * 0.5f) * scl.y;
-        SDFTextQuad q;
+        UI::SDFTextQuad q;
         q.texture    = font->PageTexture(g.page);
         q.position   = { pos.x + lx * c - ly * s, pos.y + lx * s + ly * c };
         q.size       = { g.rect.width * scl.x, g.rect.height * scl.y };

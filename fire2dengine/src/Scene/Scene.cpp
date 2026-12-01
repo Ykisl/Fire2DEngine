@@ -261,8 +261,8 @@ void Scene::Render() {
     // RenderContext медиирует sprite-батч (m_Batch) и мировой line-батч
     // (m_SceneLineBatch). Debug-overlay (m_LineBatch) - отдельно, флаш последним.
     if (!m_SceneTextBatch && device) {
-        if (auto sh = Graphics::BuiltinShaders::SDFText(VertexSDFTextLayout()))
-            m_SceneTextBatch = std::make_unique<SDFTextBatch>(
+        if (auto sh = Graphics::BuiltinShaders::SDFText(UI::VertexSDFTextLayout()))
+            m_SceneTextBatch = std::make_unique<UI::SDFTextBatch>(
                 std::make_shared<Graphics::Material>(sh), 2048);
     }
     Graphics::RenderContext ctx(m_Batch, m_SceneLineBatch, device, cam, renderAlpha,

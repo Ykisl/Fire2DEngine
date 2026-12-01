@@ -31,7 +31,7 @@ void SpriteAnimator::Stop() {
 void SpriteAnimator::TryResolveTarget() {
     if (m_TargetResolved) return;
     if (!gameObject) return;
-    m_Image = gameObject->GetComponent<Image>();
+    m_Image = gameObject->GetComponent<UI::Image>();
     if (!m_Image) m_SR = gameObject->GetComponent<SpriteRenderer>();
     m_TargetResolved = true;
 

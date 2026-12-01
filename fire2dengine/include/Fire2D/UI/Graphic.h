@@ -4,7 +4,7 @@
 #include "Fire2D/Scene/Behaviour.h"
 #include "Fire2D/UI/GraphicContext.h"
 
-namespace Fire2D {
+namespace Fire2D::UI {
 
 class RectTransform;
 
@@ -28,4 +28,4 @@ protected:
     Graphic() = default;
 };
 
-} // namespace Fire2D
+} // namespace Fire2D::UI

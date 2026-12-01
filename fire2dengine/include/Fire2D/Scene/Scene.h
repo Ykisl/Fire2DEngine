@@ -28,7 +28,7 @@
 namespace Fire2D {
 
 class Application; // forward declaration
-class SDFTextBatch;
+namespace UI { class SDFTextBatch; }
 namespace Render { class RenderPipeline; class ShadowPass; } // ставят m_OnAfterOpaque / m_ShadowFrame (friend)
 
 // Scene - полиморфная сущность. Наследуйся и переопредели OnLoad() чтобы
@@ -196,7 +196,7 @@ private:
     Graphics::LineBatch   m_SceneLineBatch; // мировые LineRenderer/ShapeRenderer (sorted-проход, ctx.Lines())
     // SDF-текст в мире (TextRenderer, ctx.Text()). Создаётся при первом
     // рендере с устройством (нужен шейдер SDF_Text).
-    std::unique_ptr<SDFTextBatch> m_SceneTextBatch;
+    std::unique_ptr<UI::SDFTextBatch> m_SceneTextBatch;
     Graphics::LineBatch   m_LineBatch;      // Debug:: immediate overlay (флашится ПОСЛЕДНИМ, поверх всего)
     Application*          m_App = nullptr;
 

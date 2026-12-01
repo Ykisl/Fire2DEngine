@@ -13,12 +13,14 @@ class AudioBus;
 class AudioHandle;
 class AudioVoice;
 class GameObject;
-class Image;
-class RectTransform;
+namespace UI { class Image; class RectTransform; }
 class SpriteRenderer;
 }
 
 namespace Fire2D::Animation::Tween {
+
+using Fire2D::UI::Image;
+using Fire2D::UI::RectTransform;
 
 // Factory functions для типичных tween'ов. Все возвращают chainable
 // TweenHandle - .SetEase/.SetLoops/.OnComplete/etc.

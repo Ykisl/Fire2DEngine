@@ -3,7 +3,7 @@
 #include "Fire2D/Fire2DExport.h"
 
 namespace Fire2D::RHI { class IRenderDevice; }
-namespace Fire2D { class SDFTextBatch; }
+namespace Fire2D::UI { class SDFTextBatch; }
 
 namespace Fire2D::Graphics {
 
@@ -29,14 +29,14 @@ class FIRE2D_EXPORT RenderContext {
 public:
     RenderContext(SpriteBatch& sprites, LineBatch& sceneLines,
                   RHI::IRenderDevice* device, BaseCamera* camera, float renderAlpha,
-                  Fire2D::SDFTextBatch* sdfText = nullptr);
+                  Fire2D::UI::SDFTextBatch* sdfText = nullptr);
 
     // Медиированные аксессоры: переключение вида батча авто-флашит другой.
     SpriteBatch& Sprites();
     LineBatch&   Lines();
     // SDF-текст в мире (TextRenderer с SDF-шрифтом). nullptr - батча нет
     // (нет устройства / шейдера); тогда SDF-текст не рисуется.
-    Fire2D::SDFTextBatch* Text();
+    Fire2D::UI::SDFTextBatch* Text();
 
     // Дренировать ОБА аккумулятора (для не-батчируемого рендерера перед его
     // собственным draw'ом - tilemap-чанки / mesh). На пустом батче - no-op.
@@ -53,7 +53,7 @@ public:
 private:
     SpriteBatch& m_Sprites;
     LineBatch&   m_Lines;
-    Fire2D::SDFTextBatch* m_Text = nullptr;
+    Fire2D::UI::SDFTextBatch* m_Text = nullptr;
     bool         m_SpriteActive = false; // в m_Sprites есть незаслитый run
     bool         m_LineActive   = false; // в m_Lines есть незаслитый run
     bool         m_TextActive   = false; // в m_Text есть незаслитый run
