@@ -75,6 +75,7 @@ public:
     // true если RGB premultiplied на alpha (TextureData::premultiplied). Renderer
     // (SpriteBatch) выбирает premul-blend (srcColor=One) вместо straight-alpha.
     bool IsPremultiplied() const { return m_Premultiplied; }
+    bool IsNearestFiltered() const { return m_NearestFiltered; }
     // Нативный GPU-handle для interop с внешними API'ями.
     // OpenGL: возвращает GLuint texture ID, cast'нутый в uintptr_t.
     // Учти device->Origin() / IsYFlipped() при передаче в API с другой
@@ -92,6 +93,7 @@ private:
     RHI::ITexture*                 m_BorrowedHandle = nullptr;
     std::shared_ptr<void>          m_LifetimeAnchor;
     bool                           m_Premultiplied  = false;
+    bool                           m_NearestFiltered = false;
 };
 
 } // namespace Fire2D::Graphics

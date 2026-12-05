@@ -7,6 +7,8 @@
 #include "Fire2D/Graphics/SpriteCorners.h"
 #include "Fire2D/Scene/GameObject.h"
 
+#include <algorithm>
+
 namespace Fire2D {
 using namespace Math;
 
@@ -24,6 +26,16 @@ Graphics::Sprite SpriteRenderer::MakeSprite(float alpha) const {
     s.origin   = origin;
     s.color    = color;
     s.uvRect   = uvRect;
+    if (texture && texture->IsNearestFiltered()) {
+        // При дробном масштабе интерполяция UV на точной границе sub-rect может
+        // подхватить соседний кадр атласа. Смещаем её на полтекселя внутрь.
+        const float du = std::min(0.5f, uvRect.width * texture->Width() * 0.5f) / texture->Width();
+        const float dv = std::min(0.5f, uvRect.height * texture->Height() * 0.5f) / texture->Height();
+        s.uvRect.x += du;
+        s.uvRect.y += dv;
+        s.uvRect.width -= du * 2.0f;
+        s.uvRect.height -= dv * 2.0f;
+    }
     s.flipX    = flipX;
     s.flipY    = flipY;
     s.perspectiveStrength = perspectiveStrength;

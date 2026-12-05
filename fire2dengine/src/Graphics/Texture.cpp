@@ -47,6 +47,7 @@ std::shared_ptr<Texture> Texture::FromPixels(
 
     auto t = std::shared_ptr<Texture>(new Texture());
     t->m_OwnedHandle = std::move(handle);
+    t->m_NearestFiltered = opts.magFilter == RHI::TextureFilter::Nearest;
     return t;
 }
 
@@ -113,6 +114,7 @@ std::shared_ptr<Texture> Texture::Create(const IO::TextureData& data, const Text
     auto t = std::shared_ptr<Texture>(new Texture());
     t->m_OwnedHandle   = std::move(handle);
     t->m_Premultiplied = src.premultiplied;   // независим от linear-пайплайна
+    t->m_NearestFiltered = magF == RHI::TextureFilter::Nearest;
     return t;
 }
 
