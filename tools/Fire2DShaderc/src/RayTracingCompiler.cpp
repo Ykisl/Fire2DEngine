@@ -60,6 +60,7 @@ std::expected<Pragmas, RayTracingCompileError> ParsePragmas(const std::string& t
     uint32_t    line = 0;
     std::istringstream in(text);
     for (std::string s; std::getline(in, s);) {
+        if (!s.empty() && s.back() == '\r') s.pop_back();
         ++line;
         std::smatch m;
         if (std::regex_search(s, m, lineDirective)) {
