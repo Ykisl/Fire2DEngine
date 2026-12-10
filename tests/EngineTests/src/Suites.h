@@ -18,6 +18,7 @@ void RunCompressionTests(); // IO::Compression::Lz4 (эталонные обра
 void RunTextureCodecTests(); // IO::Bc7 / Bc6h / BlockCompression: раскладка блоков, качество, half
 void RunIoTests();          // Crc32 / Fpck / Fres / FileSystem (Mount/Unmount, DirMount overlay) / Manifest
 void RunDeviceFeatureTests();     // RHI::DeviceFeature: имена
+void RunGraphicsOutputTests();    // IGraphicsOutput: feature-флаги, размер и GL-контекст
 void RunRayTracingAssetTests();   // .frt: формат, отражение фикстур, раскладка вершин
 void RunShaderBinaryTests();// ParseShaderBinary (.fgs) + VertexLayout reflection
 void RunTextureDecodeTests();// .ftex DecodeFromMemory + PngDecode/FlipPixelsY
@@ -66,4 +67,7 @@ void RunMeshTests();
 void RunTangentTests();     // MikkTSpace: своя реализация против эталона Blender, квад/зеркало, RecalculateTangents, скиннинг        // .fmesh parse + Fire2DMeshc fixtures (glTF/OBJ/FBX) + Bounds + Light/LightConstants + MeshRenderer materials + SimpleLit reflection
 void RunSoundAssetTests();  // .fsnd <-> AudioClipData + AudioClip::Create (PCM16/QOA/Vorbis, rate at load, loop) + voice resample + Fire2DSoundc fixtures
 void RunGamepadTests();     // GamepadDb (VID/PID, подписи, LED, GUID) + протокол DualSense (вход/калибровка/выход/CRC/эффекты) + слоты (защёлки, deadzone, вибрация, переподключение)
+void RunTouchTests();       // Touch: primary mouse, multi-touch, cancel, fast tap
+void RunTouchFastTapTest();
+void RunTouchTapSlopTest();
 void RunInputActionTests(); // действия: InputControl текст/имена/иконки, клавиатура и виртуальные геймпады, составные привязки, схемы, переназначения (save/load, InputRebind), UI-навигация (FindSelectable, EventSystem)

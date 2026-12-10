@@ -34,7 +34,7 @@ namespace {
 GameObject* SpawnQuad(Scene* sc, Vec2 pos, Vec2 size, Color col) {
     auto* go = sc->Instantiate<GameObject>();
     auto* sr = go->AddComponent<SpriteRenderer>();
-    sr->texture = Graphics::Texture::White();
+    sr->SetTexture(Graphics::Texture::White());
     sr->color   = col;
     sr->size    = size;
     go->transform.SetPosition(pos);
@@ -82,7 +82,7 @@ SpriteRenderer* SpawnAlphaOccluder(Scene* sc, Vec2 pos, float size,
                                    std::shared_ptr<Graphics::Texture> tex) {
     auto* go = sc->Instantiate<GameObject>();
     auto* sr = go->AddComponent<SpriteRenderer>();
-    sr->texture           = std::move(tex);
+    sr->SetTexture(std::move(tex));
     sr->size              = { size, size };
     sr->color             = Color{ 0.85f, 0.45f, 0.30f, 1 };
     sr->excludeFromPostFx = true;
@@ -129,7 +129,7 @@ public:
 
     void OnInit() override {
         auto* sr = AddComponent<SpriteRenderer>();
-        sr->texture = Graphics::Texture::White();
+        sr->SetTexture(Graphics::Texture::White());
         sr->color   = m_Col;
         sr->size    = { 0.8f, 0.4f };
         transform.SetPosition(m_Home);

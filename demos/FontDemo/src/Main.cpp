@@ -85,7 +85,7 @@ GameObject* MakeBox(Scene& s, Vec2 pos, Vec2 size, Color color, int order = 0) {
     auto* go = s.Instantiate<GameObject>();
     go->transform.SetPosition(pos);
     auto* sr = go->AddComponent<SpriteRenderer>();
-    sr->texture      = Graphics::Texture::White();
+    sr->SetTexture(Graphics::Texture::White());
     sr->size         = size;
     sr->color        = color;
     sr->sortingOrder = order;

@@ -162,7 +162,7 @@ public:
             return Graphics::Texture::FromPixels(p.data(), N, N, RHI::PixelFormat::RGBA8, o);
         });
         auto* sr = AddComponent<SpriteRenderer>();
-        sr->texture = tex;
+        sr->SetTexture(tex);
         sr->size    = { 0.9f, 0.9f };
         sr->sortingLayer = 1;
     }

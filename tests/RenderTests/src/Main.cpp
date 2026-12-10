@@ -336,7 +336,7 @@ void RunSpriteWorldGeometryTest(RHI::IRenderDevice* device) {
         device->Clear(RHI::ClearFlag_Color | RHI::ClearFlag_Depth);
         SpriteBatch batch(16);
         batch.Begin();
-        Sprite s;
+        Graphics::Sprite s;
         s.texture  = white;
         s.position = { 0.0f, 0.0f, 0.0f };
         s.size     = { 3.0f, 3.0f };       // на расстоянии 5 покрывает ~центр ±52%
@@ -462,7 +462,7 @@ void RunRenderTextureOrientationTest(RHI::IRenderDevice* device) {
     {
         SpriteBatch batch(16);
         batch.Begin();
-        Sprite s;
+        Graphics::Sprite s;
         s.texture  = Texture::White();
         s.position = { 0.0f, 0.5f, 0.0f };   // world-top (y > 0)
         s.size     = { 2.0f, 1.0f };         // covers world y in [0, 1]
@@ -482,7 +482,7 @@ void RunRenderTextureOrientationTest(RHI::IRenderDevice* device) {
     {
         SpriteBatch batch(16);
         batch.Begin();
-        Sprite s;
+        Graphics::Sprite s;
         s.texture  = rtA->AsTexture();
         s.position = { 0.0f, 0.0f, 0.0f };
         s.size     = { 2.0f, 2.0f };         // full view
@@ -721,7 +721,7 @@ void RunRenderPipelineTargetTest(RHI::IRenderDevice* device) {
     tcam->backgroundColor  = Color{ 0.0f, 0.0f, 0.0f, 1.0f };
 
     auto* sr = scene.Instantiate<GameObject>()->AddComponent<SpriteRenderer>();
-    sr->texture = Texture::White();
+    sr->SetTexture(Texture::White());
     sr->color   = Color{ 1.0f, 0.0f, 0.0f, 1.0f };
     sr->size    = { 1.5f, 1.5f };
     scene.Update(0.016f);   // flush pending -> renderers + cameras registered
@@ -764,12 +764,12 @@ void RunRenderLayerCullTest(RHI::IRenderDevice* device) {
 
     // Default(0) sprite - left half, red.
     auto* sA = scene.Instantiate<GameObject>()->AddComponent<SpriteRenderer>();
-    sA->texture = Texture::White(); sA->color = Color{ 1,0,0,1 }; sA->size = { 0.8f, 2.0f };
+    sA->SetTexture(Texture::White()); sA->color = Color{ 1,0,0,1 }; sA->size = { 0.8f, 2.0f };
     sA->renderLayer = RenderLayerMask::kDefault;     // 0
     sA->gameObject->transform.SetPosition(Math::Vec2{ -0.5f, 0.0f });
     // UI(1) sprite - right half, green.
     auto* sB = scene.Instantiate<GameObject>()->AddComponent<SpriteRenderer>();
-    sB->texture = Texture::White(); sB->color = Color{ 0,1,0,1 }; sB->size = { 0.8f, 2.0f };
+    sB->SetTexture(Texture::White()); sB->color = Color{ 0,1,0,1 }; sB->size = { 0.8f, 2.0f };
     sB->renderLayer = RenderLayerMask::kUI;           // 1
     sB->gameObject->transform.SetPosition(Math::Vec2{ 0.5f, 0.0f });
     scene.Update(0.016f);
@@ -1035,14 +1035,25 @@ int main(int, char**) {
     const char* rhiEnv = std::getenv("FIRE2D_RHI");
     const bool  d3d12  = rhiEnv && std::string(rhiEnv) == "d3d12";
     auto window = std::make_unique<Window>(desc, d3d12 ? WindowSurface::None : WindowSurface::OpenGLES);
-    if (!window->Native()) {
+    if (!window->IsValid()) {
         std::printf("[SKIP] no window/GL context (headless?) - render tests skipped\n");
         return 0;  // vacuous pass - CI без дисплея не должен давать ложный fail
     }
 
+    {
+        Test::Suite s("GraphicsOutput");
+        CHECK(window->IsGraphicsOutputFeatureSupported(GraphicsOutputFeature::WindowEvents));
+        CHECK(window->IsGraphicsOutputFeatureSupported(GraphicsOutputFeature::WindowManagement));
+        CHECK(window->IsGraphicsOutputFeatureSupported(GraphicsOutputFeature::VSync));
+        CHECK(window->HasGLContext() == !d3d12);
+#ifdef _WIN32
+        CHECK(window->IsGraphicsOutputFeatureSupported(GraphicsOutputFeature::NativeWindow));
+#endif
+    }
+
     auto device = RHI::CreateDevice(d3d12 ? RHI::GraphicsAPI::Direct3D12 : RHI::GraphicsAPI::OpenGLES3);
     RHI::DeviceInitInfo info;
-    info.glProcLoader = Window::GLProcLoader();
+    info.glProcLoader = window->GLProcLoader();
     info.nativeWindow = window->NativeWindowHandle();
     info.width        = window->Width();
     info.height       = window->Height();

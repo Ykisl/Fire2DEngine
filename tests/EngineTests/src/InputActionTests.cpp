@@ -14,12 +14,13 @@
 #include <Fire2D/Input/InputRebind.h>
 #include <Fire2D/Scene/GameObject.h>
 #include <Fire2D/UI/Button.h>
+#include <Fire2D/UI/Canvas.h>
 #include <Fire2D/UI/EventSystem.h>
 #include <Fire2D/UI/RectTransform.h>
 #include <Fire2D/UI/Slider.h>
+#include <Fire2D/UI/Text.h>
+#include <Fire2D/UI/TextInput.h>
 #include <Fire2D/UI/Toggle.h>
-
-#include <GLFW/glfw3.h>
 
 #include <cmath>
 #include <functional>
@@ -43,7 +44,7 @@ void Frame(const std::function<void()>& inject = {}, float dt = kDt) {
     Input::detail::UpdateActions(dt);
 }
 
-void KeyEvent(int glfwKey, bool down) { Input::detail::OnKey(glfwKey, down); }
+void KeyEvent(Key key, bool down) { Input::detail::OnKey(key, down); }
 
 class FakePad final : public IGamepadDevice {
 public:
@@ -148,35 +149,35 @@ void TestKeyboardActions() {
 
     Frame();
     CHECK(!jump.IsDown() && !jump.IsPressed());
-    Frame([] { KeyEvent(GLFW_KEY_SPACE, true); });
+    Frame([] { KeyEvent(Key::Space, true); });
     CHECK(jump.IsDown() && jump.IsPressed() && !jump.IsReleased());
     CHECK(Near(jump.Value(), 1.0f));
     CHECK(map.CurrentScheme() == InputScheme::KeyboardMouse);
     Frame();
     CHECK(jump.IsDown() && !jump.IsPressed());
     CHECK(Near(jump.HeldTime(), kDt));
-    Frame([] { KeyEvent(GLFW_KEY_SPACE, false); });
+    Frame([] { KeyEvent(Key::Space, false); });
     CHECK(!jump.IsDown() && jump.IsReleased() && jump.HeldTime() == 0.0f);
 
     // Нажали и отпустили между кадрами.
-    Frame([] { KeyEvent(GLFW_KEY_SPACE, true); KeyEvent(GLFW_KEY_SPACE, false); });
+    Frame([] { KeyEvent(Key::Space, true); KeyEvent(Key::Space, false); });
     CHECK(jump.IsPressed() && jump.IsReleased() && !jump.IsDown());
     Frame();
     CHECK(!jump.IsPressed() && !jump.IsReleased());
 
     suite.emplace("Actions: composites");
-    Frame([] { KeyEvent(GLFW_KEY_W, true); KeyEvent(GLFW_KEY_D, true); });
+    Frame([] { KeyEvent(Key::W, true); KeyEvent(Key::D, true); });
     CHECK(Near(move.Vector().x, 0.7071f) && Near(move.Vector().y, 0.7071f));
     CHECK(Near(move.Value(), 1.0f) && move.IsDown());
-    Frame([] { KeyEvent(GLFW_KEY_W, false); KeyEvent(GLFW_KEY_D, false); KeyEvent(GLFW_KEY_A, true); });
+    Frame([] { KeyEvent(Key::W, false); KeyEvent(Key::D, false); KeyEvent(Key::A, true); });
     CHECK(Near(move.Vector().x, -1.0f) && Near(move.Vector().y, 0.0f));
-    Frame([] { KeyEvent(GLFW_KEY_A, false); KeyEvent(GLFW_KEY_E, true); });
+    Frame([] { KeyEvent(Key::A, false); KeyEvent(Key::E, true); });
     CHECK(Near(turn.Value(), 1.0f) && move.Vector().x == 0.0f);
-    Frame([] { KeyEvent(GLFW_KEY_Q, true); });
+    Frame([] { KeyEvent(Key::Q, true); });
     CHECK(Near(turn.Value(), 0.0f));
-    Frame([] { KeyEvent(GLFW_KEY_E, false); });
+    Frame([] { KeyEvent(Key::E, false); });
     CHECK(Near(turn.Value(), -1.0f));
-    Frame([] { KeyEvent(GLFW_KEY_Q, false); });
+    Frame([] { KeyEvent(Key::Q, false); });
 
     CHECK(jump.DisplayName() == "Space");
     CHECK(move.DisplayName() == "W/A/S/D");
@@ -185,7 +186,7 @@ void TestKeyboardActions() {
     CHECK(move.DisplayName(InputScheme::Gamepad, nullptr).empty());     // геймпадной привязки нет
 
     suite.emplace("Actions: enable / disable");
-    Frame([] { KeyEvent(GLFW_KEY_SPACE, true); });
+    Frame([] { KeyEvent(Key::Space, true); });
     CHECK(jump.IsPressed());
     map.Disable();
     CHECK(!jump.IsDown() && !map.IsEnabled());
@@ -194,14 +195,14 @@ void TestKeyboardActions() {
     map.Enable();
     Frame();
     CHECK(jump.IsDown() && !jump.IsPressed());      // зажата до включения - не "нажатие"
-    Frame([] { KeyEvent(GLFW_KEY_SPACE, false); });
+    Frame([] { KeyEvent(Key::Space, false); });
     CHECK(jump.IsReleased());
 
     map.useKeyboardMouse = false;
-    Frame([] { KeyEvent(GLFW_KEY_SPACE, true); });
+    Frame([] { KeyEvent(Key::Space, true); });
     CHECK(!jump.IsDown());
     CHECK(map.CurrentScheme() == InputScheme::KeyboardMouse);   // последний ввод был клавиатурный
-    Frame([] { KeyEvent(GLFW_KEY_SPACE, false); });
+    Frame([] { KeyEvent(Key::Space, false); });
 }
 
 void TestGamepadActions() {
@@ -222,12 +223,12 @@ void TestGamepadActions() {
     Frame();
 
     // Кнопка геймпада, пока клавиша уже держит действие, - не новое нажатие.
-    Frame([] { KeyEvent(GLFW_KEY_SPACE, true); });
+    Frame([] { KeyEvent(Key::Space, true); });
     CHECK(jump.IsPressed());
     ds->Press(GamepadButton::South);
     Frame();
     CHECK(jump.IsDown() && !jump.IsPressed());
-    Frame([] { KeyEvent(GLFW_KEY_SPACE, false); });
+    Frame([] { KeyEvent(Key::Space, false); });
     CHECK(jump.IsDown());                             // держит кнопка геймпада
     ds->Release(GamepadButton::South);
     Frame();
@@ -249,9 +250,9 @@ void TestGamepadActions() {
     Frame();
     CHECK(Near(move.Vector().x, 1.0f) && move.IsDown());
     ds->state.axes[int(GamepadAxis::LeftX)] = 0.4f;   // (0.4-0.125)/0.8 = 0.34
-    Frame([] { KeyEvent(GLFW_KEY_A, true); });
+    Frame([] { KeyEvent(Key::A, true); });
     CHECK(Near(move.Vector().x, -1.0f));               // клавиша (1.0) сильнее стика (0.34)
-    Frame([] { KeyEvent(GLFW_KEY_A, false); });
+    Frame([] { KeyEvent(Key::A, false); });
     CHECK(Near(move.Vector().x, 0.34375f));
     ds->state.axes[int(GamepadAxis::LeftX)] = 0.0f;
 
@@ -355,9 +356,9 @@ void TestOverrides() {
     CHECK(map.SaveOverrides() == saved);
 
     // Переназначенная клавиша действительно работает.
-    Frame([] { KeyEvent(GLFW_KEY_J, true); });
+    Frame([] { KeyEvent(Key::J, true); });
     CHECK(jump.IsPressed());
-    Frame([] { KeyEvent(GLFW_KEY_J, false); });
+    Frame([] { KeyEvent(Key::J, false); });
 }
 
 void TestRebind() {
@@ -377,36 +378,36 @@ void TestRebind() {
         CHECK(r.IsWaiting() && r.scheme == InputScheme::KeyboardMouse);
         Frame();
         CHECK(r.IsWaiting());
-        Frame([] { KeyEvent(GLFW_KEY_K, true); });
+        Frame([] { KeyEvent(Key::K, true); });
         CHECK(!r.IsWaiting() && completed == 1 && got == InputControl(Key::K));
         CHECK(jump.Bindings()[0].parts[0] == InputControl(Key::K));
         CHECK(!jump.IsPressed());                       // поймал переназначение, не действие
         Frame();
         CHECK(jump.IsDown() && !jump.IsPressed());      // всё ещё зажата - не "нажатие"
-        Frame([] { KeyEvent(GLFW_KEY_K, false); });
+        Frame([] { KeyEvent(Key::K, false); });
     }
     {
         InputRebind r(jump, 0);
         r.onCancel = [&] { ++cancelled; };
-        Frame([] { KeyEvent(GLFW_KEY_ESCAPE, true); });
+        Frame([] { KeyEvent(Key::Escape, true); });
         CHECK(!r.IsWaiting() && cancelled == 1);
         CHECK(jump.Bindings()[0].parts[0] == InputControl(Key::K));
-        Frame([] { KeyEvent(GLFW_KEY_ESCAPE, false); });
+        Frame([] { KeyEvent(Key::Escape, false); });
     }
     {
         // Составная часть: "влево" вместо A.
         InputRebind r(move, 0, 2);
-        Frame([] { KeyEvent(GLFW_KEY_LEFT, true); });
+        Frame([] { KeyEvent(Key::Left, true); });
         CHECK(!r.IsWaiting() && move.Bindings()[0].parts[2] == InputControl(Key::Left));
-        Frame([] { KeyEvent(GLFW_KEY_LEFT, false); });
+        Frame([] { KeyEvent(Key::Left, false); });
     }
     {
         // Удаление переназначения из своего колбэка - без падения.
         auto r = std::make_unique<InputRebind>(jump, 0);
         r->onComplete = [&](InputControl) { r.reset(); };
-        Frame([] { KeyEvent(GLFW_KEY_L, true); });
+        Frame([] { KeyEvent(Key::L, true); });
         CHECK(r == nullptr && jump.Bindings()[0].parts[0] == InputControl(Key::L));
-        Frame([] { KeyEvent(GLFW_KEY_L, false); });
+        Frame([] { KeyEvent(Key::L, false); });
     }
     CHECK(!InputRebind(jump, 7).IsWaiting());           // нет такой привязки
 
@@ -417,10 +418,10 @@ void TestRebind() {
     {
         InputRebind r(jump, jump.BindingIndex(InputScheme::Gamepad));
         CHECK(r.scheme == InputScheme::Gamepad);
-        Frame([] { KeyEvent(GLFW_KEY_M, true); });
+        Frame([] { KeyEvent(Key::M, true); });
         CHECK(r.IsWaiting());                           // клавиатура геймпадной привязке не подходит
         ds->Press(GamepadButton::East);
-        Frame([] { KeyEvent(GLFW_KEY_M, false); });
+        Frame([] { KeyEvent(Key::M, false); });
         CHECK(!r.IsWaiting() && jump.Bindings()[1].parts[0] == InputControl(GamepadButton::East));
         ds->Release(GamepadButton::East);
         Frame();
@@ -513,6 +514,14 @@ void TestNavigation() {
     CHECK(es.Move(MoveDirection::Down) && es.Selected() == objs[1].get());
     es.Submit();
     CHECK(clicks == 1);
+    int rightClicks = 0;
+    mid->onRightClick = [&] { ++rightClicks; };
+    mid->OnPointerRightClick();
+    CHECK(rightClicks == 1 && clicks == 1);
+    mid->interactable = false;
+    mid->OnPointerRightClick();
+    CHECK(rightClicks == 1);
+    mid->interactable = true;
     CHECK(!es.Move(MoveDirection::Left));                // слева никого
     es.Cancel();
     CHECK(cancels == 1);
@@ -541,7 +550,7 @@ void TestNavigation() {
         Frame(inject, dt);
         es.OnUpdate(dt);
     };
-    step([] { KeyEvent(GLFW_KEY_DOWN, true); });
+    step([] { KeyEvent(Key::Down, true); });
     CHECK(es.Selected() == objs[1].get());
     step({});                                             // 0.1 с удержания - без повтора
     step({});
@@ -551,15 +560,15 @@ void TestNavigation() {
     CHECK(es.Selected() == objs[2].get());
     step({});                                             // дальше - каждые 0.1 с
     CHECK(es.Selected() == objs[4].get());
-    step([] { KeyEvent(GLFW_KEY_DOWN, false); });
+    step([] { KeyEvent(Key::Down, false); });
     es.SetSelected(objs[2].get());
-    step([] { KeyEvent(GLFW_KEY_UP, true); });
+    step([] { KeyEvent(Key::Up, true); });
     CHECK(es.Selected() == objs[1].get());
-    step([] { KeyEvent(GLFW_KEY_UP, false); KeyEvent(GLFW_KEY_ENTER, true); });
+    step([] { KeyEvent(Key::Up, false); KeyEvent(Key::Enter, true); });
     CHECK(clicks == 2);
-    step([] { KeyEvent(GLFW_KEY_ENTER, false); KeyEvent(GLFW_KEY_ESCAPE, true); });
+    step([] { KeyEvent(Key::Enter, false); KeyEvent(Key::Escape, true); });
     CHECK(cancels == 2);
-    step([] { KeyEvent(GLFW_KEY_ESCAPE, false); });
+    step([] { KeyEvent(Key::Escape, false); });
 
     auto ds = std::make_shared<FakePad>(GamepadModel::DualSense, "nav-ds");
     ConnectVirtualGamepad(ds);
@@ -580,6 +589,193 @@ void TestNavigation() {
     step({});
 }
 
+void TestTextInput() {
+    Test::Suite s("UI text input");
+    GameObject object;
+    Text label;
+    auto* input = object.AddComponent<Fire2D::UI::TextInput>();
+    input->label = &label;
+    input->text = "1";
+    EventSystem events;
+    int submits = 0;
+    int changes = 0;
+    int editEnds = 0;
+    std::string edited;
+    input->onSubmit = [&](const std::string&) { ++submits; };
+    input->onEditEnd = [&](const std::string&) { ++editEnds; };
+    input->onValueChanged = [&](const std::string& value) { ++changes; edited = value; };
+
+    events.SetSelected(&object);
+    CHECK(input->IsEditing());
+    Frame([] {
+        Input::detail::OnChar('2');
+        Input::detail::OnChar('3');
+    });
+    input->OnUpdate(kDt);
+    CHECK(input->text == "1");
+    CHECK(label.text == "23|");
+    events.Submit();
+    CHECK(input->text == "23" && submits == 1 && changes == 2);
+
+    events.SetSelected(nullptr);
+    events.SetSelected(&object);
+    Frame([] { Input::detail::OnChar('9'); });
+    input->OnUpdate(kDt);
+    events.Cancel();
+    CHECK(input->text == "23" && !input->IsEditing());
+
+    input->selectAllOnFocus = false;
+    events.SetSelected(nullptr);
+    events.SetSelected(&object);
+    Frame([] { Input::detail::OnChar(0x0416); });
+    input->OnUpdate(kDt);
+    events.Submit();
+    CHECK(input->text == "23\xD0\x96");
+
+    events.SetSelected(nullptr);
+    events.SetSelected(&object);
+    Frame([] { KeyEvent(Key::Backspace, true); });
+    CHECK(input->IsEditing());
+    CHECK(Input::IsKeyPressed(Input::Key::Backspace));
+    input->OnUpdate(kDt);
+    CHECK(changes == 5);
+    CHECK_MSG(edited.size() == 2, std::to_string(edited.size()).c_str());
+    CHECK_MSG(label.text == "23|", label.text.c_str());
+    events.Submit();
+    CHECK_MSG(input->text == "23", input->text.c_str());
+    CHECK(submits == 3);
+    KeyEvent(Key::Backspace, false);
+
+    events.SetSelected(nullptr);
+    events.SetSelected(&object);
+    Frame([] { Input::detail::OnChar('7'); });
+    input->OnUpdate(kDt);
+    events.SetSelected(nullptr);
+    CHECK(input->text == "237" && submits == 3 && editEnds == 1);
+    events.SetSelected(&object);
+    events.Submit();
+    CHECK(submits == 4 && editEnds == 1);
+
+    Frame([] { Input::detail::OnChar('x'); });
+    CHECK(Input::TextInput().size() == 1 && Input::TextInput()[0] == 'x');
+    Frame({});
+    CHECK(Input::TextInput().empty());
+}
+
+void TestTextInputCaret() {
+    Test::Suite s("UI text input: caret and selection");
+    GameObject object;
+    Text label;
+    auto* input = object.AddComponent<Fire2D::UI::TextInput>();
+    input->label = &label;
+    input->selectAllOnFocus = false;
+    input->text = "12";
+    EventSystem events;
+    events.SetSelected(&object);
+
+    auto tap = [&](Key key) {
+        Frame([&] { KeyEvent(key, true); });
+        input->OnUpdate(kDt);
+        KeyEvent(key, false);
+    };
+    auto type = [&](uint32_t cp) {
+        Frame([&] { Input::detail::OnChar(cp); });
+        input->OnUpdate(kDt);
+    };
+    auto refocus = [&] {
+        events.SetSelected(nullptr);
+        events.SetSelected(&object);
+    };
+
+    tap(Key::Left);
+    CHECK(label.text == "1|2");
+    type('X');
+    events.Submit();
+    CHECK(input->text == "1X2");
+
+    refocus();
+    tap(Key::Home);
+    type('0');
+    events.Submit();
+    CHECK(input->text == "01X2");
+
+    refocus();
+    tap(Key::End);
+    type('3');
+    events.Submit();
+    CHECK(input->text == "01X23");
+
+    refocus();
+    tap(Key::Left);
+    tap(Key::Left);
+    tap(Key::Backspace);
+    events.Submit();
+    CHECK(input->text == "0123");
+
+    refocus();
+    tap(Key::Home);
+    tap(Key::Right);
+    tap(Key::Right);
+    tap(Key::Delete);
+    events.Submit();
+    CHECK(input->text == "013");
+
+    refocus();
+    KeyEvent(Key::LCtrl, true);
+    tap(Key::A);
+    KeyEvent(Key::LCtrl, false);
+    type('9');
+    events.Submit();
+    CHECK(input->text == "9");
+
+    refocus();
+    KeyEvent(Key::LShift, true);
+    tap(Key::Left);
+    KeyEvent(Key::LShift, false);
+    type('8');
+    events.Submit();
+    CHECK(input->text == "8");
+
+    input->SetText("\xD0\x96");
+    refocus();
+    tap(Key::Left);
+    type('A');
+    events.Submit();
+    CHECK(input->text == "A\xD0\x96");
+
+    refocus();
+    tap(Key::End);
+    tap(Key::Backspace);
+    events.Submit();
+    CHECK(input->text == "A");
+
+    Canvas canvas;
+    GameObject fieldObject;
+    GameObject buttonObject;
+    fieldObject.SetParent(&canvas);
+    buttonObject.SetParent(&canvas);
+    auto* fieldInput = fieldObject.AddComponent<Fire2D::UI::TextInput>();
+    buttonObject.AddComponent<Button>();
+    auto* fieldRect = fieldObject.AddComponent<RectTransform>();
+    auto* buttonRect = buttonObject.AddComponent<RectTransform>();
+    fieldRect->anchorMin = fieldRect->anchorMax = fieldRect->pivot = { 0, 0 };
+    buttonRect->anchorMin = buttonRect->anchorMax = buttonRect->pivot = { 0, 0 };
+    fieldRect->anchoredPosition = { 100, 0 };
+    buttonRect->anchoredPosition = { 0, 0 };
+    EventSystem navigation;
+    navigation.SetSelected(&fieldObject);
+    Frame([] { KeyEvent(Key::Left, true); });
+    fieldInput->OnUpdate(kDt);
+    navigation.OnUpdate(kDt);
+    CHECK(navigation.Selected() == &fieldObject);
+    fieldInput->OnSubmit();
+    KeyEvent(Key::Left, false);
+    Frame([] { KeyEvent(Key::Left, true); });
+    navigation.OnUpdate(kDt);
+    CHECK(navigation.Selected() == &buttonObject);
+    KeyEvent(Key::Left, false);
+}
+
 } // namespace
 
 void RunInputActionTests() {
@@ -589,4 +785,6 @@ void RunInputActionTests() {
     TestOverrides();
     TestRebind();
     TestNavigation();
+    TestTextInput();
+    TestTextInputCaret();
 }

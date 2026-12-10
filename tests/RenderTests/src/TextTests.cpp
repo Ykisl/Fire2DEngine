@@ -619,7 +619,7 @@ void RunWorldSdfText(RHI::IRenderDevice* device, const std::string& dir) {
             auto* go = rig.scene.Instantiate<GameObject>();
             go->transform.SetPosition(pos);
             auto* sr = go->AddComponent<SpriteRenderer>();
-            sr->texture = Graphics::Texture::White();
+            sr->SetTexture(Graphics::Texture::White());
             sr->size = size; sr->color = c; sr->sortingOrder = order;
         };
         addQuad(Color{ 0, 0, 1, 1 }, { 0, 0 }, { 64, 64 }, 0);          // фон - синий

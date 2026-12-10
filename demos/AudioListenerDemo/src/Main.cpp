@@ -34,7 +34,7 @@ class SoundSource : public GameObject {
 public:
     void OnInit() override {
         auto* sr = AddComponent<SpriteRenderer>();
-        sr->texture = Graphics::Texture::White();
+        sr->SetTexture(Graphics::Texture::White());
         sr->size    = { 0.7f, 0.7f };
         sr->color   = { 1.0f, 0.55f, 0.2f, 1.0f };
 
@@ -107,7 +107,7 @@ class ListenerMarker : public GameObject {
 public:
     void OnInit() override {
         auto* sr = AddComponent<SpriteRenderer>();
-        sr->texture = Graphics::Texture::White();
+        sr->SetTexture(Graphics::Texture::White());
         sr->size    = { 0.5f, 0.5f };
         sr->color   = { 0.3f, 0.95f, 0.95f, 1.0f };
     }

@@ -139,21 +139,12 @@ public:
     // в лог и nullptr. Порядок компонентов - порядок добавления.
     template<typename T, typename... Args>
     T* AddComponent(Args&&... args) {
-        static_assert(std::is_base_of_v<Component, T>,
-                      "T must derive from Fire2D::Component");
-        if constexpr (requires { typename T::DisallowMultipleComponent; }) {
-            using Unique = typename T::DisallowMultipleComponent;
-            if (const Unique* existing = FindComponent<Unique>()) {
-                ReportDisallowedComponent(typeid(T), typeid(Unique), *existing);
-                return nullptr;
-            }
-        }
-        auto comp = std::make_unique<T>(std::forward<Args>(args)...);
-        T* ptr = comp.get();
-        comp->gameObject = this;
-        m_Components.push_back(std::move(comp));
-        ptr->OnAttach(); // например, Collider регистрируется в PhysicsWorld
-        return ptr;
+        return AddComponentImpl<T>(true, std::forward<Args>(args)...);
+    }
+
+    template<typename T>
+    T* AddComponentDeferred() {
+        return AddComponentImpl<T>(false);
     }
 
     // Unity-style component lookup: dynamic_cast match, не typeid-exact.
@@ -409,7 +400,27 @@ public:
 private:
     friend class Scene;
     friend class Transform;
+    friend class SceneSerializer;
     friend class UI::RectTransform; // иерархия трансформов работает и у уничтоженного до конца кадра
+
+    template<typename T, typename... Args>
+    T* AddComponentImpl(bool callAttach, Args&&... args) {
+        static_assert(std::is_base_of_v<Component, T>,
+                      "T must derive from Fire2D::Component");
+        if constexpr (requires { typename T::DisallowMultipleComponent; }) {
+            using Unique = typename T::DisallowMultipleComponent;
+            if (const Unique* existing = FindComponent<Unique>()) {
+                ReportDisallowedComponent(typeid(T), typeid(Unique), *existing);
+                return nullptr;
+            }
+        }
+        auto comp = std::make_unique<T>(std::forward<Args>(args)...);
+        T* ptr = comp.get();
+        comp->gameObject = this;
+        m_Components.push_back(std::move(comp));
+        if (callAttach) ptr->OnAttach();
+        return ptr;
+    }
 
     // Поиск без учёта Destroy (иерархия RectTransform, проверка AddComponent).
     template<typename T>

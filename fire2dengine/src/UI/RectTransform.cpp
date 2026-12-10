@@ -71,6 +71,13 @@ Rect RectTransform::GetRect() const {
              render.x, render.y };
 }
 
+Rect RectTransform::GetHitRect() const {
+    const Rect rect = GetRect();
+    const Vec2 slop = { std::max(0.0f, hitSlop.x), std::max(0.0f, hitSlop.y) };
+    return { rect.x - slop.x, rect.y - slop.y,
+             rect.width + slop.x * 2.0f, rect.height + slop.y * 2.0f };
+}
+
 Math::Vec3 RectTransform::position() const {
     const Rect r = GetRect();
     return Math::Vec3{ r.x + r.width * pivot.x, r.y + r.height * pivot.y, 0.0f };

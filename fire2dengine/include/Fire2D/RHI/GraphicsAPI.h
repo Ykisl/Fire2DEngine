@@ -11,7 +11,7 @@ enum class GraphicsAPI {
 };
 
 // Функция загрузки указателей на GL/Vulkan процедуры. Передаётся в
-// IRenderDevice::Initialize() - конкретная реализация (GLAD/GLFW/EGL)
+// IRenderDevice::Initialize() - конкретная реализация (GLAD и window backend)
 // зависит от платформы.
 using ProcLoaderFn = void* (*)(const char* name);
 

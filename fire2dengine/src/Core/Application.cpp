@@ -24,8 +24,9 @@
 #include "Fire2D/Platform/PlatformTime.h"
 #include "Fire2D/Platform/PlatformPaths.h"
 #include "Fire2D/Core/ProjectSettings.h"
-
-#include <GLFW/glfw3.h>
+#ifdef __ANDROID__
+    #include "Fire2D/Platform/AndroidPlugins.h"
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -45,7 +46,7 @@ namespace Fire2D {
 Application::Application(const WindowDesc& desc)
     : m_PendingDesc(desc) {
     // Никакая infrastructure не создаётся в constructor'е. Дано пользователю
-    // override'ить OnPreInit(WindowDesc&) и поменять settings - Window/RHI
+    // override'ить OnPreInit(WindowDesc&) и поменять settings - GraphicsOutput/RHI
     // создаются позже в Run() → InitInfrastructure().
 }
 
@@ -109,14 +110,14 @@ bool Application::InitInfrastructure() {
     for (const RHI::GraphicsAPI api : BackendOrder()) {
         const WindowSurface surface = api == RHI::GraphicsAPI::OpenGLES3
                                     ? WindowSurface::OpenGLES : WindowSurface::None;
-        m_Window = std::make_unique<Window>(m_PendingDesc, surface);
-        if (m_Window->IsValid()) {
+        m_GraphicsOutput = std::make_unique<Window>(m_PendingDesc, surface);
+        if (m_GraphicsOutput->IsValid()) {
             m_Device = RHI::CreateDevice(api);
             RHI::DeviceInitInfo info;
-            info.glProcLoader = Window::GLProcLoader();
-            info.nativeWindow = m_Window->NativeWindowHandle();
-            info.width        = m_Window->Width();
-            info.height       = m_Window->Height();
+            info.glProcLoader = m_GraphicsOutput->GLProcLoader();
+            info.nativeWindow = m_GraphicsOutput->NativeWindowHandle();
+            info.width        = m_GraphicsOutput->Width();
+            info.height       = m_GraphicsOutput->Height();
             const char* dbg   = std::getenv("FIRE2D_D3D12_DEBUG");
             info.debugLayer   = dbg && *dbg && *dbg != '0';
             if (m_Device && m_Device->Initialize(info)) {
@@ -145,7 +146,7 @@ bool Application::InitInfrastructure() {
             m_Device.reset();
         }
         FIRE2D_WARN(std::string("Render backend ") + BackendName(api) + " unavailable - trying the next one");
-        m_Window.reset();
+        m_GraphicsOutput.reset();
     }
     if (!m_Device) {
         // Окно/устройство не создались ни одним бэкендом (нет GLES-провайдера,
@@ -167,9 +168,11 @@ bool Application::InitInfrastructure() {
     m_Scene->m_App = this;
     Physics::SetCurrent(&m_Scene->GetPhysics());
 
-    m_Window->SetResizeCallback([this](uint32_t, uint32_t) {
-        if (!m_Rendering) RenderOnly();
-    });
+    if (auto* output = GetWindowGraphicsOutput()) {
+        output->SetResizeCallback([this](uint32_t, uint32_t) {
+            if (!m_Rendering) RenderOnly();
+        });
+    }
 
     // Геймпады: свои HID-драйверы (потоки устройств), XInput, GLFW.
     Input::detail::InitGamepads();
@@ -186,22 +189,9 @@ bool Application::InitInfrastructure() {
     m_TargetFps    = m_PendingDesc.targetFps > 0 ? m_PendingDesc.targetFps : 0;
     m_FrameCapInit = false;
 
-    // Detect refresh rate монитора для dt-snap. GLFW даёт primary monitor по
-    // умолчанию; если monitor specified в desc - возьмём его. Refresh = 0
-    // (некоторые Linux/VRR setups) → snap disabled, raw dt forwarded.
-    int  monitorIdx = m_PendingDesc.monitor;
-    int  monCount   = 0;
-    GLFWmonitor** mons = glfwGetMonitors(&monCount);
-    GLFWmonitor* mon = nullptr;
-    if (monitorIdx >= 0 && monitorIdx < monCount) mon = mons[monitorIdx];
-    if (!mon) mon = glfwGetPrimaryMonitor();
-    if (mon) {
-        if (const GLFWvidmode* mode = glfwGetVideoMode(mon)) {
-            if (mode->refreshRate > 0) {
-                m_RefreshRate = (double)mode->refreshRate;
-            }
-        }
-    }
+    // Refresh rate для dt-snap выбирает платформенный window backend с учётом
+    // WindowDesc::monitor. 0 (некоторые Linux/VRR setups) → snap disabled.
+    m_RefreshRate = m_GraphicsOutput->RefreshRate();
     UpdateTargetInterval();
     if (m_TargetInterval > 0.0) {
         FIRE2D_INFO((std::string("dt-snap: anchored to ") +
@@ -213,6 +203,9 @@ bool Application::InitInfrastructure() {
     }
 
     m_InfraReady = true;
+#ifdef __ANDROID__
+    Platform::detail::SetAndroidApplication(this);
+#endif
     return true;
 }
 
@@ -229,6 +222,9 @@ void Application::UpdateTargetInterval() {
 }
 
 Application::~Application() {
+#ifdef __ANDROID__
+    Platform::detail::SetAndroidApplication(nullptr);
+#endif
     // Run() уже позвал OnShutdown при выходе из цикла; из деструктора виртуальный
     // вызов дошёл бы только до базового (пустого) OnShutdown.
     if (m_InfraReady && !m_ShutdownCalled) OnShutdown();
@@ -313,8 +309,8 @@ void Application::Frame() {
     // toggle меняет presentation path).
     const double wallNow = std::chrono::duration<double>(
         std::chrono::steady_clock::now().time_since_epoch()).count();
-    if (m_Window) {
-        const bool fs = m_Window->IsFullscreen();
+    if (auto* output = GetWindowGraphicsOutput()) {
+        const bool fs = output->IsFullscreen();
         if (fs != m_WasFullscreen) {
             m_WasFullscreen      = fs;
             m_VsyncOverrideLatch = false;
@@ -322,7 +318,7 @@ void Application::Frame() {
             m_FrameCapInit       = false;   // ре-анкор pacing-сетки (present path сменился)
         }
 
-        if (!m_VsyncOverrideLatch && m_Window->IsVSync() &&
+        if (!m_VsyncOverrideLatch && output->IsVSync() &&
             m_TargetInterval > 0.0 && m_LastFrameWall > 0.0)
         {
             const double wallDt = wallNow - m_LastFrameWall;
@@ -359,12 +355,12 @@ void Application::Frame() {
     double paceInterval = 0.0;
     if (m_TargetFps > 0) {
         paceInterval = 1.0 / (double)m_TargetFps;
-    } else if (m_Window && m_TargetInterval > 0.0) {
-        const VsyncMode mode = m_Window->GetVsyncMode();
+    } else if (auto* output = GetWindowGraphicsOutput(); output && m_TargetInterval > 0.0) {
+        const VsyncMode mode = output->GetVsyncMode();
         if (mode == VsyncMode::Software) {
             paceInterval = m_TargetInterval;
         } else if (mode == VsyncMode::Hardware &&
-                   (!m_Window->IsFullscreen() || m_VsyncOverrideLatch)) {
+                   (!output->IsFullscreen() || m_VsyncOverrideLatch)) {
             paceInterval = m_TargetInterval;
         }
     }
@@ -487,9 +483,10 @@ void Application::Frame() {
         // дёрганый alpha) либо QPC-extrap с re-anchor флапами (fullscreen).
         // wallFrameDt трекает фактический cadence → движение гладкое (в Off
         // остаётся ЛИШЬ tearing от немедленного present, не дрожь позиции).
+        const auto* output = GetWindowGraphicsOutput();
         const bool vblankLocked =
-            m_Window && m_TargetFps == 0 &&
-            m_Window->GetVsyncMode() == VsyncMode::Hardware &&
+            output && m_TargetFps == 0 &&
+            output->GetVsyncMode() == VsyncMode::Hardware &&
             !m_VsyncOverrideLatch;
 
         if (vblankLocked) {
@@ -516,14 +513,21 @@ void Application::Frame() {
 
     Input::detail::BeginFrame();
 
-    if (!m_Window->PollEvents()) {
+    if (auto* output = GetWindowGraphicsOutput(); output && !output->PollEvents()) {
         m_Running = false;
 #ifdef __EMSCRIPTEN__
         emscripten_cancel_main_loop();
 #endif
         return;
     }
-    // Геймпады - после событий окна (GLFW узнаёт о подключениях в PollEvents).
+    std::vector<std::function<void()>> mainThreadTasks;
+    {
+        std::lock_guard lock(m_MainThreadTasksMutex);
+        mainThreadTasks.swap(m_MainThreadTasks);
+    }
+    for (auto& task : mainThreadTasks) task();
+
+    // Геймпады - после событий graphics output (backend узнаёт о подключениях в PollEvents).
     Input::detail::UpdateGamepads(dt);
     Input::detail::UpdateActions(dt);
 
@@ -588,10 +592,10 @@ void Application::Frame() {
     // Окно создано скрытым: показываем, когда первый кадр уже нарисован, - без
     // пустого белого окна на время OnInit и загрузки сцены. Кадр выводится ещё
     // раз: Present в скрытое окно на части драйверов на экран не попадает.
-    if (!m_WindowShown) {
-        m_WindowShown = true;
+    if (!m_GraphicsOutputShown) {
+        m_GraphicsOutputShown = true;
         if (m_PendingDesc.visible) {
-            m_Window->Show();
+            if (auto* output = GetWindowGraphicsOutput()) output->Show();
             RenderOnly();
         }
     }
@@ -611,8 +615,8 @@ void Application::RenderOnly() {
     Render::RenderFrameContext ctx;
     ctx.device         = m_Device.get();
     ctx.scene          = m_Scene.get();
-    ctx.screenW        = m_Window->Width();
-    ctx.screenH        = m_Window->Height();
+    ctx.screenW        = m_GraphicsOutput->Width();
+    ctx.screenH        = m_GraphicsOutput->Height();
     if (m_RenderResolution.IsFixed()) {
         ctx.renderW = m_RenderResolution.width;
         ctx.renderH = m_RenderResolution.height;
@@ -634,25 +638,27 @@ void Application::RenderOnly() {
         m_Pipeline.Render(ctx);
     }
     {
-        // Кадр показывает окно (GL: glfwSwapBuffers) или само устройство (swapchain D3D12).
+        // Кадр показывает graphics output или само устройство (swapchain D3D12).
         FIRE2D_PROFILE_CPU_SCOPE("Present (CPU, incl. vsync wait)");
-        if (m_Device->OwnsSwapchain())
-            m_Device->Present(m_Window->GetVsyncMode() == VsyncMode::Hardware);
-        else
-            m_Window->SwapBuffers();
+        if (m_Device->OwnsSwapchain()) {
+            const auto* output = GetWindowGraphicsOutput();
+            m_Device->Present(output && output->GetVsyncMode() == VsyncMode::Hardware);
+        } else {
+            m_GraphicsOutput->SwapBuffers();
+        }
     }
     FrameProfiler::Instance().EndFrame(m_Device.get());
     m_Rendering = false;
 }
 
 void Application::ServicePendingCapture() {
-    if (!m_PendingCapture || !m_Device || !m_Window) return;
+    if (!m_PendingCapture || !m_Device || !m_GraphicsOutput) return;
     // Срабатывает РОВНО перед SwapBuffers: backbuffer (FBO 0) держит финальный
     // презентованный кадр (включая post-fx + OETF). One-shot - забираем callback.
     auto cb = std::move(m_PendingCapture);
     m_PendingCapture = nullptr;
-    const uint32_t W = m_Window->Width();
-    const uint32_t H = m_Window->Height();
+    const uint32_t W = m_GraphicsOutput->Width();
+    const uint32_t H = m_GraphicsOutput->Height();
     Graphics::PixelReadback r;
     if (W == 0 || H == 0) { cb(r); return; }   // ok=false
     r.pixels.resize(static_cast<std::size_t>(W) * H * 4);
@@ -725,8 +731,8 @@ void Application::PresentFrame(const Graphics::PostProcessResult& result) {
 
     // Фиксированное разрешение: кадр ложится в present-rect, вокруг - чёрные
     // поля (backbuffer чистим целиком: окно могло сменить размер).
-    const uint32_t winW = m_Window->Width();
-    const uint32_t winH = m_Window->Height();
+    const uint32_t winW = m_GraphicsOutput->Width();
+    const uint32_t winH = m_GraphicsOutput->Height();
     m_PresentViewport = { 0, 0, (int32_t)winW, (int32_t)winH };
     if (m_RenderResolution.IsFixed()) {
         m_PresentViewport = Render::ComputePresentViewport(
@@ -778,6 +784,12 @@ const std::string& Application::PersistentDataPath() const { return Platform::Pe
 const std::string& Application::DataPath() const           { return Platform::DataPath(); }
 const std::string& Application::TemporaryCachePath() const { return Platform::TemporaryCachePath(); }
 
+void Application::PostToMainThread(std::function<void()> task) {
+    if (!task) return;
+    std::lock_guard lock(m_MainThreadTasksMutex);
+    m_MainThreadTasks.push_back(std::move(task));
+}
+
 void Application::SetTargetFps(int fps) {
     m_TargetFps    = fps > 0 ? fps : 0;
     m_FrameCapInit = false; // reset accumulator, следующий Frame() re-init
@@ -799,7 +811,7 @@ bool Application::Run() {
 
     // 2. Создаём Window + RHI + Audio с финальным desc. Провал = нет GLES-
     //    контекста/девайса: дальше Frame() работать не может, выходим чисто
-    //    (вместо assert'а GLFW на NULL-окне).
+    //    (без обращения к несозданному graphics output).
     if (!InitInfrastructure()) {
         FIRE2D_ERROR("Application::Run aborted (infrastructure init failed)");
         return false;

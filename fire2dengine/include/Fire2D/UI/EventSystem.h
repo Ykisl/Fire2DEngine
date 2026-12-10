@@ -23,7 +23,7 @@ class Selectable;
 //   - Enter/Exit fire'ятся при смене hovered-узла.
 //   - Down fires на pointerEnter target в момент нажатия.
 //   - Up fires на pressTarget (где нажали), даже если курсор ушёл.
-//   - Click fires только если up попало в тот же rect, что и down.
+//   - Click fires только если up попало на тот же target, что и down.
 //
 // Навигация с геймпада и клавиатуры (Unity StandaloneInputModule): набор
 // действий "UI" - Navigate (стрелки, крестовина, левый стик), Submit (Enter,
@@ -47,6 +47,9 @@ public:
     bool        sendNavigationEvents = true;
     float       moveRepeatDelay      = 0.4f;      // удержание: первый повтор через, сек
     float       moveRepeatRate       = 0.1f;      // дальше - каждые, сек
+    // Screen pixels: движение primary touch дальше порога - уже не tap/click.
+    // На физическую мышь не влияет. Slider/Scrollbar drag от этого не зависит.
+    float       touchTapSlop         = 12.0f;
     std::function<void()> onCancel;                // "назад" (после OnCancel выбранного)
 
     Input::InputActionMap& Actions() { return *m_Actions; }
@@ -62,6 +65,7 @@ public:
     // Передавай nullptr чтобы очистить выделение.
     void        SetSelected(GameObject* go);
     GameObject* Selected() const { return m_CurrentSelected.Get(); }
+    bool IsTextEditing() const;
 
 private:
     // Слабые ссылки: объект могут уничтожить между кадрами - голый указатель висел бы.
@@ -69,8 +73,12 @@ private:
     WeakRef<GameObject> m_LastHover;
     // GameObject, на котором был зафиксирован OnPointerDown (для Click / позднего Up).
     WeakRef<GameObject> m_PressTarget;
+    WeakRef<GameObject> m_RightPressTarget;
     // Текущий "selected" - последний кликнутый Selectable.
     WeakRef<GameObject> m_CurrentSelected;
+    Math::Vec2          m_PressStart{};
+    bool                m_PressWasTouch = false;
+    bool                m_PressExceededTapSlop = false;
 
     std::unique_ptr<Input::InputActionMap> m_Actions;
     Input::InputAction* m_Navigate = nullptr;

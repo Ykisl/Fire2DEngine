@@ -165,7 +165,7 @@ void RunCullingTests() {
         CHECK_MSG(ordered, "equal sort keys keep instantiate order");
     }
 
-    // ---------- SpriteRenderer: углы батча, origin, масштаб родителя, поворот ----------
+    // ---------- SpriteRenderer: углы батча, pivot, масштаб родителя, поворот ----------
     {
         Scene scene;
         auto* go = scene.Instantiate<GameObject>();
@@ -173,9 +173,9 @@ void RunCullingTests() {
         auto* sr = go->AddComponent<SpriteRenderer>();
         CHECK_MSG(sr->WorldBounds() && sr->WorldBounds()->extents == Vec3(0, 0, 0),
                   "sprite without texture: a point at its position");
-        sr->texture = DummyTexture();
-        sr->size    = { 2, 1 };
-        sr->origin  = { 0, 0 };
+        sr->SetTexture(DummyTexture());
+        sr->size = { 2, 1 };
+        sr->sprite->pivot = { 0, 0 };
         std::optional<Bounds> b = sr->WorldBounds();
         CHECK(b && Near3(b->Min(), { 3, 4, 1 }) && Near3(b->Max(), { 5, 5, 1 }));
 
@@ -184,7 +184,7 @@ void RunCullingTests() {
         parent->transform.localScale = { 2, 2, 1 };
         go->SetParent(parent);
         go->transform.localPosition = { 0, 0, 0 };
-        sr->origin = { 0.5f, 0.5f };
+        sr->sprite->pivot = { 0.5f, 0.5f };
         go->transform.SetRotation2D(1.5707963f);
         b = sr->WorldBounds();
         CHECK(b && Near3(b->Size(), { 2, 4, 0 }, 1e-3f));
@@ -201,7 +201,7 @@ void RunCullingTests() {
         Graphics::Sprite ref;
         ref.position = go->transform.position();
         ref.size     = { 4, 2 };
-        ref.origin   = sr->origin;
+        ref.origin   = sr->sprite->pivot;
         ref.rotation = go->transform.rotation();
         ref.perspectiveStrength = 0.7f;
         Vec3 c[4];
@@ -218,7 +218,7 @@ void RunCullingTests() {
         auto* off = go->AddComponent<RenderOffset>();
         off->at = { -7, 2 };
         auto* sr = go->AddComponent<SpriteRenderer>();
-        sr->texture = DummyTexture();
+        sr->SetTexture(DummyTexture());
         auto* mr = scene.Instantiate<GameObject>()->AddComponent<MeshRenderer>();
         mr->gameObject->AddComponent<RenderOffset>()->at = { 12, -3 };
         const std::optional<Bounds> sb = sr->WorldBounds();

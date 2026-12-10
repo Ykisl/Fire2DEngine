@@ -32,7 +32,7 @@ public:
             return Graphics::Texture::FromPixels(px.data(), N, N, RHI::PixelFormat::RGBA8, Graphics::TextureOptions{});
         });
         auto* sr = AddComponent<SpriteRenderer>();
-        sr->texture = tex;
+        sr->SetTexture(tex);
         sr->size    = { 1.5f, 1.5f };
         sr->color   = { 0.3f, 0.8f, 0.3f, 1.0f };
     }

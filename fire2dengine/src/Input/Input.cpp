@@ -2,11 +2,12 @@
 
 #include "GamepadManager.h"
 
-#include <GLFW/glfw3.h>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <vector>
 
 namespace Fire2D::Input {
 using namespace Math;
@@ -28,57 +29,25 @@ std::array<bool, (size_t)MouseButton::Count>  g_MousePressedLatch {};
 std::array<bool, (size_t)MouseButton::Count>  g_MouseReleasedLatch{};
 
 Vec2  g_MousePos{};
+Vec2  g_MousePressPos{};
 Vec2  g_MousePosPrev{};
 Vec2  g_MouseDelta{};
 float g_ScrollThisFrame = 0.0f;
 float g_ScrollAccum     = 0.0f;
+std::vector<uint32_t> g_TextInput;
 
-// --- GLFW → Fire2D маппинги ----------------------------------------------
+std::vector<Touch> g_Touches;
+int32_t            g_PrimaryTouchId = -1;
+bool               g_BlockPrimaryUntilAllReleased = false;
 
-Key MapGLFWKey(int k) {
-    if (k >= GLFW_KEY_A && k <= GLFW_KEY_Z)
-        return (Key)((int)Key::A + (k - GLFW_KEY_A));
-    if (k >= GLFW_KEY_0 && k <= GLFW_KEY_9)
-        return (Key)((int)Key::Num0 + (k - GLFW_KEY_0));
-    if (k >= GLFW_KEY_F1 && k <= GLFW_KEY_F12)
-        return (Key)((int)Key::F1 + (k - GLFW_KEY_F1));
-    switch (k) {
-        case GLFW_KEY_SPACE:        return Key::Space;
-        case GLFW_KEY_ENTER:        return Key::Enter;
-        case GLFW_KEY_ESCAPE:       return Key::Escape;
-        case GLFW_KEY_TAB:          return Key::Tab;
-        case GLFW_KEY_BACKSPACE:    return Key::Backspace;
-        case GLFW_KEY_DELETE:       return Key::Delete;
-        case GLFW_KEY_INSERT:       return Key::Insert;
-        case GLFW_KEY_HOME:         return Key::Home;
-        case GLFW_KEY_END:          return Key::End;
-        case GLFW_KEY_PAGE_UP:      return Key::PageUp;
-        case GLFW_KEY_PAGE_DOWN:    return Key::PageDown;
-        case GLFW_KEY_UP:           return Key::Up;
-        case GLFW_KEY_DOWN:         return Key::Down;
-        case GLFW_KEY_LEFT:         return Key::Left;
-        case GLFW_KEY_RIGHT:        return Key::Right;
-        case GLFW_KEY_LEFT_SHIFT:   return Key::LShift;
-        case GLFW_KEY_RIGHT_SHIFT:  return Key::RShift;
-        case GLFW_KEY_LEFT_CONTROL: return Key::LCtrl;
-        case GLFW_KEY_RIGHT_CONTROL:return Key::RCtrl;
-        case GLFW_KEY_LEFT_ALT:     return Key::LAlt;
-        case GLFW_KEY_RIGHT_ALT:    return Key::RAlt;
-        case GLFW_KEY_LEFT_SUPER:   return Key::LSuper;
-        case GLFW_KEY_RIGHT_SUPER:  return Key::RSuper;
-        case GLFW_KEY_MINUS:        return Key::Minus;
-        case GLFW_KEY_EQUAL:        return Key::Equals;
-        case GLFW_KEY_LEFT_BRACKET: return Key::LBracket;
-        case GLFW_KEY_RIGHT_BRACKET:return Key::RBracket;
-        case GLFW_KEY_BACKSLASH:    return Key::Backslash;
-        case GLFW_KEY_SEMICOLON:    return Key::Semicolon;
-        case GLFW_KEY_APOSTROPHE:   return Key::Apostrophe;
-        case GLFW_KEY_COMMA:        return Key::Comma;
-        case GLFW_KEY_PERIOD:       return Key::Period;
-        case GLFW_KEY_SLASH:        return Key::Slash;
-        case GLFW_KEY_GRAVE_ACCENT: return Key::GraveAccent;
-    }
-    return Key::Unknown;
+bool IsActive(TouchPhase phase) {
+    return phase != TouchPhase::Ended && phase != TouchPhase::Canceled;
+}
+
+bool HasActiveTouches() {
+    for (const Touch& touch : g_Touches)
+        if (IsActive(touch.phase)) return true;
+    return false;
 }
 
 } // namespace
@@ -98,6 +67,21 @@ bool IsMouseReleased(MouseButton b) { return g_MouseReleasedLatch[(int)b]; }
 Vec2  MousePosition() { return g_MousePos;   }
 Vec2  MouseDelta()    { return g_MouseDelta; }
 float MouseWheel()    { return g_ScrollThisFrame; }
+std::span<const uint32_t> TextInput() { return g_TextInput; }
+
+int TouchCount() { return (int)g_Touches.size(); }
+
+const Touch& GetTouch(int index) {
+    static const Touch empty;
+    if (index < 0 || index >= TouchCount()) return empty;
+    return g_Touches[(size_t)index];
+}
+
+const Touch* FindTouch(int32_t id) {
+    for (const Touch& touch : g_Touches)
+        if (touch.id == id) return &touch;
+    return nullptr;
+}
 
 Gamepad* GetGamepad(int slot)  { return GamepadManager::Instance().Get(slot); }
 Gamepad* PrimaryGamepad()      { return GamepadManager::Instance().Primary(); }
@@ -134,31 +118,91 @@ void BeginFrame() {
 
     g_ScrollThisFrame = g_ScrollAccum;
     g_ScrollAccum = 0.0f;
+    g_TextInput.clear();
+
+    for (Touch& touch : g_Touches) {
+        touch.deltaPosition = {};
+        if (touch.phase == TouchPhase::Began || touch.phase == TouchPhase::Moved)
+            touch.phase = TouchPhase::Stationary;
+    }
+    std::erase_if(g_Touches, [](const Touch& touch) { return !IsActive(touch.phase); });
+    if (g_BlockPrimaryUntilAllReleased && !HasActiveTouches())
+        g_BlockPrimaryUntilAllReleased = false;
 }
 
-void OnKey(int platformKey, bool down) {
-    Key k = MapGLFWKey(platformKey);
-    if (k == Key::Unknown) return;
-    g_KeysNow[(int)k] = down;
+void OnKey(Key key, bool down) {
+    if (key == Key::Unknown) return;
+    g_KeysNow[(int)key] = down;
     // Latch: однократно фиксируем press/release. Не перезапишется
     // последующим противоположным event'ом в том же кадре.
-    if (down) g_KeysPressedLatch[(int)k] = true;
-    else      g_KeysReleasedLatch[(int)k] = true;
+    if (down) g_KeysPressedLatch[(int)key] = true;
+    else      g_KeysReleasedLatch[(int)key] = true;
 }
 
-void OnMouseButton(int platformBtn, bool down) {
-    if (platformBtn < 0 || platformBtn >= (int)MouseButton::Count) return;
-    g_MouseNow[platformBtn] = down;
-    if (down) g_MousePressedLatch[platformBtn] = true;
-    else      g_MouseReleasedLatch[platformBtn] = true;
+void OnMouseButton(MouseButton button, bool down) {
+    if (button < MouseButton::Left || button >= MouseButton::Count) return;
+    const int index = (int)button;
+    if (down) g_MousePressPos = g_MousePos;
+    g_MouseNow[index] = down;
+    if (down) g_MousePressedLatch[index] = true;
+    else      g_MouseReleasedLatch[index] = true;
 }
 
 void OnMouseMove(double x, double y) {
     g_MousePos = { (float)x, (float)y };
 }
 
+Vec2 MousePressPosition() { return g_MousePressPos; }
+
+void OnTouch(int32_t id, double x, double y, TouchPhase phase) {
+    if (id < 0) return;
+    const Vec2 position = { (float)x, (float)y };
+    auto it = std::find_if(g_Touches.begin(), g_Touches.end(),
+                           [id](const Touch& touch) { return touch.id == id; });
+    if (it == g_Touches.end()) {
+        if (phase != TouchPhase::Began) return;
+        Touch touch;
+        touch.id = id;
+        touch.position = position;
+        touch.phase = TouchPhase::Began;
+        g_Touches.push_back(touch);
+    } else {
+        it->deltaPosition = phase == TouchPhase::Moved ? position - it->position : Vec2{};
+        it->position = position;
+        it->phase = phase;
+    }
+
+    if (phase == TouchPhase::Began && g_PrimaryTouchId < 0 &&
+        !g_BlockPrimaryUntilAllReleased) {
+        g_PrimaryTouchId = id;
+        OnMouseMove(x, y);
+        OnMouseButton(MouseButton::Left, true);
+    }
+
+    if (id == g_PrimaryTouchId) {
+        OnMouseMove(x, y);
+        if (phase == TouchPhase::Ended || phase == TouchPhase::Canceled) {
+            OnMouseButton(MouseButton::Left, false);
+            g_PrimaryTouchId = -1;
+            g_BlockPrimaryUntilAllReleased = HasActiveTouches();
+        }
+    }
+}
+
+void ResetTouchInput() {
+    if (g_PrimaryTouchId >= 0) OnMouseButton(MouseButton::Left, false);
+    for (Touch& touch : g_Touches) touch.phase = TouchPhase::Canceled;
+    g_PrimaryTouchId = -1;
+    g_BlockPrimaryUntilAllReleased = false;
+}
+
 void OnScroll(double /*dx*/, double dy) {
     g_ScrollAccum += (float)dy;
+}
+
+void OnChar(uint32_t codepoint) {
+    if (codepoint <= 0x10FFFF && !(codepoint >= 0xD800 && codepoint <= 0xDFFF))
+        g_TextInput.push_back(codepoint);
 }
 
 void InitGamepads()            { GamepadManager::Instance().Init(); }

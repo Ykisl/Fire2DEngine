@@ -24,6 +24,8 @@ namespace Fire2D::UI {
 //   tog->SetIsOn(true);  // или просто tog->isOn = true перед первым кадром
 class FIRE2D_EXPORT Toggle : public Selectable {
 public:
+    ~Toggle() override;
+
     bool   isOn       = false;
     Graphic* checkmark = nullptr; // показ/скрытие по isOn
 

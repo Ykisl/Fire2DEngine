@@ -62,7 +62,7 @@ class PlayerBarrel : public GameObject {
 public:
     void OnInit() override {
         auto* sr    = AddComponent<SpriteRenderer>();
-        sr->texture = MakeCircle({ 1.0f, 0.4f, 0.1f, 1.0f });
+        sr->SetTexture(MakeCircle({ 1.0f, 0.4f, 0.1f, 1.0f }));
         sr->size    = { 0.5f, 0.25f };
         transform.localPosition = { 0.7f, 0.0f, 0.0f }; // впереди игрока по X в его локальной системе
         sr->sortingLayer = 2;
@@ -75,7 +75,7 @@ public:
 
     void OnInit() override {
         auto* sr    = AddComponent<SpriteRenderer>();
-        sr->texture = MakeCircle({ 1.0f, 0.9f, 0.2f, 1.0f });
+        sr->SetTexture(MakeCircle({ 1.0f, 0.9f, 0.2f, 1.0f }));
         sr->size    = { 1.2f, 1.2f };
         sr->sortingLayer = 1;
 
@@ -106,7 +106,7 @@ public:
 
     void OnInit() override {
         auto* sr    = AddComponent<SpriteRenderer>();
-        sr->texture = MakeCircle({ m_Color.r, m_Color.g, m_Color.b, 0.85f });
+        sr->SetTexture(MakeCircle({ m_Color.r, m_Color.g, m_Color.b, 0.85f }));
         sr->size    = { 0.6f, 0.6f };
         sr->color   = m_Color;
 
@@ -164,7 +164,7 @@ public:
 
     void OnInit() override {
         auto* sr    = AddComponent<SpriteRenderer>();
-        sr->texture = MakeCircle(m_Color);
+        sr->SetTexture(MakeCircle(m_Color));
         sr->size    = { m_Size, m_Size };
     }
     void OnUpdate(float dt) override {
@@ -184,7 +184,7 @@ class VictoryRoot : public GameObject {
 public:
     void OnInit() override {
         auto* sr    = AddComponent<SpriteRenderer>();
-        sr->texture = MakeCircle({ 1.0f, 1.0f, 1.0f, 0.95f });
+        sr->SetTexture(MakeCircle({ 1.0f, 1.0f, 1.0f, 0.95f }));
         sr->size    = { 1.5f, 1.5f };
     }
     // Медленно вращается - все orbiter-дети наследуют вращение автоматически.

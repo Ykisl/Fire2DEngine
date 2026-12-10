@@ -44,7 +44,7 @@ private:
         if (!tex) return;
         auto* go = GetScene()->Instantiate<GameObject>();
         auto* sr = go->AddComponent<SpriteRenderer>();
-        sr->texture = std::move(tex);
+        sr->SetTexture(std::move(tex));
         sr->size    = { 4.0f, 4.0f };
         sr->color   = Color::White();
         go->transform.SetPosition(pos);

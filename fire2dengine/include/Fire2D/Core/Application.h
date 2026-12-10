@@ -24,7 +24,9 @@
 
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <vector>
 
 namespace Fire2D {
 
@@ -70,13 +72,13 @@ public:
     bool IsQuitting() const { return !m_Running; }
 
     // --- Lifecycle hooks ----------------------------------------------------
-    // OnPreInit вызывается ДО создания Window/RHI/Audio. Получает mutable
+    // OnPreInit вызывается ДО создания GraphicsOutput/RHI/Audio. Получает mutable
     // WindowDesc - здесь читай user settings (settings.ini, JSON, ...) и
     // подменяй width/height/fullscreen/vsync/title. После выхода из hook'а
     // Application создаёт окно с финальным desc и зовёт OnInit.
     virtual void OnPreInit(WindowDesc& /*desc*/) {}
 
-    // OnInit вызывается ПОСЛЕ создания Window/RHI/AssetManager/Audio - здесь
+    // OnInit вызывается ПОСЛЕ создания GraphicsOutput/RHI/AssetManager/Audio - здесь
     // обычно LoadScene и любые SetXxx над Window/Audio (in-game menu).
     virtual void OnInit()     {}
     virtual void OnRender()   {} // инфраструктурный оверлей (ImGui); обычно не нужен
@@ -139,8 +141,18 @@ public:
     // фиксированное разрешение выключено.
     RHI::Viewport PresentViewport() const { return m_PresentViewport; }
 
+    // Поставить callback в очередь главного игрового потока. Из Java/JNI и
+    // worker thread'ов нельзя напрямую менять Scene; задача выполнится в Frame.
+    void PostToMainThread(std::function<void()> task);
+
     // --- Прочее -------------------------------------------------------------
-    Window&             GetWindow() { return *m_Window; }
+    IGraphicsOutput& GetGraphicsOutput() { return *m_GraphicsOutput; }
+    IWindowGraphicsOutput* GetWindowGraphicsOutput() {
+        if (!m_GraphicsOutput ||
+            !m_GraphicsOutput->IsGraphicsOutputFeatureSupported(GraphicsOutputFeature::WindowEvents))
+            return nullptr;
+        return static_cast<IWindowGraphicsOutput*>(m_GraphicsOutput.get());
+    }
     RHI::IRenderDevice& GetDevice() { return *m_Device; }
     AssetManager&       GetAssets() { return m_Assets; }
     AudioEngine&        GetAudio()  { return m_Audio; }
@@ -199,7 +211,7 @@ private:
     void ServicePendingCapture() override;   // обслуживает m_PendingCapture перед SwapBuffers
     static void EmscriptenFrameThunk(void* self);
 
-    // Инициализация инфраструктуры (Window/RHI/Audio/Scene). Вызывается
+    // Инициализация инфраструктуры (GraphicsOutput/RHI/Audio/Scene). Вызывается
     // из Run() после OnPreInit'а - это позволяет hook'у поменять WindowDesc.
     bool InitInfrastructure();
 
@@ -208,9 +220,11 @@ private:
     bool                                m_ShutdownCalled = false; // OnShutdown уже вызван (в конце Run)
 
     std::function<void(const Graphics::PixelReadback&)> m_PendingCapture; // CaptureBackbuffer one-shot
+    std::mutex                              m_MainThreadTasksMutex;
+    std::vector<std::function<void()>>      m_MainThreadTasks;
     Render::RenderPipeline              m_Pipeline;     // владеет оркестрацией кадра (см. RenderOnly)
 
-    std::unique_ptr<Window>             m_Window;
+    std::unique_ptr<IGraphicsOutput>    m_GraphicsOutput;
     std::unique_ptr<RHI::IRenderDevice> m_Device;
     AssetManager                        m_Assets;       // кэш ассетов
     AudioEngine                         m_Audio;        // звуковой движок
@@ -267,7 +281,7 @@ private:
     float  m_FixedAccum = 0.0f;
     bool   m_Running    = true;
     bool   m_Rendering  = false;
-    bool   m_WindowShown = false;   // окно показано после первого кадра (WindowDesc::visible)
+    bool   m_GraphicsOutputShown = false;   // окно показано после первого кадра (WindowDesc::visible)
 
     // Frame cap state (см. SetTargetFps).
     int    m_TargetFps      = 0;
@@ -294,7 +308,7 @@ private:
     // OnUpdate, camera follow, parallax). DXGI же даёт VBLANK-anchored dt
     // exactly 1/refresh - поэтому Unity на D3D backend'е такой ровный.
     //
-    // Workaround: знаем refresh rate монитора (через GLFW), snap'аем raw dt
+    // Workaround: знаем refresh rate монитора (через Window), snap'аем raw dt
     // к ближайшему N*targetInterval если в пределах tolerance. CARRY drift
     // через rawDt = realElapsed - totalReturned - это гарантирует что сумма
     // возвращённых dt сходится к реальному wall-clock. **Таймеры не плывут:**
@@ -306,7 +320,7 @@ private:
     //
     // При VRR / некорректно detected refresh - snap не применяется (n=0 либо
     // tolerance overflow), raw dt возвращается как есть.
-    double m_RefreshRate     = 0.0;  // Hz, detected из GLFW при InitInfrastructure
+    double m_RefreshRate     = 0.0;  // Hz, detected через Window при InitInfrastructure
     double m_TargetInterval  = 0.0;  // 1/refreshRate; 0 = snap отключён
     double m_AppStartTime    = 0.0;  // m_Device->GetTime() в InitInfrastructure
     double m_TotalDtReturned = 0.0;  // сумма всех возвращённых dt с старта

@@ -2,7 +2,7 @@
 
 namespace Fire2D::Input {
 
-// Кнопки мыши. Значения совпадают с типичным mapping'ом GLFW/Win32.
+// Переносимые кнопки мыши; платформенный backend переводит свои коды в этот enum.
 enum class MouseButton : int {
     Left   = 0,
     Right  = 1,

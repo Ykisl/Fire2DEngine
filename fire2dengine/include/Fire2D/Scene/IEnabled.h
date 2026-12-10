@@ -5,7 +5,7 @@
 namespace Fire2D {
 
 // Mixin-интерфейс: компонент имеет runtime-флаг `enabled`. Чистый интерфейс
-// (только pure virtual + protected dtor). Реализуют Behaviour и Renderer -
+// (pure virtual + protected dtor). Реализуют Behaviour, Renderer, Light и Volume -
 // каждый держит своё `enabled` поле, IsEnabled() возвращает его.
 //
 // Scene::Update / FixedUpdate / LateUpdate и GameObject::RenderPositionOverride
@@ -25,6 +25,7 @@ namespace Fire2D {
 class FIRE2D_EXPORT IEnabled {
 public:
     virtual bool IsEnabled() const = 0;
+    virtual void SetEnabledDeferred(bool value) = 0;
 
 protected:
     ~IEnabled() = default;

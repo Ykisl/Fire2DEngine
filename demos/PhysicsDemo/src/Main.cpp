@@ -69,7 +69,7 @@ public:
     void OnInit() override {
         transform.SetPosition(m_Center);
         auto* sr = AddComponent<SpriteRenderer>();
-        sr->texture = Graphics::Texture::White();
+        sr->SetTexture(Graphics::Texture::White());
         sr->size    = { m_HalfSize.x * 2.0f, m_HalfSize.y * 2.0f };
         sr->color   = m_Color;
 
@@ -90,7 +90,7 @@ public:
     void OnInit() override {
         transform.SetPosition(m_Pos);
         auto* sr = AddComponent<SpriteRenderer>();
-        sr->texture = m_Tex ? m_Tex : MakeCircleTex();
+        sr->SetTexture(m_Tex ? m_Tex : MakeCircleTex());
         sr->size    = { m_Radius * 2.0f, m_Radius * 2.0f };
         sr->color   = m_Color;
 
@@ -176,7 +176,7 @@ public:
     void OnInit() override {
         transform.SetPosition(m_Pos);
         auto* sr = AddComponent<SpriteRenderer>();
-        sr->texture = MakeCircleTex();
+        sr->SetTexture(MakeCircleTex());
         sr->size    = { 0.18f, 0.18f };  // тонкая пуля - без CCD точно бы tunnel'ила
         sr->color   = m_Color;
 
@@ -213,7 +213,7 @@ public:
         transform.SetRotation2D(m_Angle);
 
         auto* sr = AddComponent<SpriteRenderer>();
-        sr->texture = MakeBoxTex();
+        sr->SetTexture(MakeBoxTex());
         sr->size    = m_Size;
         sr->color   = m_Color;
 

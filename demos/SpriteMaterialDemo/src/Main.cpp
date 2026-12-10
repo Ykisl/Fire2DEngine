@@ -28,7 +28,7 @@ GameObject* SpawnPillar(Scene* sc, Vec2 pos, Vec2 size, Color col,
                         std::shared_ptr<Graphics::Material> mat) {
     auto* go = sc->Instantiate<GameObject>();
     auto* sr = go->AddComponent<SpriteRenderer>();
-    sr->texture  = Graphics::Texture::White();
+    sr->SetTexture(Graphics::Texture::White());
     sr->color    = col;
     sr->size     = size;
     sr->material = mat;            // null → built-in Sprite; иначе кастом

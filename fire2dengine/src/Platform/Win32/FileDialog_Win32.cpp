@@ -11,9 +11,6 @@
 #include <windows.h>
 #include <shobjidl.h>
 
-#include <GLFW/glfw3.h>
-#define GLFW_EXPOSE_NATIVE_WIN32
-#include <GLFW/glfw3native.h>
 
 #include <cstdio>
 #include <thread>
@@ -48,7 +45,8 @@ std::string HResultText(HRESULT hr) {
 }
 
 // Сам диалог; COM на этом потоке уже инициализирован в STA.
-FileDialogResult ShowOpenDialog(const OpenFileDialogDesc& desc, HWND owner, std::string& path) {
+FileDialogResult ShowOpenDialog(const OpenFileDialogDesc& desc, HWND owner, std::string& path,
+                                bool pickFolders) {
     IFileOpenDialog* dialog = nullptr;
     HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
     if (FAILED(hr)) {
@@ -59,7 +57,9 @@ FileDialogResult ShowOpenDialog(const OpenFileDialogDesc& desc, HWND owner, std:
     // FOS_NOCHANGEDIR: диалог иначе меняет текущий каталог процесса.
     DWORD options = 0;
     dialog->GetOptions(&options);
-    dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+    options |= FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR;
+    options |= pickFolders ? FOS_PICKFOLDERS : FOS_FILEMUSTEXIST;
+    dialog->SetOptions(options);
 
     if (!desc.title.empty())
         dialog->SetTitle(Widen(desc.title).c_str());
@@ -115,14 +115,14 @@ FileDialogResult ShowOpenDialog(const OpenFileDialogDesc& desc, HWND owner, std:
 
 FileDialogResult OpenFileDialog(const OpenFileDialogDesc& desc, std::string& path) {
     HWND owner = nullptr;
-    if (desc.owner && desc.owner->Native())
-        owner = glfwGetWin32Window(desc.owner->Native());
+    if (desc.owner)
+        owner = static_cast<HWND>(desc.owner->NativeWindowHandle());
 
     std::string chosen;
     FileDialogResult result = FileDialogResult::Failed;
     const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     if (SUCCEEDED(init)) {
-        result = ShowOpenDialog(desc, owner, chosen);
+        result = ShowOpenDialog(desc, owner, chosen, false);
         CoUninitialize();
     } else if (init == RPC_E_CHANGED_MODE) {
         // Поток в MTA: диалог на своём STA-потоке. Без owner'а - модальность
@@ -133,11 +133,41 @@ FileDialogResult OpenFileDialog(const OpenFileDialogDesc& desc, std::string& pat
                 FIRE2D_ERROR("OpenFileDialog: CoInitializeEx failed, " + HResultText(sta));
                 return;
             }
-            result = ShowOpenDialog(desc, nullptr, chosen);
+            result = ShowOpenDialog(desc, nullptr, chosen, false);
             CoUninitialize();
         }).join();
     } else {
         FIRE2D_ERROR("OpenFileDialog: CoInitializeEx failed, " + HResultText(init));
+    }
+
+    if (result == FileDialogResult::Selected)
+        path = std::move(chosen);
+    return result;
+}
+
+FileDialogResult PickFolderDialog(const OpenFileDialogDesc& desc, std::string& path) {
+    HWND owner = nullptr;
+    if (desc.owner)
+        owner = static_cast<HWND>(desc.owner->NativeWindowHandle());
+
+    std::string chosen;
+    FileDialogResult result = FileDialogResult::Failed;
+    const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    if (SUCCEEDED(init)) {
+        result = ShowOpenDialog(desc, owner, chosen, true);
+        CoUninitialize();
+    } else if (init == RPC_E_CHANGED_MODE) {
+        std::thread([&] {
+            const HRESULT sta = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+            if (FAILED(sta)) {
+                FIRE2D_ERROR("PickFolderDialog: CoInitializeEx failed, " + HResultText(sta));
+                return;
+            }
+            result = ShowOpenDialog(desc, nullptr, chosen, true);
+            CoUninitialize();
+        }).join();
+    } else {
+        FIRE2D_ERROR("PickFolderDialog: CoInitializeEx failed, " + HResultText(init));
     }
 
     if (result == FileDialogResult::Selected)

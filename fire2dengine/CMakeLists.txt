@@ -78,7 +78,6 @@ set(FIRE2D_SOURCES
     src/Input/Hid/HidGamepadDevice.cpp
     src/Input/Hid/HidGamepadBackend.cpp
     src/Input/Backends/XInputBackend.cpp
-    src/Input/Backends/GlfwGamepadBackend.cpp
     src/Platform/Window.cpp
     src/Platform/SystemPreferences.cpp
     src/Localization/Language.cpp
@@ -139,9 +138,13 @@ set(FIRE2D_SOURCES
     src/UI/Canvas.cpp
     src/UI/GraphicContext.cpp
     src/UI/Image.cpp
+    src/UI/NineSlice.cpp
     src/UI/SDFTextBatch.cpp
     src/UI/EventSystem.cpp
     src/UI/Selectable.cpp
+    src/UI/Button.cpp
+    src/UI/Toggle.cpp
+    src/UI/TextInput.cpp
     src/UI/Slider.cpp
     src/UI/Scrollbar.cpp
     src/UI/Layout/LayoutGroup.cpp
@@ -200,6 +203,7 @@ set(FIRE2D_SOURCES
 
 set(FIRE2D_HEADERS
     include/Fire2D/Fire2D.h
+    include/Fire2D/Sprite.h
     include/Fire2D/Core/Action.h
     include/Fire2D/Core/Application.h
     include/Fire2D/Core/ObjectLifetime.h
@@ -273,6 +277,8 @@ set(FIRE2D_HEADERS
     include/Fire2D/Input/InputPrompts.h
     include/Fire2D/Input/InputRebind.h
     include/Fire2D/Input/Keys.h
+    include/Fire2D/Input/Touch.h
+    include/Fire2D/Input/TouchPhase.h
     include/Fire2D/Math/Math.h
     include/Fire2D/Math/Mathf.h
     include/Fire2D/Math/Vec2.h
@@ -286,6 +292,10 @@ set(FIRE2D_HEADERS
     include/Fire2D/Math/Plane.h
     include/Fire2D/Math/Frustum.h
     include/Fire2D/Math/ITransform.h
+    include/Fire2D/Platform/Android.h
+    include/Fire2D/Platform/AndroidJni.h
+    include/Fire2D/Platform/AndroidPlugins.h
+    include/Fire2D/Platform/GraphicsOutput.h
     include/Fire2D/Platform/Window.h
     include/Fire2D/Platform/PlatformTime.h
     include/Fire2D/Platform/PlatformPaths.h
@@ -544,7 +554,23 @@ target_include_directories(Fire2DEngine PRIVATE
     "${_FIRE2D_TP}/tsf"
 )
 
-# ---- GLFW ----
+# ---- Window backend + GL loader ----
+if(ANDROID)
+    target_sources(Fire2DEngine PRIVATE
+        src/Platform/Android/AndroidJni.cpp
+        src/Platform/Android/AndroidPlugins.cpp
+        src/Platform/Android/WindowBackend_Android.cpp)
+    target_include_directories(Fire2DEngine PRIVATE
+        "${ANDROID_NDK}/sources/android/native_app_glue")
+    target_link_libraries(Fire2DEngine PRIVATE android EGL log)
+else()
+    target_sources(Fire2DEngine PRIVATE
+        src/Platform/GLFW/WindowBackend_GLFW.cpp
+        src/Platform/GLFW/InputMapping_GLFW.cpp
+        src/Input/Backends/GlfwGamepadBackend.cpp)
+    target_compile_definitions(Fire2DEngine PRIVATE FIRE2D_HAS_GLFW)
+endif()
+
 if(EMSCRIPTEN)
     # Порт GLFW3 идёт внутри Emscripten; символы GL - тоже.
     target_link_options(Fire2DEngine PUBLIC
@@ -554,13 +580,15 @@ if(EMSCRIPTEN)
         "-sFULL_ES3=1"
     )
 else()
-    # Vendored 3.4 - external/glfw/ (без docs/tests/examples).
-    set(GLFW_BUILD_DOCS      OFF CACHE BOOL "" FORCE)
-    set(GLFW_BUILD_TESTS     OFF CACHE BOOL "" FORCE)
-    set(GLFW_BUILD_EXAMPLES  OFF CACHE BOOL "" FORCE)
-    set(GLFW_INSTALL         OFF CACHE BOOL "" FORCE)
-    add_subdirectory(external/glfw EXCLUDE_FROM_ALL)
-    target_link_libraries(Fire2DEngine PUBLIC glfw)
+    if(NOT ANDROID)
+        # Vendored 3.4 - external/glfw/ (без docs/tests/examples).
+        set(GLFW_BUILD_DOCS      OFF CACHE BOOL "" FORCE)
+        set(GLFW_BUILD_TESTS     OFF CACHE BOOL "" FORCE)
+        set(GLFW_BUILD_EXAMPLES  OFF CACHE BOOL "" FORCE)
+        set(GLFW_INSTALL         OFF CACHE BOOL "" FORCE)
+        add_subdirectory(external/glfw EXCLUDE_FROM_ALL)
+        target_link_libraries(Fire2DEngine PRIVATE glfw)
+    endif()
 
     # ---- glad (OpenGL ES 3.0 loader) - pre-generated, без Python/XML ----
     # gles2.c/gles2.h сгенерированы glad 2.0.6 один раз offline для
@@ -630,7 +658,9 @@ endif()
 # Платформенный фасад путей (Fire2D::Platform - persistent/data/temp). Общая
 # композиция (PlatformPaths.cpp) всегда; per-OS примитивы - translation unit.
 target_sources(Fire2DEngine PRIVATE src/Platform/PlatformPaths.cpp)
-if(WIN32 AND NOT EMSCRIPTEN)
+if(ANDROID)
+    target_sources(Fire2DEngine PRIVATE src/Platform/Android/PlatformPaths_Android.cpp)
+elseif(WIN32 AND NOT EMSCRIPTEN)
     target_sources(Fire2DEngine PRIVATE src/Platform/Win32/PlatformPaths_Win32.cpp)
 else()
     target_sources(Fire2DEngine PRIVATE src/Platform/Generic/PlatformPaths_Generic.cpp)
@@ -702,7 +732,7 @@ endif()
 # приём, что kShader_Sprite). FIRE2D_HAS_DEFAULT_ICON говорит Window.cpp, что
 # символ есть (при FIRE2D_BUILD_TOOLS=OFF дефолта нет → GLFW-иконка).
 # -----------------------------------------------------------------------------
-if(TARGET Fire2DIconc)
+if(TARGET Fire2DIconc AND NOT ANDROID)
     set(_icon_default_cpp "${CMAKE_CURRENT_BINARY_DIR}/Fire2D_DefaultIcon.cpp")
     add_custom_command(
         OUTPUT "${_icon_default_cpp}"

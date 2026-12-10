@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace Fire2D { class Window; }
+namespace Fire2D { class IWindowGraphicsOutput; }
 
 // Платформенный фасад системных файловых диалогов (выбор файла пользователем:
 // импорт, "открыть...", первый запуск с внешними данными). Механизм per-OS
@@ -28,7 +28,7 @@ struct OpenFileDialogDesc {
     std::string                   title;            // пусто = заголовок ОС
     std::vector<FileDialogFilter> filters;          // пусто = все файлы
     std::string                   defaultDirectory; // если ОС не помнит последний каталог
-    const Window*                 owner = nullptr;  // модально к этому окну
+    const IWindowGraphicsOutput*  owner = nullptr;  // модально к этому окну
 };
 
 enum class FileDialogResult {
@@ -42,6 +42,9 @@ enum class FileDialogResult {
 // до его закрытия. Звать с главного потока (окно owner'а на время диалога
 // неактивно, кадры не идут). path меняется только при Selected.
 FIRE2D_EXPORT FileDialogResult OpenFileDialog(const OpenFileDialogDesc& desc, std::string& path);
+
+// Системный выбор существующей папки. filters в desc игнорируются.
+FIRE2D_EXPORT FileDialogResult PickFolderDialog(const OpenFileDialogDesc& desc, std::string& path);
 
 // true если OpenFileDialog умеет показать диалог на этой платформе.
 FIRE2D_EXPORT bool HasFileDialogs();

@@ -29,12 +29,14 @@ void GamepadManager::Init() {
     // Порядок = приоритет: свой HID-драйвер забирает устройство раньше, чем его
     // увидит GLFW (тот же DualSense виден через DirectInput).
     if (auto hid = CreateHidGamepadBackend()) m_Backends.push_back(std::move(hid));
-    bool haveXInput = false;
+    [[maybe_unused]] bool haveXInput = false;
     if (auto xi = CreateXInputBackend()) {
         m_Backends.push_back(std::move(xi));
         haveXInput = true;
     }
+#ifdef FIRE2D_HAS_GLFW
     if (auto glfw = CreateGlfwGamepadBackend(haveXInput)) m_Backends.push_back(std::move(glfw));
+#endif
 
     std::string names;
     for (auto& b : m_Backends) names += std::string(names.empty() ? "" : ", ") + b->Name();

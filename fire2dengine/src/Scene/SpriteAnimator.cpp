@@ -44,10 +44,12 @@ void SpriteAnimator::TryResolveTarget() {
 void SpriteAnimator::ApplyFrame(int idx) {
     if (!m_Anim || idx < 0 || idx >= static_cast<int>(m_Anim->frames.size())) return;
     const auto& f = m_Anim->frames[idx];
-    const auto* spr = Assets::GetSprite(f.spriteName);
-    if (!spr) return;  // sprite ещё не загружен - silent skip (попробуем в следующий кадр)
-    if (m_Image) m_Image->SetSprite(*spr);
-    else if (m_SR) m_SR->SetSprite(*spr);
+    if (m_Image) {
+        const auto* sprite = Assets::GetSprite(f.spriteName);
+        if (sprite) m_Image->SetSprite(*sprite);
+    } else if (m_SR) {
+        if (auto sprite = Assets::GetSpriteAsset(f.spriteName)) m_SR->SetSprite(std::move(sprite));
+    }
 }
 
 void SpriteAnimator::OnUpdate(float dt) {

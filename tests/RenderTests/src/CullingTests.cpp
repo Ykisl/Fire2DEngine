@@ -69,13 +69,13 @@ void Populate(Scene& scene, std::shared_ptr<Graphics::Font> font) {
             switch (i % 6) {
                 case 0: {
                     auto* sr = go->AddComponent<SpriteRenderer>();
-                    sr->texture = white; sr->color = c; sr->size = { 7.0f, 3.0f }; sr->origin = { 0.1f, 0.8f };
+                    sr->SetTexture(white); sr->color = c; sr->size = { 7.0f, 3.0f }; sr->sprite->pivot = { 0.1f, 0.8f };
                     go->transform.SetRotation2D(0.37f * float(i));
                     break;
                 }
                 case 1: {
                     auto* sr = go->AddComponent<SpriteRenderer>();
-                    sr->texture = white; sr->color = c; sr->size = { 6.0f, 4.0f };
+                    sr->SetTexture(white); sr->color = c; sr->size = { 6.0f, 4.0f };
                     go->transform.SetRotation(Quat::Euler(20.0f, 35.0f + float(i), 10.0f));
                     if (i % 4 == 1) sr->perspectiveStrength = 0.3f;     // legacy fake-perspective
                     break;

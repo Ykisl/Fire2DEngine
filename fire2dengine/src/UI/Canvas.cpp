@@ -1,5 +1,6 @@
 #include "Fire2D/UI/Canvas.h"
 
+#include "Fire2D/Core/Application.h"
 #include "Fire2D/Graphics/BuiltinShaders.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Material.h"
@@ -13,7 +14,9 @@
 #include "Fire2D/UI/SDFTextBatch.h"
 #include "Fire2D/UI/VertexSDFText.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace Fire2D::UI {
 
@@ -106,6 +109,10 @@ void Canvas::RenderCanvas() {
     if (prevMain) {
         screenW = prevMain->ViewportWidth();
         screenH = prevMain->ViewportHeight();
+    } else if (Scene* scene = GetScene(); scene && scene->GetApplication()) {
+        IGraphicsOutput& output = scene->GetApplication()->GetGraphicsOutput();
+        screenW = output.Width();
+        screenH = output.Height();
     }
     if (screenW == 0 || screenH == 0) return;
 
@@ -153,7 +160,7 @@ void Canvas::RenderCanvas() {
     // получает GraphicContext с обоими батчами и сам решает, в какой класть.
     // Контекст медиирует батчи: порядок отрисовки = порядок обхода дерева.
     GraphicContext ctx(m_Batch.get(), m_TextBatch.get(),
-                       /*pixelsPerUnit=*/scale);   // canvas (0,0) = пиксель экрана (0,0)
+                       /*pixelsPerUnit=*/scale, referencePixelsPerUnit);
 
     ctx.BeginPass();
     for (auto* child : GetChildren()) RenderNode(child, ctx);
@@ -189,26 +196,44 @@ Vec2 Canvas::ScreenToCanvas(Vec2 screen) const {
 
 namespace {
 
-// Hit-test обхода: рекурсивно ищет самого "верхнего" по порядку рендера
-// потомка (т.е. последнего в дереве), у которого rect содержит pt и есть
-// IPointerHandler. Возвращает nullptr если ничего не попало.
+// Сначала ищем попадание в реальные rect'ы: они всегда приоритетнее hit slop.
 GameObject* HitTestNode(GameObject* node, Math::Vec2 pt) {
     if (!node || !node->IsAlive()) return nullptr;
-    // Неактивный subtree не кликается (Unity-parity): иначе скрытая кнопка
-    // «GAME OVER → NEW GAME» ловила бы клики поверх титульного экрана.
     if (!node->IsActiveInHierarchy()) return nullptr;
 
-    // Сначала проверяем детей в обратном порядке (поздние рисуются поверх).
     const auto& kids = node->GetChildren();
     for (auto it = kids.rbegin(); it != kids.rend(); ++it) {
         if (auto* hit = HitTestNode(*it, pt)) return hit;
     }
 
     auto* rt = node->GetComponent<RectTransform>();
-    if (!rt) return nullptr;
-    if (!rt->GetRect().Contains(pt)) return nullptr;
+    if (!rt || !rt->GetRect().Contains(pt)) return nullptr;
     if (!node->GetComponent<IPointerHandler>()) return nullptr;
     return node;
+}
+
+struct SlopHit {
+    GameObject* target = nullptr;
+    float distance = std::numeric_limits<float>::infinity();
+    int order = -1;
+};
+
+void FindSlopHit(GameObject* node, Math::Vec2 pt, int& order, SlopHit& best) {
+    if (!node || !node->IsAlive() || !node->IsActiveInHierarchy()) return;
+    const int myOrder = order++;
+
+    for (auto* child : node->GetChildren()) FindSlopHit(child, pt, order, best);
+
+    auto* rt = node->GetComponent<RectTransform>();
+    if (!rt || !node->GetComponent<IPointerHandler>() ||
+        !rt->GetHitRect().Contains(pt)) return;
+
+    const Rect visual = rt->GetRect();
+    const float dx = std::max({ visual.Left() - pt.x, pt.x - visual.Right(), 0.0f });
+    const float dy = std::max({ visual.Bottom() - pt.y, pt.y - visual.Top(), 0.0f });
+    const float distance = dx * dx + dy * dy;
+    if (distance < best.distance || (distance == best.distance && myOrder > best.order))
+        best = { node, distance, myOrder };
 }
 
 } // namespace
@@ -217,7 +242,11 @@ GameObject* Canvas::HitTest(Math::Vec2 canvasPoint) const {
     for (auto it = GetChildren().rbegin(); it != GetChildren().rend(); ++it) {
         if (auto* hit = HitTestNode(*it, canvasPoint)) return hit;
     }
-    return nullptr;
+
+    SlopHit best;
+    int order = 0;
+    for (auto* child : GetChildren()) FindSlopHit(child, canvasPoint, order, best);
+    return best.target;
 }
 
 Canvas* FindCanvasInAncestors(const GameObject* obj) {

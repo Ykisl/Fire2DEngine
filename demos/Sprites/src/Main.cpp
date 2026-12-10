@@ -94,7 +94,7 @@ public:
     void UpdateStatusTitle() {
         const bool on = Graphics::ColorPipeline::LinearEnabled();
         if (auto* app = GetScene() ? GetScene()->GetApplication() : nullptr) {
-            app->GetWindow().SetTitle(
+            app->GetWindowGraphicsOutput()->SetTitle(
                 on ? "Fire2D - Sprites   [ Linear pipeline: ON ]   (press L to toggle)"
                    : "Fire2D - Sprites   [ Linear pipeline: OFF ]  (press L to toggle)");
         }

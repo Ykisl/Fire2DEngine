@@ -1,6 +1,14 @@
-add_executable(DemoTriangle src/Main.cpp)
+if(ANDROID)
+    add_library(DemoTriangle SHARED src/Main.cpp)
+else()
+    add_executable(DemoTriangle src/Main.cpp)
+endif()
 target_link_libraries(DemoTriangle PRIVATE Fire2D::Engine)
 set_target_properties(DemoTriangle PROPERTIES OUTPUT_NAME "Triangle")
+if(ANDROID)
+    fire2d_add_android_apk(TARGET DemoTriangle PACKAGE_NAME com.fire2d.triangle
+                           LABEL "Fire2D Triangle")
+endif()
 
 # Демо-шейдер встраивается в .exe через Fire2DShaderc --emit-cpp → kShader_Triangle.
 if(TARGET Fire2DShaderc)

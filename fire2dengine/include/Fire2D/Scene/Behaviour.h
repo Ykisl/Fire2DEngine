@@ -48,6 +48,9 @@ public:
     // когда SetActive(true) приведёт к OnHierarchyActivityChanged cascade.
     void SetEnabled(bool v);
 
+    // Применяет сохранённое значение без lifecycle до активации загруженной сцены.
+    void SetEnabledDeferred(bool v) override { m_Enabled = v; }
+
     // Unity-parity hooks. По дефолту no-op; gameplay-Behaviour'ы могут
     // переопределять для setup/teardown состояния. Фаерятся:
     //   - OnEnable: на OnAttach (если enabled И GameObject active),

@@ -78,6 +78,7 @@ public:
     bool frustumCulling = true;
 
     float zoom = 1.0f; // > 1 - ближе (объекты крупнее) - только Ortho
+    float viewSize = 2.0f;
 
     // --- Projection mode --------------------------------------------------
     // Default - Orthographic (2D).
@@ -160,7 +161,7 @@ public:
     std::optional<Mat4> worldToCameraOverride;
 
     BaseCamera() = default;
-    explicit BaseCamera(float viewSize) : m_ViewSize(viewSize) {}
+    explicit BaseCamera(float size) : viewSize(size) {}
     virtual ~BaseCamera() = default;
 
     // --- Поза: где камера и куда смотрит ----------------------------------
@@ -211,9 +212,9 @@ public:
     // 2D: ортографическая проекция; по ВЫСОТЕ видно viewSize мировых единиц,
     // ширина - из aspect окна. (Unity orthographicSize - половина высоты, здесь
     // полная.)
-    BaseCamera& SetOrthographic(float viewSize) {
+    BaseCamera& SetOrthographic(float size) {
         projectionType = ProjectionType::Orthographic;
-        m_ViewSize     = viewSize;
+        viewSize       = size;
         return *this;
     }
 
@@ -236,8 +237,8 @@ public:
         m_ViewportW = width  > 0 ? width  : 1;
         m_ViewportH = height > 0 ? height : 1;
     }
-    void  SetViewSize(float size) { m_ViewSize = size; }
-    float ViewSize() const        { return m_ViewSize; }
+    void  SetViewSize(float size) { viewSize = size; }
+    float ViewSize() const        { return viewSize; }
 
     uint32_t ViewportWidth()  const { return m_ViewportW; }
     uint32_t ViewportHeight() const { return m_ViewportH; }
@@ -334,7 +335,7 @@ public:
     // Половинный размер видимого прямоугольника в мировых единицах
     // (с учётом zoom и aspect). По Y = ViewSize/2/zoom, по X - с aspect.
     Vec2 HalfViewSize() const {
-        const float hh = m_ViewSize * 0.5f / zoom;
+        const float hh = viewSize * 0.5f / zoom;
         return { hh * Aspect(), hh };
     }
 
@@ -495,7 +496,6 @@ private:
     Quat     m_Rotation  = Quat::Identity();
     uint32_t m_ViewportW = 1;
     uint32_t m_ViewportH = 1;
-    float    m_ViewSize  = 2.0f;
 };
 
 } // namespace Fire2D::Graphics

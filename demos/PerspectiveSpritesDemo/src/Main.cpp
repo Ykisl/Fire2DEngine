@@ -109,7 +109,7 @@ public:
         : m_Tex(std::move(tex)), m_Pos(pos), m_Size(size) {}
     void OnInit() override {
         auto* sr = AddComponent<SpriteRenderer>();
-        sr->texture = m_Tex;
+        sr->SetTexture(m_Tex);
         sr->size    = m_Size;
         transform.SetPosition(m_Pos);
     }
@@ -127,7 +127,7 @@ public:
         : m_Tex(std::move(tex)), m_Pos(pos), m_S(s) {}
     void OnInit() override {
         auto* sr = AddComponent<SpriteRenderer>();
-        sr->texture = m_Tex;
+        sr->SetTexture(m_Tex);
         sr->size    = { m_S, m_S };
         sr->sortingLayer = -10;                 // пол позади карточек
         transform.SetPosition(m_Pos);

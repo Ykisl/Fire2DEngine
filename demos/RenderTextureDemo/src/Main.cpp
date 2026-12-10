@@ -33,7 +33,7 @@ namespace {
 
 SpriteRenderer* AddColorSprite(GameObject* go, const Color& c, Vec2 size) {
     auto* sr = go->AddComponent<SpriteRenderer>();
-    sr->texture = Graphics::Texture::White();
+    sr->SetTexture(Graphics::Texture::White());
     sr->color   = c;
     sr->size    = size;
     return sr;

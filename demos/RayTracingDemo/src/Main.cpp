@@ -207,8 +207,8 @@ public:
 
     void OnLateUpdate(float) override {
         Application* app = GetScene()->GetApplication();
-        const uint32_t w = std::max(1u, app->GetWindow().Width()  / (m_Half ? 2u : 1u));
-        const uint32_t h = std::max(1u, app->GetWindow().Height() / (m_Half ? 2u : 1u));
+        const uint32_t w = std::max(1u, app->GetGraphicsOutput().Width()  / (m_Half ? 2u : 1u));
+        const uint32_t h = std::max(1u, app->GetGraphicsOutput().Height() / (m_Half ? 2u : 1u));
 
         bool traced = false;
         if (m_Enabled) {
@@ -250,7 +250,7 @@ public:
                               traced ? "ray traced (DXR)" : "raster", m_Shadows ? "on" : "off", m_Bounces, w, h,
                               m_Structure.BuiltInstanceCount(), m_FrameTime * 1000.0f);
             }
-            app->GetWindow().SetTitle(title);
+            app->GetWindowGraphicsOutput()->SetTitle(title);
         }
     }
 

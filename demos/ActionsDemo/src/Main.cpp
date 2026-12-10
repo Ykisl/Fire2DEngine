@@ -79,7 +79,7 @@ public:
         // Игрок - квадрат; арена рисуется Debug-рамкой.
         m_Player = GetScene()->Instantiate<GameObject>();
         auto* sr = m_Player->AddComponent<SpriteRenderer>();
-        sr->texture = Graphics::Texture::White();
+        sr->SetTexture(Graphics::Texture::White());
         sr->size = { 0.9f, 0.9f };
         sr->color = Color::Hex(0x4FC3F7FF);
         m_Sprite = sr;

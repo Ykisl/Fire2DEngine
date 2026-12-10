@@ -75,7 +75,7 @@ private:
     void UpdateTitle() {
         const bool on = Graphics::ColorPipeline::LinearEnabled();
         if (auto* app = GetScene() ? GetScene()->GetApplication() : nullptr) {
-            app->GetWindow().SetTitle(
+            app->GetWindowGraphicsOutput()->SetTitle(
                 on ? "Fire2D - sRGB texture demo   [ Linear: ON ]   (press L to toggle)"
                    : "Fire2D - sRGB texture demo   [ Linear: OFF ]  (press L to toggle)");
         }

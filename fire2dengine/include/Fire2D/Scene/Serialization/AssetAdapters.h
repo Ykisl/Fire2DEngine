@@ -1,0 +1,66 @@
+#pragma once
+
+#include "Fire2D/Core/AssetManager.h"
+#include "Fire2D/IO/Serialization/TypeRegistry.h"
+
+#include <charconv>
+#include <memory>
+#include <string>
+#include <type_traits>
+
+namespace Fire2D::IO::Serialization {
+
+template <class T>
+std::shared_ptr<T> LoadSceneAsset(AssetManager& manager, const std::string& key) {
+    if constexpr (std::is_same_v<T, Graphics::Texture>) return manager.LoadTexture(key);
+    else if constexpr (std::is_same_v<T, Sprite>) return manager.LoadSpriteAsset(key);
+    else if constexpr (std::is_same_v<T, Graphics::Shader>) return manager.LoadShader(key);
+    else if constexpr (std::is_same_v<T, Graphics::RayTracingShader>) return manager.LoadRayTracingShader(key);
+    else if constexpr (std::is_same_v<T, AudioClip>) return manager.LoadAudioClip(key);
+    else if constexpr (std::is_same_v<T, SoundFont>) return manager.LoadSoundFont(key);
+    else if constexpr (std::is_same_v<T, Graphics::SpriteAtlas>) return manager.LoadSpriteAtlas(key);
+    else if constexpr (std::is_same_v<T, Graphics::Mesh>) return manager.LoadMesh(key);
+    else if constexpr (std::is_same_v<T, Graphics::Model>) return manager.LoadModel(key);
+    else if constexpr (std::is_same_v<T, const Json::Value>) return manager.LoadJson(key);
+    else if constexpr (std::is_same_v<T, Graphics::Font>) {
+        const auto separator = key.find_last_of('@');
+        if (separator != std::string::npos) {
+            int pixelSize = 0;
+            const char* begin = key.data() + separator + 1;
+            const char* end = key.data() + key.size();
+            const auto result = std::from_chars(begin, end, pixelSize);
+            if (result.ec == std::errc{} && result.ptr == end)
+                return manager.LoadFont(key.substr(0, separator), static_cast<float>(pixelSize));
+        }
+        return manager.LoadFont(key);
+    }
+    else return nullptr;
+}
+
+template <class T>
+struct FieldAdapter<std::shared_ptr<T>> {
+    static bool Write(FieldId id, const std::shared_ptr<T>& value, Writer& writer) {
+        if (!value) return writer.WriteAssetRef(id, "");
+        AssetManager* manager = Fire2D::Assets::Current();
+        if (!manager) return false;
+        const auto key = manager->FindAssetKey(value);
+        if (!key) return false;
+        return writer.WriteAssetRef(id, *key);
+    }
+
+    static ReadStatus Read(FieldId id, std::shared_ptr<T>& value, Reader& reader) {
+        std::string key;
+        const ReadStatus status = reader.ReadAssetRef(id, key);
+        if (status != ReadStatus::Ok) return status;
+        if (key.empty()) {
+            value.reset();
+            return ReadStatus::Ok;
+        }
+        AssetManager* manager = Fire2D::Assets::Current();
+        if (!manager) return ReadStatus::Error;
+        value = LoadSceneAsset<T>(*manager, key);
+        return value ? ReadStatus::Ok : ReadStatus::Error;
+    }
+};
+
+} // namespace Fire2D::IO::Serialization

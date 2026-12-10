@@ -9,6 +9,10 @@ FileDialogResult OpenFileDialog(const OpenFileDialogDesc& /*desc*/, std::string&
     return FileDialogResult::Unsupported;
 }
 
+FileDialogResult PickFolderDialog(const OpenFileDialogDesc& /*desc*/, std::string& /*path*/) {
+    return FileDialogResult::Unsupported;
+}
+
 bool HasFileDialogs() { return false; }
 
 } // namespace Fire2D::Platform

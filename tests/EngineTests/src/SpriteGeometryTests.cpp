@@ -12,6 +12,7 @@
 #include <Fire2D/Math/Vec3.h>
 #include <Fire2D/Scene/SpriteRenderer.h>
 #include <Fire2D/UI/Image.h>
+#include <Fire2D/UI/NineSlice.h>
 
 #include <cmath>
 
@@ -61,4 +62,37 @@ void RunSpriteGeometryTests() {
         CHECK_NEAR(r.y, -0.5f, 1e-6f);
         CHECK_NEAR(r.z,  0.0f, 1e-6f);
     }
+
+    const auto patches = UI::MakeNineSlicePatches(
+        { 10, 20, 200, 100 }, { 0.1f, 0.2f, 0.6f, 0.5f },
+        { 120, 80 }, { 12, 8, 16, 10 });
+    CHECK_NEAR(patches[0].target.x, 10, 1e-5f);
+    CHECK_NEAR(patches[0].target.y, 20, 1e-5f);
+    CHECK_NEAR(patches[0].target.width, 12, 1e-5f);
+    CHECK_NEAR(patches[0].target.height, 8, 1e-5f);
+    CHECK_NEAR(patches[0].uv.y, 0.65f, 1e-5f); // target bottom -> source bottom
+    CHECK_NEAR(patches[0].uv.width, 0.06f, 1e-5f);
+    CHECK_NEAR(patches[4].target.width, 172, 1e-5f);
+    CHECK_NEAR(patches[4].target.height, 82, 1e-5f);
+    CHECK_NEAR(patches[4].uv.y, 0.2625f, 1e-5f);
+    CHECK_NEAR(patches[8].target.x, 194, 1e-5f);
+    CHECK_NEAR(patches[8].target.y, 110, 1e-5f);
+    CHECK_NEAR(patches[8].uv.x, 0.62f, 1e-5f);
+    CHECK_NEAR(patches[8].uv.y, 0.2f, 1e-5f);
+
+    const auto withoutCenter = UI::MakeNineSlicePatches(
+        { 0, 0, 100, 50 }, { 0, 0, 1, 1 }, { 32, 32 }, { 4, 4, 4, 4 }, 1.0f, false);
+    CHECK_NEAR(withoutCenter[4].target.width, 0, 1e-6f);
+    CHECK_NEAR(withoutCenter[4].uv.width, 0, 1e-6f);
+
+    const auto scaled = UI::MakeNineSlicePatches(
+        { 0, 0, 200, 100 }, { 0, 0, 1, 1 }, { 32, 32 }, { 4, 4, 4, 4 }, 2.0f);
+    CHECK_NEAR(scaled[0].target.width, 8, 1e-5f);
+    CHECK_NEAR(scaled[0].target.height, 8, 1e-5f);
+
+    const auto fitted = UI::MakeNineSlicePatches(
+        { 0, 0, 10, 10 }, { 0, 0, 1, 1 }, { 32, 32 }, { 6, 6, 6, 6 });
+    CHECK_NEAR(fitted[0].target.width, 5, 1e-4f);
+    CHECK_NEAR(fitted[0].target.height, 5, 1e-4f);
+    CHECK_NEAR(fitted[4].target.width, 0, 1e-4f);
 }

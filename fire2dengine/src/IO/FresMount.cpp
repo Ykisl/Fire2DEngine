@@ -10,6 +10,12 @@
 #include <fstream>
 #include <string>
 
+#ifdef __ANDROID__
+    #include "Fire2D/Platform/Android.h"
+    #include <android/asset_manager.h>
+    #include <android_native_app_glue.h>
+#endif
+
 namespace fs = std::filesystem;
 
 namespace Fire2D::IO {
@@ -18,7 +24,32 @@ namespace {
 
 bool ReadFileToVector(const fs::path& path, std::vector<uint8_t>& out) {
     std::ifstream f(path, std::ios::binary | std::ios::ate);
-    if (!f) return false;
+    if (!f) {
+#ifdef __ANDROID__
+        if (path.is_relative()) {
+            if (android_app* app = Platform::GetAndroidApp();
+                app && app->activity && app->activity->assetManager) {
+                AAsset* asset = AAssetManager_open(app->activity->assetManager,
+                                                   path.generic_string().c_str(),
+                                                   AASSET_MODE_UNKNOWN);
+                if (asset) {
+                    const off64_t size = AAsset_getRemainingLength64(asset);
+                    out.resize(static_cast<std::size_t>(size));
+                    std::size_t total = 0;
+                    while (total < out.size()) {
+                        const int count = AAsset_read(asset, out.data() + total,
+                                                      out.size() - total);
+                        if (count <= 0) break;
+                        total += static_cast<std::size_t>(count);
+                    }
+                    AAsset_close(asset);
+                    return total == out.size();
+                }
+            }
+        }
+#endif
+        return false;
+    }
     const auto size = f.tellg();
     if (size < 0) return false;
     f.seekg(0);

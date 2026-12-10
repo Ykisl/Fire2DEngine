@@ -38,7 +38,7 @@ Fire2D/
 │   │   ├── Physics/        # Collider, CircleCollider, BoxCollider,
 │   │   │                   # PhysicsWorld (Raycast/RaycastAll/Overlap)
 │   │   ├── Localization/   # Language (ISO 639-1 + варианты перевода), Locale (BCP 47 / POSIX)
-│   │   ├── Platform/       # Window, PlatformPaths, FileDialog, SystemPreferences (язык и тема ОС)
+│   │   ├── Platform/       # GraphicsOutput, Window, Android entry, paths, dialogs, preferences
 │   │   ├── Scene/          # Component, SpriteRenderer, MeshRenderer, Camera,
 │   │   │                   # Light, RenderSettings, TextRenderer (текст в мире),
 │   │   │                   # SkinnedMeshRenderer (кости-объекты, шейпкеи),
@@ -84,10 +84,14 @@ Fire2D/
 │   │                       # урона, имя над героем), sdf из TTF; 1 - pixel snap, 3 - 640x360
 │   ├── InputDemo/          # геймпады: модель/семейство/связь, кнопки с подписями модели,
 │   │                       # стики, сенсоры, тачпад, hex репорта; LED/вибрация/триггеры
-│   └── ActionsDemo/        # действия: подсказки по устройству, меню паузы с навигацией
-│                           # геймпадом, переназначение с сохранением
+│   ├── ActionsDemo/        # действия: подсказки по устройству, меню паузы с навигацией
+│   │                       # геймпадом, переназначение с сохранением
+│   └── SharedSerializationDemo/ # Engine/Serialization DLL + пользовательский
+│                               # Behaviour в SharedDemoScripts.dll, IRIS round-trip
 ├── tests/
 │   ├── Common/TestHarness.h # CHECK/CHECK_NEAR/Suite (общий, exit-code==failures)
+│   ├── IrisTests/          # headless round-trip/ошибки IRIS, линкуется без Engine
+│   ├── SceneSerializationTests/ # пользовательские Component/GameObject + lifecycle
 │   ├── PhysicsTests/       # headless регрессия kinematic-коллизий (271 check)
 │   │                       # exit code = failures; гонять после правок физики
 │   └── EngineTests/        # headless регрессия НЕ-физических подсистем (541 check):
@@ -122,7 +126,7 @@ cmake --build build/windows-mingw --target DemoSceneDemo -- -j$(nproc)
 
 - `windows-mingw` (Debug, по умолч.)
 - `windows-mingw-release`
-- `windows-mingw-shared` (движок DLL)
+- `windows-mingw-shared` (Engine + SerializationCore + SceneSerialization + GameScripts DLL)
 - `windows-msvc` / `windows-msvc-release` (Visual Studio 2022, cl + Ninja)
 - `web-emscripten`
 
@@ -188,8 +192,8 @@ fire2d_add_render_runtime(TARGET MyGame)   # копирует ANGLE DLL в па�
 - Копируются только DLL включённых провайдеров (native их не имеет).
 - ANGLE DLL лежат в `fire2dengine/external/angle/win64/` (README + BSD-3
   LICENSE там же): `libEGL.dll`, `libGLESv2.dll`, `d3dcompiler_47.dll`.
-- Рантайм: `Window` пробует провайдеры по порядку (смена = terminate+init
-  GLFW: `GLFW_CONTEXT_CREATION_API` читается в `glfwInit`). В лог пишется
+- Рантайм: GLFW window backend пробует провайдеры по порядку (смена =
+  terminate+init GLFW: `GLFW_CONTEXT_CREATION_API` читается в `glfwInit`). В лог пишется
   `GL context provider: native|angle` + `GL_VENDOR/GL_RENDERER/GL_VERSION`.
 - Override для тестов и диагностики: `FIRE2D_GL_PROVIDER=native|angle|angle,native`.
 - Нет контекста вообще → `Application::Run()` возвращает `false` (без
@@ -207,7 +211,7 @@ Application (Game Loop + активная Scene через unique_ptr)
     ↓
 Scene (OnLoad/OnUnload, Instantiate, PhysicsWorld, SpriteBatch)
     ↓
-Platform/Window  +  Input  +  Physics  +  Audio  +  Tilemap
+Platform/IGraphicsOutput  +  Input  +  Physics  +  Audio  +  Tilemap
     ↓
 RHI (IRenderDevice / GLES3Device)
     ↓
@@ -220,7 +224,8 @@ Math (Vec2/Mat4/Rect/Mathf…)
 
 ## Application - инфраструктура
 
-Application - окно, RHI, game-loop, AssetManager. Игровая логика - в `GameObject`'ах внутри `Scene`.
+Application - `IGraphicsOutput`, RHI, game-loop, AssetManager. Оконный вывод реализует
+`IWindowGraphicsOutput`; игровая логика - в `GameObject`'ах внутри `Scene`.
 
 ```cpp
 class Game : public Fire2D::Application {
@@ -267,17 +272,34 @@ struct WindowDesc {
 };
 ```
 
-### Runtime mutation окна (для settings menu в игре)
+### GraphicsOutput и runtime mutation окна
+
+`GetGraphicsOutput()` возвращает базовый `IGraphicsOutput&`: размер, `SwapBuffers`,
+`NativeWindowHandle`, `GLProcLoader`, refresh rate и feature-флаги. Возможности можно
+получить маской либо проверить по одной:
 
 ```cpp
-auto& w = GetWindow();
-w.SetSize(1920, 1080);     // меняет windowed-size (если не fullscreen)
-w.SetFullscreen(true);     // toggle на лету; запоминает прежний windowed
-w.SetVSync(false);         // glfwSwapInterval
-w.SetTitle("New title");
+auto& output = GetGraphicsOutput();
+GraphicsOutputFeatures features = output.GetGraphicsOutputFeatures();
+if (output.IsGraphicsOutputFeatureSupported(GraphicsOutputFeature::DisplayRefreshRate)) {
+    double hz = output.RefreshRate();
+}
+bool hasGL = output.HasGLContext();
 ```
 
-`Window::IsFullscreen()` / `IsVSync()` - текущее состояние. `IsFocused()` /
+Оконные операции живут в `IWindowGraphicsOutput`. `GetWindowGraphicsOutput()` возвращает
+`nullptr`, если у текущего вывода нет `GraphicsOutputFeature::WindowEvents`:
+
+```cpp
+if (auto* w = GetWindowGraphicsOutput()) {
+    w->SetSize(1920, 1080);     // меняет windowed-size (если не fullscreen)
+    w->SetFullscreen(true);     // toggle на лету; запоминает прежний windowed
+    w->SetVSync(false);
+    w->SetTitle("New title");
+}
+```
+
+`IWindowGraphicsOutput::IsFullscreen()` / `IsVSync()` - текущее состояние. `IsFocused()` /
 `IsMinimized()` - фокус ввода и свёрнутость (пауза игры в фоне).
 
 **Окно появляется с готовым кадром**: создаётся скрытым и оконным, `Application`
@@ -287,12 +309,82 @@ Fullscreen (из `WindowDesc` или `SetFullscreen` до показа) вклю
 окно на мониторе GLFW показывал бы сразу. Долгий `OnInit` = позже появившееся окно,
 а не белое: тяжёлую загрузку - в экран загрузки (async preload ниже). `IsVisible()`.
 
+### Android graphics output
+
+Android использует тот же `Window` facade и `IWindowGraphicsOutput`, но backend -
+`src/Platform/Android/WindowBackend_Android.cpp`: `NativeActivity` +
+`android_native_app_glue`, EGL/GLES3. GLFW в Android-сборку не входит. Backend
+пересоздаёт EGL surface по `APP_CMD_INIT_WINDOW` / `APP_CMD_TERM_WINDOW`, ждёт resume
+вместо рендера без surface и переводит основной палец в `MouseButton::Left`.
+`RefreshRate()` пока возвращает 0 (refresh-snap выключен).
+
+Точка входа приложения:
+
+```cpp
+#ifdef __ANDROID__
+#include <Fire2D/Platform/Android.h>
+
+extern "C" void android_main(android_app* app) {
+    Fire2D::Platform::SetAndroidApp(app);
+    Game game;
+    game.Run();
+}
+#else
+int main() { Game game; game.Run(); }
+#endif
+```
+
+Android target - `SHARED` library, а `fire2d_add_android_apk(TARGET Game PACKAGE_NAME
+com.example.game)` добавляет NDK glue непосредственно в target (иначе linker может
+выбросить `ANativeActivity_onCreate`), генерирует manifest, упаковывает `.so` и подписывает
+debug APK через SDK build-tools без Gradle. Путь пишется в target-property
+`FIRE2D_ANDROID_APK`.
+
+Кросс-сборка использует host cooker'ы: сначала собрать `windows-mingw`, затем задать
+`FIRE2D_HOST_TOOLS_DIR` (preset `android-arm64` уже указывает на этот каталог) и
+`ANDROID_NDK_HOME`. `android-x86_64` - ABI для эмулятора. Подробная команда - README.
+На Android включены `Triangle` и `UiDemo`. `.fres` автоматически добавляется в APK
+assets по target-property `FIRE2D_PACK_OUTPUT`; `FresMount` сначала ищет файл на диске,
+а затем читает относительный путь через `AAssetManager` без распаковки на диск.
+
+### Android plugins (Java/JNI)
+
+Игра выбирает plugins сама; движок не знает конкретные SDK. Java host живёт в
+`android/src/com/fire2d/engine/`: `Fire2DActivity : NativeActivity`,
+`Fire2DPlugin`, `Fire2DPluginManager`. Plugin получает `onCreate/onStart/onResume/
+onPause/onStop/onDestroy`, `onActivityResult`, `onRequestPermissionsResult` и
+`onMessage`. Регистрация - через manifest `PLUGIN_CLASSES` или ServiceLoader;
+`registerPlugins()` в Activity можно переопределить для ручной регистрации.
+
+APK helper принимает `PLUGIN_SOURCES` (файлы или каталоги Java) и `PLUGIN_CLASSES`.
+Java компилируется через JDK + D8 в `classes.dex`; Activity явно загружает
+`android.app.lib_name`, чтобы native methods были видны app classloader'у.
+
+C++ сторона:
+
+```cpp
+Platform::SetAndroidPluginMessageHandler("my-plugin", [](const std::string& message) {
+    // Выполняется в главном Frame, а не на произвольном Java thread.
+});
+Platform::SendAndroidPluginMessage("my-plugin", "json-or-own-payload");
+Platform::ClearAndroidPluginMessageHandler("my-plugin");
+```
+
+`ScopedJniEnv` и `JniGlobalRef` (`Platform/AndroidJni.h`) закрывают attach/detach,
+global refs и JNI exception handling. Сообщения до готовности Application хранятся,
+затем доставляются через `Application::PostToMainThread`; задачи, отправленные во
+время drain, выполняются на следующем кадре. Данные и протокол - ответственность игры.
+
+Прямой packaging сейчас поддерживает code-only Java plugins. AAR resources,
+manifest merge, транзитивные Maven dependencies и R8 требуют Gradle-варианта
+упаковки следующим этапом.
+
 ### Жизненный цикл Application
 
 ```
 Run()
  ├─ OnPreInit(desc)                       ← user settings → WindowDesc
- ├─ InitInfrastructure(desc)              ← Window + RHI + Audio + Scene
+ ├─ InitInfrastructure(desc)              ← IGraphicsOutput + RHI + Audio + Scene
  ├─ OnInit()                              ← обычно: LoadScene(make_unique<StartScene>())
  ├─ ApplyPendingSceneSwap()               ← если LoadScene вызван в OnInit - применить сразу
  └─ loop Frame():
@@ -331,8 +423,10 @@ void   Quit()                                     // выйти как по за
                                                   // тулы/тесты на N кадров). IsQuitting() - уже вызван
 template<T> T* Instantiate(...)                   // shortcut → m_Scene->Instantiate<T>()
 
-Window&             GetWindow()
-RHI::IRenderDevice& GetDevice()
+IGraphicsOutput&        GetGraphicsOutput()
+IWindowGraphicsOutput*  GetWindowGraphicsOutput() // nullptr для неоконного вывода
+void  PostToMainThread(std::function<void()>)     // thread-safe; выполнение в главном Frame
+RHI::IRenderDevice&     GetDevice()
 AssetManager&       GetAssets()
 AudioEngine&        GetAudio()
 
@@ -1447,8 +1541,8 @@ std::ofstream save(dir + "/save.dat");                 // dir уже созда�
 ```
 
 - `PersistentDataPath` = `<OS-appdata>/<company>/<product>` (Win: `%APPDATA%/…`;
-  POSIX: `$XDG_DATA_HOME`|`~/.local/share`; web: `/persistent` - нужен IDBFS для
-  реального персиста). Создаётся при первом доступе.
+  POSIX: `$XDG_DATA_HOME`|`~/.local/share`; Android: `internalDataPath` приложения;
+  web: `/persistent` - нужен IDBFS для реального персиста). Создаётся при первом доступе.
 - company/product берутся из **ProjectSettings** (см. ниже).
 
 ### Системный диалог выбора файла (`Platform/FileDialog.h`)
@@ -1457,7 +1551,7 @@ std::ofstream save(dir + "/save.dat");                 // dir уже созда�
 Platform::OpenFileDialogDesc d;
 d.title   = "Import a level";
 d.filters = { { "Level", "*.json;*.lvl" } };       // пусто = все файлы
-d.owner   = &app.GetWindow();                     // модально к окну игры
+d.owner   = app.GetWindowGraphicsOutput();         // модально к окну игры
 std::string path;
 switch (Platform::OpenFileDialog(d, path)) {      // блокирует до закрытия, main-thread
     case Platform::FileDialogResult::Selected:    /* path - выбранный файл */ break;
@@ -1628,6 +1722,113 @@ uint32_t h = Fire2D::IO::XxHash32::Compute(data, size);                // + Crc3
   `LZ4_compress_HC(src, dst, n, cap, LZ4HC_CLEVEL_MAX)` → `Lz4::CompressBlock(src,
   n, dst, cap, CompressionLevel::Max)`; `LZ4_decompress_safe` → `Lz4::DecompressBlock`
   (возвращает bool, размер должен совпасть точно); `Fire2DLz4` → `Fire2DCompression`.
+
+---
+
+## Бинарная сериализация - IO::Serialization::Iris
+
+Независимый бинарный формат для внутренних данных. Библиотека `Fire2DIris` (alias
+`Fire2D::Iris`) не зависит от `Fire2DEngine`, JSON, `Scene` и игровых типов; ядро её
+не линкует. Подключение без движка: `target_link_libraries(MyTool PRIVATE Fire2D::Iris)`.
+
+```cpp
+#include <Fire2D/IO/Serialization/Iris.h>
+namespace Iris = Fire2D::IO::Serialization::Iris;
+
+Iris::Writer w;
+w.BeginObject();
+w.Write(Iris::FieldIdOf("speed"), 5.0f);
+w.EndObject();
+auto bytes = w.TakeData();                       // пусто, если документ не завершён/ошибка
+
+Iris::Reader r(bytes);
+r.BeginObject();
+float speed = 1.0f;
+auto status = r.Read(Iris::FieldIdOf("speed"), speed);
+r.EndObject();
+r.Finish();                                     // false на повреждении/лишних байтах
+```
+
+- Заголовок `IRIS`, версия 1, little-endian. Поле: `FieldId u64 + WireType u8 +
+  size u32 + payload`; массив дополнительно хранит `count u32`. Явные размеры позволяют
+  пропускать неизвестные поля и проверять границы без промежуточного DOM.
+- `ReadStatus::{Ok, Missing, Error}`: отсутствующее поле оставляет C++-дефолт и не
+  считается ошибкой. `FieldIdOf`/`TypeIdOf` - стабильный FNV-1a 64, не `std::hash`.
+- Примитивы, enum, строки, bytes, вложенные объекты/массивы, `ObjectRef` и `AssetRef`.
+  Указатели и runtime-объекты движка формат не знает.
+- Тесты: отдельный headless `IrisTests` (332 checks, включая рефлексию), линкуется
+  только с `Fire2DIris` и её SerializationCore-зависимостью.
+
+### Форматно-независимая рефлексия - IO::Serialization
+
+`Fire2DSerializationCore` (alias `Fire2D::SerializationCore`) содержит абстрактные
+`Reader`/`Writer`, `TypeRegistry` и макросы. Он не включает IRIS и не знает о `Scene` или
+`Component`; `Iris::Reader`/`Writer` реализуют эти интерфейсы. Регистрация находится в
+самом классе, центрального списка типов нет:
+
+```cpp
+class Player {
+    FIRE2D_SERIALIZABLE(Player, "game.player")
+public:
+    float speed = 5.0f;
+    FIRE2D_SERIALIZE_FIELD(speed)
+private:
+    int maxHp = 100;
+    FIRE2D_SERIALIZE_FIELD(maxHp)              // приватные поля поддерживаются
+};
+// Наследник: FIRE2D_SERIALIZABLE_BASE(Player, Entity, "game.player")
+// Явный ID:  FIRE2D_SERIALIZE_FIELD_ID(maxHp, 17)
+```
+
+`TypeRegistry::Write/Read` работают с `Serialization::Writer/Reader`, поддерживают
+наследование (включая корректный base-cast), enum, строки, bytes, `std::vector` и
+вложенные `FIRE2D_SERIALIZABLE`-объекты.
+Поля имеют стабильные ID, пишутся детерминированно; отсутствующие при чтении поля
+оставляют C++-дефолты. Коллизии типов/полей отклоняются при регистрации.
+
+### Сцены - Fire2D::SceneSerialization
+
+Отдельная библиотека `Fire2DSceneSerialization` линкует `Fire2D::Engine` и
+`SerializationCore`, но не IRIS. `SceneSerializer::Write/Read` принимает абстрактные
+`Writer`/`Reader`; байтовый backend выбирает приложение. `Fire2DEngine` этот слой не
+линкует и по-прежнему не знает ни о сериализации, ни о её формате.
+
+```cpp
+class PlayerController : public Behaviour {
+    FIRE2D_COMPONENT(PlayerController, Behaviour, "game.player_controller")
+public:
+    float speed = 5.0f;
+    FIRE2D_SERIALIZE_FIELD(speed)
+};
+// Наследник GameObject: FIRE2D_GAME_OBJECT(Enemy, GameObject, "game.enemy")
+```
+
+`SceneTypeRegistry` хранит deferred-фабрики Component/GameObject отдельно от полей.
+`InstantiateDeferred` / `AddComponentDeferred` не зовут `OnInit`/`OnAttach`;
+`Behaviour::SetEnabledDeferred` применяет enabled без callback'ов. Загрузчик сначала
+читает поля, проверяет ID/родительские циклы и завершает документ, затем строит
+иерархию без уведомлений и только потом зовёт `OnInit`/`OnAttach`. Неизвестные типы -
+ошибка, а не молчаливая потеря данных.
+
+`WeakRef<T>` и существующие указатели на Component/GameObject пишутся как ObjectRef.
+Writer получает карту указатель→ID через UserData, ID назначаются всем объектам до
+записи полей, поэтому ссылки вперёд/назад и циклы работают. При чтении ссылки
+откладываются до создания всех объектов и разрешаются до lifecycle; отсутствующая
+цель или неверный тип - ошибка. Адрес нормализуется к Component/GameObject для
+множественного наследования.
+
+Зарегистрированы `GameObject`, `UI::Selectable`, `Button`, `Toggle`, `Image`, `Text`,
+`SpriteRenderer`, `TextRenderer`, их базы `Graphic`/`Renderer` и `Navigation`.
+Сохраняются поля, цвета, UV, layout-текста, render-sort и ссылки. `IEnabled::SetEnabledDeferred`
+даёт единый deferred-enabled для Behaviour/Renderer/Light/Volume.
+
+`AssetRef<T>` хранит стабильный URI и пишется как AssetRef. Для существующих
+`shared_ptr<Texture/Font/...>` `AssetManager::FindAssetKey` делает обратный lookup
+указатель→ключ кэша; чтение идёт через `LoadTexture`/`LoadFont`/другой LoadX. Null =
+пустая ссылка. Ресурс без ключа, отсутствующий AssetManager или неудачная загрузка -
+ошибка, а не молчаливая потеря. Custom Material без ассет-ключа также отклоняется.
+Остальные встроенные типы не выдаются за сериализованные: пока они не зарегистрированы,
+сохранение явно возвращает ошибку. Тесты: `SceneSerializationTests` (142 checks).
 
 ---
 
@@ -3021,6 +3222,28 @@ float wheel = MouseWheel();
 
 **Конверсия в мир:** `auto worldPos = Graphics::MainCamera()->ScreenToWorld(Input::MousePosition());`
 
+### Touch и Unity-style mouse compatibility
+
+```cpp
+int count = Input::TouchCount();
+for (int i = 0; i < count; ++i) {
+    const Touch& t = Input::GetTouch(i);
+    // t.id, t.position, t.deltaPosition, t.phase
+}
+const Touch* t = Input::FindTouch(fingerId);   // nullptr если уже нет
+```
+
+`TouchPhase`: `Began`, `Moved`, `Stationary`, `Ended`, `Canceled`. Завершённые касания
+остаются доступны до конца текущего кадра, включая быстрый tap с Began+Ended в одном
+poll'е. `deltaPosition` обнуляется между кадрами.
+
+Primary touch (первый палец) эмулирует `MousePosition`, `MouseDelta` и левый
+`MouseButton`. Он закреплён до Ended/Canceled: второй палец не перехватывает курсор,
+а новый primary не назначается посреди жеста остальным пальцам. Поэтому `EventSystem`,
+`Button`, `Slider`, `Scrollbar` и `TextInput` работают через существующий mouse API без
+touch-специфичного кода. Backend отправляет `Input::detail::OnTouch`; mouse-синтез живёт
+в общем `Input`, а не в Android backend.
+
 ### Геймпады - модель устройства, общий API, свои драйверы
 
 Один API на все геймпады и платформы: игра не ветвится по модели/ОС. Кнопки -
@@ -3200,7 +3423,7 @@ opts.minFilter = RHI::TextureFilter::Nearest;       // или Linear
 без D3D12). Немедленная модель RHI (как GL) поверх D3D12:
 - **Список команд всегда открыт**, загрузки ресурсов пишутся в него в порядке
   вызовов; `Present` (`IRenderDevice::OwnsSwapchain() == true` - Application зовёт
-  его вместо `Window::SwapBuffers`) закрывает кадр, 2 кадра в полёте (fence),
+  его вместо `IGraphicsOutput::SwapBuffers`) закрывает кадр, 2 кадра в полёте (fence),
   swapchain flip-discard x3 RGBA8 + D24S8 (как FBO 0), ресайз по клиентской
   области окна, tearing при vsync off.
 - **Буферы**: Uniform и Dynamic/Stream - копия на CPU + срез кольца загрузки на
@@ -5415,6 +5638,10 @@ img->color = { 0.3f, 0.6f, 1.0f, 1.0f };       // без texture → закра�
 | Полный stretch | (0,0) | (1,1) | (0.5,0.5) | (-padX*2,-padY*2) | (0,0) |
 
 `GetRect()` возвращает финальный AABB в canvas-pixel space (bottom-left + size).
+`hitSlop` (Vec2, canvas pixels) расширяет область попадания без изменения layout
+и рендера; `GetHitRect()` возвращает rect + hitSlop с каждой стороны. Для мелких
+touch-контролов цель обычно доводят до 48 dp; в UiDemo это делается через
+`Platform::GetAndroidDensityScale()` и текущий Canvas scale.
 
 ### Иерархия
 
@@ -5752,7 +5979,7 @@ class IPointerHandler {
     virtual void OnPointerExit()  {}
     virtual void OnPointerDown()  {}
     virtual void OnPointerUp()    {}
-    virtual void OnPointerClick() {} // down + up в одном rect'е
+    virtual void OnPointerClick() {} // down + up на одном target (включая hitSlop)
 };
 ```
 
@@ -5761,12 +5988,15 @@ class IPointerHandler {
 2. Через `Scene::FindObjectsOfType<Canvas>()` собирает все Canvas'ы, сортирует
    по `sortOrder` (выше = приоритетнее)
 3. Для каждого Canvas: `ScreenToCanvas()` инвертирует CanvasScaler →
-   canvas-pixel point; `HitTest()` рекурсивно обходит детей В ОБРАТНОМ порядке
-   (поздние сверху), возвращает первый GameObject с `RectTransform.GetRect()
-   .Contains(pt)` И имеющий `IPointerHandler` Component
+   canvas-pixel point. `HitTest()` сначала ищет верхний реальный `GetRect()`;
+   если попадания нет - выбирает ближайший визуальный rect среди `GetHitRect()`
+   с hitSlop (при равенстве - порядок рендера)
 4. По смене hovered: dispatch Exit на старый + Enter на новый
 5. На press: down → hovered, запоминаем pressTarget
-6. На release: up → pressTarget; click → только если up на том же rect'е
+6. На release: up → pressTarget; click → только если up на том же target'е.
+   Для touch дополнительно: Canceled не считается click, а движение за
+   `EventSystem::touchTapSlop` (screen px) превращает tap в жест перемещения.
+   Позиция начала жеста сохраняется даже при press+move+release в одном poll'е.
 
 **Selectable** (UI/Selectable.h) - базовый интерактивный Component с
 state-machine (Normal/Hover/Pressed/Disabled) и автоматическим color-tint'ом

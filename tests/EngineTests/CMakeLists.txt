@@ -24,6 +24,7 @@ add_executable(TestEngine
     src/ShaderBinaryTests.cpp
     src/RayTracingAssetTests.cpp
     src/DeviceFeatureTests.cpp
+    src/GraphicsOutputTests.cpp
     src/AssetCacheTests.cpp
     src/RichTextTests.cpp
     src/RectTransformTests.cpp
@@ -62,6 +63,7 @@ add_executable(TestEngine
     src/FontCookTests.cpp
     src/GamepadTests.cpp
     src/InputActionTests.cpp
+    src/TouchTests.cpp
 )
 target_include_directories(TestEngine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src

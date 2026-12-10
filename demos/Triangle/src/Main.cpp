@@ -2,6 +2,9 @@
 
 #include <Fire2D/Fire2D.h>
 #include <Fire2D/IO/Shader/ShaderSerialization.h>
+#ifdef __ANDROID__
+    #include <Fire2D/Platform/Android.h>
+#endif
 #include <cmath>
 
 using namespace Fire2D;
@@ -57,8 +60,16 @@ public:
     void OnInit() override { Instantiate<TriangleRenderer>(); }
 };
 
+#ifdef __ANDROID__
+extern "C" void android_main(android_app* app) {
+    Fire2D::Platform::SetAndroidApp(app);
+    TriangleDemo demo;
+    demo.Run();
+}
+#else
 int main(int, char**) {
     TriangleDemo demo;
     demo.Run();
     return 0;
 }
+#endif

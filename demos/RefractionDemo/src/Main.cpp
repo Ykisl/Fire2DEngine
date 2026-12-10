@@ -39,7 +39,7 @@ std::shared_ptr<Graphics::Material> g_OpaqueMat;   // shared opaque sprite mater
 GameObject* SpawnOpaque(Scene* sc, Vec2 pos, float z, Vec2 size, Color col) {
     auto* go = sc->Instantiate<GameObject>();
     auto* sr = go->AddComponent<SpriteRenderer>();
-    sr->texture  = Graphics::Texture::White();
+    sr->SetTexture(Graphics::Texture::White());
     sr->color    = col;
     sr->size     = size;
     sr->material = g_OpaqueMat;          // OpaqueSprite (zwrite on, rq 2000)
@@ -136,7 +136,7 @@ public:
 
         auto* water = Instantiate<GameObject>();
         auto* wsr   = water->AddComponent<SpriteRenderer>();
-        wsr->texture  = Graphics::Texture::White();
+        wsr->SetTexture(Graphics::Texture::White());
         wsr->color    = { 1, 1, 1, 1 };
         wsr->size     = { 14.0f, 7.0f };
         wsr->material = waterMat;

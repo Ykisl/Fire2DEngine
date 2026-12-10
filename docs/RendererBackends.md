@@ -44,7 +44,8 @@ cmake -DFIRE2D_RHI_BACKENDS=gles3 ...
 
 ## Runtime
 
-`Window` проходит список провайдеров по порядку:
+`WindowBackend_GLFW` проходит список провайдеров по порядку (публичный `Window`
+только делегирует вызовы выбранному backend'у):
 
 1. `native` — `glfwWindowHint(GLFW_OPENGL_ES_API)` + ES 3.0 (как раньше);
 2. `angle` — полный `glfwTerminate()` + `glfwInit()` с
@@ -80,7 +81,7 @@ FIRE2D_GL_PROVIDER=angle,native     # порядок как в списке (т�
 
 ### Когда контекста нет вообще
 
-`Window::IsValid()==false` → `Application::Initialize` возвращает `false` →
+`IGraphicsOutput::IsValid()==false` → `Application::InitInfrastructure` возвращает `false` →
 `Run()` не запускает главный цикл и возвращает `false`, печатая:
 
 ```
@@ -123,8 +124,9 @@ $env:SESSIONNAME      # RDP-Tcp#… → удалённая сессия
    (`FIRE2D_HAS_<ID>`), исходники и место в `FIRE2D_RHI_ORDER`.
 2. `GraphicsAPI` + ветка в `RHI::CreateDevice(GraphicsAPI)` (`src/RHI/CreateDevice.cpp`)
    и в `BackendOrder` Application (имя в `FIRE2D_RHI`).
-3. Окно: бэкендам со своим swapchain'ом - `WindowSurface::None` +
+3. Graphics output: бэкендам со своим swapchain'ом - `WindowSurface::None` +
    `NativeWindowHandle()`; устройство переопределяет `OwnsSwapchain()` / `Present`.
+   Оконные возможности объявляются через `GraphicsOutputFeature`.
 4. Шейдеры: цель в `ShaderBinaryTarget` + компиляция в Fire2DShaderc;
    `TargetForDevice` в `Shader.cpp`.
 5. `Origin()` / `ClipSpaceDepthZeroToOne()` - верхний код (камера, батчи,

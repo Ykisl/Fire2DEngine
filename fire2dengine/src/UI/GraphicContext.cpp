@@ -5,8 +5,9 @@
 
 namespace Fire2D::UI {
 
-GraphicContext::GraphicContext(Graphics::SpriteBatch* sprites, SDFTextBatch* sdfText, float ppu)
-    : pixelsPerUnit(ppu), m_Sprites(sprites), m_Text(sdfText) {}
+GraphicContext::GraphicContext(Graphics::SpriteBatch* sprites, SDFTextBatch* sdfText, float ppu,
+                               float referencePpu)
+    : pixelsPerUnit(ppu), referencePixelsPerUnit(referencePpu), m_Sprites(sprites), m_Text(sdfText) {}
 
 // End()/Begin() на пустом батче - no-op.
 void GraphicContext::FlushSprites() {

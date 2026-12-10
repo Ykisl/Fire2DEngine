@@ -17,8 +17,13 @@
 
 #include <Fire2D/Fire2D.h>
 #include <Fire2D/IO/AsyncManifestLoader.h>
+#ifdef __ANDROID__
+    #include <Fire2D/Platform/Android.h>
+    #include <Fire2D/Platform/AndroidPlugins.h>
+#endif
 #include <Fire2D/Scene/SpriteAnimator.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -675,6 +680,26 @@ public:
                             std::to_string((int)(v * 100.0f)) + "%");
             };
         }
+
+#ifdef __ANDROID__
+        // Минимальная touch-цель 48 dp. Расширяем только hit area: визуальный
+        // размер, layout и позиции контролов остаются прежними.
+        const float density = Platform::GetAndroidDensityScale();
+        const float outputHeight = (float)GetApplication()->GetGraphicsOutput().Height();
+        const float canvasScale = outputHeight / canvas->referenceResolution.y;
+        const float target = 48.0f * density / std::max(canvasScale, 0.0001f);
+        for (Selectable* selectable : Selectable::AllSelectables()) {
+            auto* rt = selectable->gameObject->GetComponent<RectTransform>();
+            if (!rt) continue;
+            const Rect rect = rt->GetRect();
+            rt->hitSlop = {
+                std::max(0.0f, (target - rect.width) * 0.5f),
+                std::max(0.0f, (target - rect.height) * 0.5f)
+            };
+        }
+        FIRE2D_INFO("Android touch target: " + std::to_string(target) +
+                    " canvas px, density scale=" + std::to_string(density));
+#endif
     }
 };
 
@@ -786,6 +811,13 @@ public:
     }
 
     void OnInit() override {
+#ifdef __ANDROID__
+        Platform::SetAndroidPluginMessageHandler("ui-demo-test", [](const std::string& message) {
+            FIRE2D_INFO("Android plugin → game: " + message);
+            if (message == "java-ready")
+                Platform::SendAndroidPluginMessage("ui-demo-test", "ping");
+        });
+#endif
         // Подключаем bundle с ассетами демо. Pack-target в CMake сгенерил
         // UiDemo.fres рядом с .exe.
         Assets::MountFres("UiDemo.fres");
@@ -797,8 +829,21 @@ public:
         LoadScene(std::make_unique<LoadingScene>(m_Preload));
     }
 
+#ifdef __ANDROID__
+    void OnShutdown() override {
+        Platform::ClearAndroidPluginMessageHandler("ui-demo-test");
+    }
+#endif
+
 private:
     IO::AsyncManifestLoader m_Preload;   // держит загруженное до UiScene
 };
 
+#ifdef __ANDROID__
+extern "C" void android_main(android_app* app) {
+    Fire2D::Platform::SetAndroidApp(app);
+    Game{}.Run();
+}
+#else
 int main(int, char**) { Game{}.Run(); return 0; }
+#endif

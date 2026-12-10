@@ -138,7 +138,7 @@ public:
 
         auto* field = Instantiate<GameObject>();
         auto* sr    = field->AddComponent<SpriteRenderer>();
-        sr->texture  = Graphics::Texture::White();
+        sr->SetTexture(Graphics::Texture::White());
         sr->size     = { 16.0f, 10.0f };
         sr->color    = Color::White();
         sr->material = fieldMat;                    // null -> built-in (нет эффекта)

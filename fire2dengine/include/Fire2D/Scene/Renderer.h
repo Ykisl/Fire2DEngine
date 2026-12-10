@@ -57,6 +57,7 @@ public:
     // сцены - НО только если gameObject->IsActiveInHierarchy(). На inactive
     // объекте флаг просто запоминается; register произойдёт при SetActive(true).
     void SetEnabled(bool v);
+    void SetEnabledDeferred(bool v) override { m_Enabled = v; }
 
     virtual void OnEnable()  {}
     virtual void OnDisable() {}

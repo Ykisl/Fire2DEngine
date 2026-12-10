@@ -3,9 +3,11 @@
 #include "Fire2D/Input/Input.h"
 #include "Fire2D/Input/InputActionMap.h"
 #include "Fire2D/Scene/Scene.h"
+#include "Fire2D/UI/Button.h"
 #include "Fire2D/UI/Canvas.h"
 #include "Fire2D/UI/PointerHandler.h"
 #include "Fire2D/UI/Selectable.h"
+#include "Fire2D/UI/TextInput.h"
 
 #include "Fire2D/UI/RectTransform.h"
 
@@ -66,9 +68,17 @@ void EventSystem::OnUpdate(float dt) {
         m_LastHover = hovered;
     }
 
-    // --- Down (только ЛКМ для MVP) -------------------------------------
+    if (m_PressTarget.Get() && m_PressWasTouch && !m_PressExceededTapSlop) {
+        const Math::Vec2 movement = mouse - m_PressStart;
+        m_PressExceededTapSlop = Math::LengthSq(movement) > touchTapSlop * touchTapSlop;
+    }
+
+    // --- Down -----------------------------------------------------------
     if (Input::IsMousePressed(Input::MouseButton::Left)) {
         m_PressTarget = hovered;
+        m_PressStart = Input::detail::MousePressPosition();
+        m_PressWasTouch = Input::TouchCount() > 0;
+        m_PressExceededTapSlop = false;
         if (hovered) {
             if (auto* h = hovered->GetComponent<IPointerHandler>())
                 h->OnPointerDown();
@@ -83,14 +93,33 @@ void EventSystem::OnUpdate(float dt) {
 
     // --- Up / Click ----------------------------------------------------
     if (Input::IsMouseReleased(Input::MouseButton::Left)) {
+        bool canceled = false;
+        for (int i = 0; i < Input::TouchCount(); ++i)
+            canceled = canceled || Input::GetTouch(i).phase == Input::TouchPhase::Canceled;
+        const bool exceededTapSlop = m_PressExceededTapSlop ||
+            Math::LengthSq(mouse - m_PressStart) > touchTapSlop * touchTapSlop;
         if (GameObject* pressed = m_PressTarget.Get()) {
             if (auto* h = pressed->GetComponent<IPointerHandler>()) {
                 h->OnPointerUp();
                 // Click fires только если up на том же target, что и down.
-                if (hovered == pressed) h->OnPointerClick();
+                if (hovered == pressed && !canceled &&
+                    (!m_PressWasTouch || !exceededTapSlop))
+                    h->OnPointerClick();
             }
         }
         m_PressTarget = nullptr;
+        m_PressWasTouch = false;
+        m_PressExceededTapSlop = false;
+    }
+
+    if (Input::IsMousePressed(Input::MouseButton::Right)) m_RightPressTarget = hovered;
+    if (Input::IsMouseReleased(Input::MouseButton::Right)) {
+        if (GameObject* pressed = m_RightPressTarget.Get()) {
+            if (hovered == pressed) {
+                if (auto* button = pressed->GetComponent<Button>()) button->OnPointerRightClick();
+            }
+        }
+        m_RightPressTarget = nullptr;
     }
 
     UpdateNavigation(dt);
@@ -117,6 +146,12 @@ Selectable* EventSystem::CurrentSelectable() const {
     if (!current) return nullptr;
     auto* s = current->GetComponent<Selectable>();
     return s && s->IsNavigable() ? s : nullptr;
+}
+
+bool EventSystem::IsTextEditing() const {
+    const auto* selected = CurrentSelectable();
+    const auto* input = selected ? dynamic_cast<const TextInput*>(selected) : nullptr;
+    return input && input->IsEditing();
 }
 
 Selectable* EventSystem::FirstSelectable() const {
@@ -171,23 +206,29 @@ void EventSystem::Cancel() {
 
 void EventSystem::UpdateNavigation(float dt) {
     if (!sendNavigationEvents) return;
-    const Math::Vec2 v = m_Navigate->Vector();
-    MoveDirection dir = MoveDirection::None;
-    if (v.Magnitude() >= m_Navigate->pressPoint) {
-        dir = std::fabs(v.x) > std::fabs(v.y) ? (v.x > 0.0f ? MoveDirection::Right : MoveDirection::Left)
-                                              : (v.y > 0.0f ? MoveDirection::Up : MoveDirection::Down);
-    }
-    if (dir == MoveDirection::None) {
+    const auto* selected = CurrentSelectable();
+    const auto* textInput = selected ? dynamic_cast<const TextInput*>(selected) : nullptr;
+    if (textInput && textInput->IsEditing()) {
         m_HeldMove = MoveDirection::None;
-    } else if (dir != m_HeldMove) {
-        m_HeldMove = dir;
-        m_RepeatTimer = moveRepeatDelay;
-        Move(dir);
     } else {
-        m_RepeatTimer -= dt;
-        if (m_RepeatTimer <= 0.0f) {
-            m_RepeatTimer = moveRepeatRate;
+        const Math::Vec2 v = m_Navigate->Vector();
+        MoveDirection dir = MoveDirection::None;
+        if (v.Magnitude() >= m_Navigate->pressPoint) {
+            dir = std::fabs(v.x) > std::fabs(v.y) ? (v.x > 0.0f ? MoveDirection::Right : MoveDirection::Left)
+                                                  : (v.y > 0.0f ? MoveDirection::Up : MoveDirection::Down);
+        }
+        if (dir == MoveDirection::None) {
+            m_HeldMove = MoveDirection::None;
+        } else if (dir != m_HeldMove) {
+            m_HeldMove = dir;
+            m_RepeatTimer = moveRepeatDelay;
             Move(dir);
+        } else {
+            m_RepeatTimer -= dt;
+            if (m_RepeatTimer <= 0.0f) {
+                m_RepeatTimer = moveRepeatRate;
+                Move(dir);
+            }
         }
     }
     if (m_Submit->IsPressed()) Submit();

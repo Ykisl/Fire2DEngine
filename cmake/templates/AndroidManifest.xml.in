@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="@FIRE2D_ANDROID_PACKAGE_NAME@"
+    android:versionCode="@FIRE2D_ANDROID_VERSION_CODE@"
+    android:versionName="@FIRE2D_ANDROID_VERSION_NAME@">
+
+    <uses-sdk
+        android:minSdkVersion="@FIRE2D_ANDROID_MIN_SDK@"
+        android:targetSdkVersion="@FIRE2D_ANDROID_TARGET_SDK@" />
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+
+    <application
+        android:label="@FIRE2D_ANDROID_LABEL@"
+        android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+        android:hardwareAccelerated="true"
+        android:hasCode="@FIRE2D_ANDROID_HAS_CODE@"
+        android:extractNativeLibs="true"
+        android:resizeableActivity="true">
+        @FIRE2D_ANDROID_PLUGIN_METADATA@
+        <activity
+            android:name="@FIRE2D_ANDROID_ACTIVITY_NAME@"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|navigation|uiMode">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="@FIRE2D_ANDROID_LIB_NAME@" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

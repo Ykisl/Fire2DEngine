@@ -32,8 +32,8 @@ class IRenderHost;
 struct RenderFrameContext {
     RHI::IRenderDevice*          device         = nullptr;  // m_Device
     Scene*                       scene          = nullptr;  // m_Scene (данные + Render()-примитив)
-    uint32_t                     screenW        = 0;        // m_Window->Width()
-    uint32_t                     screenH        = 0;        // m_Window->Height()
+    uint32_t                     screenW        = 0;        // graphics output width
+    uint32_t                     screenH        = 0;        // graphics output height
     // Фиксированное внутреннее разрешение сцены (Application::SetRenderResolution);
     // 0 x 0 = сцена в разрешении экрана. Present масштабирует его сам (host).
     uint32_t                     renderW        = 0;

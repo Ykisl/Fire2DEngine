@@ -84,6 +84,7 @@ public:
     bool IsEnabled() const override { return m_Enabled; }
     bool IsActiveAndEnabled() const;
     void SetEnabled(bool v);
+    void SetEnabledDeferred(bool v) override { m_Enabled = v; }
 
     void OnAttach() override;
     void OnHierarchyActivityChanged(bool nowActive) override;

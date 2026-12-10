@@ -5,6 +5,7 @@
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Rect.h"
+#include "Fire2D/Math/Vec4.h"
 #include "Fire2D/UI/Graphic.h"
 
 #include <memory>
@@ -23,6 +24,14 @@ public:
     // подобласти (y = 0 - верх картинки), h - вниз. Переворот под бэкенд
     // (GL) делает батч - см. CLAUDE.md "UV convention".
     Math::Rect uvRect = { 0.0f, 0.0f, 1.0f, 1.0f };
+
+    enum class Type { Simple, Sliced };
+    Type type = Type::Simple;
+    // Unity Sprite.border: left, bottom, right, top в пикселях исходного sprite.
+    Math::Vec4 border = { 0.0f, 0.0f, 0.0f, 0.0f };
+    bool fillCenter = true;
+    float pixelsPerUnitMultiplier = 1.0f;
+
     // Runtime mirror (Unity-style). Свапает UV при отрисовке.
     bool       flipX  = false;
     bool       flipY  = false;

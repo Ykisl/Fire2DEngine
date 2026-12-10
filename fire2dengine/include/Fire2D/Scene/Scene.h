@@ -71,13 +71,12 @@ public:
     // --- Создание объектов --------------------------------------------------
     template<typename T = GameObject, typename... Args>
     T* Instantiate(Args&&... args) {
-        static_assert(std::is_base_of_v<GameObject, T>,
-                      "T must derive from Fire2D::GameObject");
-        auto obj     = std::make_shared<T>(std::forward<Args>(args)...);
-        obj->m_Scene = this;
-        obj->OnInit();
-        m_Pending.push_back(obj);
-        return obj.get();
+        return InstantiateImpl<T>(true, std::forward<Args>(args)...);
+    }
+
+    template<typename T = GameObject>
+    T* InstantiateDeferred() {
+        return InstantiateImpl<T>(false);
     }
 
     // --- Доступ к Application -----------------------------------------------
@@ -98,6 +97,7 @@ public:
 
     // Немедленно уничтожить все объекты (OnDestroy на каждом).
     void Clear();
+    void FlushPendingObjects() { FlushPending(); }
 
     // --- Физика -------------------------------------------------------------
     PhysicsWorld&       GetPhysics()       { return m_Physics; }
@@ -168,8 +168,20 @@ public:
 
 private:
     friend class Application;
+    friend class SceneSerializer;
     friend class Render::RenderPipeline;   // ставит m_OnAfterOpaque (grab-callback)
     friend class Render::ShadowPass;       // ставит m_ShadowFrame (тени кадра)
+
+    template<typename T, typename... Args>
+    T* InstantiateImpl(bool callInit, Args&&... args) {
+        static_assert(std::is_base_of_v<GameObject, T>,
+                      "T must derive from Fire2D::GameObject");
+        auto obj     = std::make_shared<T>(std::forward<Args>(args)...);
+        obj->m_Scene = this;
+        if (callInit) obj->OnInit();
+        m_Pending.push_back(obj);
+        return obj.get();
+    }
 
     void FlushPending();
     void PurgeDestroyed();

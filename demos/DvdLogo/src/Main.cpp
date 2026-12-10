@@ -100,7 +100,7 @@ public:
 
         // SpriteRenderer - заменяет own SpriteBatch + Sprite struct в OnRender.
         m_Sr = AddComponent<SpriteRenderer>();
-        m_Sr->texture = m_Texture;
+        m_Sr->SetTexture(m_Texture);
         m_Sr->size    = m_Size;
         m_Sr->color   = kPalette[0];
         transform.SetPosition(Vec2{ 0.0f, 0.0f });

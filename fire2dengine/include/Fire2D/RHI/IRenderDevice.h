@@ -40,7 +40,7 @@ public:
 
     // true - кадр показывает само устройство (swapchain: D3D12, будущий Vulkan):
     // Application зовёт Present вместо Window::SwapBuffers. GL - false: кадр
-    // показывает окно (glfwSwapBuffers), Present - no-op.
+    // показывает graphics output, Present - no-op.
     virtual bool OwnsSwapchain() const { return false; }
     // Показать кадр и начать следующий. vsync - ждать вертикальную развёртку.
     virtual void Present(bool vsync) { (void)vsync; }
@@ -274,7 +274,7 @@ public:
     // --- Frame timing -----------------------------------------------------
     // Monotonic time источник для frame pacing (Application::Frame использует
     // для measure dt). По умолчанию - std::chrono::steady_clock (CPU
-    // high-res, эквивалентно glfwGetTime по качеству). Backend'ы с accurate
+    // high-res монотонные часы). Backend'ы с accurate
     // present timestamp API переопределяют, возвращая display-anchored время
     // последнего презентованного кадра:
     //   - D3D11/12: IDXGISwapChain::GetFrameStatistics() → SyncQPCTime
@@ -282,7 +282,7 @@ public:
     //   - GL on Linux: glXGetSyncValuesOML (UST/MSC)
     //   - Metal: CADisplayLink callback timestamp
     // На текущем GLES3 backend'е на Windows нет native API → fallback на
-    // steady_clock (тот же качества что glfwGetTime swap-to-swap).
+    // steady_clock (монотонные CPU-часы swap-to-swap).
     virtual double GetTime() const {
         return std::chrono::duration<double>(
             std::chrono::steady_clock::now().time_since_epoch()

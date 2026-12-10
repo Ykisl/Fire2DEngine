@@ -8,6 +8,7 @@
 
 #include "Fire2D/IO/Serialization/Json/Parse.h"
 #include "ObjectData.h"
+#include "../../ParseFloating.h"
 
 #include <algorithm>
 #include <charconv>
@@ -313,7 +314,7 @@ private:
         }
 
         double d = 0.0;
-        const auto res = std::from_chars(start, m_Pos, d);
+        const auto res = ParseFloating(start, m_Pos, d);
         if (res.ec == std::errc::result_out_of_range) {
             // Вверх или вниз за пределы double - по десятичному порядку числа:
             // порядок первой значащей цифры + показатель.

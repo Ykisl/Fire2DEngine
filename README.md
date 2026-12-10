@@ -12,7 +12,7 @@
 <p align="center">
   <img alt="C++20" src="https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white">
   <img alt="OpenGL ES 3.0 / WebGL2" src="https://img.shields.io/badge/OpenGL%20ES%203.0-WebGL2-5586A4?logo=opengl&logoColor=white">
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Web-informational">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Web%20%7C%20Android-informational">
   <img alt="CMake + Ninja" src="https://img.shields.io/badge/build-CMake%20%2B%20Ninja-064F8C?logo=cmake&logoColor=white">
   <img alt="Offline build" src="https://img.shields.io/badge/dependencies-all%20vendored-success">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-yellow"></a>
@@ -59,6 +59,7 @@
   - or **Visual Studio 2022** with the *Desktop development with C++* workload (MSVC, CMake and Ninja are included).
 - A GPU driver with OpenGL ES 3.0 support (most desktop drivers have it). For machines without it, games can ship the bundled ANGLE, see [docs/RendererBackends.md](docs/RendererBackends.md).
 - Optional: [Emscripten](https://emscripten.org/) for the web build.
+- Optional Android build: Android SDK with a platform and build-tools, NDK, and a JDK (for the debug signing key). Set `ANDROID_NDK_HOME` to the NDK directory containing `build/cmake/android.toolchain.cmake`.
 
 ### Build
 
@@ -94,6 +95,35 @@ The first build also compiles the offline tools (shader compiler, asset cookers)
 | `windows-msvc` | Debug with Visual Studio (MSVC) |
 | `windows-msvc-release` | Release with Visual Studio, no console window |
 | `web-emscripten` | WebGL2 build, needs the `EMSDK` environment variable |
+| `android-arm64` | Android `arm64-v8a`, NativeActivity + EGL/GLES3 |
+| `android-x86_64` | The same build for an x86_64 emulator |
+
+### Android (initial vertical slice)
+
+Build the Windows host tools once, then configure the Android build. On Windows with the standard local SDK installation:
+
+```bash
+export PATH="/c/msys64/ucrt64/bin:$PATH"
+cmake --preset windows-mingw
+cmake --build --preset windows-mingw
+
+export ANDROID_NDK_HOME="$LOCALAPPDATA/Android/Sdk/ndk/<installed-version>"
+cmake --preset android-arm64
+cmake --build --preset android-arm64 --target DemoTriangle_apk
+```
+
+The signed debug APK is `build/android-arm64/bin/Triangle.apk`. Install and start it with:
+
+```bash
+adb install -r build/android-arm64/bin/Triangle.apk
+adb shell am start -n com.fire2d.triangle/android.app.NativeActivity
+```
+
+`ANDROID_HOME` / `ANDROID_SDK_ROOT` or the standard `%LOCALAPPDATA%\Android\Sdk` location are detected automatically; otherwise set `FIRE2D_ANDROID_SDK_ROOT`. Packaging uses `aapt2`, `aapt`, `zipalign` and `apksigner` directly, without Gradle.
+
+`Triangle` and `UiDemo` are enabled on Android. The backend supports NativeActivity lifecycle, EGL surface recreation and multi-touch input. The primary touch also drives `MousePosition` and the left `MouseButton`, so the existing UI works without touch-specific code. `.fres` bundles are automatically included in APK assets and read through `AAssetManager`. Refresh-rate detection and non-GLFW gamepads are still future work.
+
+Code-only Java plugins can be added with `PLUGIN_SOURCES` and `PLUGIN_CLASSES` in `fire2d_add_android_apk`. The host includes `Fire2DActivity`, lifecycle forwarding, JNI helpers and a main-thread C++ message channel. AAR/Maven dependencies and manifest merging require a future Gradle packaging backend.
 
 ### Run the demos
 

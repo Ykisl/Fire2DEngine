@@ -71,7 +71,7 @@ public:
         // Сцена: один спрайт-квад с шахматной текстурой (как было -0.8..0.8).
         auto* go = Instantiate<GameObject>();
         auto* sr = go->AddComponent<SpriteRenderer>();
-        sr->texture = MakeCheckerboard();
+        sr->SetTexture(MakeCheckerboard());
         sr->size    = { 1.6f, 1.6f };
 
         // Post-эффект: PostFx.shader из PostFxDemo.fres. Эффекты добавляем в

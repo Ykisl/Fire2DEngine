@@ -1,4 +1,5 @@
 #include "Fire2D/Core/AssetManager.h"
+#include "../IO/ParseFloating.h"
 #include "Fire2D/IO/Font/FontSerialization.h"
 #include "Fire2D/IO/Mesh/ModelSerialization.h"
 #include "Fire2D/IO/Shader/ShaderSerialization.h"
@@ -20,6 +21,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 
 #if defined(_WIN32)
     #include <windows.h>
@@ -133,18 +135,18 @@ void AssetManager::CacheSpriteAtlas(const std::string& key, std::shared_ptr<Grap
     // Этот путь хитов из manifest preload (AssetManifest / AsyncManifestLoader) - без
     // него GetSprite("name") вернёт nullptr.
     for (const auto& [name, sprite] : a->Sprites()) {
-        // КАНОНИЧЕСКОЕ имя - всегда "<atlas>/<sprite>". Атласы разных существ
-        // легко имеют одинаковые стемы (idle.png, jump.png, death.png) -
-        // без префикса они затирали бы друг друга в глобальном registry.
-        if (!atlasName.empty()) {
-            RegisterSprite(atlasName + "/" + name, sprite);
+        const std::string uri = key + "#" + name;
+        std::shared_ptr<Sprite> asset;
+        if (const auto existing = m_SpriteAssets.find(uri); existing != m_SpriteAssets.end()) {
+            asset = existing->second;
+        } else {
+            asset = std::make_shared<Sprite>(sprite);
+            asset->name = name;
+            asset->uri = uri;
+            m_SpriteAssets[uri] = asset;
         }
-        // Короткое имя - legacy-алиас: регистрируем ТОЛЬКО если ещё свободно
-        // (первый атлас выигрывает), иначе порядок загрузки молча менял бы
-        // смысл коротких имён. Кто хочет однозначности - зовёт "<atlas>/<name>".
-        if (m_Sprites.find(name) == m_Sprites.end()) {
-            m_Sprites.emplace(name, sprite);
-        }
+        if (!atlasName.empty()) RegisterSpriteAsset(atlasName + "/" + name, asset);
+        if (m_Sprites.find(name) == m_Sprites.end()) m_Sprites.emplace(name, asset);
     }
 }
 
@@ -311,6 +313,7 @@ void AssetManager::Clear() {
     m_Fonts.clear();
     m_SpriteAtlases.clear();
     m_Sprites.clear();
+    m_SpriteAssets.clear();
     m_FrameKeepAlive.clear();
 }
 
@@ -568,6 +571,96 @@ std::string BundledTextureUri(const std::string& texturePath) {
     return texturePath.rfind("fres://", 0) == 0 ? texturePath : "fres://" + texturePath;
 }
 
+struct SourceSpriteData {
+    std::string name;
+    std::string source;
+    Math::Vec2 pivot{ 0.5f, 0.5f };
+    bool mipmaps = false;
+    bool srgb = false;
+    bool premul = false;
+};
+
+std::vector<std::string> SpriteSourceTokens(std::string_view text) {
+    std::vector<std::string> tokens;
+    std::size_t i = 0;
+    while (i < text.size()) {
+        const char c = text[i];
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') { ++i; continue; }
+        if (c == '/' && i + 1 < text.size() && text[i + 1] == '/') {
+            while (i < text.size() && text[i] != '\n') ++i;
+            continue;
+        }
+        if (c == '{' || c == '}') {
+            tokens.push_back(std::string(1, c));
+            ++i;
+            continue;
+        }
+        if (c == '"') {
+            ++i;
+            std::string value;
+            while (i < text.size() && text[i] != '"' && text[i] != '\n') value.push_back(text[i++]);
+            if (i >= text.size() || text[i] != '"') return {};
+            ++i;
+            tokens.push_back("\"" + value + "\"");
+            continue;
+        }
+        std::string value;
+        while (i < text.size()) {
+            const char ch = text[i];
+            if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '{' || ch == '}' || ch == '"') break;
+            if (ch == '/' && i + 1 < text.size() && text[i + 1] == '/') break;
+            value.push_back(text[i++]);
+        }
+        if (!value.empty()) tokens.push_back(std::move(value));
+        else ++i;
+    }
+    return tokens;
+}
+
+std::string UnquoteSpriteValue(const std::string& value) {
+    return value.size() >= 2 && value.front() == '"' && value.back() == '"'
+               ? value.substr(1, value.size() - 2) : std::string{};
+}
+
+bool ParseSourceSprite(std::span<const uint8_t> bytes, SourceSpriteData& out, std::string& error) {
+    const std::string text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    const auto tokens = SpriteSourceTokens(text);
+    std::size_t i = 0;
+    if (tokens.size() < 4 || tokens[i++] != "sprite" ||
+        (out.name = UnquoteSpriteValue(tokens[i++])).empty() || tokens[i++] != "{") {
+        error = "invalid source sprite declaration";
+        return false;
+    }
+    auto parseBool = [](const std::string& value, bool& result) {
+        if (value == "true" || value == "1" || value == "yes" || value == "on") result = true;
+        else if (value == "false" || value == "0" || value == "no" || value == "off") result = false;
+        else return false;
+        return true;
+    };
+    while (i < tokens.size() && tokens[i] != "}") {
+        const std::string& key = tokens[i++];
+        if (key == "source" && i < tokens.size()) {
+            out.source = UnquoteSpriteValue(tokens[i++]);
+            if (out.source.empty()) { error = "invalid sprite source"; return false; }
+        } else if (key == "pivot" && i + 1 < tokens.size()) {
+            const auto x = IO::ParseFloating(tokens[i].data(), tokens[i].data() + tokens[i].size(), out.pivot.x);
+            const auto y = IO::ParseFloating(tokens[i + 1].data(), tokens[i + 1].data() + tokens[i + 1].size(), out.pivot.y);
+            i += 2;
+            if (x.ec != std::errc{} || y.ec != std::errc{}) { error = "invalid sprite pivot"; return false; }
+        } else if ((key == "mipmaps" || key == "srgb" || key == "premul") && i < tokens.size()) {
+            bool* target = key == "mipmaps" ? &out.mipmaps : key == "srgb" ? &out.srgb : &out.premul;
+            if (!parseBool(tokens[i++], *target)) { error = "invalid sprite option " + key; return false; }
+        } else if (key == "flip_y" && i < tokens.size()) {
+            ++i;
+        } else {
+            error = "unknown or incomplete sprite field " + key;
+            return false;
+        }
+    }
+    if (out.source.empty()) { error = "sprite source is missing"; return false; }
+    return true;
+}
+
 } // namespace
 
 std::shared_ptr<Graphics::SpriteAtlas> AssetManager::LoadSpriteAtlas(const std::string& path) {
@@ -605,22 +698,80 @@ std::shared_ptr<Graphics::SpriteAtlas> AssetManager::LoadSpriteAtlas(const std::
     return atlas;
 }
 
-const Graphics::AtlasSprite* AssetManager::LoadSprite(const std::string& path) {
+std::shared_ptr<Sprite> AssetManager::LoadSpriteAsset(const std::string& path) {
+    if (const auto it = m_SpriteAssets.find(path); it != m_SpriteAssets.end()) return it->second;
+    if (auto registered = GetSpriteAsset(path)) return registered;
+
+    if (const auto separator = path.find('#'); separator != std::string::npos) {
+        if (!LoadSpriteAtlas(path.substr(0, separator))) return nullptr;
+        const auto it = m_SpriteAssets.find(path);
+        return it != m_SpriteAssets.end() ? it->second : nullptr;
+    }
+
     std::vector<uint8_t> bytes;
     if (!ReadAssetBytes(path, bytes)) {
         FIRE2D_WARN(("AssetManager::LoadSprite: cannot read " + path).c_str());
         return nullptr;
     }
     IO::SpriteData data;
-    std::string    error;
-    if (!IO::ReadSpriteData(bytes.data(), bytes.size(), data, &error)) {
+    std::string error;
+    if (IO::ReadSpriteData(bytes.data(), bytes.size(), data, &error))
+        return LoadSpriteAsset(path, data);
+
+    SourceSpriteData source;
+    if (!ParseSourceSprite(bytes, source, error)) {
         FIRE2D_WARN(("AssetManager::LoadSprite: " + path + ": " + error).c_str());
         return nullptr;
     }
-    return LoadSprite(path, data);
+    const std::string textureUri = ResolveRelativeUri(path, source.source);
+    std::shared_ptr<Graphics::Texture> texture;
+    if (const auto it = m_Textures.find(textureUri); it != m_Textures.end()) texture = it->second.lock();
+    if (!texture) {
+        std::vector<uint8_t> textureBytes;
+        IO::TextureData image;
+        if (!ReadAssetBytes(textureUri, textureBytes) ||
+            !IO::ReadTextureOrImage(std::move(textureBytes), image, &error)) {
+            FIRE2D_WARN(("AssetManager::LoadSprite: cannot read texture " + textureUri + ": " + error).c_str());
+            return nullptr;
+        }
+        if (image.format == IO::TextureFormat::RGBA8) {
+            image.srgb = source.srgb;
+            if (source.premul && !image.premultiplied) {
+                uint8_t* pixels = image.storage.data() + image.dataOffset;
+                const std::size_t count = static_cast<std::size_t>(image.width) * image.height;
+                for (std::size_t i = 0; i < count; ++i) {
+                    uint8_t* p = pixels + i * 4;
+                    const uint16_t alpha = p[3];
+                    p[0] = static_cast<uint8_t>((static_cast<uint16_t>(p[0]) * alpha) / 255);
+                    p[1] = static_cast<uint8_t>((static_cast<uint16_t>(p[1]) * alpha) / 255);
+                    p[2] = static_cast<uint8_t>((static_cast<uint16_t>(p[2]) * alpha) / 255);
+                }
+                image.premultiplied = true;
+            }
+        }
+        Graphics::TextureOptions options;
+        options.mipmaps = source.mipmaps;
+        texture = Graphics::Texture::Create(image, options);
+        if (!texture) return nullptr;
+        m_Textures[textureUri] = texture;
+        m_FrameKeepAlive.push_back(texture);
+    }
+
+    auto sprite = std::make_shared<Sprite>();
+    sprite->name = source.name;
+    sprite->uri = path;
+    sprite->texture = std::move(texture);
+    sprite->pixelSize = {
+        static_cast<float>(sprite->texture->Width()),
+        static_cast<float>(sprite->texture->Height()),
+    };
+    sprite->pivot = source.pivot;
+    RegisterSpriteAsset(source.name, sprite);
+    return sprite;
 }
 
-const Graphics::AtlasSprite* AssetManager::LoadSprite(const std::string& path, const IO::SpriteData& data) {
+std::shared_ptr<Sprite> AssetManager::LoadSpriteAsset(const std::string& path, const IO::SpriteData& data) {
+    if (const auto it = m_SpriteAssets.find(path); it != m_SpriteAssets.end()) return it->second;
     const std::string textureUri = BundledTextureUri(data.texturePath);
     auto tex = LoadTexture(textureUri);
     if (!tex) {
@@ -629,36 +780,57 @@ const Graphics::AtlasSprite* AssetManager::LoadSprite(const std::string& path, c
         return nullptr;
     }
 
-    Graphics::AtlasSprite s;
-    s.texture   = tex;
-    s.uvRect    = { 0.0f, 0.0f, 1.0f, 1.0f };   // whole texture
-    s.pixelSize = { float(data.width), float(data.height) };
-    s.pivot     = data.pivot;
-    RegisterSprite(data.name, s);
-    return GetSprite(data.name);
+    auto sprite = std::make_shared<Sprite>();
+    sprite->name      = data.name;
+    sprite->uri       = path;
+    sprite->texture   = std::move(tex);
+    sprite->uvRect    = { 0.0f, 0.0f, 1.0f, 1.0f };
+    sprite->pixelSize = { float(data.width), float(data.height) };
+    sprite->pivot     = data.pivot;
+    RegisterSpriteAsset(data.name, sprite);
+    return sprite;
 }
 
-void AssetManager::RegisterSprite(const std::string& name, const Graphics::AtlasSprite& sprite) {
-    auto it = m_Sprites.find(name);
-    if (it != m_Sprites.end()) {
-        // Re-register тем же sprite'ом (повторный preload, или Cache из
-        // двух разных мест) - silent, не спамим warning'ом.
-        const auto& cur = it->second;
-        if (cur.texture == sprite.texture &&
-            cur.uvRect.x == sprite.uvRect.x && cur.uvRect.y == sprite.uvRect.y &&
-            cur.uvRect.width == sprite.uvRect.width &&
-            cur.uvRect.height == sprite.uvRect.height) {
-            return;
-        }
+const Graphics::AtlasSprite* AssetManager::LoadSprite(const std::string& path) {
+    return LoadSpriteAsset(path).get();
+}
+
+const Graphics::AtlasSprite* AssetManager::LoadSprite(const std::string& path, const IO::SpriteData& data) {
+    return LoadSpriteAsset(path, data).get();
+}
+
+void AssetManager::RegisterSpriteAsset(const std::string& name, std::shared_ptr<Sprite> sprite) {
+    if (!sprite) return;
+    if (sprite->name.empty()) sprite->name = name;
+    if (const auto it = m_Sprites.find(name); it != m_Sprites.end() && it->second != sprite) {
         FIRE2D_WARN(("AssetManager: duplicate sprite name '" + name +
                      "' - last-win override").c_str());
     }
     m_Sprites[name] = sprite;
+    if (!sprite->uri.empty()) m_SpriteAssets[sprite->uri] = sprite;
+}
+
+void AssetManager::RegisterSprite(const std::string& name, const Graphics::AtlasSprite& sprite) {
+    RegisterSpriteAsset(name, std::make_shared<Sprite>(sprite));
+}
+
+std::shared_ptr<Sprite> AssetManager::GetSpriteAsset(std::string_view name) const {
+    const auto it = m_Sprites.find(std::string(name));
+    return it != m_Sprites.end() ? it->second : nullptr;
 }
 
 const Graphics::AtlasSprite* AssetManager::GetSprite(std::string_view name) const {
-    auto it = m_Sprites.find(std::string(name));
-    return it != m_Sprites.end() ? &it->second : nullptr;
+    return GetSpriteAsset(name).get();
+}
+
+std::optional<std::string> AssetManager::FindSpriteKey(const std::shared_ptr<Sprite>& sprite) const {
+    if (!sprite) return std::nullopt;
+    if (!sprite->uri.empty()) return sprite->uri;
+    std::optional<std::string> result;
+    for (const auto& [key, value] : m_Sprites) {
+        if (value == sprite && (!result || key < *result)) result = key;
+    }
+    return result;
 }
 
 std::shared_ptr<Graphics::Font> AssetManager::LoadFont(const std::string& path,
@@ -760,9 +932,13 @@ std::shared_ptr<Graphics::SpriteAtlas> LoadSpriteAtlas(const std::string& path) 
     return s_Current->LoadSpriteAtlas(path);
 }
 
-const Graphics::AtlasSprite* LoadSprite(const std::string& path) {
+std::shared_ptr<Sprite> LoadSpriteAsset(const std::string& path) {
     if (!s_Current) { FIRE2D_ERROR("Assets::LoadSprite: no current AssetManager"); return nullptr; }
-    return s_Current->LoadSprite(path);
+    return s_Current->LoadSpriteAsset(path);
+}
+
+const Graphics::AtlasSprite* LoadSprite(const std::string& path) {
+    return LoadSpriteAsset(path).get();
 }
 
 std::shared_ptr<Graphics::Mesh> LoadMesh(const std::string& path) {
@@ -780,9 +956,13 @@ std::shared_ptr<const IO::Serialization::Json::Value> LoadJson(const std::string
     return s_Current->LoadJson(path);
 }
 
-const Graphics::AtlasSprite* GetSprite(std::string_view name) {
+std::shared_ptr<Sprite> GetSpriteAsset(std::string_view name) {
     if (!s_Current) return nullptr;
-    return s_Current->GetSprite(name);
+    return s_Current->GetSpriteAsset(name);
+}
+
+const Graphics::AtlasSprite* GetSprite(std::string_view name) {
+    return GetSpriteAsset(name).get();
 }
 
 bool MountFres(const std::string& fresPath) {

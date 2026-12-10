@@ -18,7 +18,8 @@ class SDFTextBatch;
 // ДО него.
 class FIRE2D_EXPORT GraphicContext {
 public:
-    GraphicContext(Graphics::SpriteBatch* sprites, SDFTextBatch* sdfText, float pixelsPerUnit = 0.0f);
+    GraphicContext(Graphics::SpriteBatch* sprites, SDFTextBatch* sdfText, float pixelsPerUnit = 0.0f,
+                   float referencePixelsPerUnit = 1.0f);
 
     // Медиированные аксессоры. nullptr - батча нет (нет устройства / шейдера).
     Graphics::SpriteBatch* Sprites();   // обычные текстуры (Image, растровый текст)
@@ -34,6 +35,7 @@ public:
     // Пикселей экрана на единицу канваса (CanvasScaler scale). Пиксельные
     // шрифты по нему встают на пиксельную сетку. 0 - неизвестно.
     float pixelsPerUnit = 0.0f;
+    float referencePixelsPerUnit = 1.0f;
 
 private:
     void FlushSprites();

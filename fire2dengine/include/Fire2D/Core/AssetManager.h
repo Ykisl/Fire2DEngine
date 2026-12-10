@@ -21,8 +21,10 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -153,20 +155,16 @@ public:
                                                            const IO::SpriteAtlasData& data);
 
     // --- Standalone sprite -------------------------------------------------
-    // Грузит запечённый спрайт через VFS - один спрайт с pivot/размером на своей
-    // текстуре. Загружает текстуру (LoadTexture по пути из данных), регистрирует
-    // AtlasSprite в global sprite registry под его именем. После -
-    // Assets::GetSprite("Hero") даёт sprite в O(1), точно так же как для атласных.
-    //
-    // Возвращает nullptr на error (битые данные / failed texture load).
-    // Иначе - указатель на запись в registry (тот же, что вернёт GetSprite).
+    // Загружает .sprite или .fspr и регистрирует сериализуемый Sprite в global registry.
+    std::shared_ptr<Sprite> LoadSpriteAsset(const std::string& path);
+    std::shared_ptr<Sprite> LoadSpriteAsset(const std::string& path, const IO::SpriteData& data);
     const Graphics::AtlasSprite* LoadSprite(const std::string& path);
-    // Из уже прочитанных данных (async preload); path - для сообщений.
     const Graphics::AtlasSprite* LoadSprite(const std::string& path, const IO::SpriteData& data);
 
-    // Lookup в global sprite registry - заполняется автоматически при
-    // LoadSpriteAtlas / LoadSprite. nullptr если не найден.
+    // Lookup в global sprite registry. shared_ptr сохраняет ассет живым в сцене.
+    std::shared_ptr<Sprite> GetSpriteAsset(std::string_view name) const;
     const Graphics::AtlasSprite* GetSprite(std::string_view name) const;
+    std::optional<std::string> FindSpriteKey(const std::shared_ptr<Sprite>& sprite) const;
 
     // 3D-геометрия запечённой модели (Fire2DMeshc: glTF/GLB, FBX, OBJ) - только
     // меш (VertexLit + сабмеши + bounds), материалы ставит вызывающий.
@@ -216,6 +214,23 @@ public:
     void CacheShader     (const std::string& key, std::shared_ptr<Graphics::Shader>);
     void CacheSpriteAtlas(const std::string& key, std::shared_ptr<Graphics::SpriteAtlas>);
 
+    template <class T>
+    std::optional<std::string> FindAssetKey(const std::shared_ptr<T>& asset) const {
+        if (!asset) return std::nullopt;
+        if constexpr (std::is_same_v<T, Graphics::Texture>) return FindAssetKeyImpl(m_Textures, asset);
+        else if constexpr (std::is_same_v<T, Sprite>) return FindSpriteKey(asset);
+        else if constexpr (std::is_same_v<T, Graphics::Shader>) return FindAssetKeyImpl(m_Shaders, asset);
+        else if constexpr (std::is_same_v<T, Graphics::RayTracingShader>) return FindAssetKeyImpl(m_RayTracingShaders, asset);
+        else if constexpr (std::is_same_v<T, AudioClip>) return FindAssetKeyImpl(m_AudioClips, asset);
+        else if constexpr (std::is_same_v<T, SoundFont>) return FindAssetKeyImpl(m_SoundFonts, asset);
+        else if constexpr (std::is_same_v<T, Graphics::Font>) return FindAssetKeyImpl(m_Fonts, asset);
+        else if constexpr (std::is_same_v<T, Graphics::SpriteAtlas>) return FindAssetKeyImpl(m_SpriteAtlases, asset);
+        else if constexpr (std::is_same_v<T, Graphics::Mesh>) return FindAssetKeyImpl(m_Meshes, asset);
+        else if constexpr (std::is_same_v<T, Graphics::Model>) return FindAssetKeyImpl(m_Models, asset);
+        else if constexpr (std::is_same_v<T, const IO::Serialization::Json::Value>) return FindAssetKeyImpl(m_Json, asset);
+        else return std::nullopt;
+    }
+
 private:
     std::unordered_map<std::string, std::weak_ptr<Graphics::Texture>>     m_Textures;
     std::unordered_map<std::string, std::weak_ptr<Graphics::Shader>>      m_Shaders;
@@ -228,10 +243,9 @@ private:
     std::unordered_map<std::string, std::weak_ptr<Graphics::Model>>       m_Models;
     std::unordered_map<std::string, std::weak_ptr<const IO::Serialization::Json::Value>> m_Json;
 
-    // Global sprite registry. Заполняется auto-register'ом при LoadSpriteAtlas.
-    // Sprite держит shared_ptr<Texture> → texture не выгружается пока хотя бы
-    // один sprite в registry на неё ссылается.
-    std::unordered_map<std::string, Graphics::AtlasSprite>                m_Sprites;
+    // Global sprite registry. Алиасы имён ссылаются на один shared_ptr<Sprite>.
+    std::unordered_map<std::string, std::shared_ptr<Sprite>>                  m_Sprites;
+    std::unordered_map<std::string, std::shared_ptr<Sprite>>                  m_SpriteAssets;
 
     // Strong-refs на ассеты, загруженные в текущем кадре. Очищается раз в
     // кадр в EndFrameKeepAlive. Защищает от weak-cache trap (см. EndFrameKeepAlive).
@@ -253,6 +267,20 @@ private:
     bool                                  m_ShadercMissingLogged = false;
 
     // Helpers
+    void RegisterSpriteAsset(const std::string& name, std::shared_ptr<Sprite> sprite);
+
+    template <class T>
+    static std::optional<std::string> FindAssetKeyImpl(
+        const std::unordered_map<std::string, std::weak_ptr<T>>& cache,
+        const std::shared_ptr<T>& asset) {
+        std::optional<std::string> result;
+        for (const auto& [key, weak] : cache) {
+            if (weak.lock() != asset) continue;
+            if (!result || key < *result) result = key;
+        }
+        return result;
+    }
+
     std::shared_ptr<Graphics::Texture> LoadTextureImpl(const std::string& path,
                                                        const Graphics::TextureOptions& opts,
                                                        bool warnIfMissing);
@@ -295,7 +323,8 @@ FIRE2D_EXPORT std::shared_ptr<Graphics::Font> LoadFont(const std::string& path,
 FIRE2D_EXPORT std::shared_ptr<Graphics::SpriteAtlas> LoadSpriteAtlas(
     const std::string& path);
 
-// Standalone sprite (.fspr) - см. AssetManager::LoadSprite.
+// Standalone sprite (.sprite или .fspr) - см. AssetManager::LoadSpriteAsset.
+FIRE2D_EXPORT std::shared_ptr<Sprite> LoadSpriteAsset(const std::string& path);
 FIRE2D_EXPORT const Graphics::AtlasSprite* LoadSprite(const std::string& path);
 
 // 3D-модели (.fmesh) - см. AssetManager::LoadMesh / LoadModel.
@@ -313,6 +342,7 @@ FIRE2D_EXPORT std::shared_ptr<const IO::Serialization::Json::Value> LoadJson(con
 // "buddy/buddy_idle_01"), где <atlas> - stem ключа LoadSpriteAtlas. Короткое
 // имя ("idle") - legacy-алиас первого загрузившего атласа: у разных существ
 // бывают одинаковые стемы, поэтому в game-коде лучше звать полное имя.
+FIRE2D_EXPORT std::shared_ptr<Sprite> GetSpriteAsset(std::string_view name);
 FIRE2D_EXPORT const Graphics::AtlasSprite* GetSprite(std::string_view name);
 
 // --- VFS / .fres bundles ----------------------------------------------------

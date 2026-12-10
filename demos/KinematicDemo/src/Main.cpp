@@ -93,7 +93,7 @@ public:
     void OnInit() override {
         transform.SetPosition(m_Pos);
         auto* sr = AddComponent<SpriteRenderer>();
-        sr->texture = m_Tex;
+        sr->SetTexture(m_Tex);
         sr->size    = { kTile, kTile };
 
         auto* col = AddComponent<BoxCollider>(Vec2{ kTile, kTile });
@@ -115,7 +115,7 @@ public:
     void OnInit() override {
         transform.SetPosition(m_Spawn);
         auto* sr = AddComponent<SpriteRenderer>();
-        sr->texture = MakePlayerTex();
+        sr->SetTexture(MakePlayerTex());
         sr->size    = { kPlayerHX * 2.0f, kPlayerHY * 2.0f };
 
         auto* col = AddComponent<BoxCollider>(Vec2{ kPlayerHX * 2.0f, kPlayerHY * 2.0f });
@@ -149,7 +149,7 @@ public:
         // present-pacing variance) - главный честный тест для tile jitter'а.
         if (Input::IsKeyPressed(Input::Key::F11)) {
             if (auto* app = GetScene()->GetApplication()) {
-                auto& w = app->GetWindow();
+                auto& w = *app->GetWindowGraphicsOutput();
                 w.SetFullscreen(!w.IsFullscreen());
             }
         }
@@ -320,7 +320,7 @@ public:
             m_Player->InterpolationMode() == BodyInterpolation::Interpolate ? "ON " : "off");
         (void)lastAir;
         if (auto* app = GetScene()->GetApplication()) {
-            app->GetWindow().SetTitle(buf);
+            app->GetWindowGraphicsOutput()->SetTitle(buf);
         }
     }
 

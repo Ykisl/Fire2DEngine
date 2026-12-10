@@ -57,10 +57,39 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DCompression.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTextureCodec.cmake)
 # Сериализация (IO::Serialization::Json): Engine + программы без движка.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSerialization.cmake)
+# Форматно-независимая рефлексия и операции сериализации, без Engine и backend'ов.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSerializationCore.cmake)
+# Бинарная сериализация (IO::Serialization::Iris): независимая от Engine библиотека.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DIris.cmake)
 # Аудио-кодеки (QOA + stb_vorbis): .fsnd-декод в Engine и энкод в Fire2DSoundc.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSoundCodec.cmake)
 
-if(FIRE2D_BUILD_TOOLS AND NOT EMSCRIPTEN)
+set(FIRE2D_HOST_TOOLS_DIR "" CACHE PATH
+    "Host build directory with Fire2D tools for a cross-compiled target")
+
+if(ANDROID AND FIRE2D_BUILD_TOOLS)
+    if(NOT FIRE2D_HOST_TOOLS_DIR)
+        message(FATAL_ERROR
+            "Android build needs host tools. Build the windows-mingw preset first "
+            "and set FIRE2D_HOST_TOOLS_DIR to build/windows-mingw.")
+    endif()
+    foreach(_tool Fire2DShaderc Fire2DFontc Fire2DPackc Fire2DTexc
+                  Fire2DManifestc Fire2DAtlasc Fire2DSpritec Fire2DIconc
+                  Fire2DSettingsc Fire2DSoundc Fire2DMeshc)
+        if(CMAKE_HOST_WIN32)
+            set(_tool_path "${FIRE2D_HOST_TOOLS_DIR}/tools/${_tool}.exe")
+        else()
+            set(_tool_path "${FIRE2D_HOST_TOOLS_DIR}/tools/${_tool}")
+        endif()
+        if(NOT EXISTS "${_tool_path}")
+            message(FATAL_ERROR "Fire2D host tool not found: ${_tool_path}")
+        endif()
+        add_executable(${_tool} IMPORTED GLOBAL)
+        set_target_properties(${_tool} PROPERTIES IMPORTED_LOCATION "${_tool_path}")
+    endforeach()
+endif()
+
+if(FIRE2D_BUILD_TOOLS AND NOT EMSCRIPTEN AND NOT ANDROID)
     add_subdirectory(tools/Fire2DShaderc)
     add_subdirectory(tools/Fire2DFontc)
     add_subdirectory(tools/Fire2DPackc)
@@ -83,6 +112,9 @@ endif()
 
 # fire2d_target_platform() - целевая платформа ассетов (windows/linux/web/android).
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DPlatform.cmake)
+if(ANDROID)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DAndroid.cmake)
+endif()
 # fire2d_add_shader() - для билда .shader → встроенный C++ массив байт.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DShaders.cmake)
 # fire2d_add_font() - для билда .ttf → .fnt атлас (offline pre-bake).
@@ -114,12 +146,15 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DTarget.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DRenderBackends.cmake)
 
 add_subdirectory(fire2dengine)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Fire2DSceneSerialization.cmake)
 
 if(FIRE2D_BUILD_SANDBOX)
     add_subdirectory(sandbox)
 endif()
 
-if(FIRE2D_BUILD_TESTS AND NOT EMSCRIPTEN)
+if(FIRE2D_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID)
+    add_subdirectory(tests/IrisTests)
+    add_subdirectory(tests/SceneSerializationTests)
     add_subdirectory(tests/PhysicsTests)
     add_subdirectory(tests/EngineTests)
     # GL render-regression. В отличие от headless EngineTests/PhysicsTests
@@ -133,6 +168,10 @@ endif()
 
 if(FIRE2D_BUILD_DEMOS)
     add_subdirectory(demos/Triangle)
+    if(ANDROID)
+        add_subdirectory(demos/UiDemo)
+    endif()
+if(NOT ANDROID)
     add_subdirectory(demos/TexturedQuad)
     add_subdirectory(demos/Sprites)
     add_subdirectory(demos/DvdLogo)
@@ -162,4 +201,8 @@ if(FIRE2D_BUILD_DEMOS)
     add_subdirectory(demos/FontDemo)
     add_subdirectory(demos/InputDemo)
     add_subdirectory(demos/ActionsDemo)
+    if(NOT EMSCRIPTEN)
+        add_subdirectory(demos/SharedSerializationDemo)
+    endif()
+endif()
 endif()

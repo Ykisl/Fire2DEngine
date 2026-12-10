@@ -1,0 +1,220 @@
+#include "Fire2D/Scene/Serialization/AssetAdapters.h"
+#include "Fire2D/Scene/Serialization/BuiltinAdapters.h"
+#include "Fire2D/Scene/Serialization/SceneTypeRegistry.h"
+#include "Fire2D/Scene/Camera.h"
+#include "Fire2D/Scene/SpriteRenderer.h"
+#include "Fire2D/Scene/TextRenderer.h"
+#include "Fire2D/UI/Button.h"
+#include "Fire2D/UI/Image.h"
+#include "Fire2D/UI/Selectable.h"
+#include "Fire2D/UI/Text.h"
+#include "Fire2D/UI/Toggle.h"
+
+namespace Fire2D {
+
+using IO::Serialization::TypeIdOf;
+
+namespace {
+
+bool RegisterNavigation() {
+    using UI::Navigation;
+    auto& registry = TypeRegistry::Instance();
+    const TypeId id = TypeIdOf("fire2d.navigation");
+    bool ok = registry.RegisterType<Navigation>(id, "Navigation");
+    ok &= registry.RegisterEnumField(id, "mode", &Navigation::mode, 0, {
+        { "None", static_cast<int64_t>(Navigation::Mode::None) },
+        { "Automatic", static_cast<int64_t>(Navigation::Mode::Automatic) },
+        { "Horizontal", static_cast<int64_t>(Navigation::Mode::Horizontal) },
+        { "Vertical", static_cast<int64_t>(Navigation::Mode::Vertical) },
+        { "Explicit", static_cast<int64_t>(Navigation::Mode::Explicit) },
+    });
+    ok &= registry.RegisterField(id, "selectOnUp", &Navigation::selectOnUp);
+    ok &= registry.RegisterField(id, "selectOnDown", &Navigation::selectOnDown);
+    ok &= registry.RegisterField(id, "selectOnLeft", &Navigation::selectOnLeft);
+    ok &= registry.RegisterField(id, "selectOnRight", &Navigation::selectOnRight);
+    return ok;
+}
+
+bool RegisterSelectable() {
+    using UI::Selectable;
+    const TypeId id = TypeIdOf("fire2d.selectable");
+    bool ok = TypeRegistry::Instance().RegisterType<Selectable>(id, "Selectable");
+    auto& fields = TypeRegistry::Instance();
+    ok &= fields.RegisterField(id, "interactable", &Selectable::interactable);
+    ok &= fields.RegisterField(id, "targetGraphic", &Selectable::targetGraphic);
+    ok &= fields.RegisterField(id, "normalColor", &Selectable::normalColor);
+    ok &= fields.RegisterField(id, "hoverColor", &Selectable::hoverColor);
+    ok &= fields.RegisterField(id, "pressedColor", &Selectable::pressedColor);
+    ok &= fields.RegisterField(id, "selectedColor", &Selectable::selectedColor);
+    ok &= fields.RegisterField(id, "disabledColor", &Selectable::disabledColor);
+    ok &= fields.RegisterField(id, "navigation", &Selectable::navigation);
+    ok &= SceneTypeRegistry::Instance().RegisterComponentFactory<Selectable>(id, "Selectable");
+    return ok;
+}
+
+bool RegisterButton() {
+    using UI::Button;
+    const TypeId id = TypeIdOf("fire2d.button");
+    bool ok = TypeRegistry::Instance().RegisterType<Button, UI::Selectable>(
+        id, "Button", TypeIdOf("fire2d.selectable"));
+    ok &= SceneTypeRegistry::Instance().RegisterComponentFactory<Button>(id, "Button");
+    return ok;
+}
+
+bool RegisterToggle() {
+    using UI::Toggle;
+    const TypeId id = TypeIdOf("fire2d.toggle");
+    bool ok = TypeRegistry::Instance().RegisterType<Toggle, UI::Selectable>(
+        id, "Toggle", TypeIdOf("fire2d.selectable"));
+    ok &= TypeRegistry::Instance().RegisterField(id, "isOn", &Toggle::isOn);
+    ok &= TypeRegistry::Instance().RegisterField(id, "checkmark", &Toggle::checkmark);
+    ok &= SceneTypeRegistry::Instance().RegisterComponentFactory<Toggle>(id, "Toggle");
+    return ok;
+}
+
+bool RegisterBehaviourAndGraphic() {
+    bool ok = TypeRegistry::Instance().RegisterType<Behaviour>(TypeIdOf("fire2d.behaviour"), "Behaviour");
+    ok &= TypeRegistry::Instance().RegisterType<UI::Graphic, Behaviour>(
+        TypeIdOf("fire2d.graphic"), "Graphic", TypeIdOf("fire2d.behaviour"));
+    return ok;
+}
+
+bool RegisterImage() {
+    using UI::Image;
+    const TypeId id = TypeIdOf("fire2d.image");
+    bool ok = TypeRegistry::Instance().RegisterType<Image, UI::Graphic>(
+        id, "Image", TypeIdOf("fire2d.graphic"));
+    auto& fields = TypeRegistry::Instance();
+    ok &= fields.RegisterField(id, "texture", &Image::texture);
+    ok &= fields.RegisterField(id, "color", &Image::color);
+    ok &= fields.RegisterField(id, "uvRect", &Image::uvRect);
+    ok &= fields.RegisterEnumField(id, "type", &Image::type, 0, {
+        { "Simple", static_cast<int64_t>(Image::Type::Simple) },
+        { "Sliced", static_cast<int64_t>(Image::Type::Sliced) },
+    });
+    ok &= fields.RegisterField(id, "border", &Image::border);
+    ok &= fields.RegisterField(id, "fillCenter", &Image::fillCenter);
+    ok &= fields.RegisterField(id, "pixelsPerUnitMultiplier", &Image::pixelsPerUnitMultiplier);
+    ok &= fields.RegisterField(id, "flipX", &Image::flipX);
+    ok &= fields.RegisterField(id, "flipY", &Image::flipY);
+    ok &= fields.RegisterField(id, "perspectiveStrength", &Image::perspectiveStrength);
+    ok &= SceneTypeRegistry::Instance().RegisterComponentFactory<Image>(id, "Image");
+    return ok;
+}
+
+bool RegisterText() {
+    using UI::Text;
+    const TypeId id = TypeIdOf("fire2d.text");
+    bool ok = TypeRegistry::Instance().RegisterType<Text, UI::Graphic>(
+        id, "Text", TypeIdOf("fire2d.graphic"));
+    auto& fields = TypeRegistry::Instance();
+    ok &= fields.RegisterField(id, "font", &Text::font);
+    ok &= fields.RegisterField(id, "text", &Text::text);
+    ok &= fields.RegisterField(id, "color", &Text::color);
+    ok &= fields.RegisterField(id, "fontSize", &Text::fontSize);
+    ok &= fields.RegisterField(id, "alignH", &Text::alignH);
+    ok &= fields.RegisterField(id, "alignV", &Text::alignV);
+    ok &= fields.RegisterField(id, "richText", &Text::richText);
+    ok &= fields.RegisterField(id, "pixelSnap", &Text::pixelSnap);
+    ok &= SceneTypeRegistry::Instance().RegisterComponentFactory<Text>(id, "Text");
+    return ok;
+}
+
+bool RegisterCamera() {
+    const TypeId baseId = TypeIdOf("fire2d.base_camera");
+    const TypeId id = TypeIdOf("fire2d.camera");
+    bool ok = TypeRegistry::Instance().RegisterType<Graphics::BaseCamera>(baseId, "BaseCamera");
+    auto& fields = TypeRegistry::Instance();
+    ok &= fields.RegisterField(baseId, "viewSize", &Graphics::BaseCamera::viewSize);
+    ok &= fields.RegisterField(baseId, "zoom", &Graphics::BaseCamera::zoom);
+    ok &= fields.RegisterEnumField(baseId, "projectionType", &Graphics::BaseCamera::projectionType, 0, {
+        { "Orthographic", static_cast<int64_t>(Graphics::BaseCamera::ProjectionType::Orthographic) },
+        { "Perspective", static_cast<int64_t>(Graphics::BaseCamera::ProjectionType::Perspective) },
+    });
+    ok &= fields.RegisterField(baseId, "fov", &Graphics::BaseCamera::fov);
+    ok &= fields.RegisterField(baseId, "nearClipPlane", &Graphics::BaseCamera::nearClipPlane);
+    ok &= fields.RegisterField(baseId, "farClipPlane", &Graphics::BaseCamera::farClipPlane);
+    ok &= fields.RegisterField(baseId, "clearFlags", &Graphics::BaseCamera::clearFlags);
+    ok &= fields.RegisterField(baseId, "backgroundColor", &Graphics::BaseCamera::backgroundColor);
+    ok &= fields.RegisterField(baseId, "allowHDR", &Graphics::BaseCamera::allowHDR);
+    ok &= fields.RegisterField(baseId, "frustumCulling", &Graphics::BaseCamera::frustumCulling);
+    ok &= TypeRegistry::Instance().RegisterType<Camera, Graphics::BaseCamera>(id, "Camera", baseId);
+    ok &= SceneTypeRegistry::Instance().RegisterComponentFactory<Camera>(id, "Camera");
+    return ok;
+}
+
+bool RegisterRenderer() {
+    const TypeId id = TypeIdOf("fire2d.renderer");
+    bool ok = TypeRegistry::Instance().RegisterType<Renderer>(id, "Renderer");
+    auto& fields = TypeRegistry::Instance();
+    ok &= fields.RegisterField(id, "material", &Renderer::material);
+    ok &= fields.RegisterField(id, "sortingLayer", &Renderer::sortingLayer);
+    ok &= fields.RegisterField(id, "sortingOrder", &Renderer::sortingOrder);
+    ok &= fields.RegisterField(id, "renderLayer", &Renderer::renderLayer);
+    ok &= fields.RegisterEnumField(id, "shadowCastingMode", &Renderer::shadowCastingMode, 0, {
+        { "Off", static_cast<int64_t>(ShadowCastingMode::Off) },
+        { "On", static_cast<int64_t>(ShadowCastingMode::On) },
+        { "Two Sided", static_cast<int64_t>(ShadowCastingMode::TwoSided) },
+        { "Shadows Only", static_cast<int64_t>(ShadowCastingMode::ShadowsOnly) },
+    });
+    ok &= fields.RegisterField(id, "receiveShadows", &Renderer::receiveShadows);
+    return ok;
+}
+
+bool RegisterSpriteRenderer() {
+    const TypeId id = TypeIdOf("fire2d.sprite_renderer");
+    bool ok = TypeRegistry::Instance().RegisterType<SpriteRenderer, Renderer>(
+        id, "SpriteRenderer", TypeIdOf("fire2d.renderer"));
+    auto& fields = TypeRegistry::Instance();
+    ok &= fields.RegisterField(id, "sprite", &SpriteRenderer::sprite);
+    ok &= fields.RegisterField(id, "color", &SpriteRenderer::color);
+    ok &= fields.RegisterField(id, "flipX", &SpriteRenderer::flipX);
+    ok &= fields.RegisterField(id, "flipY", &SpriteRenderer::flipY);
+    ok &= fields.RegisterField(id, "size", &SpriteRenderer::size);
+    ok &= fields.RegisterField(id, "excludeFromPostFx", &SpriteRenderer::excludeFromPostFx);
+    ok &= fields.RegisterField(id, "occluderAlphaTest", &SpriteRenderer::occluderAlphaTest);
+    ok &= fields.RegisterField(id, "perspectiveStrength", &SpriteRenderer::perspectiveStrength);
+    ok &= SceneTypeRegistry::Instance().RegisterComponentFactory<SpriteRenderer>(id, "SpriteRenderer");
+    return ok;
+}
+
+bool RegisterTextRenderer() {
+    const TypeId id = TypeIdOf("fire2d.text_renderer");
+    bool ok = TypeRegistry::Instance().RegisterType<TextRenderer, Renderer>(
+        id, "TextRenderer", TypeIdOf("fire2d.renderer"));
+    auto& fields = TypeRegistry::Instance();
+    ok &= fields.RegisterField(id, "font", &TextRenderer::font);
+    ok &= fields.RegisterField(id, "text", &TextRenderer::text);
+    ok &= fields.RegisterField(id, "color", &TextRenderer::color);
+    ok &= fields.RegisterField(id, "fontSize", &TextRenderer::fontSize);
+    ok &= fields.RegisterField(id, "alignH", &TextRenderer::alignH);
+    ok &= fields.RegisterField(id, "alignV", &TextRenderer::alignV);
+    ok &= fields.RegisterField(id, "richText", &TextRenderer::richText);
+    ok &= fields.RegisterField(id, "pixelSnap", &TextRenderer::pixelSnap);
+    ok &= SceneTypeRegistry::Instance().RegisterComponentFactory<TextRenderer>(id, "TextRenderer");
+    return ok;
+}
+
+} // namespace
+
+void RegisterBuiltinSceneTypes() {
+    static const bool registered = [] {
+        bool ok = SceneTypeRegistry::Instance().RegisterGameObject<GameObject>(
+            TypeIdOf("fire2d.game_object"), "GameObject");
+        ok &= RegisterNavigation();
+        ok &= RegisterSelectable();
+        ok &= RegisterButton();
+        ok &= RegisterToggle();
+        ok &= RegisterBehaviourAndGraphic();
+        ok &= RegisterCamera();
+        ok &= RegisterImage();
+        ok &= RegisterText();
+        ok &= RegisterRenderer();
+        ok &= RegisterSpriteRenderer();
+        ok &= RegisterTextRenderer();
+        return ok;
+    }();
+    (void)registered;
+}
+
+} // namespace Fire2D

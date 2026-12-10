@@ -53,6 +53,7 @@ public:
     // Для ConstantPixelSize: масштаб user-supplied. UI размером N reference
     // pixels будет N*scaleFactor screen pixels (default 1.0 - 1:1).
     float            scaleFactor      = 1.0f;
+    float            referencePixelsPerUnit = 1.0f;
 
     // Логическое разрешение для ScaleWithScreenSize.
     Math::Vec2       referenceResolution = { 1920.0f, 1080.0f };
@@ -88,9 +89,9 @@ public:
     // последнего рендер-кадра. Возвращает {0,0} если канвас ещё не рендерился.
     Math::Vec2 ScreenToCanvas(Math::Vec2 screen) const;
 
-    // Найти ВЕРХНИЙ (последний в порядке рендера) GameObject среди детей,
-    // чей RectTransform содержит canvasPoint И у которого есть Component,
-    // реализующий IPointerHandler. nullptr если ничего не попали.
+    // Найти интерактивный GameObject по canvasPoint. Реальные rect'ы имеют
+    // приоритет над hitSlop; если расширенные области пересекаются, выигрывает
+    // ближайший визуальный rect, затем порядок рендера. nullptr если не попали.
     GameObject* HitTest(Math::Vec2 canvasPoint) const;
 
     // Используется EventSystem'ом - экранный размер последнего кадра.

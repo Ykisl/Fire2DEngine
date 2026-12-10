@@ -46,11 +46,15 @@ public:
     Math::Vec2  pivot            = { 0.5f, 0.5f };
     Math::Quat  localRotation    = Math::Quat::Identity();
     Math::Vec2  localScale       = { 1.0f, 1.0f };
+    // Дополнительная сенсорная область в canvas pixels с каждой стороны.
+    // Влияет только на pointer hit-test, не на layout и рендеринг.
+    Math::Vec2  hitSlop          = { 0.0f, 0.0f };
 
     // Удобный rect в canvas-pixel пространстве: bottom-left угол + size.
     // НЕ учитывает rotation - это AABB при rotation==identity. Для rotated
     // content используй position()/rotation()/size() напрямую.
     Math::Rect GetRect() const;
+    Math::Rect GetHitRect() const;
 
     // --- ITransform (Quat-based, Unity-parity) ---
     // position() - pivot point этого rect'а в canvas-pixel space (z=0).

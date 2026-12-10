@@ -19,10 +19,16 @@ namespace Fire2D::UI {
 //   btn->onClick = [] { ... };
 class FIRE2D_EXPORT Button : public Selectable {
 public:
+    ~Button() override;
+
     std::function<void()> onClick;
+    std::function<void()> onRightClick;
 
     void OnPointerClick() override {
         if (interactable && onClick) onClick();
+    }
+    void OnPointerRightClick() {
+        if (interactable && onRightClick) onRightClick();
     }
     // Enter / Confirm на выбранной кнопке - то же, что клик.
     void OnSubmit() override {
