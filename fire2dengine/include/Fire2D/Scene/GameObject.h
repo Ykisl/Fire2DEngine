@@ -14,6 +14,7 @@
 #include <memory>
 #include <string>
 #include <typeinfo>
+#include <unordered_set>
 #include <vector>
 
 namespace Fire2D {
@@ -278,6 +279,19 @@ public:
     // Родитель живого объекта всегда жив (Destroy каскадный, SetParent под
     // уничтоженного уничтожает и ребёнка).
     GameObject* GetParent() const { return m_Parent; }
+
+    // Accept only a permutation of this parent's live children. No reparenting,
+    // transform changes or activation callbacks, even in an inactive hierarchy.
+    bool ReorderChildren(const std::vector<GameObject*>& order) {
+        if (m_PendingDestroy || order.size() != m_Children.size()) return false;
+        if (order == m_Children) return true;
+        std::unordered_set<GameObject*> remaining(m_Children.begin(), m_Children.end());
+        for (auto* child : order)
+            if (!remaining.erase(child)) return false;
+        m_Children = order;
+        return true;
+    }
+
     // Только живые дети: Destroy() сразу убирает объект из детей родителя, у
     // уничтоженного объекта детей нет (они уничтожены с ним).
     const std::vector<GameObject*>& GetChildren() const {
