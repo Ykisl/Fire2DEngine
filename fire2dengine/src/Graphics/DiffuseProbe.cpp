@@ -47,7 +47,12 @@ struct Sampler {
             else std::memcpy(half,rgb+idx*3,sizeof(half));
         } else return {};
         if (color) {
-            auto decode=[&](uint8_t v){ return data.srgb ? SrgbToLinear(v/255.f) : v/255.f; };
+            static const auto linear=[] {
+                std::array<float,256> values{};
+                for (unsigned i=0;i<256;++i) values[i]=SrgbToLinear(i/255.f);
+                return values;
+            }();
+            auto decode=[&](uint8_t v){ return data.srgb ? linear[v] : v/255.f; };
             return {decode(color[0]),decode(color[1]),decode(color[2])};
         }
         auto decode=[](uint16_t v) {
@@ -62,19 +67,50 @@ struct Sampler {
 DiffuseProbe DiffuseProbe::Project(const IO::TextureData& source) {
     if (!source.IsValid()) return {};
     Sampler sampler{source,source.Level(0).data()};
-    // Bound the integration cost even for 16K maps. Sample over the sphere,
-    // with uniform longitude and constant solid angle within each row.
+    // Keep the SH quadrature and GGX source bounded, but integrate every
+    // input texel over its spherical footprint before sampling this grid.
     const unsigned w=std::clamp(source.width,64u,512u),h=std::clamp(source.height,32u,256u);
     constexpr double pi=std::numbers::pi;
     auto reflections=std::make_shared<ReflectionProbe>(w,h);
     double sum[9][3]{},weight=0;
+    // Horizontal overlap in integer units of 1/w of a source texel. This
+    // also splits texels crossing cell boundaries on non-power-of-two maps.
+    struct Range { uint64_t begin,end; unsigned first,last; };
+    std::array<Range,512> columns{};
+    for (unsigned k=0;k<w;++k) {
+        auto a=uint64_t(k)*source.width,b=a+source.width;
+        columns[k]={a,b,unsigned(a/w),unsigned((b-1)/w)};
+    }
     for (unsigned j=0;j<h;++j) {
         const double theta=pi*(j+.5)/h;
         const double ring=std::sin(theta);
+        const double top=pi*j/h, bottom=pi*(j+1)/h;
+        const double area=std::cos(top)-std::cos(bottom);
+        std::array<std::array<double,3>,512> row{};
+        const unsigned first=unsigned(uint64_t(j)*source.height/h);
+        const unsigned last=unsigned((uint64_t(j+1)*source.height-1)/h);
+        for (unsigned y=first;y<=last;++y) {
+            const double north=std::max(top,pi*y/source.height);
+            const double south=std::min(bottom,pi*(y+1)/source.height);
+            const double scale=(std::cos(north)-std::cos(south))/(area*source.width);
+            for (unsigned k=0;k<w;++k) {
+                const auto& col=columns[k];
+                auto& cell=row[k];
+                for (unsigned x=col.first;x<=col.last;++x) {
+                    const uint64_t left=uint64_t(x)*w;
+                    const double overlap=double(std::min(col.end,left+w)-std::max(col.begin,left));
+                    const double factor=scale*overlap;
+                    const auto value=sampler.Read(x,y);
+                    cell[0]+=value.x*factor;
+                    cell[1]+=value.y*factor;
+                    cell[2]+=value.z*factor;
+                }
+            }
+        }
         for (unsigned k=0;k<w;++k) {
             const double phi=2*pi*((k+.5)/w-.5);
             const auto basis=Basis({float(ring*std::sin(phi)),float(std::cos(theta)),float(-ring*std::cos(phi))});
-            const auto c=sampler.Read(unsigned((k+.5)*source.width/w),unsigned((j+.5)*source.height/h));
+            const Vec3 c{float(row[k][0]),float(row[k][1]),float(row[k][2])};
             reflections->Set(k,j,c);
             weight+=ring;
             for (size_t t=0;t<9;++t) {

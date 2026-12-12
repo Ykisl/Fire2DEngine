@@ -4,12 +4,14 @@
 #include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Constants.h"
+#include "Fire2D/Math/Frustum.h"
 #include "Fire2D/Scene/GameObject.h"
 #include "Fire2D/Scene/LightManager.h"
 #include "Fire2D/Scene/Scene.h"
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace Fire2D {
@@ -86,12 +88,33 @@ Math::Vec4 RenderColor(Color c, float scale) {
     return { r.r * scale, r.g * scale, r.b * scale, 1.0f };
 }
 
+// A spot occupies a spherical sector. Its maximum projection onto each
+// inward plane normal bounds every point in the sector, including the apex.
+bool IntersectsLight(const Math::Frustum& view,Math::Vec3 pos,Math::Vec3 fwd,float range,const Light& l) {
+    const bool spot=l.type==LightType::Spot;
+    const float half=spot ? std::clamp(l.spotAngle,1.f,179.f)*.5f*Math::Deg2Rad : 0.f;
+    const float c=std::cos(half),s=std::sin(half);
+    for (const auto& plane:view.planes) {
+        const float distance=plane.SignedDistance(pos);
+        if (distance>=0.f) continue;
+        if (distance < -range) return false;
+        if (!spot) continue;
+        const float dot=std::clamp(Math::Dot(plane.normal,fwd),-1.f,1.f);
+        if (dot<c) {
+            const float support=std::max(0.f,dot*c+std::sqrt(std::max(0.f,1-dot*dot))*s);
+            if (distance+range*support < -1e-5f) return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 Graphics::LightConstantsLayout BuildLightConstants(std::span<Light* const> lights,
                                                    const RenderSettings& settings,
                                                    Math::Vec3 cameraPos, float renderAlpha,
-                                                   const ShadowFrameData* shadows) {
+                                                   const ShadowFrameData* shadows,
+                                                   const Math::Frustum* view, RenderStats* stats) {
     Graphics::LightConstantsLayout out{};
 
     const float amb = std::max(settings.ambientIntensity, 0.0f);
@@ -120,30 +143,65 @@ Graphics::LightConstantsLayout BuildLightConstants(std::span<Light* const> light
         }
     }
 
-    struct Item { const Light* light; Math::Vec3 pos; Math::Vec3 fwd; float key; };
+    struct Item {
+        const Light* light;
+        Math::Vec3 pos, fwd;
+        float distanceSq, importance;
+        size_t order;
+    };
     std::vector<Item> items;
     items.reserve(lights.size());
+    int active=0;
     for (const Light* l : lights) {
-        if (!l || !l->IsActiveAndEnabled() || !l->gameObject->IsAlive()) continue;
-        if (l->intensity <= 0.0f) continue;
-        const Math::Vec3 pos = l->gameObject->RenderPosition(renderAlpha);
-        const Math::Vec3 fwd = Math::Normalize(l->gameObject->RenderRotation(renderAlpha)
-                                               * Math::Vec3{ 0.0f, 0.0f, -1.0f });
-        // Направленные - всегда первыми (ключ -1), остальные - по близости к камере.
-        const float key = l->type == LightType::Directional
-                        ? -1.0f : Math::LengthSq(pos - cameraPos);
-        items.push_back({ l, pos, fwd, key });
+        if (!l || !l->IsActiveAndEnabled() || !l->gameObject->IsAlive() || !(l->intensity>0)) continue;
+        ++active;
+        const bool directional=l->type==LightType::Directional;
+        const auto pos=l->gameObject->RenderPosition(renderAlpha);
+        const auto fwd=Math::Normalize(l->gameObject->RenderRotation(renderAlpha)*Math::Vec3{0,0,-1});
+        const float range=std::max(l->range,1e-4f);
+        if (!directional && view && !IntersectsLight(*view,pos,fwd,range,*l)) continue;
+
+        const float d2=directional ? 0.f : Math::LengthSq(pos-cameraPos);
+        const auto rgb=RenderColor(l->color,l->intensity);
+        // Coverage saturates inside the light volume. A small nearby lamp
+        // should not outrank a bright area of the scene just by distance.
+        const float r2=range*range;
+        const float coverage=directional ? 1.f : r2/(d2+r2);
+        const float score=std::max({rgb.x,rgb.y,rgb.z})*coverage;
+        items.push_back({l,pos,fwd,std::isfinite(d2) ? d2 : std::numeric_limits<float>::max(),
+                         std::isfinite(score) ? score : 0.f,items.size()});
     }
-    std::stable_sort(items.begin(), items.end(),
-                     [](const Item& a, const Item& b) { return a.key < b.key; });
-    if (items.size() > size_t(Graphics::kMaxLights)) {
-        static bool warned = false;
+    const size_t count=std::min(items.size(),size_t(Graphics::kMaxLights));
+    if (stats) {
+        stats->activeLights=active;
+        stats->culledLights=active-int(items.size());
+        stats->selectedLights=int(count);
+        stats->droppedLights=int(items.size()-count);
+    }
+    if (count<items.size()) {
+        auto rank=[&](const Item& light) {
+            if (shadows && shadows->cascadeCount && shadows->light==light.light) return 2;
+            return light.light->type==LightType::Directional ? 1 : 0;
+        };
+        std::partial_sort(items.begin(),items.begin()+count,items.end(),[&](const Item& a,const Item& b){
+            if (rank(a)!=rank(b)) return rank(a)>rank(b);
+            if (a.importance!=b.importance) return a.importance>b.importance;
+            return a.order<b.order;
+        });
+        items.resize(count);
+        static bool warned=false;
         if (!warned) {
-            warned = true;
-            FIRE2D_WARN("Light: more than 16 active lights - the farthest from the camera are skipped");
+            warned=true;
+            FIRE2D_WARN("Light: forward light budget exceeded, selecting the highest priority sources");
         }
-        items.resize(size_t(Graphics::kMaxLights));
     }
+    // Preserve the established shader order (directional first, then nearest).
+    std::sort(items.begin(),items.end(),[](const Item& a,const Item& b) {
+        const bool da=a.light->type==LightType::Directional, db=b.light->type==LightType::Directional;
+        if (da!=db) return da;
+        if (a.distanceSq!=b.distanceSq) return a.distanceSq<b.distanceSq;
+        return a.order<b.order;
+    });
 
     int n = 0;
     for (const Item& it : items) {

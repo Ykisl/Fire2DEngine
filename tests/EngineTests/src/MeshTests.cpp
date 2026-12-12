@@ -13,6 +13,8 @@
 #include "TestHarness.h"
 
 #include "Fire2D/Graphics/ColorPipeline.h"
+#include "Fire2D/Graphics/BaseCamera.h"
+#include "Fire2D/Math/Frustum.h"
 #include "Fire2D/Graphics/LightConstants.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/VertexLit.h"
@@ -437,6 +439,28 @@ void RunMeshTests() {
         CHECK_NEAR(lc.u_LightCount.x, double(Graphics::kMaxLights), 0);
         CHECK_NEAR(lc.u_LightPosition[0].x, 1.0, 1e-6);
         CHECK_NEAR(lc.u_LightPosition[Graphics::kMaxLights - 1].x, 16.0, 1e-6);
+
+        // A wide, bright local source outranks the nearest dim ones.
+        Light::CreatePoint(scene, {25, 0, 0}, 40.f, Color::White(), 10.f);
+        RenderStats stats;
+        lc = BuildLightConstants(scene.LightMgr().Active(), {}, {}, 0.f, nullptr, nullptr, &stats);
+        CHECK_NEAR(lc.u_LightPosition[Graphics::kMaxLights - 1].x, 25.0, 1e-6);
+        CHECK(stats.activeLights == 21 && stats.droppedLights == 5 && stats.culledLights == 0);
+    }
+    {
+        // The visible part of a sphere matters even when its center is offscreen.
+        Scene scene;
+        Graphics::BaseCamera camera;
+        camera.SetViewport(512, 512);
+        camera.SetPosition({0, 0, 0});
+        camera.SetOrthographic(10.f);
+        const auto view = camera.ViewFrustum();
+        Light::CreatePoint(scene, {6.99f, 0, -2}, 2.f);
+        Light::CreatePoint(scene, {7.01f, 0, -2}, 2.f);
+        RenderStats stats;
+        const auto lc = BuildLightConstants(scene.LightMgr().Active(), {}, {}, 0.f, nullptr, &view, &stats);
+        CHECK(stats.selectedLights == 1 && stats.culledLights == 1 && stats.droppedLights == 0);
+        CHECK_NEAR(lc.u_LightPosition[0].x, 6.99, 1e-5);
     }
 
     // ---------- MeshRenderer: материалы по сабмешам ----------

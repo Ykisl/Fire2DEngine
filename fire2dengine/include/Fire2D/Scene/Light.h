@@ -17,6 +17,8 @@
 namespace Fire2D {
 
 class Scene;
+struct RenderStats;
+namespace Math { struct Frustum; }
 
 enum class LightType : uint8_t {
     Directional,   // солнце: только направление (transform forward), без затухания
@@ -40,8 +42,8 @@ enum class LightType : uint8_t {
 //
 // Затухание point/spot - физическое 1/d^2 (как URP), сглаженное к нулю на
 // range: интенсивность 1 даёт полную яркость на расстоянии 1 м.
-// v1: до kMaxLights (16) источников на кадр (направленные - первыми, затем
-// ближайшие к камере), без cullingMask.
+// The forward path keeps at most kMaxLights. Camera passes reject lights
+// outside the view and rank the remainder by estimated contribution.
 //
 // Тени (Unity Light.shadows): пока у ОДНОГО направленного света - первого
 // включённого с shadows != None. Каскадная карта теней вокруг главной камеры
@@ -98,13 +100,12 @@ private:
     bool m_Registered = false;
 };
 
-// Упаковка источников и ambient в LightConstants: направленные первыми, затем
-// point/spot по расстоянию до cameraPos, не больше kMaxLights. Поза - render-
-// интерполированная (renderAlpha), как у рендереров. Цвета - в render-space.
-// shadows - тени кадра (Render::ShadowPass); свет shadows->light получает их.
+// Pass the actual view for rasterization. A null view retains contributions
+// from outside the camera, e.g. for secondary rays.
 FIRE2D_EXPORT Graphics::LightConstantsLayout
 BuildLightConstants(std::span<Light* const> lights, const RenderSettings& settings,
                     Math::Vec3 cameraPos, float renderAlpha,
-                    const ShadowFrameData* shadows = nullptr);
+                    const ShadowFrameData* shadows = nullptr,
+                    const Math::Frustum* view = nullptr, RenderStats* stats = nullptr);
 
 } // namespace Fire2D

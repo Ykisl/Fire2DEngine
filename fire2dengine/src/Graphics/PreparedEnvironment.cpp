@@ -94,7 +94,9 @@ bool PreparedEnvironment::IsPacked(std::span<const uint8_t> bytes) {
 }
 
 uint64_t PreparedEnvironment::Key(std::span<const uint8_t> source,const TextureOptions& options) {
-    return Hash(source,14695981039346656037ull^(uint64_t(Version)<<32)^Flags(options));
+    // Bake changes invalidate derived data independently of the FENV wire format.
+    constexpr uint64_t bakeRevision=1;
+    return Hash(source,14695981039346656037ull^(bakeRevision<<48)^(uint64_t(Version)<<32)^Flags(options));
 }
 
 bool PreparedEnvironment::Bake(std::vector<uint8_t> source,const TextureOptions& opts,

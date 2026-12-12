@@ -175,13 +175,16 @@ void Scene::RenderWithLighting(const Graphics::LightConstantsLayout* lighting) {
 
     // Освещение кадра: Light-компоненты + ambient -> LightConstants (b3) для
     // освещаемых шейдеров. Пустая сцена - только ambient. Без device - no-op.
+    const bool cull = cam && cam->frustumCulling;
+    const Math::Frustum frustum = cull ? cam->ViewFrustum() : Math::Frustum{};
+    RenderStats stats;
     m_LightMgr.Compact();
     Graphics::ReflectionBinding reflections;
     if (device && lighting) {
         Graphics::UploadLightConstants(*lighting);
     } else if (device) {
         auto constants=BuildLightConstants(m_LightMgr.Active(), renderSettings, camPos, renderAlpha,
-                                           &m_ShadowFrame);
+                                           &m_ShadowFrame, cull ? &frustum : nullptr, &stats);
         reflections.Bind(renderSettings,constants);
         Graphics::UploadLightConstants(constants);
     }
@@ -220,12 +223,6 @@ void Scene::RenderWithLighting(const Graphics::LightConstantsLayout* lighting) {
         const auto it = objIndex.find(g);
         return it != objIndex.end() ? it->second : -1;
     };
-
-    // Пирамида видимости рендеримой камеры (BaseCamera::frustumCulling).
-    // Нет камеры (headless) или отсечение выключено - рисуется всё.
-    const bool cull = cam && cam->frustumCulling;
-    const Math::Frustum frustum = cull ? cam->ViewFrustum() : Math::Frustum{};
-    RenderStats stats;
 
     // --- Сбор рендереров: одна проходка по m_RendererMgr.Active() -----------
     // partition'им по RenderQueue (Opaque/Transparent). enabled-checks нет:
