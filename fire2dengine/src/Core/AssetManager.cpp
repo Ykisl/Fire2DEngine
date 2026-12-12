@@ -168,6 +168,7 @@ void AssetManager::CacheSpriteAtlas(const std::string& key, std::shared_ptr<Grap
 }
 
 void AssetManager::UnloadUnused() {
+    std::erase_if(m_Materials, [](const auto& pair) { return pair.second.expired(); });
     for (auto it = m_Textures.begin(); it != m_Textures.end(); ) {
         if (it->second.expired()) it = m_Textures.erase(it);
         else                      ++it;
@@ -324,6 +325,7 @@ void AssetManager::Clear() {
     m_Models.clear();
     m_Json.clear();
     m_Shaders.clear();
+    m_Materials.clear();
     m_RayTracingShaders.clear();
     m_AudioClips.clear();
     m_SoundFonts.clear();

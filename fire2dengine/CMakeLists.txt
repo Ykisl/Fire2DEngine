@@ -17,6 +17,7 @@ set(FIRE2D_SOURCES
     src/Graphics/Text/Font.cpp
     src/Graphics/GraphicsContext.cpp
     src/Graphics/Material.cpp
+    src/IO/Material/MaterialData.cpp
     src/Graphics/Mesh.cpp
     src/Graphics/MeshSkin.cpp
     src/Graphics/Model.cpp

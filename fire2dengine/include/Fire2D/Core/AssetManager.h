@@ -30,7 +30,8 @@
 
 namespace Fire2D {
 
-namespace IO { class IMount; }
+namespace IO { class IMount; struct MaterialData; }
+namespace Graphics { class Material; }
 
 // AssetManager - кэш ассетов с weak-ссылками.
 //
@@ -196,7 +197,7 @@ public:
         return m_Textures.size() + m_AudioClips.size() + m_SoundFonts.size()
              + m_Shaders.size()  + m_Fonts.size()      + m_SpriteAtlases.size()
              + m_Meshes.size()   + m_Models.size()      + m_Json.size()
-             + m_RayTracingShaders.size();
+             + m_RayTracingShaders.size() + m_Materials.size();
     }
 
     // Низкоуровневая чтение байт ассета. Пробует FileSystem (VFS - .fres
@@ -214,6 +215,11 @@ public:
     void CacheTexture    (const std::string& key, std::shared_ptr<Graphics::Texture>);
     void CacheFont       (const std::string& key, std::shared_ptr<Graphics::Font>);
     void CacheAudioClip  (const std::string& key, std::shared_ptr<AudioClip>);
+    std::shared_ptr<Graphics::Material> LoadMaterial(const std::string& key);
+    std::shared_ptr<Graphics::Material> CreateMaterial(const IO::MaterialData& data, std::string& error);
+    std::shared_ptr<Graphics::Material> GetCachedMaterial(const std::string& key) const;
+    void CacheMaterial(const std::string& key, const std::shared_ptr<Graphics::Material>& material);
+    void UnregisterMaterial(const std::string& key, const Graphics::Material* expected);
     void CacheShader     (const std::string& key, std::shared_ptr<Graphics::Shader>);
     std::shared_ptr<Graphics::Shader> GetCachedShader(const std::string& key) const;
     void UnregisterShader(const std::string& key, const Graphics::Shader* expected);
@@ -224,6 +230,7 @@ public:
         if (!asset) return std::nullopt;
         if constexpr (std::is_same_v<T, Graphics::Texture>) return FindAssetKeyImpl(m_Textures, asset);
         else if constexpr (std::is_same_v<T, Sprite>) return FindSpriteKey(asset);
+        else if constexpr (std::is_same_v<T, Graphics::Material>) return FindAssetKeyImpl(m_Materials, asset);
         else if constexpr (std::is_same_v<T, Graphics::Shader>) return FindShaderKey(asset);
         else if constexpr (std::is_same_v<T, Graphics::RayTracingShader>) return FindAssetKeyImpl(m_RayTracingShaders, asset);
         else if constexpr (std::is_same_v<T, AudioClip>) return FindAssetKeyImpl(m_AudioClips, asset);
@@ -238,6 +245,7 @@ public:
 
 private:
     std::unordered_map<std::string, std::weak_ptr<Graphics::Texture>>     m_Textures;
+    std::unordered_map<std::string, std::weak_ptr<Graphics::Material>>    m_Materials;
     std::unordered_map<std::string, std::weak_ptr<Graphics::Shader>>      m_Shaders;
     std::unordered_map<std::string, std::weak_ptr<Graphics::RayTracingShader>> m_RayTracingShaders;
     std::unordered_map<std::string, std::weak_ptr<AudioClip>>             m_AudioClips;
@@ -313,6 +321,7 @@ FIRE2D_EXPORT std::shared_ptr<Graphics::Texture> GetOrCreateTexture(
     const std::string& key,
     const std::function<std::shared_ptr<Graphics::Texture>()>& factory);
 
+FIRE2D_EXPORT std::shared_ptr<Graphics::Material> LoadMaterial(const std::string& path);
 FIRE2D_EXPORT std::shared_ptr<Graphics::Shader> LoadShader(
     const std::string&       path,
     const RHI::VertexLayout&  overrideLayout = {});

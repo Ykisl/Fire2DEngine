@@ -14,6 +14,7 @@ template <class T>
 std::shared_ptr<T> LoadSceneAsset(AssetManager& manager, const std::string& key) {
     if constexpr (std::is_same_v<T, Graphics::Texture>) return manager.LoadTexture(key);
     else if constexpr (std::is_same_v<T, Sprite>) return manager.LoadSpriteAsset(key);
+    else if constexpr (std::is_same_v<T, Graphics::Material>) return manager.LoadMaterial(key);
     else if constexpr (std::is_same_v<T, Graphics::Shader>) return manager.LoadShader(key);
     else if constexpr (std::is_same_v<T, Graphics::RayTracingShader>) return manager.LoadRayTracingShader(key);
     else if constexpr (std::is_same_v<T, AudioClip>) return manager.LoadAudioClip(key);
