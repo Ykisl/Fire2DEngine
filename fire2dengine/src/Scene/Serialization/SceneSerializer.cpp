@@ -31,6 +31,8 @@ using IO::Serialization::Writer;
 
 constexpr FieldId kFormat     = FieldIdOf("format");
 constexpr FieldId kVersion    = FieldIdOf("version");
+constexpr FieldId kRenderSettings = FieldIdOf("renderSettings");
+constexpr TypeId kSettingsType = TypeIdOf("fire2d.render_settings");
 constexpr FieldId kObjects    = FieldIdOf("objects");
 constexpr FieldId kId         = FieldIdOf("id");
 constexpr FieldId kType       = FieldIdOf("type");
@@ -273,8 +275,14 @@ bool SceneSerializer::Write(Scene& scene, Writer& writer, Error& error) {
     writer.SetUserData(&context);
     if (!Check(writer.BeginObject(), error, "failed to begin scene") ||
         !Check(writer.Write(kFormat, kSceneFormat) && writer.Write(kVersion, kSceneVersion),
-               error, "failed to write scene header") ||
-        !Check(writer.BeginArray(kObjects), error, "failed to begin scene objects")) return false;
+               error, "failed to write scene header")) return false;
+    // Keep an untouched legacy scene byte-identical across a load/save.
+    if (scene.renderSettings != RenderSettings{}) {
+        if (!Check(writer.BeginObject(kRenderSettings), error, "failed to begin render settings") ||
+            !TypeRegistry::Instance().Write(kSettingsType, &scene.renderSettings, writer, error) ||
+            !Check(writer.EndObject(), error, "failed to end render settings")) return false;
+    }
+    if (!Check(writer.BeginArray(kObjects), error, "failed to begin scene objects")) return false;
     for (GameObject* root : scene.GetRootGameObjects()) {
         if (root && root->IsAlive() && !WriteObject(writer, *root, 0, context, error)) return false;
     }
@@ -296,6 +304,12 @@ std::unique_ptr<Scene> SceneSerializer::Read(Reader& reader, Error& error) {
         !Check(version == kSceneVersion, error, "unsupported scene version")) return nullptr;
 
     auto scene = std::make_unique<Scene>();
+    // Older scenes omit the block and inherit the engine defaults.
+    const auto settings = reader.BeginObject(kRenderSettings);
+    if (!Check(settings != ReadStatus::Error, error, "invalid render settings")) return nullptr;
+    if (settings == ReadStatus::Ok &&
+        (!TypeRegistry::Instance().Read(kSettingsType, &scene->renderSettings, reader, error) ||
+         !Check(reader.EndObject(), error, "invalid render settings"))) return nullptr;
     std::vector<LoadedObject> objects;
     std::unordered_map<ObjectId, std::size_t> byId;
     std::unordered_set<ObjectId> usedIds;

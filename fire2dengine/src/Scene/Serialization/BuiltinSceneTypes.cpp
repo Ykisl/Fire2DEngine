@@ -2,6 +2,7 @@
 #include "Fire2D/Scene/Serialization/BuiltinAdapters.h"
 #include "Fire2D/Scene/Serialization/SceneTypeRegistry.h"
 #include "Fire2D/Scene/Camera.h"
+#include "Fire2D/Scene/RenderSettings.h"
 #include "Fire2D/Scene/Light.h"
 #include "Fire2D/Scene/MeshRenderer.h"
 #include "Fire2D/Scene/SpriteRenderer.h"
@@ -122,6 +123,26 @@ bool RegisterText() {
     return ok;
 }
 
+bool RegisterRenderSettings() {
+    const TypeId id = TypeIdOf("fire2d.render_settings");
+    auto& fields = TypeRegistry::Instance();
+    bool ok = fields.RegisterType<RenderSettings>(id, "RenderSettings");
+    ok &= fields.RegisterEnumField(id, "ambientMode", &RenderSettings::ambientMode, 0, {
+        { "Trilight", static_cast<int64_t>(AmbientMode::Trilight) },
+        { "Flat", static_cast<int64_t>(AmbientMode::Flat) },
+    });
+    ok &= fields.RegisterField(id, "ambientSkyColor", &RenderSettings::ambientSkyColor);
+    ok &= fields.RegisterField(id, "ambientEquatorColor", &RenderSettings::ambientEquatorColor);
+    ok &= fields.RegisterField(id, "ambientGroundColor", &RenderSettings::ambientGroundColor);
+    ok &= fields.RegisterField(id, "ambientIntensity", &RenderSettings::ambientIntensity);
+    ok &= fields.RegisterField(id, "shadowDistance", &RenderSettings::shadowDistance);
+    ok &= fields.RegisterField(id, "shadowCascades", &RenderSettings::shadowCascades);
+    ok &= fields.RegisterField(id, "shadowResolution", &RenderSettings::shadowResolution);
+    ok &= fields.RegisterField(id, "shadowCascade2Split", &RenderSettings::shadowCascade2Split);
+    ok &= fields.RegisterField(id, "shadowCascade4Split", &RenderSettings::shadowCascade4Split);
+    return ok;
+}
+
 bool RegisterCamera() {
     const TypeId baseId = TypeIdOf("fire2d.base_camera");
     const TypeId id = TypeIdOf("fire2d.camera");
@@ -139,6 +160,7 @@ bool RegisterCamera() {
     ok &= fields.RegisterField(baseId, "clearFlags", &Graphics::BaseCamera::clearFlags);
     ok &= fields.RegisterField(baseId, "backgroundColor", &Graphics::BaseCamera::backgroundColor);
     ok &= fields.RegisterField(baseId, "allowHDR", &Graphics::BaseCamera::allowHDR);
+    ok &= fields.RegisterField(baseId, "cullingMask", &Graphics::BaseCamera::cullingMask);
     ok &= fields.RegisterField(baseId, "frustumCulling", &Graphics::BaseCamera::frustumCulling);
     ok &= TypeRegistry::Instance().RegisterType<Camera, Graphics::BaseCamera>(id, "Camera", baseId);
     ok &= SceneTypeRegistry::Instance().RegisterComponentFactory<Camera>(id, "Camera");
@@ -245,6 +267,7 @@ void RegisterBuiltinSceneTypes() {
         ok &= RegisterButton();
         ok &= RegisterToggle();
         ok &= RegisterBehaviourAndGraphic();
+        ok &= RegisterRenderSettings();
         ok &= RegisterCamera();
         ok &= RegisterLight();
         ok &= RegisterImage();

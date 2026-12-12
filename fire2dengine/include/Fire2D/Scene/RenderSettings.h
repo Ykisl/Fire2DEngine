@@ -25,6 +25,8 @@ enum class AmbientMode : uint8_t {
 // домножается на albedo освещаемых материалов (SimpleLit) - без источников
 // света объект виден только им.
 struct RenderSettings {
+    bool operator==(const RenderSettings&) const = default;
+
     AmbientMode ambientMode         = AmbientMode::Trilight;
     // Дефолты - градиент Unity по умолчанию.
     Color       ambientSkyColor     = { 0.212f, 0.227f, 0.259f, 1.0f };

@@ -2,10 +2,40 @@
 
 #include "WeakRefAdapter.h"
 #include "Fire2D/Graphics/Color.h"
+#include "Fire2D/Graphics/RenderLayerMask.h"
+#include "Fire2D/Math/Vec3.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/UI/Navigation.h"
 
 namespace Fire2D::IO::Serialization {
+
+template <>
+struct FieldAdapter<Fire2D::RenderLayerMask> {
+    static bool Write(FieldId id, const Fire2D::RenderLayerMask& mask, Writer& writer) {
+        // An omitted mask means all layers in existing camera documents.
+        return mask.value == Fire2D::RenderLayerMask::Everything().value || writer.Write(id, mask.value);
+    }
+    static ReadStatus Read(FieldId id, Fire2D::RenderLayerMask& mask, Reader& reader) {
+        return reader.Read(id, mask.value);
+    }
+};
+
+template <>
+struct FieldAdapter<Fire2D::Math::Vec3> {
+    static bool Write(FieldId id, const Fire2D::Math::Vec3& v, Writer& writer) {
+        return writer.BeginObject(id) && writer.Write(FieldIdOf("x"), v.x) &&
+               writer.Write(FieldIdOf("y"), v.y) && writer.Write(FieldIdOf("z"), v.z) &&
+               writer.EndObject();
+    }
+    static ReadStatus Read(FieldId id, Fire2D::Math::Vec3& v, Reader& reader) {
+        const auto begin = reader.BeginObject(id);
+        if (begin != ReadStatus::Ok) return begin;
+        if (reader.Read(FieldIdOf("x"), v.x) != ReadStatus::Ok ||
+            reader.Read(FieldIdOf("y"), v.y) != ReadStatus::Ok ||
+            reader.Read(FieldIdOf("z"), v.z) != ReadStatus::Ok) return ReadStatus::Error;
+        return reader.EndObject() ? ReadStatus::Ok : ReadStatus::Error;
+    }
+};
 
 template <>
 struct FieldAdapter<Fire2D::Color> {
