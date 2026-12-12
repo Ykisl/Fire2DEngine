@@ -2,6 +2,7 @@
 #include "Fire2D/Scene/Serialization/BuiltinAdapters.h"
 #include "Fire2D/Scene/Serialization/SceneTypeRegistry.h"
 #include "Fire2D/Scene/Camera.h"
+#include "Fire2D/Scene/Light.h"
 #include "Fire2D/Scene/MeshRenderer.h"
 #include "Fire2D/Scene/SpriteRenderer.h"
 #include "Fire2D/Scene/TextRenderer.h"
@@ -144,6 +145,33 @@ bool RegisterCamera() {
     return ok;
 }
 
+bool RegisterLight() {
+    const TypeId id = TypeIdOf("fire2d.light");
+    auto& fields = TypeRegistry::Instance();
+    bool ok = fields.RegisterType<Light>(id, "Light");
+    ok &= fields.RegisterEnumField(id, "type", &Light::type, 0, {
+        { "Directional", static_cast<int64_t>(LightType::Directional) },
+        { "Point", static_cast<int64_t>(LightType::Point) },
+        { "Spot", static_cast<int64_t>(LightType::Spot) },
+    });
+    ok &= fields.RegisterField(id, "color", &Light::color);
+    ok &= fields.RegisterField(id, "intensity", &Light::intensity);
+    ok &= fields.RegisterField(id, "range", &Light::range);
+    ok &= fields.RegisterField(id, "spotAngle", &Light::spotAngle);
+    ok &= fields.RegisterField(id, "innerSpotAngle", &Light::innerSpotAngle);
+    ok &= fields.RegisterField(id, "volumetricIntensity", &Light::volumetricIntensity);
+    ok &= fields.RegisterEnumField(id, "shadows", &Light::shadows, 0, {
+        { "None", static_cast<int64_t>(LightShadows::None) },
+        { "Hard", static_cast<int64_t>(LightShadows::Hard) },
+        { "Soft", static_cast<int64_t>(LightShadows::Soft) },
+    });
+    ok &= fields.RegisterField(id, "shadowStrength", &Light::shadowStrength);
+    ok &= fields.RegisterField(id, "shadowBias", &Light::shadowBias);
+    ok &= fields.RegisterField(id, "shadowNormalBias", &Light::shadowNormalBias);
+    ok &= SceneTypeRegistry::Instance().RegisterComponentFactory<Light>(id, "Light");
+    return ok;
+}
+
 bool RegisterRenderer() {
     const TypeId id = TypeIdOf("fire2d.renderer");
     bool ok = TypeRegistry::Instance().RegisterType<Renderer>(id, "Renderer");
@@ -218,6 +246,7 @@ void RegisterBuiltinSceneTypes() {
         ok &= RegisterToggle();
         ok &= RegisterBehaviourAndGraphic();
         ok &= RegisterCamera();
+        ok &= RegisterLight();
         ok &= RegisterImage();
         ok &= RegisterText();
         ok &= RegisterRenderer();
