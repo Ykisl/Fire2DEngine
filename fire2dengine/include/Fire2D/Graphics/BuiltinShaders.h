@@ -4,6 +4,7 @@
 #include "Fire2D/RHI/IRenderDevice.h"   // RHI::VertexLayout
 
 #include <memory>
+#include <string_view>
 
 namespace Fire2D::Graphics {
 
@@ -22,6 +23,12 @@ class Shader;
 //   auto mat = std::make_shared<Material>(BuiltinShaders::Sprite());
 //   mat->SetColor("_Tint", Color::Red());
 namespace BuiltinShaders {
+
+// Stable asset references for embedded shaders with a fixed vertex layout.
+// A lookup by pointer never constructs other pipelines. Custom-layout SDFText
+// is deliberately excluded because its layout cannot be inferred from a URI.
+FIRE2D_EXPORT std::string_view UriOf(const std::shared_ptr<Shader>& shader);
+FIRE2D_EXPORT std::shared_ptr<Shader> LoadByUri(std::string_view uri);
 
 // texture * vertex-color * _Tint (+ keyword ALPHA_TEST). Тот же шейдер, что
 // крутит SpriteBatch/SpriteRenderer.

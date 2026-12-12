@@ -215,6 +215,8 @@ public:
     void CacheFont       (const std::string& key, std::shared_ptr<Graphics::Font>);
     void CacheAudioClip  (const std::string& key, std::shared_ptr<AudioClip>);
     void CacheShader     (const std::string& key, std::shared_ptr<Graphics::Shader>);
+    std::shared_ptr<Graphics::Shader> GetCachedShader(const std::string& key) const;
+    void UnregisterShader(const std::string& key, const Graphics::Shader* expected);
     void CacheSpriteAtlas(const std::string& key, std::shared_ptr<Graphics::SpriteAtlas>);
 
     template <class T>
@@ -222,7 +224,7 @@ public:
         if (!asset) return std::nullopt;
         if constexpr (std::is_same_v<T, Graphics::Texture>) return FindAssetKeyImpl(m_Textures, asset);
         else if constexpr (std::is_same_v<T, Sprite>) return FindSpriteKey(asset);
-        else if constexpr (std::is_same_v<T, Graphics::Shader>) return FindAssetKeyImpl(m_Shaders, asset);
+        else if constexpr (std::is_same_v<T, Graphics::Shader>) return FindShaderKey(asset);
         else if constexpr (std::is_same_v<T, Graphics::RayTracingShader>) return FindAssetKeyImpl(m_RayTracingShaders, asset);
         else if constexpr (std::is_same_v<T, AudioClip>) return FindAssetKeyImpl(m_AudioClips, asset);
         else if constexpr (std::is_same_v<T, SoundFont>) return FindAssetKeyImpl(m_SoundFonts, asset);
@@ -286,6 +288,7 @@ private:
     std::shared_ptr<Graphics::Texture> LoadTextureImpl(const std::string& path,
                                                        const Graphics::TextureOptions& opts,
                                                        bool warnIfMissing);
+    std::optional<std::string> FindShaderKey(const std::shared_ptr<Graphics::Shader>& shader) const;
     std::string FindShadercExecutable();
     bool        TryHotReload(WatchedShader& w);
     void        TrackShaderForHotReload(const std::string& binPath,

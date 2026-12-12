@@ -12,6 +12,7 @@
 #include "Fire2D/IO/AssetManifest.h"
 #include "Fire2D/IO/Serialization/Json/Parse.h"
 #include "Fire2D/Graphics/ColorPipeline.h"
+#include "Fire2D/Graphics/BuiltinShaders.h"
 #include "Fire2D/IO/Sprite/SpriteAtlasSerialization.h"
 #include "Fire2D/IO/Sprite/SpriteSerialization.h"
 
@@ -114,6 +115,22 @@ void AssetManager::CacheTexture    (const std::string& key, std::shared_ptr<Grap
 void AssetManager::CacheFont       (const std::string& key, std::shared_ptr<Graphics::Font>       f) { if (f) { m_Fonts      [key] = f; m_FrameKeepAlive.push_back(f); } }
 void AssetManager::CacheAudioClip  (const std::string& key, std::shared_ptr<AudioClip>            a) { if (a) { m_AudioClips [key] = a; m_FrameKeepAlive.push_back(a); } }
 void AssetManager::CacheShader     (const std::string& key, std::shared_ptr<Graphics::Shader>     s) { if (s) { m_Shaders    [key] = s; m_FrameKeepAlive.push_back(s); } }
+std::optional<std::string> AssetManager::FindShaderKey(const std::shared_ptr<Graphics::Shader>& shader) const {
+    const auto builtin = Graphics::BuiltinShaders::UriOf(shader);
+    if (!builtin.empty()) return std::string(builtin);
+    return FindAssetKeyImpl(m_Shaders, shader);
+}
+
+std::shared_ptr<Graphics::Shader> AssetManager::GetCachedShader(const std::string& key) const {
+    auto it = m_Shaders.find(key);
+    return it == m_Shaders.end() ? nullptr : it->second.lock();
+}
+
+void AssetManager::UnregisterShader(const std::string& key, const Graphics::Shader* expected) {
+    auto it = m_Shaders.find(key);
+    if (it != m_Shaders.end() && it->second.lock().get() == expected) m_Shaders.erase(it);
+}
+
 void AssetManager::CacheSpriteAtlas(const std::string& key, std::shared_ptr<Graphics::SpriteAtlas> a) {
     if (!a) return;
     m_SpriteAtlases[key] = a;
@@ -324,6 +341,8 @@ void AssetManager::EndFrameKeepAlive() {
 std::shared_ptr<Graphics::Shader> AssetManager::LoadShader(
     const std::string& path, const RHI::VertexLayout& overrideLayout)
 {
+    if (path.starts_with("builtin://Shaders/"))
+        return Graphics::BuiltinShaders::LoadByUri(path);
     auto it = m_Shaders.find(path);
     if (it != m_Shaders.end()) {
         if (auto existing = it->second.lock()) return existing;
