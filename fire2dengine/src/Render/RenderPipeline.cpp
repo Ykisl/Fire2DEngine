@@ -2,6 +2,7 @@
 #include "Fire2D/Render/IRenderHost.h"
 
 #include "Fire2D/Scene/Scene.h"
+#include "Fire2D/Scene/MeshRenderer.h"
 #include "Fire2D/Scene/Camera.h"
 #include "Fire2D/Graphics/BaseCamera.h"
 #include "Fire2D/Graphics/CameraClearFlags.h"
@@ -247,12 +248,26 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     // hasStencil когда post (occluder mask) ЛИБО depth-grab (формат-match блита).
     // Legacy/linear-only путь без обоих остаётся без stencil - байт-идентичен.
     // Фиксированное разрешение тоже форсит RT: backbuffer другого размера.
-    bool useRT = (fixedRes || linear || needPost || needGrab || needDepth)
+    // Resolve before FinalPost. Depth copies and the shared-stencil post mask
+    // require single-sample depth. Keep sprite-only cameras pixel exact.
+    uint32_t samples = 1;
+    if (mainCam && mainCam->allowMSAA && !needPost && !needDepth && !needGrab &&
+        ctx.device->IsFeatureSupported(RHI::DeviceFeature::MultisampleRenderTargets)) {
+        for (auto* renderer : scene->RendererMgr().Active()) {
+            auto* mesh = dynamic_cast<MeshRenderer*>(renderer);
+            if (mesh && mesh->mesh && mainCam->cullingMask.Includes(mesh->renderLayer) &&
+                mesh->gameObject && mesh->gameObject->IsAlive() && mesh->gameObject->IsActiveInHierarchy()) {
+                samples = 4;
+                break;
+            }
+        }
+    }
+    bool useRT = (fixedRes || linear || needPost || needGrab || needDepth || samples > 1)
                      && host->EnsureSceneRT(W, H, sceneFmt,
-                                            /*hasStencil=*/needPost || needDepth);
+                                            /*hasStencil=*/needPost || needDepth, samples);
     if (ctx.offscreen && !useRT && hdr) {
         hdr = false;
-        useRT = host->EnsureSceneRT(W, H, RHI::PixelFormat::RGBA8_SRGB, needPost || needDepth);
+        useRT = host->EnsureSceneRT(W, H, RHI::PixelFormat::RGBA8_SRGB, needPost || needDepth, samples);
     }
     if (ctx.offscreen && !useRT) return; // Never fall through to the window.
 

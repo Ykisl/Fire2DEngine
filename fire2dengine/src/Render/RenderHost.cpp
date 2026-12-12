@@ -69,6 +69,10 @@ RenderFrameContext RenderHost::Context(Scene& scene, RHI::IRenderDevice& device)
 CameraOutput::CameraOutput() : m_Host(std::make_unique<RenderHost>([]{})) {}
 CameraOutput::~CameraOutput() = default;
 
+uint32_t CameraOutput::SampleCount() const {
+    return m_Host->m_Written ? m_Host->SceneRT()->Handle()->SampleCount() : 1;
+}
+
 bool CameraOutput::IsHDR() const {
     return m_Host->m_Written && m_Host->SceneRTFmt()==RHI::PixelFormat::RGBA16F;
 }
@@ -123,7 +127,7 @@ void RenderHost::ServicePendingCapture() {
 }
 
 bool RenderHost::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFmt,
-                               bool hasStencil) {
+                               bool hasStencil, uint32_t samples) {
     if (w == 0 || h == 0) return false;
     // Фиксированное внутреннее разрешение с целым масштабом (Integer) - Nearest:
     // present кладёт ровно k x k пикселей на тексель. Fit/Stretch масштабируют на
@@ -132,7 +136,7 @@ bool RenderHost::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFmt
                       && m_RenderResolution.scaling == PresentScaling::Integer;
     if (m_SceneRT && m_SceneRT->Width() == w && m_SceneRT->Height() == h
         && m_SceneRTFmt == colorFmt && m_SceneRTHasStencil == hasStencil
-        && m_SceneRTNearest == nearest) {
+        && m_SceneRTNearest == nearest && m_RequestedSamples == samples) {
         return true;
     }
     // Пересоздаём scene-RT - mask держит ЗАИМСТВОВАННЫЙ stencil RB старого RT,
@@ -146,13 +150,19 @@ bool RenderHost::EnsureSceneRT(uint32_t w, uint32_t h, RHI::PixelFormat colorFmt
     o.colorFormat = colorFmt;                      // linear → RGBA8_SRGB; non-linear+post → RGBA8
     o.hasDepth    = true;                          // паритет с backbuffer (depth clear)
     o.hasStencil  = hasStencil;                    // occluder mask пишет stencil-бит в scene-проходе
-    o.sampleCount = 1;                             // non-MSAA: избегаем флаки sRGB-MSAA (TODO MSAA)
+    o.sampleCount = samples;
     o.filter      = nearest                        // present 1:1 (Linear==Nearest на integer-
                   ? RHI::TextureFilter::Nearest    // aligned), но stage-0 post (рефракция/blur)
                   : RHI::TextureFilter::Linear;    // сэмплит со смещением - Linear интерполирует
     o.debugName   = "EngineSceneRT";
     m_SceneRT = Graphics::RenderTexture::Create(w, h, o);
+    if (!m_SceneRT && samples > 1) {
+        // A device may support MSAA for RGBA8 but not for this HDR format.
+        o.sampleCount = 1;
+        m_SceneRT = Graphics::RenderTexture::Create(w, h, o);
+    }
     if (m_SceneRT) {
+        m_RequestedSamples = samples;
         m_SceneRTFmt        = colorFmt;
         m_SceneRTHasStencil = hasStencil;
         m_SceneRTNearest    = nearest;

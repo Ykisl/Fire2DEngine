@@ -212,6 +212,7 @@ bool RegisterCamera() {
     });
     ok &= fields.RegisterField(baseId, "backgroundColor", &Graphics::BaseCamera::backgroundColor);
     ok &= fields.RegisterField(baseId, "allowHDR", &Graphics::BaseCamera::allowHDR);
+    ok &= fields.RegisterField(baseId, "allowMSAA", &Graphics::BaseCamera::allowMSAA);
     ok &= fields.RegisterField(baseId, "cullingMask", &Graphics::BaseCamera::cullingMask);
     ok &= fields.RegisterField(baseId, "frustumCulling", &Graphics::BaseCamera::frustumCulling);
     ok &= TypeRegistry::Instance().RegisterType<Camera, Graphics::BaseCamera>(id, "Camera", baseId);

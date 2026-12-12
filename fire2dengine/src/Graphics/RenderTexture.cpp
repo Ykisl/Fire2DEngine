@@ -79,11 +79,17 @@ std::shared_ptr<Texture> RenderTexture::DepthAsTexture() const {
 }
 
 std::shared_ptr<RenderTexture> RenderTexture::CreateForCamera(
-    uint32_t width, uint32_t height, RHI::PixelFormat color)
+    uint32_t width, uint32_t height, RHI::PixelFormat color, uint32_t samples)
 {
     RenderTextureOptions o;
     o.colorFormat = color;
     o.hasDepth    = true;   // камера пишет depth (opaque-проход) - обязателен
+    if (samples > 1 && CurrentDevice() &&
+        CurrentDevice()->IsFeatureSupported(RHI::DeviceFeature::MultisampleRenderTargets)) {
+        o.sampleCount = samples;
+        if (auto rt = Create(width, height, o)) return rt;
+        o.sampleCount = 1;
+    }
     return Create(width, height, o);
 }
 

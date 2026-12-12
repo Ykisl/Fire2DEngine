@@ -55,7 +55,7 @@ public:
     // тихий z-fighting footgun). Unity ~ new RenderTexture(w, h, 24).
     static std::shared_ptr<RenderTexture> CreateForCamera(
         uint32_t width, uint32_t height,
-        RHI::PixelFormat color = RHI::PixelFormat::RGBA8);
+        RHI::PixelFormat color = RHI::PixelFormat::RGBA8, uint32_t samples = 1);
 
     RHI::IRenderTarget* Handle()      const { return m_Target.get(); }
     uint32_t             Width()      const { return m_Width; }

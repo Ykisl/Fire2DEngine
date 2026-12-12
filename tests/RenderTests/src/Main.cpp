@@ -694,7 +694,7 @@ void RunRenderTextureCameraTargetTest(RHI::IRenderDevice* device) {
 // post/grab the screen path takes the legacy fast path (EnsureSceneRT never even
 // called - first && operand is false), so these are mostly no-op stubs.
 struct PipelineTestHost : Fire2D::Render::IRenderHost {
-    bool EnsureSceneRT(uint32_t, uint32_t, RHI::PixelFormat, bool) override { return false; }
+    bool EnsureSceneRT(uint32_t, uint32_t, RHI::PixelFormat, bool, uint32_t) override { return false; }
     Fire2D::Graphics::RenderTexture* SceneRT() const override { return nullptr; }
     RHI::PixelFormat SceneRTFmt() const override { return RHI::PixelFormat::RGBA8; }
     void PresentFrame(const Fire2D::Graphics::PostProcessResult&) override {}

@@ -136,6 +136,9 @@ public:
     // Пока - у экранной (главной) камеры.
     bool allowHDR = false;
 
+    // Permit 4x coverage sampling for mesh scenes. Target cameras use their RT's sample count.
+    bool allowMSAA = true;
+
     // Объёмы (Volume) каких рендер-слоёв смешивает камера (Unity
     // Camera.volumeLayerMask): Volume::layer должен входить в маску.
     RenderLayerMask volumeLayerMask = RenderLayerMask::Everything();

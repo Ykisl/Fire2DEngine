@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include <cstdint>
 #include <functional>
 #include <memory>
 
@@ -22,6 +23,7 @@ public:
     bool Render(Scene&, Graphics::BaseCamera&, Graphics::RenderTexture&,
                 std::function<void()> beforeWorld = {}, std::function<void()> overlay = {});
     bool IsHDR() const;
+    uint32_t SampleCount() const;
     const ShadowStats& Shadows() const;
 private:
     std::unique_ptr<RenderHost> m_Host;

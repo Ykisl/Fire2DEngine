@@ -18,7 +18,7 @@ public:
     // Создать/переиспользовать scene-RT по размеру, формату, stencil и фильтру.
     // false при неудаче аллокации.
     virtual bool EnsureSceneRT(uint32_t w, uint32_t h,
-                               RHI::PixelFormat fmt, bool hasStencil) = 0;
+                               RHI::PixelFormat fmt, bool hasStencil, uint32_t samples = 1) = 0;
     virtual Graphics::RenderTexture* SceneRT()    const = 0;  // текущий m_SceneRT (после Ensure)
     virtual RHI::PixelFormat         SceneRTFmt() const = 0;  // текущий m_SceneRTFmt
 

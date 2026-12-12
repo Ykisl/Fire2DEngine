@@ -48,7 +48,7 @@ private:
     Graphics::RenderTexture* m_Destination = nullptr;
     bool m_Written = false;
     bool EnsureSceneRT(uint32_t w, uint32_t h,
-                       RHI::PixelFormat fmt, bool hasStencil) override;
+                       RHI::PixelFormat fmt, bool hasStencil, uint32_t samples) override;
     Graphics::RenderTexture* SceneRT()    const override { return m_SceneRT.get(); }
     RHI::PixelFormat         SceneRTFmt() const override { return m_SceneRTFmt; }
     void PresentFrame(const Graphics::PostProcessResult& result) override;
@@ -64,6 +64,7 @@ private:
     std::shared_ptr<Graphics::RenderTexture> m_SceneRT;
     RHI::PixelFormat                         m_SceneRTFmt = RHI::PixelFormat::RGBA8_SRGB;
     bool                                     m_SceneRTHasStencil = false;  // часть cache-ключа
+    uint32_t                                 m_RequestedSamples = 1;
     bool                                     m_SceneRTNearest = false;     // часть cache-ключа
     RenderResolution                         m_RenderResolution;
     RHI::Viewport                            m_PresentViewport;            // последний present-rect
