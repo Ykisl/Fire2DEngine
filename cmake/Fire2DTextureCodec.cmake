@@ -12,6 +12,7 @@ set(_FIRE2D_TEXCODEC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/fire2dengine")
 set(_FIRE2D_TEXCODEC_SRC "${_FIRE2D_TEXCODEC_DIR}/src/IO/Texture/Codec")
 add_library(Fire2DTextureCodec STATIC
     "${_FIRE2D_TEXCODEC_SRC}/BlockCompression.cpp"
+    "${_FIRE2D_TEXCODEC_SRC}/Radiance.cpp"
     "${_FIRE2D_TEXCODEC_SRC}/Bc7/Bc7Decode.cpp"
     "${_FIRE2D_TEXCODEC_SRC}/Bc7/Bc7Encode.cpp"
     "${_FIRE2D_TEXCODEC_SRC}/Bc7/Bc7Fit.cpp"

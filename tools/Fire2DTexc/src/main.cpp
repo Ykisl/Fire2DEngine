@@ -32,6 +32,7 @@
 
 #include "Fire2D/IO/Image/PngDecode.h"
 #include "Fire2D/IO/Texture/Codec/Bc6h.h"
+#include "Fire2D/IO/Texture/Codec/Radiance.h"
 #include "Fire2D/IO/Texture/Codec/BlockCompression.h"
 #include "Fire2D/IO/Texture/TextureSerialization.h"
 
@@ -199,7 +200,7 @@ int main(int argc, char** argv) {
     std::vector<uint8_t> srcBytes(static_cast<std::size_t>(sz));
     if (sz > 0) f.read(reinterpret_cast<char*>(srcBytes.data()), sz);
 
-    const bool hdrInput = Lower(args.input.extension().string()) == ".hdr";
+    const bool hdrInput = Lower(args.input.extension().string()) == ".hdr" || Fire2D::IO::IsRadiance(srcBytes.data(),srcBytes.size());
     const bool autoChoice = args.compression == Compression::Auto;
     if (autoChoice) {
         // Политика платформы (см. шапку); размер проверяется после декода.
@@ -223,15 +224,20 @@ int main(int argc, char** argv) {
     std::vector<uint8_t> rgba;   // LDR
     std::vector<float>   rgbF;   // HDR / BC6H
     if (hdrInput) {
-        int iw = 0, ih = 0, comp = 0;
-        float* data = stbi_loadf_from_memory(srcBytes.data(), int(srcBytes.size()), &iw, &ih, &comp, 3);
-        if (!data) {
-            std::cerr << "Fire2DTexc: cannot decode HDR " << args.input << ": " << stbi_failure_reason() << "\n";
+        Fire2D::IO::TextureData image;
+        std::string error;
+        if (!Fire2D::IO::DecodeRadiance(srcBytes.data(),srcBytes.size(),image,&error)) {
+            std::cerr << "Fire2DTexc: " << args.input << ": " << error << "\n";
             return 1;
         }
-        w = uint32_t(iw); h = uint32_t(ih);
-        rgbF.assign(data, data + std::size_t(w) * h * 3);
-        stbi_image_free(data);
+        w=image.width;
+        h=image.height;
+        rgbF.resize(size_t(w)*h*3);
+        for (size_t p=0;p<size_t(w)*h;++p) {
+            uint16_t rgb[3];
+            std::memcpy(rgb,image.storage.data()+p*8,sizeof rgb);
+            for (int c=0;c<3;++c) rgbF[p*3+c]=Fire2D::IO::Bc6h::HalfToFloat(rgb[c]);
+        }
     } else {
         auto decoded = Fire2D::IO::DecodePng(srcBytes.data(), srcBytes.size());
         if (!decoded.ok()) {

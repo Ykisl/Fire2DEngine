@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/IO/Image/PngDecode.h"
+#include "Fire2D/IO/Texture/Codec/Radiance.h"
 #include "Fire2D/IO/Texture/TextureData.h"
 #include "Fire2D/IO/Texture/TextureSerialization.h"
 
@@ -20,6 +21,7 @@ namespace Fire2D::IO {
 // srgb - пометить цвет как sRGB (картинка-цвет под linear-пайплайном).
 inline bool DecodeImage(const void* bytes, std::size_t size, TextureData& out,
                         std::string* error = nullptr, bool srgb = false) {
+    if (IsRadiance(bytes,size)) return DecodeRadiance(bytes,size,out,error);
     DecodedImage img = DecodePng(bytes, size);
     if (!img.ok()) {
         if (error) *error = std::string("cannot decode image: ") + (img.error ? img.error : "unknown format");
