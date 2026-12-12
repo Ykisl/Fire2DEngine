@@ -1,5 +1,8 @@
 #include "Fire2D/Graphics/PreparedEnvironment.h"
 #include "Fire2D/Graphics/ReflectionProbe.h"
+#include "Fire2D/Graphics/GraphicsContext.h"
+#include "Fire2D/RHI/IRenderDevice.h"
+#include "Fire2D/IO/Texture/Codec/Bc6h.h"
 #include "Fire2D/IO/Texture/Codec/Radiance.h"
 
 #include <algorithm>
@@ -44,6 +47,43 @@ uint64_t Hash(std::span<const uint8_t> bytes,uint64_t hash=14695981039346656037u
     return hash^bytes.size();
 }
 
+// Include every source texel for odd dimensions. The HDR input is linear
+// RGB with opaque alpha, so averaging is performed before packing to half.
+bool AppendMips(IO::TextureData& image,const PreparedEnvironment::Progress& progress) {
+    const auto levels=image.MaxMipCount();
+    size_t total=image.storage.size()+2*1024*1024;
+    for (unsigned m=1;m<levels;++m) total+=image.LevelBytes(m);
+    image.storage.reserve(total);
+    for (unsigned m=1;m<levels;++m) {
+        const auto w=image.LevelWidth(m),h=image.LevelHeight(m);
+        const auto sw=image.LevelWidth(m-1),sh=image.LevelHeight(m-1);
+        auto start=image.storage.size();
+        image.storage.resize(start+image.LevelBytes(m));
+        auto* src=image.storage.data()+start-image.LevelBytes(m-1);
+        auto* dst=image.storage.data()+start;
+        for (unsigned y=0;y<h;++y) {
+            if (!(y%64) && progress && !progress(44+5*m/levels)) return false;
+            const auto y0=y*sh/h,y1=(y+1)*sh/h;
+            for (unsigned x=0;x<w;++x) {
+                const auto x0=x*sw/w,x1=(x+1)*sw/w;
+                float sum[3]{};
+                for (auto sy=y0;sy<y1;++sy) for (auto sx=x0;sx<x1;++sx) {
+                    uint16_t rgba[4];
+                    std::memcpy(rgba,src+8*(size_t(sy)*sw+sx),8);
+                    for (int k=0;k<3;++k) sum[k]+=IO::Bc6h::HalfToFloat(rgba[k]);
+                }
+                const auto count=float((x1-x0)*(y1-y0));
+                uint16_t rgba[4]={0,0,0,0x3c00};
+                for (int k=0;k<3;++k) rgba[k]=IO::Bc6h::FloatToHalf(sum[k]/count);
+                std::memcpy(dst,rgba,8);
+                dst+=8;
+            }
+        }
+        ++image.mipCount;
+    }
+    return true;
+}
+
 unsigned MapWidth(unsigned width,bool high) {
     return std::clamp(std::bit_floor(width),64u,high ? 512u : 256u);
 }
@@ -59,6 +99,7 @@ uint64_t PreparedEnvironment::Key(std::span<const uint8_t> source,const TextureO
 
 bool PreparedEnvironment::Bake(std::vector<uint8_t> source,const TextureOptions& opts,
                                std::string& error,const Progress& progress) {
+    *this=PreparedEnvironment{};
     Header header;
     header.flags=Flags(opts);
     header.key=Key(source,opts);
@@ -67,6 +108,7 @@ bool PreparedEnvironment::Bake(std::vector<uint8_t> source,const TextureOptions&
         return false;
     std::vector<uint8_t>().swap(source);
     if (!step(44)) return false;
+    if (opts.mipmaps && !AppendMips(base,progress)) return false;
     options=opts;
     options.environmentSource=false;
     header.width=base.width;
@@ -104,7 +146,7 @@ bool PreparedEnvironment::Read(std::vector<uint8_t> bytes,std::string& error,uin
     if (bytes.size()<sizeof(Header)+8 || bytes.size()>MaxFileSize) return fail();
     Header h;
     std::memcpy(&h,bytes.data(),sizeof h);
-    if (h.signature!=magic || h.version!=Version || (expectedKey && h.key!=expectedKey) ||
+    if (h.signature!=magic || (h.version!=Version && h.version!=1) || (expectedKey && h.key!=expectedKey) ||
         !h.width || !h.height || h.width>32768 || h.height>32768 ||
         uint64_t(h.width)*h.height>128ull*1024*1024 || h.flags>127 ||
         (h.flags&3)==3 || ((h.flags>>2)&3)==3) return fail();
@@ -127,9 +169,11 @@ bool PreparedEnvironment::Read(std::vector<uint8_t> bytes,std::string& error,uin
     image.format=IO::TextureFormat::RGBA16F;
     image.width=h.width;
     image.height=h.height;
-    image.mipCount=1;
+    // Version 1 packed only the base level, even when mipmaps were requested.
+    image.mipCount=(h.version>=2 && result.options.mipmaps) ? image.MaxMipCount() : 1;
     image.dataOffset=sizeof h;
-    size_t offset=sizeof h+image.LevelBytes(0);
+    size_t offset=sizeof h;
+    for (uint32_t m=0;m<image.mipCount;++m) offset+=image.LevelBytes(m);
     if (offset>end) return fail();
     auto extract=[&](IO::TextureData& dest,unsigned w,unsigned height,bool chain) {
         dest.width=w;
@@ -161,7 +205,60 @@ std::shared_ptr<Texture> PreparedEnvironment::Placeholder() {
 
 std::shared_ptr<Texture> PreparedEnvironment::Upload(const std::shared_ptr<Texture>& previous) const {
     if (!base.IsValid() || !lut.IsValid() || !filtered[0].IsValid() || !filtered[1].IsValid()) return {};
-    auto result=Texture::Create(base,options);
+    return FinishUpload(Texture::Create(base,options),previous);
+}
+
+unsigned PreparedEnvironment::UploadPercent() const {
+    size_t done=0,total=0;
+    for (uint32_t m=0;m<base.mipCount;++m) {
+        total+=base.LevelBytes(m);
+        if (m<level) done=total;
+        else if (m==level) done+=size_t(row)*base.LevelWidth(m)*8;
+    }
+    return total ? unsigned(100ull*done/total) : 0;
+}
+
+PreparedEnvironment::Transfer PreparedEnvironment::UploadStep(const std::shared_ptr<Texture>& destination) {
+    auto* device=CurrentDevice();
+    if (!device || !destination || !base.IsValid() || !lut.IsValid() || !filtered[0].IsValid() ||
+        !filtered[1].IsValid()) return Transfer::Failed;
+    if (!staging) {
+        if (level || !device->SupportsTextureFormat(RHI::PixelFormat::RGBA16F)) return Transfer::Failed;
+        RHI::TextureDesc desc{};
+        desc.width=base.width;
+        desc.height=base.height;
+        desc.format=RHI::PixelFormat::RGBA16F;
+        desc.mipDataCount=base.mipCount;
+        desc.minFilter=options.minFilter;
+        desc.magFilter=options.magFilter;
+        desc.wrapU=options.wrapU;
+        desc.wrapV=options.wrapV;
+        auto handle=device->CreateTexture(desc);
+        if (!handle) return Transfer::Failed;
+        staging=std::shared_ptr<Texture>(new Texture());
+        staging->m_OwnedHandle=std::move(handle);
+        staging->m_NearestFiltered=options.magFilter==RHI::TextureFilter::Nearest;
+        return Transfer::Pending;
+    }
+    if (level==base.mipCount)
+        return FinishUpload(std::move(staging),destination) ? Transfer::Complete : Transfer::Failed;
+
+    size_t budget=UploadBudget;
+    while (level<base.mipCount) {
+        const size_t stride=size_t(base.LevelWidth(level))*8;
+        if (budget<stride) break;
+        const auto count=std::min(uint32_t(budget/stride),base.LevelHeight(level)-row);
+        if (!staging->Handle()->UploadHalfRows(level,row,count,base.Level(level).data()+row*stride))
+            return Transfer::Failed;
+        budget-=count*stride;
+        row+=count;
+        if (row==base.LevelHeight(level)) { ++level; row=0; }
+    }
+    return Transfer::Pending;
+}
+
+std::shared_ptr<Texture> PreparedEnvironment::FinishUpload(std::shared_ptr<Texture> result,
+                                                          const std::shared_ptr<Texture>& previous) const {
     if (!result) return {};
     auto diffuse=std::make_unique<DiffuseProbe>();
     diffuse->coefficients=coefficients;

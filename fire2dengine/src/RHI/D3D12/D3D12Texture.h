@@ -36,7 +36,8 @@ public:
 
     // Записать уровень mip (пиксели в формате ресурса, top-down) - копированием
     // в список команд. Ресурс остаётся в COPY_DEST; вызывающий потом переводит.
-    void UploadLevel(uint32_t mip, const void* pixels, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
+    bool UploadHalfRows(uint32_t mip, uint32_t first, uint32_t count, const void* pixels) override;
+    bool UploadLevel(uint32_t mip, const void* pixels, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
 
 private:
     D3D12Device&                m_Device;

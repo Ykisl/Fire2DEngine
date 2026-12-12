@@ -21,6 +21,7 @@ public:
     void Update(const void* data, uint32_t x, uint32_t y,
                 uint32_t w, uint32_t h) override;
 
+    bool UploadHalfRows(uint32_t mip,uint32_t first,uint32_t count,const void* pixels) override;
     uintptr_t NativeHandle() const override { return static_cast<uintptr_t>(m_Handle); }
 
     GLuint Handle() const { return m_Handle; }

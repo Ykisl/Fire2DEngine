@@ -61,6 +61,8 @@ struct TextureDesc {
     // (width/2)x(height/2), и т.д.). При mipDataCount > 1 поля initialData
     // и generateMipmaps игнорируются. Для default-поведения (один mip)
     // оставь mipDataCount = 0.
+    // With both data pointers null, mipDataCount reserves uninitialized
+    // levels for progressive RGBA16F uploads. Fill every level before use.
     const void* const* mipData      = nullptr;
     uint32_t           mipDataCount = 0;
 

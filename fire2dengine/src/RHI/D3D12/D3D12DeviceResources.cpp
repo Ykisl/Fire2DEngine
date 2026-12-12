@@ -12,6 +12,7 @@
 #include "Fire2D/Core/Log.h"
 
 #include <algorithm>
+#include <bit>
 
 namespace Fire2D::RHI::D3D12 {
 
@@ -105,7 +106,9 @@ std::unique_ptr<ITexture> D3D12Device::CreateTexture(const TextureDesc& desc) {
         if (desc.generateMipmaps) levels = BuildMipChain(f, std::move(base), desc.width, desc.height);
         else                      levels.push_back(std::move(base));
     }
-    const uint32_t mips = std::max<uint32_t>(1, uint32_t(levels.size()));
+    const bool streamed = f==PixelFormat::RGBA16F && !desc.initialData && !desc.mipData;
+    const uint32_t mips = std::max(1u, streamed ? desc.mipDataCount : uint32_t(levels.size()));
+    if (mips>std::bit_width(std::max(desc.width,desc.height))) return nullptr;
     if (desc.randomWrite && !RandomWriteFormat(f)) {
         FIRE2D_ERROR("D3D12Device::CreateTexture: randomWrite needs R8 / RG8 / RGBA8 / RGBA16F / RGBA32F");
         return nullptr;
@@ -120,7 +123,8 @@ std::unique_ptr<ITexture> D3D12Device::CreateTexture(const TextureDesc& desc) {
                                               SamplerKey(desc.minFilter, desc.magFilter, mips > 1, desc.wrapU, desc.wrapV),
                                               desc.randomWrite);
     for (uint32_t i = 0; i < levels.size(); ++i)
-        tex->UploadLevel(i, levels[i].data(), 0, 0, std::max(1u, desc.width >> i), std::max(1u, desc.height >> i));
+        if (!tex->UploadLevel(i, levels[i].data(), 0, 0, std::max(1u, desc.width >> i), std::max(1u, desc.height >> i)))
+            return nullptr;
     Transition(tex->Resource(), kShaderRead);
     return tex;
 }

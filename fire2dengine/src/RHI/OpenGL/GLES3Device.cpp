@@ -576,6 +576,9 @@ std::unique_ptr<ITexture> GLES3Device::CreateTexture(const TextureDesc& desc) {
             h = h > 1 ? h / 2 : 1;
         }
         hasMipChain = levels > 1;
+    } else if (desc.format==PixelFormat::RGBA16F && !desc.mipData && !desc.initialData && desc.mipDataCount>1) {
+        glTexStorage2D(GL_TEXTURE_2D,desc.mipDataCount,fmt.internalFormat,desc.width,desc.height);
+        hasMipChain=true;
     } else if (desc.mipDataCount > 1 && desc.mipData) {
         // Pre-baked mipchain - flip каждого уровня before upload.
         uint32_t w = desc.width;
