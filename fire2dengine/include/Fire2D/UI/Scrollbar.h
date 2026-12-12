@@ -34,6 +34,9 @@ public:
 
     std::function<void(float)> onValueChanged;
 
+    // Synchronize the handle after external scrolling without emitting a user edit.
+    void SetValueWithoutNotify(float next);
+
     void OnPointerDown() override;
     bool OnMove(MoveDirection dir) override;
     void OnUpdate(float dt) override;

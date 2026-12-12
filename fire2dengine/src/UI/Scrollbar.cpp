@@ -41,6 +41,10 @@ bool Scrollbar::OnMove(MoveDirection dir) {
     return true;
 }
 
+void Scrollbar::SetValueWithoutNotify(float next) {
+    value = m_LastEmittedValue = Math::Clamp(next, 0.0f, 1.0f);
+}
+
 void Scrollbar::OnAttach() {
     m_LastEmittedValue = value;
 }
@@ -121,7 +125,9 @@ void Scrollbar::UpdateFromMouse(bool initialGrab) {
         // Если кликнули внутрь thumb'а - запоминаем grab-offset, чтобы при
         // drag'е значение не "телепортировалось". Если кликнули в пустую
         // часть track'а - центрируем thumb на mouse.
-        const float thumbCenter = thumbHalf + value * free;
+        // Match the physical handle position used by OnLateUpdate.
+        const float normalized = Math::Clamp(value, 0.0f, 1.0f);
+        const float thumbCenter = thumbHalf + (IsReversed(direction) ? 1.0f - normalized : normalized) * free;
         const float dist = mouseOnTrack - thumbCenter;
         if (std::abs(dist) <= thumbHalf) {
             m_DragGrabOffset = dist;
