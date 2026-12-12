@@ -2,6 +2,9 @@
 #include "Fire2D/Scene/Serialization/BuiltinAdapters.h"
 #include "Fire2D/Scene/Serialization/SceneTypeRegistry.h"
 #include "Fire2D/Scene/Camera.h"
+#include "Fire2D/Physics/Rigidbody2D.h"
+#include "Fire2D/Physics/BoxCollider.h"
+#include "Fire2D/Physics/CircleCollider.h"
 #include "Fire2D/Scene/RenderSettings.h"
 #include "Fire2D/Scene/Light.h"
 #include "Fire2D/Scene/MeshRenderer.h"
@@ -50,6 +53,44 @@ namespace Fire2D {
 using IO::Serialization::TypeIdOf;
 
 namespace {
+
+bool RegisterPhysics2D() {
+    auto& fields=TypeRegistry::Instance();
+    auto& scene=SceneTypeRegistry::Instance();
+    const auto body=TypeIdOf("fire2d.body2d"), rigid=TypeIdOf("fire2d.rigidbody2d");
+    const auto collider=TypeIdOf("fire2d.collider2d"), box=TypeIdOf("fire2d.box_collider2d");
+    const auto circle=TypeIdOf("fire2d.circle_collider2d");
+    bool ok=fields.RegisterType<Body2D>(body,"Body2D");
+    ok &= fields.RegisterField(body,"velocity",&Body2D::velocity);
+    ok &= fields.RegisterEnumField(body,"interpolation",&Body2D::interpolation,0,{
+        {"None",static_cast<int64_t>(BodyInterpolation::None)},
+        {"Interpolate",static_cast<int64_t>(BodyInterpolation::Interpolate)}});
+    ok &= fields.RegisterType<Rigidbody2D,Body2D>(rigid,"Rigidbody2D",body);
+    ok &= fields.RegisterField(rigid,"mass",&Rigidbody2D::mass);
+    ok &= fields.RegisterField(rigid,"isKinematic",&Rigidbody2D::isKinematic);
+    ok &= fields.RegisterField(rigid,"useGravity",&Rigidbody2D::useGravity);
+    ok &= fields.RegisterField(rigid,"gravity",&Rigidbody2D::gravity);
+    ok &= fields.RegisterField(rigid,"linearDrag",&Rigidbody2D::linearDrag);
+    ok &= fields.RegisterField(rigid,"angularVelocity",&Rigidbody2D::angularVelocity);
+    ok &= fields.RegisterField(rigid,"angularDrag",&Rigidbody2D::angularDrag);
+    ok &= fields.RegisterField(rigid,"inertia",&Rigidbody2D::inertia);
+    ok &= fields.RegisterField(rigid,"restitution",&Rigidbody2D::restitution);
+    ok &= fields.RegisterField(rigid,"useCCD",&Rigidbody2D::useCCD);
+    ok &= fields.RegisterField(rigid,"ccdMinSpeed",&Rigidbody2D::ccdMinSpeed);
+    ok &= scene.RegisterComponentFactory<Rigidbody2D>(rigid,"Rigidbody2D");
+
+    ok &= fields.RegisterType<Collider>(collider,"Collider2D");
+    ok &= fields.RegisterField(collider,"isTrigger",&Collider::isTrigger);
+    ok &= fields.RegisterField(collider,"offset",&Collider::offset);
+    ok &= fields.RegisterField(collider,"friction",&Collider::friction);
+    ok &= fields.RegisterType<BoxCollider,Collider>(box,"BoxCollider2D",collider);
+    ok &= fields.RegisterField(box,"size",&BoxCollider::size);
+    ok &= scene.RegisterComponentFactory<BoxCollider>(box,"BoxCollider2D");
+    ok &= fields.RegisterType<CircleCollider,Collider>(circle,"CircleCollider2D",collider);
+    ok &= fields.RegisterField(circle,"radius",&CircleCollider::radius);
+    ok &= scene.RegisterComponentFactory<CircleCollider>(circle,"CircleCollider2D");
+    return ok;
+}
 
 bool RegisterNavigation() {
     using UI::Navigation;
@@ -320,6 +361,7 @@ void RegisterBuiltinSceneTypes() {
         ok &= RegisterButton();
         ok &= RegisterToggle();
         ok &= RegisterBehaviourAndGraphic();
+        ok &= RegisterPhysics2D();
         ok &= RegisterRenderSettings();
         ok &= RegisterCamera();
         ok &= RegisterLight();
