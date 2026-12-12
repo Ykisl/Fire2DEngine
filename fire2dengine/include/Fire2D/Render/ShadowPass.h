@@ -2,6 +2,7 @@
 
 #include "Fire2D/Fire2DExport.h"
 
+#include <array>
 #include <cstdint>
 #include <memory>
 
@@ -19,6 +20,11 @@ namespace Fire2D::Render {
 // camera (главной камеры кадра) по Scene::renderSettings.shadow*. Нет такого
 // света / камеры - _ShadowMap = пустая карта, теней нет.
 // Владеет атласом (переживает кадры; пересоздаётся при смене размера).
+struct ShadowStats {
+    struct Cascade { uint32_t casters=0, batched=0, batches=0; };
+    std::array<Cascade,4> cascades{};
+    int count=0;
+};
 class FIRE2D_EXPORT ShadowPass {
 public:
     ShadowPass();
@@ -31,11 +37,15 @@ public:
 
     // Отпустить атлас (смена/потеря устройства, shutdown).
     void Invalidate();
+    const ShadowStats& Stats() const { return m_Stats; }
 
     // Атлас последнего кадра с тенями (тесты / отладочный вывод). null - не было.
     const std::shared_ptr<Graphics::RenderTexture>& Atlas() const { return m_Atlas; }
 
 private:
+    struct Scratch;
+    std::unique_ptr<Scratch> m_Scratch;
+    ShadowStats m_Stats;
     std::shared_ptr<Graphics::RenderTexture> m_Atlas;
     uint32_t m_AtlasW = 0, m_AtlasH = 0;
 };

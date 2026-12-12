@@ -22,6 +22,7 @@ shader "ShadowCasterTwoSided" {
                 #pragma vertex   vert
                 #pragma fragment frag
                 #pragma multi_compile _ ALPHA_TEST
+                #pragma multi_compile _ INSTANCING_ON
 
                 #include "ShadowCaster.hlsli"
             }

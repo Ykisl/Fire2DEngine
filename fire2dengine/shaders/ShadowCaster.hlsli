@@ -13,6 +13,7 @@ struct VsIn {
     float3 normal : NORMAL;
     float2 uv     : TEXCOORD0;
     float4 color  : COLOR;
+    uint iid : SV_InstanceID;
 };
 
 struct VsOut {
@@ -21,8 +22,13 @@ struct VsOut {
 };
 
 VsOut vert(VsIn i) {
-    float3 positionWS = mul(u_Model, float4(i.pos, 1.0)).xyz;
-    float3 normalWS   = ObjectToWorldNormal(u_Model, i.normal);
+#ifdef INSTANCING_ON
+    float4x4 model = u_InstanceModels[i.iid];
+#else
+    float4x4 model = u_Model;
+#endif
+    float3 positionWS = mul(model, float4(i.pos, 1.0)).xyz;
+    float3 normalWS   = ObjectToWorldNormal(model, i.normal);
     VsOut o;
     o.pos = ShadowCasterPositionCS(positionWS, normalWS);
     o.uv  = i.uv;

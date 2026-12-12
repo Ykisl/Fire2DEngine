@@ -1,6 +1,13 @@
 #include "Fire2D/Render/ShadowPass.h"
 
 #include "Fire2D/Graphics/BaseCamera.h"
+#include "Fire2D/Graphics/BuiltinShaders.h"
+#include "Fire2D/Graphics/InstanceConstants.h"
+#include "Fire2D/Graphics/Material.h"
+#include "Fire2D/Graphics/Mesh.h"
+#include "Fire2D/Graphics/Shader.h"
+#include "Fire2D/Scene/MeshRenderer.h"
+#include "../Scene/BuiltinPassDraw.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/LightConstants.h"
 #include "Fire2D/Graphics/OccluderStencil.h"   // StencilDisabled
@@ -21,6 +28,7 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <typeinfo>
 #include <vector>
 
 namespace Fire2D::Render {
@@ -42,27 +50,55 @@ const Light* FindShadowLight(Scene& scene) {
 struct Caster {
     Renderer*                   renderer;
     std::optional<Math::Bounds> bounds;
+    Graphics::Mesh* mesh=nullptr;
+    bool twoSided=false;
+    Math::Mat4 model{};
 };
 
-std::vector<Caster> CollectCasters(Scene& scene) {
+// Only opaque built-in depth draws have identical inputs apart from the
+// transform. Leave custom passes, cutouts, skinned and multi-slot meshes alone.
+void PrepareInstance(Caster& c) {
+    if (typeid(*c.renderer)!=typeid(MeshRenderer)) return;
+    auto& r=static_cast<MeshRenderer&>(*c.renderer);
+    auto* mesh=r.mesh.get();
+    if (!mesh || mesh->SubMeshCount()!=1 || !mesh->IndexBuffer() || !mesh->VertexBuffer() ||
+        !detail::CanDrawBuiltinPassWith(*mesh)) return;
+    auto* source=r.MaterialFor(0);
+    if (!source || source->RenderQueue()>=2500 || source->IsKeywordEnabled("ALPHA_TEST") ||
+        source->FindPass(Graphics::ShaderLightMode::ShadowCaster)>=0) return;
+    const auto* shader=source->GetShader();
+    const int forward=shader ? shader->FindPass(Graphics::ShaderLightMode::Forward) : -1;
+    c.twoSided=r.shadowCastingMode==ShadowCastingMode::TwoSided ||
+        (forward>=0 && shader->PassCullMode(uint32_t(forward))==RHI::CullMode::Off);
+    c.mesh=mesh;
+    c.model=r.LocalToWorldMatrix();
+}
+
+void CollectCasters(Scene& scene,std::vector<Caster>& out,bool instancing) {
     scene.RendererMgr().Compact();
-    std::vector<Caster> out;
+    out.clear();
     for (Renderer* r : scene.RendererMgr().Active()) {
-        if (!r || !r->gameObject || !r->gameObject->IsAlive()) continue;
+        if (!r || !r->IsEnabled() || !r->gameObject || !r->gameObject->IsAlive()) continue;
         if (!r->gameObject->IsActiveInHierarchy()) continue;
         if (r->shadowCastingMode == ShadowCastingMode::Off || !r->CanCastShadows()) continue;
         out.push_back({ r, r->WorldBounds() });
+        if (instancing) PrepareInstance(out.back());
     }
-    return out;
+    if (instancing) {
+        std::stable_sort(out.begin(),out.end(),[](const Caster& a,const Caster& b) {
+            if (a.mesh!=b.mesh) return std::less<Graphics::Mesh*>{}(a.mesh,b.mesh);
+            return a.twoSided<b.twoSided;
+        });
+    }
 }
 
 // Отбрасыватели каскада: объект задевает бесконечный цилиндр вдоль луча
 // света вокруг каскада (сечение ортокамеры - квадрат halfSize, описанный
 // круг - halfSize * sqrt(2)). Остальные тень в этот каскад не бросят ни при
 // какой глубине - не растягивают её и не рисуются.
-std::vector<const Caster*> CascadeCasters(const std::vector<Caster>& casters, Math::Vec3 center,
-                                          Math::Vec3 lightForward, float halfSize) {
-    std::vector<const Caster*> out;
+void CascadeCasters(const std::vector<Caster>& casters, Math::Vec3 center,
+                    Math::Vec3 lightForward, float halfSize,std::vector<const Caster*>& out) {
+    out.clear();
     const float radius = halfSize * 1.4143f;
     for (const Caster& c : casters) {
         if (c.bounds) {
@@ -73,7 +109,6 @@ std::vector<const Caster*> CascadeCasters(const std::vector<Caster>& casters, Ma
         }
         out.push_back(&c);
     }
-    return out;
 }
 
 // Половина глубины ортокамеры каскада: сфера + отбрасыватели вдоль луча
@@ -95,16 +130,57 @@ float DepthHalfRange(const std::vector<const Caster*>& casters, Math::Vec3 cente
 
 } // namespace
 
-ShadowPass::ShadowPass()  = default;
+struct ShadowPass::Scratch {
+    std::vector<Caster> casters;
+    std::vector<const Caster*> local;
+    std::vector<Math::Mat4> models;
+    std::shared_ptr<Graphics::Material> materials[2];
+
+    void Draw(const Math::Frustum& frustum,float alpha,ShadowStats::Cascade& stats) {
+        std::erase_if(local,[&](const Caster* c){return c->bounds && !frustum.Intersects(*c->bounds);});
+        stats.casters=uint32_t(local.size());
+        for (size_t first=0;first<local.size();) {
+            const Caster& c=*local[first];
+            size_t end=first+1;
+            if (c.mesh) {
+                while (end<local.size() && local[end]->mesh==c.mesh && local[end]->twoSided==c.twoSided) ++end;
+            }
+            if (end-first>1 && Graphics::InstanceConstantsUbo()) {
+                auto& material=materials[c.twoSided];
+                if (!material) {
+                    auto shader=Graphics::BuiltinShaders::ShadowCaster(c.twoSided);
+                    if (shader && shader->KeywordBit("INSTANCING_ON"))
+                        material=std::make_shared<Graphics::Material>(shader);
+                }
+                if (material) {
+                    models.clear();
+                    for (size_t k=first;k<end;++k) models.push_back(local[k]->model);
+                    Graphics::DrawMeshInstanced(*c.mesh,0,*material,models);
+                    const auto chunk=Graphics::kMaxInstancesPerBatch;
+                    stats.batched+=uint32_t(models.size());
+                    stats.batches+=uint32_t((models.size()+chunk-1)/chunk);
+                    first=end;
+                    continue;
+                }
+            }
+            for (;first<end;++first) local[first]->renderer->RenderShadowCaster(alpha);
+        }
+    }
+};
+ShadowPass::ShadowPass() : m_Scratch(std::make_unique<Scratch>()) {}
 ShadowPass::~ShadowPass() = default;
 
 void ShadowPass::Invalidate() {
+    m_Stats={};
+    m_Scratch->materials[0].reset();
+    m_Scratch->materials[1].reset();
     m_Atlas.reset();
     m_AtlasW = m_AtlasH = 0;
 }
 
 void ShadowPass::Render(Scene& scene, Graphics::BaseCamera* camera, uint32_t viewW, uint32_t viewH) {
     scene.m_ShadowFrame = {};
+    m_Stats={};
     RHI::IRenderDevice* device = Graphics::CurrentDevice();
     if (!device) return;
     // Пустая карта - и когда теней нет, и на время прохода (атлас - цель, не вход).
@@ -112,7 +188,8 @@ void ShadowPass::Render(Scene& scene, Graphics::BaseCamera* camera, uint32_t vie
 
     const Light* sun = camera ? FindShadowLight(scene) : nullptr;
     if (!sun) return;
-    const std::vector<Caster> casters = CollectCasters(scene);
+    auto& casters=m_Scratch->casters;
+    CollectCasters(scene,casters,device->IsFeatureSupported(RHI::DeviceFeature::Instancing));
 
     const RenderSettings& rs = scene.renderSettings;
     Graphics::ShadowCascadeSettings cs;
@@ -162,13 +239,15 @@ void ShadowPass::Render(Scene& scene, Graphics::BaseCamera* camera, uint32_t vie
     frame.strength     = sun->shadowStrength;
     frame.soft         = sun->shadows == LightShadows::Soft;
     frame.cascadeCount = count;
+    m_Stats.count=count;
 
     Graphics::BaseCamera lightCam;
     for (int c = 0; c < count; ++c) {
         const Graphics::ShadowCascade& sc = cascades[size_t(c)];
         lightCam.SetViewport(layout.tile, layout.tile);
         lightCam.SetOrthographic(sc.halfSize * 2.0f);
-        const std::vector<const Caster*> local = CascadeCasters(casters, sc.center, lightFwd, sc.halfSize);
+        auto& local=m_Scratch->local;
+        CascadeCasters(casters, sc.center, lightFwd, sc.halfSize,local);
         lightCam.farClipPlane = DepthHalfRange(local, sc.center, lightFwd, sc.halfSize);
         lightCam.SetRotation(lightRot);
         lightCam.SetPosition(sc.center);
@@ -187,11 +266,7 @@ void ShadowPass::Render(Scene& scene, Graphics::BaseCamera* camera, uint32_t vie
                                    0.0f, 0.0f };
         Graphics::UploadLightConstants(lc);
 
-        const Math::Frustum frustum = lightCam.ViewFrustum();
-        for (const Caster* caster : local) {
-            if (caster->bounds && !frustum.Intersects(*caster->bounds)) continue;
-            caster->renderer->RenderShadowCaster(alpha);
-        }
+        m_Scratch->Draw(lightCam.ViewFrustum(),alpha,m_Stats.cascades[size_t(c)]);
 
         frame.spheres[size_t(c)]  = { sc.center.x, sc.center.y, sc.center.z,
                                       sc.selectRadius * sc.selectRadius };
