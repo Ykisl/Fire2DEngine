@@ -9,9 +9,15 @@ namespace {
     Graphics::LineBatch* s_Current = nullptr;
 }
 
-void Log(std::string_view message)        { WriteLog(LogChannel::Game, LogLevel::Info, message); }
-void LogWarning(std::string_view message) { WriteLog(LogChannel::Game, LogLevel::Warn, message); }
-void LogError(std::string_view message)   { WriteLog(LogChannel::Game, LogLevel::Error, message); }
+void Log(std::string_view message, std::source_location at) {
+    WriteLog(LogChannel::Game, LogLevel::Info, message, at.file_name(), at.line());
+}
+void LogWarning(std::string_view message, std::source_location at) {
+    WriteLog(LogChannel::Game, LogLevel::Warn, message, at.file_name(), at.line());
+}
+void LogError(std::string_view message, std::source_location at) {
+    WriteLog(LogChannel::Game, LogLevel::Error, message, at.file_name(), at.line());
+}
 
 Graphics::LineBatch* Current()                       { return s_Current; }
 void                 SetCurrent(Graphics::LineBatch* b) { s_Current = b; }

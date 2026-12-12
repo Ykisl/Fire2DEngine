@@ -51,7 +51,8 @@ void Log(LogLevel level, std::string_view msg) {
     WriteLog(LogChannel::Engine, level, msg);
 }
 
-void WriteLog(LogChannel channel, LogLevel level, std::string_view msg) {
+void WriteLog(LogChannel channel, LogLevel level, std::string_view msg,
+              std::string_view file, std::uint32_t line) {
     if (level < GetLogLevel() || level == LogLevel::Off) return;
     if (g_CaptureCount.load(std::memory_order_relaxed)) {
         auto& captures = Captures();
@@ -60,11 +61,11 @@ void WriteLog(LogChannel channel, LogLevel level, std::string_view msg) {
             if (!capture->m_Capacity) continue;
             auto& queue = capture->m_Records;
             if (!queue.empty() && queue.back().level == level && queue.back().channel == channel &&
-                queue.back().message == msg) {
+                queue.back().line == line && queue.back().file == file && queue.back().message == msg) {
                 ++queue.back().count;
             } else {
                 if (queue.size() == capture->m_Capacity) queue.pop_front();
-                queue.push_back({channel, level, std::string(msg)});
+                queue.push_back({channel, level, std::string(msg), 1, std::string(file), line});
             }
         }
     }

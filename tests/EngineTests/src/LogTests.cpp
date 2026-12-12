@@ -44,5 +44,23 @@ void RunLogTests() {
         CHECK(entries.back().channel == LogChannel::Editor);
     }
     CHECK(disabled.Drain().empty());
+    SetLogLevel(LogLevel::Info);
+    {
+        std::string file = "Assets/Player.cpp";
+        WriteLog(LogChannel::Game, LogLevel::Info, "tick", file, 11);
+        WriteLog(LogChannel::Game, LogLevel::Info, "tick", file, 11);
+        WriteLog(LogChannel::Game, LogLevel::Info, "tick", file, 15);
+        file = "Assets/Camera.cpp";
+        WriteLog(LogChannel::Game, LogLevel::Info, "tick", file, 15);
+    }
+    auto sites = all.Drain();
+    CHECK(sites.size() == 3);
+    if (sites.size() == 3) {
+        CHECK(sites.front().file == "Assets/Player.cpp");
+        CHECK(sites.front().line == 11);
+        CHECK(sites.front().count == 2);
+        CHECK(sites[1].line == 15);
+        CHECK(sites.back().file == "Assets/Camera.cpp");
+    }
     SetLogLevel(previous);
 }
