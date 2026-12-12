@@ -1,15 +1,15 @@
 #include "Fire2D/Graphics/Primitives.h"
 
-#include "Fire2D/Graphics/ColorPipeline.h"
+#include "Fire2D/Graphics/PrimitiveData.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Vertex.h"
 #include "Fire2D/Graphics/VertexLit.h"
-#include "Fire2D/IO/Mesh/MeshTangents.h"
 #include "Fire2D/Math/Constants.h"
 #include "Fire2D/Math/Math.h"
 
 #include <array>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 namespace Fire2D::Graphics::Primitives {
@@ -47,34 +47,17 @@ std::unique_ptr<Mesh> Quad(const Rect& r, Fire2D::Color color) {
 }
 
 namespace {
-
-// Общая финализация освещаемых примитивов - те же правила, что у .fmesh
-// (Mesh::Create(MeshData)): top-down UV переворачиваются на бэкенде с IsYFlipped,
-// цвет вершин - в render-space; bounds - по вершинам.
-std::shared_ptr<Mesh> MakeLitMesh(std::vector<VertexLit>& v, const std::vector<uint16_t>& idx,
-                                  const char* name) {
-    // Тангенты MikkTSpace - по top-down UV, до переворота под бэкенд.
-    const std::vector<uint32_t> idx32(idx.begin(), idx.end());
-    IO::RecalculateTangents(v, idx32);
-    auto* device = CurrentDevice();
-    const bool flipV  = device && device->IsYFlipped();
-    const bool linear = ColorPipeline::LinearEnabled();
-    Bounds b = Bounds::FromMinMax(v[0].position, v[0].position);
-    for (auto& x : v) {
-        if (flipV)  x.uv.y  = 1.0f - x.uv.y;
-        if (linear) x.color = ColorPipeline::ToRender(x.color);
-        b.Encapsulate(x.position);
-    }
-    auto mesh = Mesh::CreateIndexed(std::span{ v }, std::span{ idx },
-                                    RHI::BufferAccess::Static, name);
-    if (!mesh) return nullptr;
-    mesh->SetBounds(b);
-    return std::shared_ptr<Mesh>(mesh.release());
+IO::MeshData FinishPrimitive(std::vector<VertexLit> vertices, const std::vector<uint16_t>& indices) {
+    IO::MeshData data;
+    data.vertices = std::move(vertices);
+    data.indices.assign(indices.begin(),indices.end());
+    data.RecalculateBounds();
+    data.RecalculateTangents();
+    return data;
 }
-
 } // namespace
 
-std::shared_ptr<Mesh> LitCube(Vec3 hs, Fire2D::Color color) {
+IO::MeshData LitCubeData(Vec3 hs, Fire2D::Color color) {
     const float x = hs.x, y = hs.y, z = hs.z;
     struct Face { Vec3 n; Vec3 c[4]; };   // углы CCW снаружи: BL, BR, TR, TL
     const Face faces[6] = {
@@ -94,10 +77,14 @@ std::shared_ptr<Mesh> LitCube(Vec3 hs, Fire2D::Color color) {
         idx.insert(idx.end(), { base, uint16_t(base + 1), uint16_t(base + 2),
                                 base, uint16_t(base + 2), uint16_t(base + 3) });
     }
-    return MakeLitMesh(v, idx, "primitive.litcube");
+    return FinishPrimitive(std::move(v), idx);
 }
 
-std::shared_ptr<Mesh> LitSphere(float radius, uint32_t segments, uint32_t rings, Fire2D::Color color) {
+std::shared_ptr<Mesh> LitCube(Vec3 hs, Fire2D::Color color) {
+    return Mesh::Create(LitCubeData(hs, color), "primitive.litcube");
+}
+
+IO::MeshData LitSphereData(float radius, uint32_t segments, uint32_t rings, Fire2D::Color color) {
     segments = std::max(segments, 3u);
     rings    = std::max(rings, 2u);
     if ((segments + 1) * (rings + 1) > 65536u) { segments = 255; rings = 254; }
@@ -125,10 +112,14 @@ std::shared_ptr<Mesh> LitSphere(float radius, uint32_t segments, uint32_t rings,
             if (r != 0)         idx.insert(idx.end(), { a, c, d });
         }
     }
-    return MakeLitMesh(v, idx, "primitive.litsphere");
+    return FinishPrimitive(std::move(v), idx);
 }
 
-std::shared_ptr<Mesh> LitPlane(Vec2 size, Fire2D::Color color, Vec2 tiles) {
+std::shared_ptr<Mesh> LitSphere(float radius, uint32_t segments, uint32_t rings, Fire2D::Color color) {
+    return Mesh::Create(LitSphereData(radius, segments, rings, color), "primitive.litsphere");
+}
+
+IO::MeshData LitPlaneData(Vec2 size, Fire2D::Color color, Vec2 tiles) {
     const float x = size.x * 0.5f, z = size.y * 0.5f;
     const Vec3 up{ 0, 1, 0 };
     std::vector<VertexLit> v = {
@@ -138,10 +129,14 @@ std::shared_ptr<Mesh> LitPlane(Vec2 size, Fire2D::Color color, Vec2 tiles) {
         { { +x, 0, -z }, up, { tiles.x, 0       }, color },
     };
     std::vector<uint16_t> idx = { 0, 1, 2, 0, 2, 3 };
-    return MakeLitMesh(v, idx, "primitive.litplane");
+    return FinishPrimitive(std::move(v), idx);
 }
 
-std::shared_ptr<Mesh> LitQuad(Vec2 size, Fire2D::Color color, Vec2 tiles) {
+std::shared_ptr<Mesh> LitPlane(Vec2 size, Fire2D::Color color, Vec2 tiles) {
+    return Mesh::Create(LitPlaneData(size, color, tiles), "primitive.litplane");
+}
+
+IO::MeshData LitQuadData(Vec2 size, Fire2D::Color color, Vec2 tiles) {
     const float x = size.x * 0.5f, y = size.y * 0.5f;
     const Vec3 n{ 0, 0, 1 };
     std::vector<VertexLit> v = {
@@ -151,7 +146,11 @@ std::shared_ptr<Mesh> LitQuad(Vec2 size, Fire2D::Color color, Vec2 tiles) {
         { { -x, +y, 0 }, n, { 0,       0       }, color },
     };
     std::vector<uint16_t> idx = { 0, 1, 2, 0, 2, 3 };
-    return MakeLitMesh(v, idx, "primitive.litquad");
+    return FinishPrimitive(std::move(v), idx);
+}
+
+std::shared_ptr<Mesh> LitQuad(Vec2 size, Fire2D::Color color, Vec2 tiles) {
+    return Mesh::Create(LitQuadData(size, color, tiles), "primitive.litquad");
 }
 
 } // namespace Fire2D::Graphics::Primitives
