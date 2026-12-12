@@ -19,7 +19,7 @@ SkyboxParameters RenderSettings::ResolveSkybox() const {
         return {skybox.texture,ColorPipeline::ToRender(skyboxTint),skyboxExposure,skyboxRotation};
     if (!mat || mat->GetShaderPtr()!=BuiltinShaders::LoadByUri("builtin://Shaders/Skybox/Panoramic")) return {};
     auto tex=mat->GetTexture("_MainTex");
-    if (!tex || tex==Texture::White()) return {};
+    if (!tex || !tex->Handle() || tex->Handle()==Texture::White()->Handle()) return {};
     return {tex,mat->GetVec4("_Tint",{1,1,1,1}),mat->GetFloat("_Exposure"),mat->GetFloat("_Rotation")};
 }
 }

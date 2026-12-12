@@ -89,6 +89,7 @@ public:
     }
 
 private:
+    friend struct PreparedEnvironment;
     Texture() = default;
     // Один из двух: либо мы владеем handle'ом (обычный case), либо смотрим
     // в чужой (RenderTexture view). Anchor продлевает жизнь real-owner'а.

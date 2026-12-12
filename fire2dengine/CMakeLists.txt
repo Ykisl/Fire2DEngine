@@ -35,6 +35,7 @@ set(FIRE2D_SOURCES
     src/Graphics/LineBatch.cpp
     src/Graphics/DiffuseProbe.cpp
     src/Graphics/ReflectionProbe.cpp
+    src/Graphics/PreparedEnvironment.cpp
     src/Graphics/Texture.cpp
     src/Graphics/TextureDecode.cpp
     src/Graphics/TextureFormatSupport.cpp

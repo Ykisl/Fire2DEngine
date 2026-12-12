@@ -1,3 +1,4 @@
+#include "Fire2D/Graphics/PreparedEnvironment.h"
 #include "Fire2D/Core/AssetManager.h"
 #include "../IO/ParseFloating.h"
 #include "Fire2D/IO/Font/FontSerialization.h"
@@ -76,13 +77,23 @@ std::shared_ptr<Graphics::Texture> AssetManager::LoadTextureImpl(
         return nullptr;
     }
     // Запечённая текстура или картинка (сырой PNG с диска / из папки-оверлея).
-    IO::TextureData data;
-    std::string     error;
-    if (!IO::ReadTextureOrImage(std::move(bytes), data, &error)) {
-        FIRE2D_WARN("AssetManager::LoadTexture: " + path + ": " + error);
-        return nullptr;
+    std::string error;
+    std::shared_ptr<Graphics::Texture> tex;
+    if (Graphics::PreparedEnvironment::IsPacked(bytes)) {
+        Graphics::PreparedEnvironment environment;
+        if (!environment.Read(std::move(bytes),error)) {
+            FIRE2D_WARN("AssetManager::LoadTexture: " + path + ": " + error);
+            return {};
+        }
+        tex=environment.Upload();
+    } else {
+        IO::TextureData data;
+        if (!IO::ReadTextureOrImage(std::move(bytes), data, &error)) {
+            FIRE2D_WARN("AssetManager::LoadTexture: " + path + ": " + error);
+            return nullptr;
+        }
+        tex=Graphics::Texture::Create(data,opts);
     }
-    auto tex = Graphics::Texture::Create(data, opts);
     if (!tex) {
         FIRE2D_WARN(("AssetManager::LoadTexture: cannot create " + path).c_str());
         return nullptr;

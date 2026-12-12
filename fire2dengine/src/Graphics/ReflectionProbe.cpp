@@ -98,11 +98,13 @@ IO::TextureData ReflectionProbe::IntegrateBRDF() {
 }
 
 unsigned ReflectionProbe::Resolution(bool high) const {
+    if (maps[high]) return maps[high]->Width();
     return std::clamp(std::bit_floor(width),64u,high ? 512u : 256u);
 }
 
 IO::TextureData ReflectionProbe::Prefilter(bool high) const {
     IO::TextureData out;
+    if (!width || !height) return out;
     out.width=Resolution(high);
     out.height=out.width/2;
     out.format=IO::TextureFormat::RGBA16F;
@@ -162,6 +164,7 @@ IO::TextureData ReflectionProbe::Prefilter(bool high) const {
 }
 
 bool ReflectionProbe::Prepare(bool high) {
+    if (brdf && maps[high]) return true;
     TextureOptions options;
     options.environmentSource=false;
     static std::weak_ptr<Texture> sharedLut;

@@ -81,7 +81,7 @@ bool IsRadiance(const void* bytes,size_t size) {
     return data.starts_with("#?RADIANCE") || data.starts_with("#?RGBE");
 }
 
-bool DecodeRadiance(const void* bytes,size_t size,TextureData& out,std::string* error) {
+bool DecodeRadiance(const void* bytes,size_t size,TextureData& out,std::string* error,size_t prefix,size_t tailReserve) {
     auto fail=[&](const char* reason) { if (error) *error=reason; return false; };
     Reader reader{static_cast<const uint8_t*>(bytes),size};
     std::string_view line;
@@ -116,7 +116,12 @@ bool DecodeRadiance(const void* bytes,size_t size,TextureData& out,std::string* 
     result.height=vertical ? rows : cols;
     result.format=TextureFormat::RGBA16F;
     result.mipCount=1;
-    result.storage.resize(result.LevelBytes(0));
+    const size_t bytesRequired=result.LevelBytes(0);
+    if (prefix>result.storage.max_size()-bytesRequired ||
+        tailReserve>result.storage.max_size()-prefix-bytesRequired) return fail("HDR storage overflow");
+    result.dataOffset=prefix;
+    result.storage.reserve(prefix+bytesRequired+tailReserve);
+    result.storage.resize(prefix+bytesRequired);
     const bool flipX=(vertical ? minor : major)[0]=='-';
     const bool flipY=(vertical ? major : minor)[0]=='+';
     for (int i=0;i<rows;++i) {
@@ -129,7 +134,7 @@ bool DecodeRadiance(const void* bytes,size_t size,TextureData& out,std::string* 
             const float scale=pixel[3] ? std::ldexp(1.f,int(pixel[3])-136) : 0.f;
             uint16_t rgba[]{0,0,0,0x3c00};
             for (int c=0;c<3;++c) rgba[c]=Bc6h::FloatToHalf(pixel[c]*scale);
-            std::memcpy(result.storage.data()+8*(size_t(y)*result.width+x),rgba,8);
+            std::memcpy(result.storage.data()+prefix+8*(size_t(y)*result.width+x),rgba,8);
         }
     }
     out=std::move(result);

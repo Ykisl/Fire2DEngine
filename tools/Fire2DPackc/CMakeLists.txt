@@ -7,6 +7,11 @@
 
 cmake_minimum_required(VERSION 3.24)
 
+add_library(Fire2DPackCompiler STATIC src/PackCompiler.cpp)
+target_include_directories(Fire2DPackCompiler PUBLIC include ${PROJECT_SOURCE_DIR}/fire2dengine/include)
+target_compile_features(Fire2DPackCompiler PUBLIC cxx_std_20)
+target_link_libraries(Fire2DPackCompiler PRIVATE Fire2DCompression)
+
 add_executable(Fire2DPackc
     src/main.cpp
 )
@@ -17,7 +22,7 @@ target_include_directories(Fire2DPackc PRIVATE
 )
 target_compile_features(Fire2DPackc PRIVATE cxx_std_20)
 
-target_link_libraries(Fire2DPackc PRIVATE Fire2DCompression)
+target_link_libraries(Fire2DPackc PRIVATE Fire2DPackCompiler)
 
 set_target_properties(Fire2DPackc PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tools")
