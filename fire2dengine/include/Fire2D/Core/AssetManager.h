@@ -188,6 +188,9 @@ public:
 
     // Ручная регистрация sprite (редко нужно - атлас делает это сам).
     void RegisterSprite(const std::string& name, const Graphics::AtlasSprite& sprite);
+    // Importers can bind multiple keys to one sprite without copying the object.
+    void RegisterSpriteAsset(const std::string& name, std::shared_ptr<Sprite> sprite);
+    void UnregisterSpriteAsset(const std::string& key, const Sprite* expected);
 
     std::size_t CachedCount() const {
         return m_Textures.size() + m_AudioClips.size() + m_SoundFonts.size()
@@ -267,7 +270,6 @@ private:
     bool                                  m_ShadercMissingLogged = false;
 
     // Helpers
-    void RegisterSpriteAsset(const std::string& name, std::shared_ptr<Sprite> sprite);
 
     template <class T>
     static std::optional<std::string> FindAssetKeyImpl(

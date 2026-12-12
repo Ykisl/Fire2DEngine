@@ -810,6 +810,15 @@ void AssetManager::RegisterSpriteAsset(const std::string& name, std::shared_ptr<
     if (!sprite->uri.empty()) m_SpriteAssets[sprite->uri] = sprite;
 }
 
+void AssetManager::UnregisterSpriteAsset(const std::string& key, const Sprite* expected) {
+    auto erase = [&](auto& table) {
+        auto it = table.find(key);
+        if (it != table.end() && it->second.get() == expected) table.erase(it);
+    };
+    erase(m_Sprites);
+    erase(m_SpriteAssets);
+}
+
 void AssetManager::RegisterSprite(const std::string& name, const Graphics::AtlasSprite& sprite) {
     RegisterSpriteAsset(name, std::make_shared<Sprite>(sprite));
 }
