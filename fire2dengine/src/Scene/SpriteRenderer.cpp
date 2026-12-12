@@ -47,14 +47,17 @@ void SpriteRenderer::Render(Graphics::RenderContext& ctx) {
     ctx.Sprites().Draw(MakeSprite(ctx.renderAlpha));
 }
 
+bool SpriteRenderer::WorldCorners(Vec3 (&corners)[4]) const {
+    if (!gameObject || !sprite || !sprite->texture) return false;
+    Graphics::ComputeSpriteCorners(MakeSprite(Graphics::RenderAlpha()), corners);
+    return true;
+}
+
 std::optional<Math::Bounds> SpriteRenderer::WorldBounds() const {
     if (!gameObject) return std::nullopt;
-    const float alpha = Graphics::RenderAlpha();
-    if (!sprite || !sprite->texture)
-        return Math::Bounds(gameObject->RenderPosition(alpha), { 0.0f, 0.0f, 0.0f });
-
     Vec3 c[4];
-    Graphics::ComputeSpriteCorners(MakeSprite(alpha), c);
+    if (!WorldCorners(c))
+        return Math::Bounds(gameObject->RenderPosition(Graphics::RenderAlpha()), { 0.0f, 0.0f, 0.0f });
     Math::Bounds b(c[0], { 0.0f, 0.0f, 0.0f });
     for (int i = 1; i < 4; ++i) b.Encapsulate(c[i]);
     return b;

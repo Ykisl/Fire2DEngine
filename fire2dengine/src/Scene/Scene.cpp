@@ -11,7 +11,7 @@
 #include "Fire2D/Graphics/LightConstants.h"
 #include "Fire2D/Graphics/ReflectionProbe.h"
 #include "Fire2D/Scene/IEnabled.h"
-#include "Fire2D/Scene/Renderer.h"
+#include "Fire2D/Scene/RendererOrder.h"
 #include "Fire2D/Graphics/BaseCamera.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/Material.h"
@@ -161,7 +161,7 @@ void Scene::RenderWithLighting(const Graphics::LightConstantsLayout* lighting) {
     const float           renderAlpha = Graphics::RenderAlpha();
     using TSM = Graphics::BaseCamera::TransparencySortMode;
     const Vec2 axis = cam ? cam->transparencySortAxis : Vec2{ 0.0f, 1.0f };
-    const int  kOpaqueCutoff = 2500;  // Unity-style: >=2500 = Transparent
+    constexpr int kOpaqueCutoff = RendererOrder::TransparentQueue;  // Unity-style: >=2500 = Transparent
 
     // Transparency sort mode (Unity-parity). Default резолвится по проекции
     // камеры: Perspective-камера → Perspective, Ortho → Orthographic.
@@ -227,7 +227,7 @@ void Scene::RenderWithLighting(const Graphics::LightConstantsLayout* lighting) {
     // Индекс владельца в m_Objects - tiebreak (instantiate-порядок). Карта
     // указатель→индекс строится один раз за Render: O(N) вместо поиска по
     // m_Objects на каждый рендерер (O(N²) на сценах в тысячи объектов).
-    struct RItem { Renderer* r; int obj; float depth; };   // depth - depthKey владельца (один раз, не в сравнении)
+    struct RItem { Renderer* r; RendererOrder key; };   // depth - depthKey владельца (один раз, не в сравнении)
     std::vector<RItem> opaqueR, transparentR;
     const std::size_t n = m_Objects.size();
     opaqueR.reserve(n); transparentR.reserve(n);
@@ -267,14 +267,11 @@ void Scene::RenderWithLighting(const Graphics::LightConstantsLayout* lighting) {
         ++stats.rendered;
         const int q  = r->RenderQueue();
         const int oi = indexOf(r->gameObject);
-        (q < kOpaqueCutoff ? opaqueR : transparentR).push_back({ r, oi, depthKey(r->gameObject) });
+        (q < kOpaqueCutoff ? opaqueR : transparentR).push_back({ r, RendererOrder(*r, depthKey(r->gameObject), oi) });
     }
 
-    auto lessR = [&](const RItem& a, const RItem& b) {
-        if (a.r->sortingLayer != b.r->sortingLayer) return a.r->sortingLayer < b.r->sortingLayer;
-        if (a.r->sortingOrder != b.r->sortingOrder) return a.r->sortingOrder < b.r->sortingOrder;
-        if (a.depth != b.depth) return a.depth < b.depth;
-        return a.obj < b.obj;   // tiebreak: instantiate-порядок
+    auto lessR = [](const RItem& a, const RItem& b) {
+        return a.key < b.key;   // tiebreak: instantiate-порядок
     };
     std::stable_sort(opaqueR.begin(),      opaqueR.end(),      lessR);
     std::stable_sort(transparentR.begin(), transparentR.end(), lessR);

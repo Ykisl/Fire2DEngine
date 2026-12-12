@@ -61,6 +61,10 @@ public:
     void Render(Graphics::RenderContext& ctx) override;
     std::optional<Math::Bounds> WorldBounds() const override;
 
+    // Projected sprite geometry uses the same BL, BR, TR, TL vertices as SpriteBatch.
+    // Returns false if the renderer has no drawable sprite.
+    bool WorldCorners(Math::Vec3 (&corners)[4]) const;
+
 private:
     Graphics::Sprite MakeSprite(float alpha) const;
 };

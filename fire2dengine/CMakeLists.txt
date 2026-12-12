@@ -347,6 +347,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Scene/IEnabled.h
     include/Fire2D/Scene/LateBehaviourManager.h
     include/Fire2D/Scene/Renderer.h
+    include/Fire2D/Scene/RendererOrder.h
     include/Fire2D/Scene/RendererManager.h
     include/Fire2D/Scene/SpriteRenderer.h
     include/Fire2D/Scene/LineRenderer.h
