@@ -10,6 +10,7 @@
 // делает MeshWriter. Скинированная модель (FBX) - вершины в позе покоя + кости,
 // веса вершин и шейпкеи.
 
+#include <Fire2D/Tools/MeshCompiler.h>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -95,6 +96,7 @@ struct ImportMesh {
 };
 
 struct ImportScene {
+    std::vector<CompiledNode> nodes;
     std::vector<ImportMesh>     meshes;      // заполняет импортёр FBX (для переноса весов)
     std::vector<ImportMaterial> materials;
     std::vector<ImportTexture>  textures;
@@ -141,6 +143,7 @@ struct WeightTransfer {
 };
 
 struct ImportOptions {
+    bool keepHierarchy = false;
     float scale   = 1.0f;   // поверх перевода единиц исходника в метры
     bool  verbose = false;
     // Фильтр мешей по имени узла (шаблоны с * и ?, регистр важен): пусто -

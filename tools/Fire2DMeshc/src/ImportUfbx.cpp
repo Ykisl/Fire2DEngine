@@ -40,6 +40,8 @@ private:
     int TextureIndex(const ufbx_texture* tex);
     bool SelectMeshes(const ufbx_scene* scene);
     void ImportNode(const ufbx_node* node, uint32_t pointBase);
+    int AddNode(const ufbx_node* node);
+    std::unordered_map<const ufbx_node*,int> m_NodeIndices;
 
     fs::path             m_Input, m_Dir;
     const ImportOptions& m_Opts;
@@ -100,6 +102,7 @@ bool UfbxImporter::Run(std::string* error) {
     uint32_t pointBase = 0;
     for (const ufbx_node* n : m_MeshNodes) {
         m_Out.meshes.push_back({ Str(n->name), pointBase, uint32_t(n->mesh->num_vertices) });
+        if (m_Opts.keepHierarchy && m_Skeleton.Empty()) AddNode(n);
         ImportNode(n, pointBase);
         ImportUfbxBlendShapes(n, pointBase, m_Opts, m_Out, shapesByName);
         pointBase += uint32_t(n->mesh->num_vertices);
@@ -234,6 +237,21 @@ int UfbxImporter::MaterialIndex(const ufbx_material* mat) {
     return idx;
 }
 
+int UfbxImporter::AddNode(const ufbx_node* node) {
+    if (!node || node->is_root) return -1;
+    if (auto it=m_NodeIndices.find(node);it!=m_NodeIndices.end()) return it->second;
+    const int parent=AddNode(node->parent);
+    const auto index=int(m_Out.nodes.size());
+    auto& out=m_Out.nodes.emplace_back();
+    out.name=Str(node->name);
+    out.parent=parent;
+    const auto tr=ufbx_matrix_to_transform(&node->node_to_world);
+    for (int i=0;i<3;++i) out.position[i]=float(tr.translation.v[i])*m_Opts.scale;
+    for (int i=0;i<4;++i) out.rotation[i]=float(tr.rotation.v[i]);
+    m_NodeIndices.emplace(node,index);
+    return index;
+}
+
 void UfbxImporter::ImportNode(const ufbx_node* node, uint32_t pointBase) {
     const ufbx_mesh* mesh = node->mesh;
     const ufbx_vertex_vec2* uv1 = mesh->uv_sets.count > 1 ? &mesh->uv_sets.data[1].vertex_uv : nullptr;
@@ -267,7 +285,9 @@ void UfbxImporter::ImportNode(const ufbx_node* node, uint32_t pointBase) {
         const ufbx_material* mat = nullptr;
         if (part.index < node->materials.count)      mat = node->materials.data[part.index];
         else if (part.index < mesh->materials.count) mat = mesh->materials.data[part.index];
-        auto& dst = m_Out.triangles[size_t(MaterialIndex(mat))];
+        const auto material=uint32_t(MaterialIndex(mat));
+        auto& dst=m_Out.triangles[material];
+        const auto first=dst.size();
 
         for (size_t fi = 0; fi < part.face_indices.count; ++fi) {
             const ufbx_face face = mesh->faces.data[part.face_indices.data[fi]];
@@ -317,6 +337,8 @@ void UfbxImporter::ImportNode(const ufbx_node* node, uint32_t pointBase) {
                 }
             }
         }
+        if (dst.size()>first && !m_NodeIndices.empty())
+            m_Out.nodes[m_NodeIndices.at(node)].ranges.push_back({material,uint32_t(first),uint32_t(dst.size()-first)});
     }
     if (!discard.empty() && m_Opts.verbose)
         std::printf("  mesh %s: %zu triangles hidden by uv discard\n", node->name.data, droppedTriangles);
