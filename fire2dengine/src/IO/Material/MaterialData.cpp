@@ -126,6 +126,13 @@ void AssetManager::UnregisterMaterial(const std::string& key, const Graphics::Ma
 std::shared_ptr<Graphics::Material> AssetManager::LoadMaterial(const std::string& key) {
     if (auto existing = GetCachedMaterial(key)) return existing;
     if (key.starts_with("guid://")) return {};
+    if (key == "builtin://Materials/SimpleLit") {
+        auto shader = LoadShader("builtin://Shaders/SimpleLit");
+        if (!shader) return {};
+        auto material = std::make_shared<Graphics::Material>(shader);
+        CacheMaterial(key,material);
+        return material;
+    }
     std::vector<uint8_t> bytes;
     if (!ReadAssetBytes(key,bytes) || bytes.empty()) return {};
     IO::MaterialData data;

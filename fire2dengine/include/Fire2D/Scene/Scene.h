@@ -29,6 +29,7 @@ namespace Fire2D {
 
 class Application; // forward declaration
 namespace UI { class SDFTextBatch; }
+namespace Graphics { struct LightConstantsLayout; }
 namespace Render { class RenderPipeline; class ShadowPass; } // ставят m_OnAfterOpaque / m_ShadowFrame (friend)
 
 // Scene - полиморфная сущность. Наследуйся и переопредели OnLoad() чтобы
@@ -91,6 +92,8 @@ public:
     void FixedUpdate(float dt);
     void Update(float dt);
     void Render();
+    // Optional per-view lighting for previews. Scene lights and settings stay untouched.
+    void RenderWithLighting(const Graphics::LightConstantsLayout* lighting);
 
     // Сколько рендереров нарисовал / отсёк последний Render() (см. RenderStats).
     const RenderStats& LastRenderStats() const { return m_LastRenderStats; }

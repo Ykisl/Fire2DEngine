@@ -2,6 +2,7 @@
 #include "Fire2D/Scene/Serialization/BuiltinAdapters.h"
 #include "Fire2D/Scene/Serialization/SceneTypeRegistry.h"
 #include "Fire2D/Scene/Camera.h"
+#include "Fire2D/Scene/MeshRenderer.h"
 #include "Fire2D/Scene/SpriteRenderer.h"
 #include "Fire2D/Scene/TextRenderer.h"
 #include "Fire2D/UI/Button.h"
@@ -161,6 +162,16 @@ bool RegisterRenderer() {
     return ok;
 }
 
+bool RegisterMeshRenderer() {
+    const TypeId id = TypeIdOf("fire2d.mesh_renderer");
+    auto& fields = TypeRegistry::Instance();
+    bool ok = fields.RegisterType<MeshRenderer, Renderer>(id, "MeshRenderer", TypeIdOf("fire2d.renderer"));
+    ok &= fields.RegisterField(id, "mesh", &MeshRenderer::mesh);
+    ok &= fields.RegisterField(id, "materials", &MeshRenderer::materials);
+    ok &= SceneTypeRegistry::Instance().RegisterComponentFactory<MeshRenderer>(id, "MeshRenderer");
+    return ok;
+}
+
 bool RegisterSpriteRenderer() {
     const TypeId id = TypeIdOf("fire2d.sprite_renderer");
     bool ok = TypeRegistry::Instance().RegisterType<SpriteRenderer, Renderer>(
@@ -211,6 +222,7 @@ void RegisterBuiltinSceneTypes() {
         ok &= RegisterText();
         ok &= RegisterRenderer();
         ok &= RegisterSpriteRenderer();
+        ok &= RegisterMeshRenderer();
         ok &= RegisterTextRenderer();
         return ok;
     }();

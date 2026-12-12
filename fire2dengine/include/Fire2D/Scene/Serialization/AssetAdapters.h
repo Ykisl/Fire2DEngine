@@ -64,4 +64,45 @@ struct FieldAdapter<std::shared_ptr<T>> {
     }
 };
 
+// Keep empty slots in place. A null entry inherits the renderer material.
+template<class T>
+struct FieldAdapter<std::vector<std::shared_ptr<T>>> {
+    using Slots = std::vector<std::shared_ptr<T>>;
+    static bool Write(FieldId id, const Slots& values, Writer& writer) {
+        auto* manager = Fire2D::Assets::Current();
+        if (!writer.BeginArray(id)) return false;
+        for (const auto& value : values) {
+            if (!value) {
+                if (!writer.WriteAssetRef("")) return false;
+                continue;
+            }
+            if (!manager) return false;
+            auto key = manager->FindAssetKey(value);
+            if (!key || !writer.WriteAssetRef(*key)) return false;
+        }
+        return writer.EndArray();
+    }
+    static ReadStatus Read(FieldId id, Slots& values, Reader& reader) {
+        const auto status = reader.BeginArray(id);
+        if (status != ReadStatus::Ok) return status;
+        auto* manager = Fire2D::Assets::Current();
+        Slots loaded;
+        const auto count = reader.ArraySize();
+        for (uint32_t i = 0; i < count; ++i) {
+            std::string key;
+            if (reader.ReadNextAssetRef(key) != ReadStatus::Ok) return ReadStatus::Error;
+            if (key.empty()) loaded.emplace_back();
+            else {
+                if (!manager) return ReadStatus::Error;
+                auto asset = LoadSceneAsset<T>(*manager,key);
+                if (!asset) return ReadStatus::Error;
+                loaded.push_back(std::move(asset));
+            }
+        }
+        if (!reader.EndArray()) return ReadStatus::Error;
+        values = std::move(loaded);
+        return ReadStatus::Ok;
+    }
+};
+
 } // namespace Fire2D::IO::Serialization

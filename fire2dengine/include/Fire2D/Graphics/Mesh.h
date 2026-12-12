@@ -41,6 +41,7 @@ class FIRE2D_EXPORT Mesh {
 public:
     Mesh(const Mesh&)            = delete;
     Mesh& operator=(const Mesh&) = delete;
+    Mesh& operator=(Mesh&&) noexcept;
     ~Mesh();
 
     // --- Без индексов -----------------------------------------------------

@@ -134,6 +134,10 @@ void Scene::FixedUpdate(float dt) {
 }
 
 void Scene::Render() {
+    RenderWithLighting(nullptr);
+}
+
+void Scene::RenderWithLighting(const Graphics::LightConstantsLayout* lighting) {
     // Unity-like единый sorted Renderer-проход (см. Renderer.h / RenderContext.h):
     //   1. Opaque       (RenderQueue < 2500) - ztest+zwrite, front-to-back.
     //   2. Transparent  (RenderQueue >= 2500) - ztest-only, back-to-front.
@@ -171,7 +175,9 @@ void Scene::Render() {
     // Освещение кадра: Light-компоненты + ambient -> LightConstants (b3) для
     // освещаемых шейдеров. Пустая сцена - только ambient. Без device - no-op.
     m_LightMgr.Compact();
-    if (device) {
+    if (device && lighting) {
+        Graphics::UploadLightConstants(*lighting);
+    } else if (device) {
         Graphics::UploadLightConstants(
             BuildLightConstants(m_LightMgr.Active(), renderSettings, camPos, renderAlpha,
                                 &m_ShadowFrame));

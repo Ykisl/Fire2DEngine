@@ -170,6 +170,8 @@ public:
     // 3D-геометрия запечённой модели (Fire2DMeshc: glTF/GLB, FBX, OBJ) - только
     // меш (VertexLit + сабмеши + bounds), материалы ставит вызывающий.
     std::shared_ptr<Graphics::Mesh> LoadMesh(const std::string& path);
+    void CacheMesh(const std::string& key, const std::shared_ptr<Graphics::Mesh>& mesh);
+    void UnregisterMesh(const std::string& key, const Graphics::Mesh* expected);
 
     // Модель целиком: меш (общий с LoadMesh по тому же пути) + материалы
     // SimpleLit по описанию из файла + их текстуры. Встроенные в модель

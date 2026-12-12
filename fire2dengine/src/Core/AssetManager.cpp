@@ -13,6 +13,7 @@
 #include "Fire2D/IO/Serialization/Json/Parse.h"
 #include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/BuiltinShaders.h"
+#include "Fire2D/Graphics/Primitives.h"
 #include "Fire2D/IO/Sprite/SpriteAtlasSerialization.h"
 #include "Fire2D/IO/Sprite/SpriteSerialization.h"
 
@@ -205,9 +206,30 @@ std::shared_ptr<const IO::Serialization::Json::Value> AssetManager::LoadJson(con
 // 3D-модели (запечённые .fmesh -> IO::ModelData)
 // =========================================================================
 
+void AssetManager::CacheMesh(const std::string& key, const std::shared_ptr<Graphics::Mesh>& mesh) {
+    if (!mesh) return;
+    m_Meshes[key] = mesh;
+    m_FrameKeepAlive.push_back(mesh);
+}
+
+void AssetManager::UnregisterMesh(const std::string& key, const Graphics::Mesh* expected) {
+    auto it = m_Meshes.find(key);
+    if (it != m_Meshes.end() && it->second.lock().get() == expected) m_Meshes.erase(it);
+}
+
 std::shared_ptr<Graphics::Mesh> AssetManager::LoadMesh(const std::string& path) {
     if (auto it = m_Meshes.find(path); it != m_Meshes.end())
         if (auto existing = it->second.lock()) return existing;
+    if (path.starts_with("guid://")) return {};
+    if (path.starts_with("builtin://")) {
+        std::shared_ptr<Graphics::Mesh> mesh;
+        if (path == "builtin://Meshes/Cube") mesh = Graphics::Primitives::LitCube();
+        else if (path == "builtin://Meshes/Sphere") mesh = Graphics::Primitives::LitSphere();
+        else if (path == "builtin://Meshes/Plane") mesh = Graphics::Primitives::LitPlane();
+        else if (path == "builtin://Meshes/Quad") mesh = Graphics::Primitives::LitQuad();
+        CacheMesh(path,mesh);
+        return mesh;
+    }
 
     std::vector<uint8_t> bytes;
     if (!ReadAssetBytes(path, bytes)) {

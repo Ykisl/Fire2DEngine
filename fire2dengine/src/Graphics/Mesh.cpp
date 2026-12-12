@@ -12,6 +12,7 @@
 
 namespace Fire2D::Graphics {
 
+Mesh& Mesh::operator=(Mesh&&) noexcept = default;
 Mesh::~Mesh() = default;
 
 std::unique_ptr<Mesh> Mesh::CreateRaw(
