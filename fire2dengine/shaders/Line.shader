@@ -18,7 +18,7 @@ shader "Line" {
         tags { "Queue" = "Transparent" }
 
         pass {
-            blend  SrcAlpha OneMinusSrcAlpha
+            blend  SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
             cull   Off
             zwrite off
 
