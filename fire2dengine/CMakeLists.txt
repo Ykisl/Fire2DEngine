@@ -133,6 +133,7 @@ set(FIRE2D_SOURCES
     src/Scene/SpringBoneCollider.cpp
     src/Scene/RayTracingInstances.cpp
     src/Scene/Light.cpp
+    src/Scene/ForwardLightGrid.cpp
     src/Scene/Volume.cpp
     src/Scene/VolumeManager.cpp
     src/Scene/TextRenderer.cpp

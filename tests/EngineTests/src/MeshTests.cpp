@@ -507,6 +507,17 @@ void RunMeshTests() {
                 if (k == "ALPHA_TEST")    alpha = true;
             }
             CHECK(inst && alpha);
+            int grids = 0;
+            uint32_t units = 0;
+            for (const auto& sampler : pass.samplers) {
+                if (sampler.name == "_ForwardLights") ++grids;
+                CHECK(sampler.unit < 16);
+                if (sampler.unit >= 16) continue;
+                const uint32_t bit = 1u << sampler.unit;
+                CHECK((units & bit) == 0);
+                units |= bit;
+            }
+            CHECK(grids == 1);
             for (const char* p : { "_Tint", "_Metallic", "_Smoothness", "_Specular", "_EmissionColor", "_Cutoff" }) {
                 bool has = false;
                 for (const auto& prop : lit->properties) if (prop.name == p) has = true;

@@ -232,6 +232,8 @@ std::vector<IO::ShaderSamplerBinding> MakeSamplerBindings(const ShaderAsset& ass
         out.push_back({ "_EnvironmentGGX", uint32_t(out.size()) });
         out.push_back({ "_EnvironmentBRDF", uint32_t(out.size()) });
     }
+    if (const int slot = ForwardPlusSlot(asset,passSource); slot >= 0)
+        out.push_back({ "_ForwardLights", uint32_t(slot) });
     return out;
 }
 

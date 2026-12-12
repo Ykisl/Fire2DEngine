@@ -28,6 +28,7 @@
 namespace Fire2D {
 
 class Application; // forward declaration
+class ForwardLightGrid;
 namespace UI { class SDFTextBatch; }
 namespace Graphics { struct LightConstantsLayout; }
 namespace Render { class RenderPipeline; class ShadowPass; } // ставят m_OnAfterOpaque / m_ShadowFrame (friend)
@@ -96,6 +97,8 @@ public:
     void RenderWithLighting(const Graphics::LightConstantsLayout* lighting);
 
     // Сколько рендереров нарисовал / отсёк последний Render() (см. RenderStats).
+    // Runtime override for diagnostics. Scene files keep automatic selection.
+    LightingPath lightingPath = LightingPath::Automatic;
     const RenderStats& LastRenderStats() const { return m_LastRenderStats; }
 
     // Немедленно уничтожить все объекты (OnDestroy на каждом).
@@ -198,6 +201,7 @@ private:
     LateBehaviourManager  m_LateBehaviourMgr;
     RendererManager       m_RendererMgr;
     RenderStats           m_LastRenderStats;
+    std::unique_ptr<ForwardLightGrid> m_LightGrid;
     CameraManager         m_CameraMgr;
     LightManager          m_LightMgr;
     VolumeManager         m_VolumeMgr;

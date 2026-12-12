@@ -5,7 +5,7 @@
 #include <vector>
 
 namespace Fire2D::Shaderc {
-inline constexpr char CacheVersion[] = "shader-3";
+inline constexpr char CacheVersion[] = "shader-4";
 // Compile a raster shader to its .fgs payload, retaining include dependencies.
 bool CompileShader(const std::filesystem::path& source, std::vector<uint8_t>& bytes, std::string& error);
 }

@@ -191,6 +191,26 @@ void AppendLitSurface(std::ostream& o, std::string_view model, std::string_view 
     o << "    AmbientOcclusion ao = GetAmbientOcclusion(i.positionCS);\n";
     o << "    float  indirect = min(ao.indirect, s.occlusion);\n";
     o << "    float3 color    = " << gi << "(s, i) * indirect;\n";
+    o << R"(
+#ifdef FIRE2D_TILED_LIGHTS
+    if (u_LightCount.y > 0.0) {
+        int2 tile = int2(i.positionCS.xy / u_LightCount.y);
+        int address = tile.y * int(u_LightCount.z) + tile.x;
+        float2 header = LoadForwardTexel(int(u_LightCount.w) * 512 - 1 - address).xy;
+        float4 indices = 0.0;
+        for (int j = 0; j < int(header.y); ++j) {
+            if ((j & 3) == 0) indices = LoadForwardTexel(int(header.x) + (j >> 2));
+            int li = int(indices[j & 3]);
+            int base = 4 * li;
+            float4 pos = LoadForwardTexel(base);
+            float4 at = LoadForwardTexel(base+1);
+            float3 axis = LoadForwardTexel(base+2).xyz;
+            if (!LightAffectsPoint(pos, at, axis, i.positionWS)) continue;
+            Light l = EvaluatePackedLight(li, i.positionWS, pos, at, axis, LoadForwardTexel(base+3));
+            l.color *= ao.direct;
+)";
+    o << "            color += " << function << "(s, l, i);\n";
+    o << "        }\n        return float4(color + s.emission, s.alpha);\n    }\n#endif\n";
     o << "    int count = GetLightCount();\n";
     o << "    for (int li = 0; li < count; ++li) {\n";
     o << "        if (!LightInRange(li, i.positionWS)) continue;   // вне range / конуса - мимо\n";

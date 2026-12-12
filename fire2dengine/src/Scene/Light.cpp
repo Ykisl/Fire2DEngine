@@ -1,3 +1,4 @@
+#include "ForwardLightGrid.h"
 #include "Fire2D/Scene/Light.h"
 
 #include "Fire2D/Core/Log.h"
@@ -115,6 +116,13 @@ Graphics::LightConstantsLayout BuildLightConstants(std::span<Light* const> light
                                                    Math::Vec3 cameraPos, float renderAlpha,
                                                    const ShadowFrameData* shadows,
                                                    const Math::Frustum* view, RenderStats* stats) {
+    return BuildViewLights(lights,settings,cameraPos,renderAlpha,shadows,view,stats,nullptr);
+}
+
+Graphics::LightConstantsLayout BuildViewLights(std::span<Light* const> lights,
+    const RenderSettings& settings, Math::Vec3 cameraPos, float renderAlpha,
+    const ShadowFrameData* shadows, const Math::Frustum* view, RenderStats* stats,
+    ForwardLightGrid* grid) {
     Graphics::LightConstantsLayout out{};
 
     const float amb = std::max(settings.ambientIntensity, 0.0f);
@@ -178,42 +186,48 @@ Graphics::LightConstantsLayout BuildLightConstants(std::span<Light* const> light
         stats->selectedLights=int(count);
         stats->droppedLights=int(items.size()-count);
     }
+    const size_t budget = grid ? std::min(items.size(),size_t(kForwardPlusLimit)) : count;
     if (count<items.size()) {
         auto rank=[&](const Item& light) {
             if (shadows && shadows->cascadeCount && shadows->light==light.light) return 2;
             return light.light->type==LightType::Directional ? 1 : 0;
         };
-        std::partial_sort(items.begin(),items.begin()+count,items.end(),[&](const Item& a,const Item& b){
+        std::partial_sort(items.begin(),items.begin()+budget,items.end(),[&](const Item& a,const Item& b){
             if (rank(a)!=rank(b)) return rank(a)>rank(b);
             if (a.importance!=b.importance) return a.importance>b.importance;
             return a.order<b.order;
         });
-        items.resize(count);
+        items.resize(budget);
         static bool warned=false;
-        if (!warned) {
+        if (!warned && !grid) {
             warned=true;
             FIRE2D_WARN("Light: forward light budget exceeded, selecting the highest priority sources");
         }
     }
     // Preserve the established shader order (directional first, then nearest).
-    std::sort(items.begin(),items.end(),[](const Item& a,const Item& b) {
+    std::sort(items.begin(),items.begin()+count,[](const Item& a,const Item& b) {
         const bool da=a.light->type==LightType::Directional, db=b.light->type==LightType::Directional;
         if (da!=db) return da;
         if (a.distanceSq!=b.distanceSq) return a.distanceSq<b.distanceSq;
         return a.order<b.order;
     });
 
+    if (grid) {
+        grid->lights.clear();
+        grid->lights.reserve(budget);
+    }
     int n = 0;
     for (const Item& it : items) {
         const Light& l = *it.light;
-        out.u_LightColor[n]   = RenderColor(l.color, l.intensity);
-        out.u_LightColor[n].w = std::max(l.volumetricIntensity, 0.0f);   // множитель в тумане
+        ForwardLightGrid::LightData data{};
+        data.color   = RenderColor(l.color, l.intensity);
+        data.color.w = std::max(l.volumetricIntensity, 0.0f);   // множитель в тумане
         if (l.type == LightType::Directional) {
-            out.u_LightPosition[n]    = ToVec4(-it.fwd, 0.0f);   // направление НА свет
-            out.u_LightAttenuation[n] = { 0.0f, 0.0f, 1.0f, 0.0f };
+            data.position    = ToVec4(-it.fwd, 0.0f);   // направление НА свет
+            data.attenuation = { 0.0f, 0.0f, 1.0f, 0.0f };
         } else {
             const float range = std::max(l.range, 1e-4f);
-            out.u_LightPosition[n] = ToVec4(it.pos, 1.0f);
+            data.position = ToVec4(it.pos, 1.0f);
             float spotScale = 0.0f, spotOffset = 1.0f;
             if (l.type == LightType::Spot) {
                 const float outer = std::clamp(l.spotAngle, 1.0f, 179.0f) * 0.5f * Math::Deg2Rad;
@@ -222,10 +236,16 @@ Graphics::LightConstantsLayout BuildLightConstants(std::span<Light* const> light
                 const float cosInner = std::cos(inner);
                 spotScale  = 1.0f / std::max(cosInner - cosOuter, 1e-4f);
                 spotOffset = -cosOuter * spotScale;
-                out.u_LightSpotDir[n] = ToVec4(-it.fwd, 0.0f);
+                data.axis = ToVec4(-it.fwd, 0.0f);
             }
-            out.u_LightAttenuation[n] = { 1.0f / (range * range), spotScale, spotOffset, 0.0f };
+            data.attenuation = { 1.0f / (range * range), spotScale, spotOffset, 0.0f };
         }
+        if (grid) grid->lights.push_back(data);
+        if (n >= Graphics::kMaxLights) continue;
+        out.u_LightPosition[n] = data.position;
+        out.u_LightAttenuation[n] = data.attenuation;
+        out.u_LightSpotDir[n] = data.axis;
+        out.u_LightColor[n] = data.color;
         if (shadows && shadows->light == it.light && shadows->cascadeCount > 0) {
             out.u_ShadowParams = { float(n + 1), std::clamp(shadows->strength, 0.0f, 1.0f),
                                    float(shadows->cascadeCount), shadows->soft ? 1.0f : 0.0f };

@@ -53,6 +53,7 @@ int ShadowMapSlot(const ShaderAsset& asset);
 // Экранный AO - текстура движка (Graphics::kAmbientOcclusionTextureName): регистр
 // t/s - за Texture2D-свойствами и картой теней (если она у pass'а есть).
 inline constexpr const char* kAmbientOcclusionName = "_ScreenSpaceOcclusionTexture";
+int ForwardPlusSlot(const ShaderAsset& asset, std::string_view passSource);
 bool NeedsEnvironmentMaps(const ShaderAsset& asset, std::string_view passSource);
 int AmbientOcclusionSlot(const ShaderAsset& asset, std::string_view passSource);
 

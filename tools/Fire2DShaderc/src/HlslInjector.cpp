@@ -209,6 +209,14 @@ bool NeedsEnvironmentMaps(const ShaderAsset& asset, std::string_view passSource)
         && AmbientOcclusionSlot(asset,passSource)+3 <= 16;
 }
 
+int ForwardPlusSlot(const ShaderAsset& asset, std::string_view passSource) {
+    if (!NeedsLitSurface(passSource)) return -1;
+    const int slot = AmbientOcclusionSlot(asset,passSource)
+                   + int(NeedsAmbientOcclusion(passSource))
+                   + (NeedsEnvironmentMaps(asset,passSource) ? 2 : 0);
+    return slot < 16 ? slot : -1;
+}
+
 void AppendLightConstants(std::ostream& o, std::string_view reg, int shadowMapSlot) {
     o << "cbuffer LightConstants : register(" << reg << ") {\n";
     o << "    float4 u_AmbientSky;\n";
@@ -289,32 +297,34 @@ void AppendLightConstants(std::ostream& o, std::string_view reg, int shadowMapSl
     o << "int GetLightCount() { return (int)u_LightCount.x; }\n";
     // Дешёвый отбор до GetLight: point/spot вне range или вне конуса spot не
     // светит точку (directional - всегда). for (...) { if (!LightInRange(i, p)) continue; ... }
-    o << "bool LightInRange(int i, float3 positionWS) {\n";
-    o << "    float4 lp = u_LightPosition[i];\n";
+    o << "bool LightAffectsPoint(float4 lp, float4 at, float3 axis, float3 positionWS) {\n";
     o << "    if (lp.w < 0.5) return true;\n";
     o << "    float3 toLight = lp.xyz - positionWS;\n";
     o << "    float  distSq  = max(dot(toLight, toLight), 1e-8);\n";
-    o << "    float4 at = u_LightAttenuation[i];\n";
     o << "    if (distSq * at.x >= 1.0) return false;\n";
-    o << "    return dot(u_LightSpotDir[i].xyz, toLight * rsqrt(distSq)) * at.y + at.z > 0.0;\n";
+    o << "    return dot(axis, toLight * rsqrt(distSq)) * at.y + at.z > 0.0;\n";
     o << "}\n";
-    o << "Light GetLight(int i, float3 positionWS) {\n";
-    o << "    float4 lp = u_LightPosition[i];\n";
-    o << "    float4 at = u_LightAttenuation[i];\n";
+    o << "bool LightInRange(int i, float3 positionWS) {\n";
+    o << "    return LightAffectsPoint(u_LightPosition[i], u_LightAttenuation[i], u_LightSpotDir[i].xyz, positionWS);\n";
+    o << "}\n";
+    o << "Light EvaluatePackedLight(int i, float3 positionWS, float4 lp, float4 at, float3 axis, float4 tint) {\n";
     o << "    float3 toLight = lp.xyz - positionWS * lp.w;\n";
     o << "    float  distSq  = max(dot(toLight, toLight), 1e-4);\n";
     o << "    Light l;\n";
     o << "    l.direction = toLight * rsqrt(distSq);\n";
-    o << "    l.color     = u_LightColor[i].rgb;\n";
-    o << "    l.volumetric = u_LightColor[i].w;\n";
+    o << "    l.color     = tint.rgb;\n";
+    o << "    l.volumetric = tint.w;\n";
     o << "    float fade  = saturate(1.0 - (distSq * at.x) * (distSq * at.x));\n";
     o << "    float dist  = lerp(1.0, fade * fade / distSq, lp.w);\n";
-    o << "    float spot  = saturate(dot(u_LightSpotDir[i].xyz, l.direction) * at.y + at.z);\n";
+    o << "    float spot  = saturate(dot(axis, l.direction) * at.y + at.z);\n";
     o << "    l.distanceAttenuation = dist * spot * spot;\n";
     o << "    l.shadowAttenuation   = 1.0;\n";
     o << "    if (i + 1 == (int)u_ShadowParams.x && u_ReceiveShadows > 0.5)\n";
     o << "        l.shadowAttenuation = MainLightShadow(positionWS);\n";
     o << "    return l;\n";
+    o << "}\n";
+    o << "Light GetLight(int i, float3 positionWS) {\n";
+    o << "    return EvaluatePackedLight(i, positionWS, u_LightPosition[i], u_LightAttenuation[i], u_LightSpotDir[i].xyz, u_LightColor[i]);\n";
     o << "}\n";
     o << "float3 SampleAmbient(float3 normalWS) {\n";
     o << R"(
@@ -475,6 +485,17 @@ std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSourc
         o << "SamplerState _EnvironmentGGX_sampler : register(s" << slot << ");\n";
         o << "Texture2D _EnvironmentBRDF : register(t" << slot+1 << ");\n";
         o << "SamplerState _EnvironmentBRDF_sampler : register(s" << slot+1 << ");\n";
+    }
+    if (const int slot = ForwardPlusSlot(asset,passSource); slot >= 0) {
+        o << "#define FIRE2D_TILED_LIGHTS 1\n";
+        o << "Texture2D _ForwardLights : register(t" << slot << ");\n";
+        o << "SamplerState _ForwardLights_sampler : register(s" << slot << ");\n";
+        o << R"(
+float4 LoadForwardTexel(int address) {
+    float2 uv = (float2(address & 511, address >> 9) + 0.5) / float2(512.0, u_LightCount.w);
+    return _ForwardLights.SampleLevel(_ForwardLights_sampler, uv, 0.0);
+}
+)";
     }
     if (NeedsLitSurface(passSource)) AppendLitSurface(o, FindLightingModel(passSource), passSource);
 

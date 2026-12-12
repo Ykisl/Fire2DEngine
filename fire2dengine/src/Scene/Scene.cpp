@@ -1,3 +1,4 @@
+#include "ForwardLightGrid.h"
 #include "Fire2D/Scene/Scene.h"
 #include "Fire2D/Core/ProfileScope.h"
 #include "Fire2D/Scene/Behaviour.h"
@@ -180,11 +181,26 @@ void Scene::RenderWithLighting(const Graphics::LightConstantsLayout* lighting) {
     RenderStats stats;
     m_LightMgr.Compact();
     Graphics::ReflectionBinding reflections;
+    std::shared_ptr<Graphics::Texture> previousGrid;
+    bool boundGrid = false;
     if (device && lighting) {
         Graphics::UploadLightConstants(*lighting);
     } else if (device) {
-        auto constants=BuildLightConstants(m_LightMgr.Active(), renderSettings, camPos, renderAlpha,
-                                           &m_ShadowFrame, cull ? &frustum : nullptr, &stats);
+        const auto& lights = m_LightMgr.Active();
+        const bool automatic = lightingPath == LightingPath::Automatic;
+        const bool tryGrid = cam && lightingPath != LightingPath::Forward &&
+            (!automatic || lights.size() > Graphics::kMaxLights) &&
+            device->SupportsTextureFormat(RHI::PixelFormat::RGBA32F);
+        if (tryGrid && !m_LightGrid) m_LightGrid = std::make_unique<ForwardLightGrid>();
+        auto constants=BuildViewLights(lights,renderSettings,camPos,renderAlpha,
+            &m_ShadowFrame,cull ? &frustum : nullptr,&stats,tryGrid ? m_LightGrid.get() : nullptr);
+        if (tryGrid && (!automatic || stats.droppedLights > 0)) {
+            if (auto texture = m_LightGrid->Build(*cam,lightingPath==LightingPath::Reference,stats,constants)) {
+                previousGrid = Graphics::GlobalTexture("_ForwardLights");
+                Graphics::SetGlobalTexture("_ForwardLights",std::move(texture));
+                boundGrid = true;
+            }
+        }
         reflections.Bind(renderSettings,constants);
         Graphics::UploadLightConstants(constants);
     }
@@ -319,6 +335,7 @@ void Scene::RenderWithLighting(const Graphics::LightConstantsLayout* lighting) {
         device->SetDepthState(ds);
     }
     m_LineBatch.End();
+    if (boundGrid) Graphics::SetGlobalTexture("_ForwardLights",std::move(previousGrid));
     Debug::SetCurrent(nullptr);
 }
 
