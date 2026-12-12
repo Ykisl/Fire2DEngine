@@ -7,10 +7,7 @@ namespace Fire2D::Graphics {
 // Skybox это DRAW). Пайплайн мапит каждое значение в device->Clear(...) и/или
 // фоновый draw:
 //
-//   Skybox     - фон рисуется (cubemap/материал), не glClear. v1: НЕ РЕАЛИЗОВАН -
-//                схлопывается в SolidColor в единственной точке интерпретации.
-//                Будущий skybox-draw встаёт туда (depth очищен, color пропущен,
-//                небо рисуется на дальней плоскости) - fill-in, не рефактор.
+//   Skybox     - scene panorama or backgroundColor if unavailable.
 //   SolidColor - clear color + depth в фон (ДЕФОЛТ). Цвет = backgroundColor
 //                камеры (экранной MainCamera или target) - единый источник фона.
 //   Depth      - чистит ТОЛЬКО depth; color остаётся как был. Для двух камер,

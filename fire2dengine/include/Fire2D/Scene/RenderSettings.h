@@ -4,13 +4,24 @@
 #include "Fire2D/Math/Vec3.h"
 
 #include <cstdint>
+#include <memory>
+#include <string>
 
 namespace Fire2D {
+namespace Graphics { class Texture; }
+
+// Keep the authored key even when the asset is temporarily unavailable.
+struct EnvironmentMap {
+    std::string uri;
+    std::shared_ptr<Graphics::Texture> texture;
+    bool operator==(const EnvironmentMap& other) const { return uri == other.uri; }
+};
 
 // Источник фонового (ambient) освещения - Unity AmbientMode.
 enum class AmbientMode : uint8_t {
     Trilight,   // градиент: небо (нормаль вверх) / горизонт / земля (вниз)
-    Flat,       // один цвет - ambientSkyColor (Unity ambientLight)
+    Skybox = 2,
+    Flat = 1,       // один цвет - ambientSkyColor (Unity ambientLight)
 };
 
 // Настройки освещения сцены (Unity RenderSettings). Живут на Scene - у
@@ -43,6 +54,11 @@ struct RenderSettings {
     // Границы каскадов - доли shadowDistance (Unity cascade2Split / cascade4Split).
     float       shadowCascade2Split = 0.333f;
     Math::Vec3  shadowCascade4Split = { 0.067f, 0.2f, 0.467f };
+
+    EnvironmentMap skybox;
+    Color skyboxTint = Color::White();
+    float skyboxExposure = 0.0f; // EV
+    float skyboxRotation = 0.0f; // degrees around Y
 };
 
 } // namespace Fire2D

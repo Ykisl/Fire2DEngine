@@ -11,6 +11,7 @@
 #include "Fire2D/Graphics/ColorPipeline.h"
 #include "Fire2D/Graphics/OccluderStencil.h"          // StencilDisabled
 #include "Fire2D/Graphics/RenderTexture.h"
+#include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Graphics/PostProcess/PostProcessStack.h"
 #include "Fire2D/Graphics/PostProcess/PostFxMask.h"
 #include "Fire2D/Graphics/SceneColorGrab.h"
@@ -44,16 +45,13 @@ void RenderPipeline::ApplyCameraClear(const RenderFrameContext&    ctx,
                                       const Graphics::BaseCamera*   cam,
                                       const Fire2D::Color&          resolvedBg,
                                       std::uint32_t                 extraClearBits,
-                                      bool                          forceDepthClear) {
+                                      bool                          forceDepthClear, bool hdr) {
     using CF = Graphics::CameraClearFlags;
     CF mode = cam ? cam->clearFlags : CF::SolidColor;
 
-    // v1: Skybox не реализован - схлопываем в SolidColor ровно ЗДЕСЬ, чтобы
-    // будущий skybox был fill-in'ом (см. SKYBOX HOOK ниже).
-    if (mode == CF::Skybox) mode = CF::SolidColor;
-
     std::uint32_t flags = extraClearBits;   // напр. ClearFlag_Stencil (occluder mask)
     switch (mode) {
+        case CF::Skybox:
         case CF::SolidColor:
             ctx.device->SetClearColor(resolvedBg);          // уже color-space resolved
             flags |= RHI::ClearFlag_Color | RHI::ClearFlag_Depth;
@@ -64,26 +62,12 @@ void RenderPipeline::ApplyCameraClear(const RenderFrameContext&    ctx,
         case CF::Nothing:
             if (forceDepthClear) flags |= RHI::ClearFlag_Depth; // screen: никогда не пропускаем depth
             break;                                           // иначе color+depth сохраняются
-        case CF::Skybox:                                     // unreachable (схлопнут выше)
-            break;
     }
 
     if (flags) ctx.device->Clear(flags);   // depth-mask-safe (GLES3Device::Clear, фикс 9e6600f)
 
-    // === SKYBOX HOOK (отложено - fill-in, НЕ рефактор) ======================
-    // Когда добавим skybox: НЕ схлопывать Skybox в SolidColor выше. Вместо этого
-    //   case CF::Skybox: flags |= RHI::ClearFlag_Depth; break;   // только depth
-    //   ... после `if (flags) ctx.device->Clear(flags);` ...
-    //   if (cam && cam->clearFlags == CF::Skybox) {
-    //       // depth (+stencil) уже очищены; MainCamera() == рендеримая камера
-    //       // (инвариант RenderPipeline) -> u_ViewProj/u_CameraForward/u_CameraUp
-    //       // валидны для cubemap-сэмпла. Рисуем на дальней плоскости (ztest On,
-    //       // zwrite Off); opaque-проход Scene::Render (ZTest LEqual) перекроет.
-    //       skyboxRenderer->Render(ctx);   // resolve = cam->skybox ?? scene->skybox
-    //   }
-    // RHI gap: cubemap ITexture пока нет - v1-skybox мог бы быть fullscreen-quad
-    // градиентом / 6-гранным мешем; cubemap - поздний RHI-add, hook не двигает.
-    // =========================================================================
+    if (mode == CF::Skybox && ctx.scene)
+        m_SkyboxPass.Render(ctx.scene->renderSettings, *cam, hdr);
 }
 
 void RenderPipeline::RenderShadows(const RenderFrameContext& ctx) {
@@ -151,7 +135,8 @@ void RenderPipeline::RenderTargetCameras(const RenderFrameContext& ctx) {
         const Fire2D::Color bg = Graphics::ColorPipeline::LinearEnabled()
             ? Graphics::ColorPipeline::ToRender(cam->backgroundColor)
             : cam->backgroundColor;
-        ApplyCameraClear(ctx, cam, bg, /*extraClearBits=*/0, /*forceDepthClear=*/false);
+        ApplyCameraClear(ctx, cam, bg, /*extraClearBits=*/0, /*forceDepthClear=*/false,
+                         rt->AsTexture() && rt->AsTexture()->Format() == RHI::PixelFormat::RGBA16F);
 
         // Зеркальная камера (отражение) переворачивает обход граней.
         FIRE2D_PROFILE_SCOPE(cam->gameObject && !cam->gameObject->name.empty() ? cam->gameObject->name : std::string("Camera"));
@@ -333,7 +318,7 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     }
     // forceDepthClear=true: движковый sceneRT всегда чистит depth (Nothing/Depth
     // на экранной камере не должны воскресить masked-depth баг).
-    ApplyCameraClear(ctx, mainCam, bg, extra, /*forceDepthClear=*/true);
+    ApplyCameraClear(ctx, mainCam, bg, extra, /*forceDepthClear=*/true, hdr);
 
     ctx.device->SetInvertCulling(mainCam && mainCam->IsMirrored());
     {

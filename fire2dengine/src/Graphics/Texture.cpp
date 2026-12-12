@@ -113,6 +113,11 @@ std::shared_ptr<Texture> Texture::Create(const IO::TextureData& data, const Text
     if (!handle) return nullptr;
     auto t = std::shared_ptr<Texture>(new Texture());
     t->m_OwnedHandle   = std::move(handle);
+    // Integrate panoramas before releasing the CPU data. Never read a texture
+    // back from the GPU or run this in the render loop.
+    if (src.format==IO::TextureFormat::RGBA16F || src.format==IO::TextureFormat::BC6H ||
+        (src.width==2*src.height && (src.format==IO::TextureFormat::RGBA8 || src.format==IO::TextureFormat::BC7)))
+        t->m_Probe=std::make_unique<DiffuseProbe>(DiffuseProbe::Project(src));
     t->m_Premultiplied = src.premultiplied;   // независим от linear-пайплайна
     t->m_NearestFiltered = magF == RHI::TextureFilter::Nearest;
     return t;

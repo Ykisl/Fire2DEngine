@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Graphics/DiffuseProbe.h"
 #include "Fire2D/IO/Texture/TextureData.h"
 #include "Fire2D/RHI/ITexture.h"
 #include <cstdint>
@@ -74,6 +75,7 @@ public:
     RHI::PixelFormat Format() const { auto* h = Handle(); return h ? h->Format() : RHI::PixelFormat::Unknown; }
     // true если RGB premultiplied на alpha (TextureData::premultiplied). Renderer
     // (SpriteBatch) выбирает premul-blend (srcColor=One) вместо straight-alpha.
+    const DiffuseProbe* EnvironmentProbe() const { return m_Probe.get(); }
     bool IsPremultiplied() const { return m_Premultiplied; }
     bool IsNearestFiltered() const { return m_NearestFiltered; }
     // Нативный GPU-handle для interop с внешними API'ями.
@@ -89,6 +91,7 @@ private:
     Texture() = default;
     // Один из двух: либо мы владеем handle'ом (обычный case), либо смотрим
     // в чужой (RenderTexture view). Anchor продлевает жизнь real-owner'а.
+    std::unique_ptr<DiffuseProbe> m_Probe;
     std::unique_ptr<RHI::ITexture> m_OwnedHandle;
     RHI::ITexture*                 m_BorrowedHandle = nullptr;
     std::shared_ptr<void>          m_LifetimeAnchor;

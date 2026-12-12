@@ -33,6 +33,7 @@ set(FIRE2D_SOURCES
     src/Graphics/SpriteBatch.cpp
     src/Graphics/SpriteCorners.cpp
     src/Graphics/LineBatch.cpp
+    src/Graphics/DiffuseProbe.cpp
     src/Graphics/Texture.cpp
     src/Graphics/TextureDecode.cpp
     src/Graphics/TextureFormatSupport.cpp
@@ -63,6 +64,7 @@ set(FIRE2D_SOURCES
     src/Debug/Debug.cpp
     src/Render/RenderHost.cpp
     src/Render/RenderPipeline.cpp
+    src/Render/SkyboxPass.cpp
     src/Render/ShadowPass.cpp
     src/Render/DepthNormalsPass.cpp
     src/Render/RenderResolution.cpp
@@ -718,6 +720,7 @@ if(TARGET Fire2DShaderc)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/MaskResolve.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Unlit.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Refraction.shader)
+    fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Skybox.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/SimpleLit.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/Lit.shader)
     fire2d_add_shader(TARGET Fire2DEngine SHADER shaders/ShadowCaster.shader)

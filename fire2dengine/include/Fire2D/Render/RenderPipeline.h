@@ -1,4 +1,5 @@
 #pragma once
+#include "Fire2D/Render/SkyboxPass.h"
 
 #include "Fire2D/Fire2DExport.h"
 #include "Fire2D/Render/RenderFrameContext.h"
@@ -26,6 +27,7 @@ public:
     void Render(const RenderFrameContext& ctx);
 
 private:
+    SkyboxPass m_SkyboxPass;
     // Target-камеры (Camera.targetTexture) -> их RT, в порядке перечисления,
     // MainCamera save/restore. Было Application::RenderCameraTargets.
     // Карта теней кадра (Render::ShadowPass) - до всех камер.
@@ -35,7 +37,7 @@ private:
     // screen-branch'ем Application::RenderOnly. Два clear-блока inline (НЕ merge).
     void RenderScreenCamera(const RenderFrameContext& ctx);
 
-    // Интерпретирует cam->clearFlags в device->Clear(...) (+ будущий skybox-draw).
+    // Apply the camera clear mode and optional background.
     // Единственная точка истины - зовётся и RenderScreenCamera, и
     // RenderTargetCameras.
     //   resolvedBg     - фон УЖЕ приведён к цвет-пространству caller'ом (linear
@@ -50,7 +52,7 @@ private:
                           const Graphics::BaseCamera*   cam,
                           const Fire2D::Color&          resolvedBg,
                           std::uint32_t                 extraClearBits,
-                          bool                          forceDepthClear);
+                          bool                          forceDepthClear, bool hdr = false);
 
     Graphics::RenderTexture* m_RenderingTarget = nullptr;  // single-level guard
     // Объёмы кадра без экранной камеры: значения по умолчанию (ничего не включено).

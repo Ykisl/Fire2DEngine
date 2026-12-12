@@ -2,6 +2,7 @@
 
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Graphics/ColorPipeline.h"
+#include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Math/Constants.h"
 #include "Fire2D/Scene/GameObject.h"
 #include "Fire2D/Scene/LightManager.h"
@@ -101,6 +102,21 @@ Graphics::LightConstantsLayout BuildLightConstants(std::span<Light* const> light
     } else {
         out.u_AmbientEquator = RenderColor(settings.ambientEquatorColor, amb);
         out.u_AmbientGround  = RenderColor(settings.ambientGroundColor,  amb);
+    }
+
+    if (settings.ambientMode==AmbientMode::Skybox && settings.skybox.texture) {
+        if (const auto* probe=settings.skybox.texture->EnvironmentProbe()) {
+            const float gain=amb*std::exp2(std::clamp(settings.skyboxExposure,-12.f,12.f));
+            auto tint=RenderColor(settings.skyboxTint,gain);
+            const float angle=settings.skyboxRotation*0.01745329252f;
+            for (size_t i=0;i<probe->coefficients.size();++i) {
+                const auto& c=probe->coefficients[i];
+                out.u_EnvironmentSH[i]={c.x*tint.x,c.y*tint.y,c.z*tint.z,0};
+            }
+            out.u_EnvironmentSH[0].w=1;
+            out.u_EnvironmentSH[1].w=std::cos(angle);
+            out.u_EnvironmentSH[2].w=std::sin(angle);
+        }
     }
 
     struct Item { const Light* light; Math::Vec3 pos; Math::Vec3 fwd; float key; };

@@ -13,6 +13,23 @@
 #include "Fire2D/UI/Text.h"
 #include "Fire2D/UI/Toggle.h"
 
+namespace Fire2D::IO::Serialization {
+template<> struct FieldAdapter<Fire2D::EnvironmentMap> {
+    static bool Write(FieldId id, const EnvironmentMap& value, Writer& writer) {
+        return writer.WriteAssetRef(id, value.uri);
+    }
+    static ReadStatus Read(FieldId id, EnvironmentMap& value, Reader& reader) {
+        std::string key;
+        const auto status = reader.ReadAssetRef(id, key);
+        if (status != ReadStatus::Ok) return status;
+        value = {key, {}};
+        if (auto* manager = Fire2D::Assets::Current(); manager && !key.empty())
+            value.texture = manager->LoadTexture(key);
+        return status;
+    }
+};
+}
+
 namespace Fire2D {
 
 using IO::Serialization::TypeIdOf;
@@ -130,6 +147,7 @@ bool RegisterRenderSettings() {
     ok &= fields.RegisterEnumField(id, "ambientMode", &RenderSettings::ambientMode, 0, {
         { "Trilight", static_cast<int64_t>(AmbientMode::Trilight) },
         { "Flat", static_cast<int64_t>(AmbientMode::Flat) },
+        { "Skybox", static_cast<int64_t>(AmbientMode::Skybox) },
     });
     ok &= fields.RegisterField(id, "ambientSkyColor", &RenderSettings::ambientSkyColor);
     ok &= fields.RegisterField(id, "ambientEquatorColor", &RenderSettings::ambientEquatorColor);
@@ -139,6 +157,10 @@ bool RegisterRenderSettings() {
     ok &= fields.RegisterField(id, "shadowCascades", &RenderSettings::shadowCascades);
     ok &= fields.RegisterField(id, "shadowResolution", &RenderSettings::shadowResolution);
     ok &= fields.RegisterField(id, "shadowCascade2Split", &RenderSettings::shadowCascade2Split);
+    ok &= fields.RegisterField(id, "skybox", &RenderSettings::skybox);
+    ok &= fields.RegisterField(id, "skyboxTint", &RenderSettings::skyboxTint);
+    ok &= fields.RegisterField(id, "skyboxExposure", &RenderSettings::skyboxExposure);
+    ok &= fields.RegisterField(id, "skyboxRotation", &RenderSettings::skyboxRotation);
     ok &= fields.RegisterField(id, "shadowCascade4Split", &RenderSettings::shadowCascade4Split);
     return ok;
 }
@@ -157,7 +179,13 @@ bool RegisterCamera() {
     ok &= fields.RegisterField(baseId, "fov", &Graphics::BaseCamera::fov);
     ok &= fields.RegisterField(baseId, "nearClipPlane", &Graphics::BaseCamera::nearClipPlane);
     ok &= fields.RegisterField(baseId, "farClipPlane", &Graphics::BaseCamera::farClipPlane);
-    ok &= fields.RegisterField(baseId, "clearFlags", &Graphics::BaseCamera::clearFlags);
+    using Clear = Graphics::CameraClearFlags;
+    ok &= fields.RegisterEnumField(baseId, "clearFlags", &Graphics::BaseCamera::clearFlags, 0, {
+        {"Skybox", static_cast<int64_t>(Clear::Skybox)},
+        {"Solid Color", static_cast<int64_t>(Clear::SolidColor)},
+        {"Depth Only", static_cast<int64_t>(Clear::Depth)},
+        {"Nothing", static_cast<int64_t>(Clear::Nothing)},
+    });
     ok &= fields.RegisterField(baseId, "backgroundColor", &Graphics::BaseCamera::backgroundColor);
     ok &= fields.RegisterField(baseId, "allowHDR", &Graphics::BaseCamera::allowHDR);
     ok &= fields.RegisterField(baseId, "cullingMask", &Graphics::BaseCamera::cullingMask);

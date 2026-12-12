@@ -219,6 +219,7 @@ void AppendLightConstants(std::ostream& o, std::string_view reg, int shadowMapSl
     o << "    float4 u_ShadowCasterBias;      // проход теней: x = от света, y = по нормали (мир)\n";
     o << "    float4 u_CascadeSpheres[4];     // xyz = центр, w = радиус^2 выбора каскада\n";
     o << "    column_major float4x4 u_ShadowMatrix[4];   // мир -> атлас: uv (низ-лево), глубина [0,1]\n";
+    o << "    float4 u_EnvironmentSH[9];\n";
     o << "};\n";
     o << "struct Light {\n";
     o << "    float3 direction;            // от поверхности НА свет, единичный\n";
@@ -307,6 +308,19 @@ void AppendLightConstants(std::ostream& o, std::string_view reg, int shadowMapSl
     o << "    return l;\n";
     o << "}\n";
     o << "float3 SampleAmbient(float3 normalWS) {\n";
+    o << R"(
+    if (u_EnvironmentSH[0].w > 0.5) {
+        float c = u_EnvironmentSH[1].w, s = u_EnvironmentSH[2].w;
+        float x = normalWS.x*c-normalWS.z*s;
+        float y = normalWS.y;
+        float z = normalWS.x*s+normalWS.z*c;
+        return max(0.0, u_EnvironmentSH[0].rgb
+            + u_EnvironmentSH[1].rgb*x + u_EnvironmentSH[2].rgb*y + u_EnvironmentSH[3].rgb*z
+            + u_EnvironmentSH[4].rgb*(x*y) + u_EnvironmentSH[5].rgb*(y*z)
+            + u_EnvironmentSH[6].rgb*(z*x) + u_EnvironmentSH[7].rgb*(x*x-y*y)
+            + u_EnvironmentSH[8].rgb*(3*z*z-1));
+    }
+)";
     o << "    float up = normalWS.y;\n";
     o << "    return u_AmbientEquator.rgb\n";
     o << "         + (u_AmbientSky.rgb    - u_AmbientEquator.rgb) * saturate(up)\n";

@@ -18,6 +18,7 @@ namespace Fire2D::Shading {
     extern const std::uint8_t kShader_MaskResolve[];   extern const std::size_t kShader_MaskResolve_Size;
     extern const std::uint8_t kShader_Unlit[];         extern const std::size_t kShader_Unlit_Size;
     extern const std::uint8_t kShader_Refraction[];    extern const std::size_t kShader_Refraction_Size;
+    extern const std::uint8_t kShader_Skybox[];     extern const std::size_t kShader_Skybox_Size;
     extern const std::uint8_t kShader_SimpleLit[];     extern const std::size_t kShader_SimpleLit_Size;
     extern const std::uint8_t kShader_Lit[];           extern const std::size_t kShader_Lit_Size;
     extern const std::uint8_t kShader_ShadowCaster[];  extern const std::size_t kShader_ShadowCaster_Size;
@@ -69,6 +70,7 @@ Builtin kColorGradingLut{"builtin://Shaders/ColorGradingLut", Shading::kShader_C
 Builtin kMaskResolve{"builtin://Shaders/MaskResolve", Shading::kShader_MaskResolve, Shading::kShader_MaskResolve_Size, {}};
 Builtin kUnlit{"builtin://Shaders/Unlit", Shading::kShader_Unlit, Shading::kShader_Unlit_Size, {}};
 Builtin kRefraction{"builtin://Shaders/Refraction", Shading::kShader_Refraction, Shading::kShader_Refraction_Size, {}};
+Builtin kSkybox{"builtin://Shaders/Skybox", Shading::kShader_Skybox, Shading::kShader_Skybox_Size, {}};
 Builtin kSimpleLit{"builtin://Shaders/SimpleLit", Shading::kShader_SimpleLit, Shading::kShader_SimpleLit_Size, {}};
 Builtin kLit{"builtin://Shaders/Lit", Shading::kShader_Lit, Shading::kShader_Lit_Size, {}};
 Builtin kShadowCaster{"builtin://Shaders/ShadowCaster", Shading::kShader_ShadowCaster, Shading::kShader_ShadowCaster_Size, {}};
@@ -83,7 +85,7 @@ Builtin kLensFlare{"builtin://Shaders/LensFlare", Shading::kShader_LensFlare, Sh
 Builtin* const entries[] = {
     &kSprite, &kLine, &kFinalPost, &kBlit,
     &kColorGradingLut, &kMaskResolve, &kUnlit, &kRefraction,
-    &kSimpleLit, &kLit, &kShadowCaster, &kShadowCasterTwoSided,
+    &kSkybox, &kSimpleLit, &kLit, &kShadowCaster, &kShadowCasterTwoSided,
     &kDepthNormals, &kDepthNormalsTwoSided, &kAmbientOcclusion, &kBloom,
     &kVolumetricFog, &kLensFlare,
 };
