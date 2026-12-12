@@ -228,6 +228,10 @@ std::vector<IO::ShaderSamplerBinding> MakeSamplerBindings(const ShaderAsset& ass
     if (NeedsShadowMap(passSource)) out.push_back({ kShadowMapName, uint32_t(out.size()) });
     // Экранный AO - за ней (AmbientOcclusionSlot).
     if (NeedsAmbientOcclusion(passSource)) out.push_back({ kAmbientOcclusionName, uint32_t(out.size()) });
+    if (NeedsEnvironmentMaps(asset,passSource)) {
+        out.push_back({ "_EnvironmentGGX", uint32_t(out.size()) });
+        out.push_back({ "_EnvironmentBRDF", uint32_t(out.size()) });
+    }
     return out;
 }
 

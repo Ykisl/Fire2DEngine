@@ -19,6 +19,7 @@ struct TextureOptions {
     RHI::TextureWrap   wrapU     = RHI::TextureWrap::ClampToEdge;
     RHI::TextureWrap   wrapV     = RHI::TextureWrap::ClampToEdge;
     bool               mipmaps   = false;
+    bool               environmentSource = true; // disabled for derived lookup textures
 };
 // Пиксели движка - строки сверху вниз (как PNG); бэкенд с началом снизу (GL)
 // переворачивает их при заливке сам. Буфер снизу вверх - IO::FlipPixelsY заранее.

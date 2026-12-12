@@ -1,4 +1,5 @@
 #include "Fire2D/Graphics/DiffuseProbe.h"
+#include "Fire2D/Graphics/ReflectionProbe.h"
 #include "Fire2D/Graphics/Color.h"
 #include "Fire2D/IO/Texture/TextureData.h"
 #include "Fire2D/IO/Texture/Codec/Bc6h.h"
@@ -65,6 +66,7 @@ DiffuseProbe DiffuseProbe::Project(const IO::TextureData& source) {
     // with uniform longitude and constant solid angle within each row.
     const unsigned w=std::clamp(source.width,64u,512u),h=std::clamp(source.height,32u,256u);
     constexpr double pi=std::numbers::pi;
+    auto reflections=std::make_shared<ReflectionProbe>(w,h);
     double sum[9][3]{},weight=0;
     for (unsigned j=0;j<h;++j) {
         const double theta=pi*(j+.5)/h;
@@ -73,6 +75,7 @@ DiffuseProbe DiffuseProbe::Project(const IO::TextureData& source) {
             const double phi=2*pi*((k+.5)/w-.5);
             const auto basis=Basis({float(ring*std::sin(phi)),float(std::cos(theta)),float(-ring*std::cos(phi))});
             const auto c=sampler.Read(unsigned((k+.5)*source.width/w),unsigned((j+.5)*source.height/h));
+            reflections->Set(k,j,c);
             weight+=ring;
             for (size_t t=0;t<9;++t) {
                 const double factor=ring*basis[t];
@@ -85,6 +88,7 @@ DiffuseProbe DiffuseProbe::Project(const IO::TextureData& source) {
     // Squared basis normalization times Lambert convolution (1, 2/3, 1/4).
     constexpr double scale[]={1,2,2,2,3.75,3.75,3.75,.9375,.3125};
     DiffuseProbe result;
+    result.reflections=std::move(reflections);
     for (size_t t=0;t<9;++t) {
         auto channel=[&](int i){ return float(sum[t][i]*scale[t]/weight); };
         result.coefficients[t]={channel(0),channel(1),channel(2)};

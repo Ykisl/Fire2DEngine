@@ -55,11 +55,32 @@ void AppendPbrModel(std::ostream& o) {
     o << "float3 LightingPBR_GI(SurfaceData s, InputData i) {\n";
     o << "    BRDFData b = InitializeBRDFData(s);\n";
     o << "    float3 reflectDir = reflect(-i.viewDirectionWS, i.normalWS);\n";
+    o << R"(
+    float3 diffuseGI = SampleAmbient(i.normalWS) * b.diffuse;
+    if (u_ReflectionParams.z < 0.0) return diffuseGI;
+#ifdef FIRE2D_REFLECTION_MAPS
+    if (u_ReflectionParams.z > 0.0) {
+        float2 cs = u_ReflectionParams.xy;
+        float3 r = float3(cs.x*reflectDir.x-cs.y*reflectDir.z, reflectDir.y,
+                          cs.y*reflectDir.x+cs.x*reflectDir.z);
+        float angle = abs(r.x)+abs(r.z)<1e-6 ? 0.0 : atan2(r.x,-r.z);
+        float2 uv = float2(frac(0.5+angle*0.159154943),
+            0.5+u_ReflectionParams.w*asin(clamp(r.y,-1.0,1.0))*0.318309886);
+        float roughness = saturate(b.perceptualRoughness);
+        float NoV = saturate(dot(i.normalWS,i.viewDirectionWS));
+        float3 radiance = _EnvironmentGGX.SampleLevel(_EnvironmentGGX_sampler,
+            uv,roughness*u_ReflectionParams.z).rgb;
+        float2 lutUV = float2(NoV,u_ReflectionParams.w>0.0 ? 1.0-roughness : roughness);
+        float2 brdf = _EnvironmentBRDF.SampleLevel(_EnvironmentBRDF_sampler,lutUV,0).rg;
+        return diffuseGI + radiance * u_ReflectionGain.rgb * (b.specular*brdf.x+brdf.y);
+    }
+#endif
+)";
     o << "    float3 envDir     = normalize(lerp(reflectDir, i.normalWS, b.roughness));\n";
     o << "    float  t          = 1.0 - saturate(dot(i.normalWS, i.viewDirectionWS));\n";
     o << "    float  fresnel    = t * t * t * t;\n";
     o << "    float3 envBrdf    = lerp(b.specular, b.grazingTerm.xxx, fresnel) / (b.roughness2 + 1.0);\n";
-    o << "    return SampleAmbient(i.normalWS) * b.diffuse + SampleAmbient(envDir) * envBrdf;\n";
+    o << "    return diffuseGI + SampleAmbient(envDir) * envBrdf * (u_ReflectionGain.w > 0 ? u_ReflectionGain.x : 1.0);\n";
     o << "}\n";
 }
 

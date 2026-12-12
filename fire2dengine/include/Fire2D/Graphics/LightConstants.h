@@ -63,9 +63,12 @@ struct LightConstantsLayout {
     Math::Vec4 u_CascadeSpheres[kMaxShadowCascades] {};   // offset 1168
     Math::Mat4 u_ShadowMatrix  [kMaxShadowCascades] {};   // offset 1232
     Math::Vec4 u_EnvironmentSH[9] {}; // packed RGB, w = enabled / cos yaw / sin yaw
+    Math::Vec4 u_ReflectionParams {}; // rotation cosine/sine, max LOD, vertical orientation
+    Math::Vec4 u_ReflectionGain {};
 };
+static_assert(offsetof(LightConstantsLayout, u_ReflectionParams) == 1632);
 static_assert(offsetof(LightConstantsLayout, u_EnvironmentSH) == 1488);
-static_assert(sizeof(LightConstantsLayout) == 1632, "LightConstants std140 layout");
+static_assert(sizeof(LightConstantsLayout) == 1664, "LightConstants std140 layout");
 static_assert(offsetof(LightConstantsLayout, u_ShadowParams)   == 1088, "u_ShadowParams offset");
 static_assert(offsetof(LightConstantsLayout, u_CascadeSpheres) == 1168, "u_CascadeSpheres offset");
 static_assert(offsetof(LightConstantsLayout, u_ShadowMatrix)   == 1232, "u_ShadowMatrix offset");

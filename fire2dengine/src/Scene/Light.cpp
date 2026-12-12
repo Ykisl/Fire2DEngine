@@ -104,11 +104,12 @@ Graphics::LightConstantsLayout BuildLightConstants(std::span<Light* const> light
         out.u_AmbientGround  = RenderColor(settings.ambientGroundColor,  amb);
     }
 
-    if (settings.ambientMode==AmbientMode::Skybox && settings.skybox.texture) {
-        if (const auto* probe=settings.skybox.texture->EnvironmentProbe()) {
-            const float gain=amb*std::exp2(std::clamp(settings.skyboxExposure,-12.f,12.f));
-            auto tint=RenderColor(settings.skyboxTint,gain);
-            const float angle=settings.skyboxRotation*0.01745329252f;
+    if (settings.ambientMode==AmbientMode::Skybox) {
+        const auto sky=settings.ResolveSkybox();
+        if (const auto* probe=sky.texture ? sky.texture->EnvironmentProbe() : nullptr) {
+            const float gain=amb*std::exp2(std::clamp(sky.exposure,-12.f,12.f));
+            auto tint=sky.tint*gain;
+            const float angle=sky.rotation*0.01745329252f;
             for (size_t i=0;i<probe->coefficients.size();++i) {
                 const auto& c=probe->coefficients[i];
                 out.u_EnvironmentSH[i]={c.x*tint.x,c.y*tint.y,c.z*tint.z,0};

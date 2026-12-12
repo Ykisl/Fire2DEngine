@@ -8,6 +8,7 @@
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/UI/SDFTextBatch.h"
 #include "Fire2D/Graphics/LightConstants.h"
+#include "Fire2D/Graphics/ReflectionProbe.h"
 #include "Fire2D/Scene/IEnabled.h"
 #include "Fire2D/Scene/Renderer.h"
 #include "Fire2D/Graphics/BaseCamera.h"
@@ -175,12 +176,14 @@ void Scene::RenderWithLighting(const Graphics::LightConstantsLayout* lighting) {
     // Освещение кадра: Light-компоненты + ambient -> LightConstants (b3) для
     // освещаемых шейдеров. Пустая сцена - только ambient. Без device - no-op.
     m_LightMgr.Compact();
+    Graphics::ReflectionBinding reflections;
     if (device && lighting) {
         Graphics::UploadLightConstants(*lighting);
     } else if (device) {
-        Graphics::UploadLightConstants(
-            BuildLightConstants(m_LightMgr.Active(), renderSettings, camPos, renderAlpha,
-                                &m_ShadowFrame));
+        auto constants=BuildLightConstants(m_LightMgr.Active(), renderSettings, camPos, renderAlpha,
+                                           &m_ShadowFrame);
+        reflections.Bind(renderSettings,constants);
+        Graphics::UploadLightConstants(constants);
     }
 
     // depthKey по ЦЕНТРУ рендерера в world (camera-relative, как в Unity - НЕ

@@ -202,6 +202,13 @@ int AmbientOcclusionSlot(const ShaderAsset& asset, std::string_view passSource) 
     return ShadowMapSlot(asset) + (NeedsShadowMap(passSource) ? 1 : 0);
 }
 
+bool NeedsEnvironmentMaps(const ShaderAsset& asset, std::string_view passSource) {
+    // The portable set has 16 image units. Preserve older high-sampler
+    // custom shaders on the analytical fallback rather than aliasing a unit.
+    return (FindLightingModel(passSource)=="PBR" || passSource.find("LightingPBR")!=passSource.npos)
+        && AmbientOcclusionSlot(asset,passSource)+3 <= 16;
+}
+
 void AppendLightConstants(std::ostream& o, std::string_view reg, int shadowMapSlot) {
     o << "cbuffer LightConstants : register(" << reg << ") {\n";
     o << "    float4 u_AmbientSky;\n";
@@ -220,6 +227,8 @@ void AppendLightConstants(std::ostream& o, std::string_view reg, int shadowMapSl
     o << "    float4 u_CascadeSpheres[4];     // xyz = центр, w = радиус^2 выбора каскада\n";
     o << "    column_major float4x4 u_ShadowMatrix[4];   // мир -> атлас: uv (низ-лево), глубина [0,1]\n";
     o << "    float4 u_EnvironmentSH[9];\n";
+    o << "    float4 u_ReflectionParams;\n";
+    o << "    float4 u_ReflectionGain;\n";
     o << "};\n";
     o << "struct Light {\n";
     o << "    float3 direction;            // от поверхности НА свет, единичный\n";
@@ -459,6 +468,14 @@ std::string BuildHlslPrefix(const ShaderAsset& asset, std::string_view passSourc
 
     // Общий вход в освещение (URP SurfaceData / InputData / FragmentLit) + своя
     // модель света на источник (#pragma lighting) - LitInjector.
+    if (NeedsEnvironmentMaps(asset,passSource)) {
+        const int slot=AmbientOcclusionSlot(asset,passSource)+1;
+        o << "#define FIRE2D_REFLECTION_MAPS 1\n";
+        o << "Texture2D _EnvironmentGGX : register(t" << slot << ");\n";
+        o << "SamplerState _EnvironmentGGX_sampler : register(s" << slot << ");\n";
+        o << "Texture2D _EnvironmentBRDF : register(t" << slot+1 << ");\n";
+        o << "SamplerState _EnvironmentBRDF_sampler : register(s" << slot+1 << ");\n";
+    }
     if (NeedsLitSurface(passSource)) AppendLitSurface(o, FindLightingModel(passSource), passSource);
 
     // -------------------------------------------------------------------

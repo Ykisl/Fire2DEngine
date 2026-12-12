@@ -237,7 +237,8 @@ void Material::ApplyPass(uint32_t passIdx, uint64_t extraKeywordMask) {
             if (own) continue;
             std::shared_ptr<Texture> tex = GlobalTexture(s.name);
             // AO кадра нет (выключен, вне экранной камеры) - без затенения.
-            if (!tex && s.name == kAmbientOcclusionTextureName) tex = Texture::White();
+            if (!tex && (s.name == kAmbientOcclusionTextureName || s.name == "_EnvironmentGGX" ||
+                         s.name == "_EnvironmentBRDF")) tex = Texture::White();
             if (tex) {
                 dev->BindTexture(s.unit, tex->Handle());
                 m_Shader->SetInt(s.name.c_str(), (int)s.unit);
