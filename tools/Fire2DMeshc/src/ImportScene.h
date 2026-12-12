@@ -163,7 +163,7 @@ bool TransferWeights(const ImportOptions& opts, ImportScene& scene);
 
 // Импортёры. false - фатальная ошибка (сообщение уже напечатано).
 bool ImportGltf(const std::filesystem::path& input, const ImportOptions& opts, ImportScene& out);
-bool ImportUfbx(const std::filesystem::path& input, const ImportOptions& opts, ImportScene& out);
+bool ImportUfbx(const std::filesystem::path& input, const ImportOptions& opts, ImportScene& out, std::string* error = nullptr);
 
 // sRGB <-> linear (IEC 61966-2-1) для author-цветов.
 inline float LinearToSrgb(float c) {

@@ -33,7 +33,7 @@ public:
     UfbxImporter(const fs::path& input, const ImportOptions& opts, ImportScene& out)
         : m_Input(input), m_Dir(input.parent_path()), m_Opts(opts), m_Out(out) {}
 
-    bool Run();
+    bool Run(std::string* error);
 
 private:
     int MaterialIndex(const ufbx_material* mat);
@@ -51,7 +51,7 @@ private:
     std::unordered_map<const ufbx_texture*,  int> m_Textures;
 };
 
-bool UfbxImporter::Run() {
+bool UfbxImporter::Run(std::string* error) {
     ufbx_load_opts o{};
     o.target_axes                   = ufbx_axes_right_handed_y_up;
     o.target_unit_meters            = 1.0f;
@@ -65,25 +65,26 @@ bool UfbxImporter::Run() {
     o.ignore_missing_external_files = true;
     o.obj_search_mtl_by_filename    = true;
 
+    // Record the library actually resolved by ufbx, including non-matching mtllib names.
+    o.open_file_cb.user = &m_Out;
+    o.open_file_cb.fn = [](void* user, ufbx_stream* stream, const char* path, size_t len,
+                           const ufbx_open_file_info* info) {
+        if (!ufbx_default_open_file(nullptr,stream,path,len,info)) return false;
+        if (info->type == UFBX_OPEN_FILE_OBJ_MTL)
+            static_cast<ImportScene*>(user)->dependencies.emplace_back(std::string(path,len));
+        return true;
+    };
     ufbx_error err{};
     const std::string path = m_Input.string();
     ufbx_scene* scene = ufbx_load_file(path.c_str(), &o, &err);
     if (!scene) {
         char buf[1024];
         ufbx_format_error(buf, sizeof buf, &err);
+        if (error) *error = buf;
         std::fprintf(stderr, "Fire2DMeshc: cannot load '%s':\n%s\n", path.c_str(), buf);
         return false;
     }
     std::unique_ptr<ufbx_scene, void (*)(ufbx_scene*)> guard(scene, ufbx_free_scene);
-
-    // .mtl и прочие подгруженные файлы - зависимости для depfile.
-    if (m_Input.extension() == ".obj" || m_Input.extension() == ".OBJ") {
-        for (const char* ext : { ".mtl", ".MTL" }) {
-            fs::path mtl = m_Input; mtl.replace_extension(ext);
-            std::error_code ec;
-            if (fs::exists(mtl, ec)) { m_Out.dependencies.push_back(mtl); break; }
-        }
-    }
     for (size_t i = 0; i < scene->metadata.warnings.count; ++i) {
         const ufbx_warning& w = scene->metadata.warnings.data[i];
         if (m_Opts.verbose || w.type == UFBX_WARNING_MISSING_EXTERNAL_FILE)
@@ -323,9 +324,9 @@ void UfbxImporter::ImportNode(const ufbx_node* node, uint32_t pointBase) {
 
 } // namespace
 
-bool ImportUfbx(const fs::path& input, const ImportOptions& opts, ImportScene& out) {
+bool ImportUfbx(const fs::path& input, const ImportOptions& opts, ImportScene& out, std::string* error) {
     UfbxImporter imp(input, opts, out);
-    return imp.Run();
+    return imp.Run(error);
 }
 
 } // namespace Fire2D::Meshc

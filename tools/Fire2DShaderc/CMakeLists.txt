@@ -45,9 +45,9 @@ set(SPIRV_CROSS_SKIP_INSTALL   ON  CACHE BOOL "" FORCE)
 add_subdirectory(external/SPIRV-Cross EXCLUDE_FROM_ALL)
 
 # -----------------------------------------------------------------------------
-# Fire2DShaderc executable
+# Shared host compiler and command-line frontend
 # -----------------------------------------------------------------------------
-add_executable(Fire2DShaderc
+add_library(Fire2DShaderCompiler STATIC
     src/DxcLoader.cpp
     src/DxilReflection.cpp
     src/DxilRuntimeData.cpp
@@ -55,30 +55,28 @@ add_executable(Fire2DShaderc
     src/RayTracingInjector.cpp
     ${PROJECT_SOURCE_DIR}/fire2dengine/src/IO/Shader/RayTracingShaderSerialization.cpp   # .frt - общий с движком
     ${PROJECT_SOURCE_DIR}/fire2dengine/src/IO/Shader/ShaderSerialization.cpp             # .fgs - общий с движком
-    src/main.cpp
+    src/ShaderCompiler.cpp
     src/ShaderParser.cpp
-    src/AstJsonDump.cpp
     src/HlslInjector.cpp
     src/LitInjector.cpp
     src/SpirvCompiler.cpp
     src/SpirvTranspiler.cpp
     src/ShaderReflection.cpp
     src/BinaryPackager.cpp
-    src/CppEmitter.cpp
     src/HlslPreprocessor.cpp
     src/DxilCompiler.cpp
 )
 
-target_include_directories(Fire2DShaderc PRIVATE
+target_include_directories(Fire2DShaderCompiler PRIVATE
     src
     ${PROJECT_SOURCE_DIR}/fire2dengine/include  # Fire2D/IO/Shader/* (данные и формат .fgs / .frt)
     ${PROJECT_BINARY_DIR}/fire2dengine/include  # сгенерированный Fire2DExport.h
 )
 # Чтение/запись .fgs и .frt собираются внутрь тула - FIRE2D_EXPORT пустой.
-target_compile_definitions(Fire2DShaderc PRIVATE FIRE2D_STATIC_DEFINE)
-target_compile_features(Fire2DShaderc PRIVATE cxx_std_23)
+target_compile_definitions(Fire2DShaderCompiler PRIVATE FIRE2D_STATIC_DEFINE)
+target_compile_features(Fire2DShaderCompiler PRIVATE cxx_std_23)
 
-target_link_libraries(Fire2DShaderc PRIVATE
+target_link_libraries(Fire2DShaderCompiler PRIVATE
     glslang                          # GLSL/HLSL frontend
     glslang-default-resource-limits  # GetDefaultResources()
     SPIRV                            # SPIR-V backend
@@ -88,20 +86,29 @@ target_link_libraries(Fire2DShaderc PRIVATE
     spirv-cross-core
 )
 
+target_include_directories(Fire2DShaderCompiler PUBLIC include)
+add_executable(Fire2DShaderc src/main.cpp src/AstJsonDump.cpp src/CppEmitter.cpp)
+target_include_directories(Fire2DShaderc PRIVATE
+    ${PROJECT_SOURCE_DIR}/fire2dengine/include
+    ${PROJECT_BINARY_DIR}/fire2dengine/include)
+target_compile_definitions(Fire2DShaderc PRIVATE FIRE2D_STATIC_DEFINE)
+target_compile_features(Fire2DShaderc PRIVATE cxx_std_23)
 set_target_properties(Fire2DShaderc PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tools")
 
-# DXIL-цель (Direct3D 12): вшитый DXC (external/dxc, см. README там). dxcompiler.dll
-# грузится в рантайме из каталога Fire2DShaderc.exe - копируем его туда; заголовки -
-# только COM-интерфейсы, линковки нет.
-target_include_directories(Fire2DShaderc PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/external/dxc/inc")
-if(WIN32)
-    add_custom_command(TARGET Fire2DShaderc POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${CMAKE_CURRENT_SOURCE_DIR}/external/dxc/bin/x64/dxcompiler.dll"
-                "$<TARGET_FILE_DIR:Fire2DShaderc>/dxcompiler.dll"
-        VERBATIM)
-endif()
+# Both the CLI and editor resolve the DXIL compiler relative to their own executable.
+target_include_directories(Fire2DShaderCompiler PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/external/dxc/inc")
+function(fire2d_add_shader_compiler target)
+    target_link_libraries(${target} PRIVATE Fire2DShaderCompiler)
+    if(WIN32)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/external/dxc/bin/x64/dxcompiler.dll"
+                    "$<TARGET_FILE_DIR:${target}>/dxcompiler.dll"
+            VERBATIM)
+    endif()
+endfunction()
+fire2d_add_shader_compiler(Fire2DShaderc)
 
 if(EMSCRIPTEN)
     set_target_properties(Fire2DShaderc PROPERTIES EXCLUDE_FROM_ALL TRUE)
