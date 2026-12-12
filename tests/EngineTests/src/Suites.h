@@ -4,6 +4,7 @@
 // в своём .cpp, вызывается из Main.cpp. Добавляешь suite -> объявляешь тут +
 // вызываешь в Main + добавляешь .cpp в CMakeLists.
 
+void RunLogTests();
 void RunActionTests();     // Action<Args...> - делегат как в C#: функции/методы/лямбды, += / -=, вызов, изменения во время вызова
 void RunEasingTests();      // Animation::Easing - 16 кривых + CubicBezier + HumanBodyBones
 void RunTileShapeTests();   // Tilemap TileShape surface-height/edge-interval math

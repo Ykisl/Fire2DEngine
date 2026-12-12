@@ -5,6 +5,7 @@
 #include "Fire2D/Graphics/LineJoin.h"
 #include "Fire2D/Math/Rect.h"
 #include "Fire2D/Math/Vec2.h"
+#include <string_view>
 
 namespace Fire2D::Graphics { class LineBatch; }
 
@@ -24,6 +25,11 @@ namespace Fire2D::Graphics { class LineBatch; }
 //   }
 namespace Fire2D::Debug {
 using namespace Math;
+
+// Game diagnostics work outside a render frame, including on worker threads.
+FIRE2D_EXPORT void Log(std::string_view message);
+FIRE2D_EXPORT void LogWarning(std::string_view message);
+FIRE2D_EXPORT void LogError(std::string_view message);
 
 FIRE2D_EXPORT Graphics::LineBatch* Current();
 FIRE2D_EXPORT void                 SetCurrent(Graphics::LineBatch* batch);

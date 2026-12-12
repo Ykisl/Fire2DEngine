@@ -29,6 +29,7 @@ int main(int, char**) {
     // Scene::Update). Корректность проверяется через CHECK, не через лог.
     Fire2D::SetLogLevel(Fire2D::LogLevel::Off);
 
+    RunLogTests();
     RunActionTests();
 
     RunEasingTests();

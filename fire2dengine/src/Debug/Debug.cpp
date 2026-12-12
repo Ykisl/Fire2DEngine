@@ -1,4 +1,5 @@
 #include "Fire2D/Debug/Debug.h"
+#include "Fire2D/Core/LogCapture.h"
 #include "Fire2D/Graphics/LineBatch.h"
 
 namespace Fire2D::Debug {
@@ -7,6 +8,10 @@ using namespace Math;
 namespace {
     Graphics::LineBatch* s_Current = nullptr;
 }
+
+void Log(std::string_view message)        { WriteLog(LogChannel::Game, LogLevel::Info, message); }
+void LogWarning(std::string_view message) { WriteLog(LogChannel::Game, LogLevel::Warn, message); }
+void LogError(std::string_view message)   { WriteLog(LogChannel::Game, LogLevel::Error, message); }
 
 Graphics::LineBatch* Current()                       { return s_Current; }
 void                 SetCurrent(Graphics::LineBatch* b) { s_Current = b; }

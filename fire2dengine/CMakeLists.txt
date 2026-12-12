@@ -220,6 +220,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Core/WeakRef.h
     include/Fire2D/Core/AssetManager.h
     include/Fire2D/Core/Log.h
+    include/Fire2D/Core/LogCapture.h
     include/Fire2D/Graphics/BaseCamera.h
     include/Fire2D/Graphics/Color.h
     include/Fire2D/Graphics/Text/Font.h

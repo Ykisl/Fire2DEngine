@@ -1,5 +1,6 @@
 add_executable(TestEngine
     src/Main.cpp
+    src/LogTests.cpp
     src/EasingTests.cpp
     src/TileShapeTests.cpp
     src/MathTests.cpp
