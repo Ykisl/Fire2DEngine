@@ -41,6 +41,7 @@ bool CompileMesh(const std::filesystem::path& source, float scale, CompiledMesh&
             for (auto& range : node.ranges) range.slot=slots[range.slot];
         compiled.nodes=std::move(scene.nodes);
     }
+    compiled.animation = std::move(scene.animation);
     compiled.dependencies = std::move(scene.dependencies);
     result = std::move(compiled);
     return true;

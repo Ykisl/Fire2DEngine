@@ -96,6 +96,7 @@ struct ImportMesh {
 };
 
 struct ImportScene {
+    AnimationSet animation;
     std::vector<CompiledNode> nodes;
     std::vector<ImportMesh>     meshes;      // заполняет импортёр FBX (для переноса весов)
     std::vector<ImportMaterial> materials;

@@ -8,6 +8,7 @@
 
 #include "ImportScene.h"
 #include "UfbxSkin.h"
+#include "UfbxAnimation.h"
 
 #include "ufbx.h"
 
@@ -62,7 +63,7 @@ bool UfbxImporter::Run(std::string* error) {
     o.space_conversion              = UFBX_SPACE_CONVERSION_MODIFY_GEOMETRY;
     o.clean_skin_weights            = true;
     o.generate_missing_normals      = true;
-    o.ignore_animation              = true;
+    o.ignore_animation              = !m_Opts.keepHierarchy;
     o.load_external_files           = true;    // .mtl у OBJ
     o.ignore_missing_external_files = true;
     o.obj_search_mtl_by_filename    = true;
@@ -95,6 +96,8 @@ bool UfbxImporter::Run(std::string* error) {
 
     if (!SelectMeshes(scene)) return false;
     m_Skeleton.Build(m_MeshNodes, m_Opts.scale, m_Opts.verbose, m_Out);
+    if (m_Opts.keepHierarchy && !m_Skeleton.Empty())
+        CollectAnimation(*scene, m_Skeleton, m_Out);
     for (const ufbx_node* n : m_MeshNodes)
         if (n->mesh->uv_sets.count > 1) m_Out.hasUv1 = true;
 
