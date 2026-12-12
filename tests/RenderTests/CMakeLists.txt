@@ -1,5 +1,6 @@
 add_executable(TestRender
     src/Main.cpp
+    src/ApplicationTests.cpp
     src/LightingTests.cpp
     src/ShadowTests.cpp
     src/AmbientOcclusionTests.cpp

@@ -1,6 +1,10 @@
 #include "Fire2D/Graphics/GraphicsContext.h"
 #include "Fire2D/Graphics/BaseCamera.h"   // полное определение BaseCamera
 #include "Fire2D/Graphics/InstanceConstants.h"
+#include "Fire2D/Graphics/EngineConstants.h"
+#include "Fire2D/Graphics/LightConstants.h"
+#include "Fire2D/Graphics/ShadowMap.h"
+#include "Fire2D/Graphics/AmbientOcclusionRenderer.h"
 #include "Fire2D/Graphics/Material.h"
 #include "Fire2D/Graphics/Mesh.h"
 #include "Fire2D/Graphics/Texture.h"
@@ -18,7 +22,22 @@ static BaseCamera*           s_MainCamera = nullptr;
 static float               s_LastDt     = 1.0f / 60.0f; // дефолт чтобы избежать /0 на первом кадре
 static float               s_SmoothDt   = 1.0f / 60.0f;
 
-void                SetCurrentDevice(RHI::IRenderDevice* d) { s_Device = d; }
+void SetCurrentDevice(RHI::IRenderDevice* d) {
+    if (s_Device == d) return;
+    // Глобальные ресурсы принадлежат конкретному устройству. Освобождаем
+    // их до Shutdown, иначе следующий backend получит ресурсы предыдущего.
+    if (s_Device) {
+        SetSceneColorTexture(nullptr);
+        SetCameraDepthTexture(nullptr);
+        SetGlobalTexture(kAmbientOcclusionTextureName, nullptr);
+        ResetShadowMaps();
+        ResetEngineConstantsUbo();
+        ResetInstanceConstantsUbo();
+        ResetLightConstantsUbo();
+    }
+    s_Device = d;
+}
+
 RHI::IRenderDevice* CurrentDevice()                         { return s_Device; }
 bool IsFeatureSupported(RHI::DeviceFeature f)              { return s_Device && s_Device->IsFeatureSupported(f); }
 

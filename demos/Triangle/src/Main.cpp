@@ -4,6 +4,8 @@
 #include <Fire2D/IO/Shader/ShaderSerialization.h>
 #ifdef __ANDROID__
     #include <Fire2D/Platform/Android.h>
+    #include <Fire2D/Core/Log.h>
+    #include <Fire2D/Scene/Behaviour.h>
 #endif
 #include <cmath>
 
@@ -54,10 +56,41 @@ private:
     float                                m_Time = 0.0f;
 };
 
+#ifdef __ANDROID__
+// adb logcat -s Fire2D: время в фоне не должно попасть ни в один из
+// первых двух кадров после возвращения (PollEvents вызывается внутри кадра).
+class LifecycleLog final : public Behaviour {
+public:
+    void OnApplicationFocus(bool focused) override {
+        FIRE2D_INFO(focused ? "Triangle: focus gained" : "Triangle: focus lost");
+    }
+    void OnApplicationPause(bool paused) override {
+        FIRE2D_INFO(paused ? "Triangle: paused" : "Triangle: resumed");
+        m_FramesToLog = paused ? 0 : 2;
+    }
+    void OnLowMemory() override { FIRE2D_WARN("Triangle: low memory"); }
+    void OnUpdate(float dt) override {
+        if (m_FramesToLog > 0) {
+            FIRE2D_INFO("Triangle: resumed dt=" + std::to_string(dt));
+            --m_FramesToLog;
+        }
+    }
+private:
+    int m_FramesToLog = 0;
+};
+#endif
+
 class TriangleDemo : public Application {
 public:
     TriangleDemo() : Application(WindowDesc{ "Fire2D - Triangle", 1280, 720 }) {}
-    void OnInit() override { Instantiate<TriangleRenderer>(); }
+    void OnInit() override {
+        auto* triangle = Instantiate<TriangleRenderer>();
+#ifdef __ANDROID__
+        triangle->AddComponent<LifecycleLog>();
+#else
+        (void)triangle;
+#endif
+    }
 };
 
 #ifdef __ANDROID__

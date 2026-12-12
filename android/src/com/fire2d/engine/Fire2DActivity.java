@@ -43,6 +43,15 @@ public class Fire2DActivity extends NativeActivity {
         super.onStop();
         Fire2DPluginManager.onStop();
     }
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // NativeActivity.onLowMemory routes through native_app_glue to the
+        // game thread, including while paused. UI_HIDDEN alone is not pressure.
+        if ((level >= TRIM_MEMORY_RUNNING_LOW && level < TRIM_MEMORY_UI_HIDDEN)
+                || level >= TRIM_MEMORY_BACKGROUND) {
+            super.onLowMemory();
+        }
+    }
     @Override protected void onDestroy() {
         super.onDestroy();
         Fire2DPluginManager.onDestroy();

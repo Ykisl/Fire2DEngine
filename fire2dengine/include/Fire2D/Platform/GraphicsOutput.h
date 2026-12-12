@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Core/ApplicationEvent.h"
 #include "Fire2D/RHI/GraphicsAPI.h"
 
 #include <cstdint>
@@ -66,6 +67,10 @@ public:
 class FIRE2D_EXPORT IWindowGraphicsOutput : public IGraphicsOutput {
 public:
     using ResizeCallback = std::function<void(uint32_t width, uint32_t height)>;
+    // Вызывается синхронно из PollEvents, в том числе пока кадры остановлены.
+    // false прерывает ожидание (приложение завершает работу).
+    using LifecycleCallback = std::function<bool(ApplicationEvent)>;
+    virtual void SetLifecycleCallback(LifecycleCallback) {}
 
     virtual bool PollEvents() = 0;
     virtual bool IsFullscreen() const = 0;

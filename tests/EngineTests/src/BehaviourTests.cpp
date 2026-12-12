@@ -15,6 +15,25 @@ using namespace Fire2D;
 
 namespace {
 
+struct LifecycleProbe : Behaviour {
+    int starts = 0, pauses = 0, resumes = 0, focus = 0, warnings = 0;
+    LifecycleProbe* disable = nullptr;
+    LifecycleProbe* added = nullptr;
+    void OnStart() override { ++starts; }
+    void OnApplicationPause(bool paused) override {
+        if (paused) ++pauses;
+        else ++resumes;
+    }
+    void OnApplicationFocus(bool focused) override { focus += focused ? 1 : -1; }
+    void OnLowMemory() override {
+        ++warnings;
+        if (disable && !added) {
+            disable->SetEnabled(false);
+            added = gameObject->AddComponent<LifecycleProbe>();
+        }
+    }
+};
+
 // Чистый Component - всегда enabled, считает per-frame вызовы.
 struct PlainTicker : public Component {
     int updates = 0, lateUpdates = 0, fixedUpdates = 0, starts = 0;
@@ -47,6 +66,40 @@ struct OverrideBody : public Behaviour {
 
 void RunBehaviourTests() {
     Test::Suite s("Behaviour");
+
+    {
+        Test::Suite events("Application lifecycle");
+        Scene scene;
+        auto* active = scene.Instantiate<GameObject>()->AddComponent<LifecycleProbe>();
+        auto* disabled = scene.Instantiate<GameObject>()->AddComponent<LifecycleProbe>();
+        auto* inactive = scene.Instantiate<GameObject>()->AddComponent<LifecycleProbe>();
+        auto* dead = scene.Instantiate<GameObject>()->AddComponent<LifecycleProbe>();
+        inactive->gameObject->SetActive(false);
+        dead->gameObject->Destroy();
+        active->disable = disabled;
+        detail::ApplicationLifecycle state;
+        auto send = [&](ApplicationEvent e) {
+            if (state.Accept(e)) scene.BehaviourMgr().NotifyApplicationEvent(e);
+        };
+        send(ApplicationEvent::Resume);
+        send(ApplicationEvent::FocusGained);
+        send(ApplicationEvent::FocusGained);
+        CHECK(state.focused && !state.paused && active->focus == 1);
+        send(ApplicationEvent::FocusLost);
+        CHECK(!state.focused && !state.paused && active->focus == 0);
+        send(ApplicationEvent::Pause);
+        send(ApplicationEvent::Pause);
+        CHECK(state.paused && active->pauses == 1 && active->resumes == 0);
+        send(ApplicationEvent::LowMemory);
+        CHECK(active->added && active->added->warnings == 0);
+        send(ApplicationEvent::LowMemory);
+        CHECK(active->warnings == 2 && active->added && active->added->warnings == 1);
+        CHECK(disabled->warnings == 0 && inactive->warnings == 0 && dead->warnings == 0);
+        send(ApplicationEvent::Resume);
+        send(ApplicationEvent::Resume);
+        CHECK(!state.paused && active->resumes == 1 && active->starts == 0);
+        CHECK(disabled->resumes == 0 && inactive->resumes == 0 && dead->resumes == 0);
+    }
 
     // IEnabled-interface контракт: чистый Component НЕ имеет IEnabled (cast == nullptr,
     // трактуется как всегда активный). Behaviour реализует IEnabled, возвращает

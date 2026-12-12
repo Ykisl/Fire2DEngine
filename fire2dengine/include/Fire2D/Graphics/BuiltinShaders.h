@@ -33,7 +33,7 @@ FIRE2D_EXPORT std::shared_ptr<Shader> Line();
 
 // Финальный проход кадра в backbuffer (Unity URP UberPost + FinalPost): keyword'ы
 // _SHARP_UPSCALE, _COLOR_GRADING (экспозиция + LUT), _BLOOM, _LINEAR_TO_SRGB -
-// включает движок (Application::PresentFrame, ApplyFinalGrading); без них - копия.
+// включает движок (RenderHost::PresentFrame, ApplyFinalGrading); без них - копия.
 FIRE2D_EXPORT std::shared_ptr<Shader> FinalPost();
 
 // Копия текстуры 1:1 (Unity CoreBlit): Graphics::Blit без своего материала.

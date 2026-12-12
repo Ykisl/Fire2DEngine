@@ -830,6 +830,13 @@ public:
     }
 
 #ifdef __ANDROID__
+    void OnApplicationPause(bool paused) override {
+        FIRE2D_INFO(paused ? "UiDemo: paused" : "UiDemo: resumed");
+    }
+    void OnApplicationFocus(bool focused) override {
+        FIRE2D_INFO(focused ? "UiDemo: focus gained" : "UiDemo: focus lost");
+    }
+    void OnLowMemory() override { FIRE2D_WARN("UiDemo: low memory"); }
     void OnShutdown() override {
         Platform::ClearAndroidPluginMessageHandler("ui-demo-test");
     }

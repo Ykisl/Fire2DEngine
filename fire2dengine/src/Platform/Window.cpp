@@ -112,4 +112,8 @@ void Window::SetResizeCallback(ResizeCallback callback) {
     if (m_Backend) m_Backend->SetResizeCallback(std::move(callback));
 }
 
+void Window::SetLifecycleCallback(LifecycleCallback callback) {
+    if (m_Backend) m_Backend->SetLifecycleCallback(std::move(callback));
+}
+
 } // namespace Fire2D

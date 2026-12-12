@@ -1019,6 +1019,8 @@ void RunSharpPresentTest(RHI::IRenderDevice* device) {
     CHECK_MSG(wholeWrong == 0, "sharp at a whole scale must equal nearest");
 }
 
+void RunApplicationTests();
+
 int main(int, char**) {
     // Без буфера: при падении видно, на каком тесте (вывод в файл/пайп иначе теряется).
     std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -1106,6 +1108,8 @@ int main(int, char**) {
     device->Shutdown();
     device.reset();
     window.reset();
+
+    RunApplicationTests();
 
     std::printf("\n%s: %d/%d checks passed, %d failed\n",
                 Test::g_Failures ? "RESULT" : "ALL PASS",

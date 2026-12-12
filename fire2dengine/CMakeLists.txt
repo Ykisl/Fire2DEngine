@@ -3,6 +3,8 @@ include(GenerateExportHeader)
 set(FIRE2D_SOURCES
     src/Core/Action.cpp
     src/Core/Application.cpp
+    src/Core/FramePacer.cpp
+    src/Core/GraphicsBootstrap.cpp
     src/Core/AssetManager.cpp
     src/Core/AssetManagerRayTracing.cpp
     src/Core/Log.cpp
@@ -58,6 +60,7 @@ set(FIRE2D_SOURCES
     src/Graphics/PostProcess/PostProcessContext.cpp
     src/Graphics/PostProcess/PostProcessStack.cpp
     src/Debug/Debug.cpp
+    src/Render/RenderHost.cpp
     src/Render/RenderPipeline.cpp
     src/Render/ShadowPass.cpp
     src/Render/DepthNormalsPass.cpp
@@ -206,6 +209,7 @@ set(FIRE2D_HEADERS
     include/Fire2D/Sprite.h
     include/Fire2D/Core/Action.h
     include/Fire2D/Core/Application.h
+    include/Fire2D/Core/ApplicationEvent.h
     include/Fire2D/Core/ObjectLifetime.h
     include/Fire2D/Core/WeakRef.h
     include/Fire2D/Core/AssetManager.h

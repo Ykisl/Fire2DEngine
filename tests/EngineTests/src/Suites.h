@@ -18,6 +18,7 @@ void RunCompressionTests(); // IO::Compression::Lz4 (эталонные обра
 void RunTextureCodecTests(); // IO::Bc7 / Bc6h / BlockCompression: раскладка блоков, качество, half
 void RunIoTests();          // Crc32 / Fpck / Fres / FileSystem (Mount/Unmount, DirMount overlay) / Manifest
 void RunDeviceFeatureTests();     // RHI::DeviceFeature: имена
+void RunFrameTests();
 void RunGraphicsOutputTests();    // IGraphicsOutput: feature-флаги, размер и GL-контекст
 void RunRayTracingAssetTests();   // .frt: формат, отражение фикстур, раскладка вершин
 void RunShaderBinaryTests();// ParseShaderBinary (.fgs) + VertexLayout reflection

@@ -60,6 +60,7 @@ int main(int, char**) {
     RunRayTracingAssetTests();
     RunDeviceFeatureTests();
     RunGraphicsOutputTests();
+    RunFrameTests();
     RunAssetCacheTests();
     RunRichTextTests();
     RunRectTransformTests();

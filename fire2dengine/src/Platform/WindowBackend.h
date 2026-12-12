@@ -35,6 +35,7 @@ public:
     virtual void SetVsyncMode(VsyncMode mode) = 0;
     virtual void SetTitle(const std::string& title) = 0;
     virtual void SetResizeCallback(Window::ResizeCallback callback) = 0;
+    virtual void SetLifecycleCallback(Window::LifecycleCallback) {}
 };
 
 std::unique_ptr<IWindowBackend> CreateWindowBackend(const WindowDesc& desc,

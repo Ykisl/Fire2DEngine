@@ -5,7 +5,7 @@
 // Fire2D::Render - render-orchestration слой. Стоит ВЫШЕ Graphics и Scene в
 // include-DAG: оркестратор оперирует Scene&/Camera (Scene -> Graphics строго
 // one-way), поэтому НЕ может жить в Graphics::. Application делегирует сюда весь
-// рендер кадра; сам остаётся platform-loop'ом + владельцем present-инфры.
+// рендер кадра и отвечает за swap после возврата из RenderHost::Render.
 
 namespace Fire2D { class Scene; }
 namespace Fire2D::RHI { class IRenderDevice; }
@@ -26,9 +26,8 @@ namespace Fire2D::Render {
 
 class IRenderHost;
 
-// Per-frame связка ОДОЛЖЕННЫХ ресурсов: pipeline ничем не владеет, Application
-// владеет lifetime'ом (переживает scene-swap / resize / lifetime девайса).
-// Типизировано (не lambda-суп) - чистый seam между platform-слоем и рендером.
+// Pipeline заимствует ресурсы на один кадр. Проходы и кэш RT принадлежат
+// RenderHost и переживают смену сцены. Устройство и сцену хранит Application.
 struct RenderFrameContext {
     RHI::IRenderDevice*          device         = nullptr;  // m_Device
     Scene*                       scene          = nullptr;  // m_Scene (данные + Render()-примитив)
@@ -38,7 +37,7 @@ struct RenderFrameContext {
     // 0 x 0 = сцена в разрешении экрана. Present масштабирует его сам (host).
     uint32_t                     renderW        = 0;
     uint32_t                     renderH        = 0;
-    Graphics::PostProcessStack*  postStack      = nullptr;  // &m_PostStack (config владеет App)
+    Graphics::PostProcessStack*  postStack      = nullptr;  // &m_PostStack
     Graphics::PostFxMask*        postFxMask     = nullptr;  // &m_PostFxMask
     Graphics::SceneColorGrab*    sceneColorGrab = nullptr;  // &m_SceneColorGrab
     Graphics::DepthGrab*         depthGrab      = nullptr;  // &m_DepthGrab (_CameraDepthTexture)

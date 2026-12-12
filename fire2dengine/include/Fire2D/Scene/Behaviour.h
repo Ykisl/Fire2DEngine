@@ -62,6 +62,12 @@ public:
     virtual void OnEnable()  {}
     virtual void OnDisable() {}
 
+    // Активные Behaviour получают события после Application, в том числе
+    // между OnEnable и первым OnStart. На паузе GL может быть недоступен.
+    virtual void OnApplicationPause(bool /*paused*/) {}
+    virtual void OnApplicationFocus(bool /*focused*/) {}
+    virtual void OnLowMemory() {}
+
     // OnAttach - регистрирует в менеджерах если enabled И GameObject active в
     // иерархии, фаерит OnEnable. На inactive объекте: OnAttach всё равно
     // вызывается (компонент создан), но НЕ register'ится и НЕ фаерит OnEnable

@@ -81,8 +81,22 @@ public:
     void SetResizeCallback(Window::ResizeCallback callback) override {
         m_OnResize = std::move(callback);
     }
+    void SetLifecycleCallback(Window::LifecycleCallback callback) override {
+        m_OnLifecycle = std::move(callback);
+    }
 
 private:
+    void Notify(ApplicationEvent event) {
+        if (!m_Destroyed && m_OnLifecycle && !m_OnLifecycle(event))
+            m_Destroyed = true;
+    }
+
+    void SetSuspended(bool suspended) {
+        if (!m_OnLifecycle || m_Suspended == suspended) return;
+        m_Suspended = suspended;
+        Notify(suspended ? ApplicationEvent::Pause : ApplicationEvent::Resume);
+    }
+
     bool InitializeEGL();
     bool CreateSurface();
     void DestroySurface();
@@ -110,10 +124,12 @@ private:
     VsyncMode     m_VsyncMode = VsyncMode::Hardware;
     bool          m_Focused = false;
     bool          m_Minimized = false;
+    bool          m_Suspended = false;
     bool          m_Destroyed = false;
     bool          m_Failed = false;
     double        m_LastSwapSec = 0.0;
     Window::ResizeCallback m_OnResize;
+    Window::LifecycleCallback m_OnLifecycle;
 };
 
 AndroidWindowBackend::AndroidWindowBackend(const WindowDesc& desc, WindowSurface surface)
@@ -241,12 +257,17 @@ bool AndroidWindowBackend::ProcessEvent(bool block) {
 
 bool AndroidWindowBackend::PollEvents() {
     if (!m_App || m_Failed) return false;
-    while (ProcessEvent(false)) {}
+    while (!m_Destroyed && !m_Failed && ProcessEvent(false)) {}
 
-    while (!m_Destroyed && !m_Failed && (m_Minimized || m_Surface == EGL_NO_SURFACE)) {
-        ProcessEvent(true);
+    // PAUSE и RESUME могут прийти в одной пачке. При восстановлении
+    // Android может прислать RESUME раньше INIT_WINDOW и наоборот.
+    while (!m_Destroyed && !m_Failed && IsMinimized()) {
+        SetSuspended(true);
+        if (!m_Destroyed) ProcessEvent(true);
     }
-    return !m_Destroyed && !m_Failed && m_Surface != EGL_NO_SURFACE;
+    if (m_Destroyed || m_Failed) return false;
+    SetSuspended(false);
+    return !m_Destroyed;
 }
 
 void AndroidWindowBackend::SwapBuffers() {
@@ -279,6 +300,7 @@ void AndroidWindowBackend::OnAppCmd(int32_t command) {
             break;
         case APP_CMD_TERM_WINDOW:
             Input::detail::ResetTouchInput();
+            SetSuspended(true);
             DestroySurface();
             break;
         case APP_CMD_WINDOW_RESIZED:
@@ -292,17 +314,24 @@ void AndroidWindowBackend::OnAppCmd(int32_t command) {
             break;
         case APP_CMD_GAINED_FOCUS:
             m_Focused = true;
+            Notify(ApplicationEvent::FocusGained);
             break;
         case APP_CMD_LOST_FOCUS:
             m_Focused = false;
             Input::detail::ResetTouchInput();
+            Notify(ApplicationEvent::FocusLost);
             break;
         case APP_CMD_PAUSE:
         case APP_CMD_STOP:
             m_Minimized = true;
+            Input::detail::ResetTouchInput();
+            SetSuspended(true);
             break;
         case APP_CMD_RESUME:
             m_Minimized = false;
+            break;
+        case APP_CMD_LOW_MEMORY:
+            Notify(ApplicationEvent::LowMemory);
             break;
         case APP_CMD_DESTROY:
             m_Destroyed = true;

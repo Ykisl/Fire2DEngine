@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Fire2D/Fire2DExport.h"
+#include "Fire2D/Core/ApplicationEvent.h"
 #include "Fire2D/Scene/Behaviour.h"
 #include "Fire2D/Scene/ComponentList.h"
 
@@ -14,6 +15,7 @@ namespace Fire2D {
 class FIRE2D_EXPORT BehaviourManager : public ComponentList<Behaviour> {
 public:
     void Tick(float dt);
+    void NotifyApplicationEvent(ApplicationEvent event);
 };
 
 } // namespace Fire2D

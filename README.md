@@ -125,6 +125,33 @@ adb shell am start -n com.fire2d.triangle/android.app.NativeActivity
 
 Code-only Java plugins can be added with `PLUGIN_SOURCES` and `PLUGIN_CLASSES` in `fire2d_add_android_apk`. The host includes `Fire2DActivity`, lifecycle forwarding, JNI helpers and a main-thread C++ message channel. AAR/Maven dependencies and manifest merging require a future Gradle packaging backend.
 
+#### Android lifecycle
+
+Override these hooks in `Application` or `Behaviour`. The engine calls the application first, then active, enabled behaviours on the game thread. An attached behaviour may receive events before its first `OnStart`.
+
+```cpp
+void OnApplicationPause(bool paused) override {
+    if (paused) SaveProgress();
+}
+void OnApplicationFocus(bool focused) override {
+    if (!focused) CancelDrag();
+}
+void OnLowMemory() override { ReleaseUnusedCpuCaches(); }
+```
+
+`Application::IsPaused()` and `IsFocused()` reflect the new state inside the callbacks. Focus changes alone do not pause simulation. On Android, a pause, stop or surface loss suspends the loop. The engine resumes once the activity and EGL surface are both ready. Frame timing excludes the wait. Keep callbacks short and avoid GPU work while suspended, including in memory callbacks.
+
+Both activities forward native low-memory notifications. For Android trim-memory signals, use `fire2d_add_android_apk(TARGET Game PACKAGE_NAME com.example.game JAVA_HOST)` or include Java plugins. This selects `com.fire2d.engine.Fire2DActivity` and packages the Java host with JDK and D8. Hiding the UI alone does not trigger `OnLowMemory()`.
+
+To check the callbacks with `UiDemo.apk` installed, run the following and watch `adb logcat -s Fire2D` in a second terminal. The demo logs pause and resume once each. The memory warning should arrive while paused.
+
+```bash
+adb shell am start -n com.fire2d.uidemo/com.fire2d.engine.Fire2DActivity
+adb shell input keyevent KEYCODE_HOME
+adb shell am send-trim-memory com.fire2d.uidemo COMPLETE
+adb shell am start -n com.fire2d.uidemo/com.fire2d.engine.Fire2DActivity
+```
+
 ### Run the demos
 
 Demos load their `.fres` bundle from the working directory, so start them from `bin/`:

@@ -115,6 +115,7 @@ public:
     // callback'а, чтобы кадр перерисовывался прямо во время тяги.
     using ResizeCallback = IWindowGraphicsOutput::ResizeCallback;
     void SetResizeCallback(ResizeCallback callback) override;
+    void SetLifecycleCallback(LifecycleCallback callback) override;
 
 private:
     std::unique_ptr<Platform::IWindowBackend> m_Backend;

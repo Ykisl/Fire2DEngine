@@ -25,6 +25,7 @@ add_executable(TestEngine
     src/RayTracingAssetTests.cpp
     src/DeviceFeatureTests.cpp
     src/GraphicsOutputTests.cpp
+    src/FrameTests.cpp
     src/AssetCacheTests.cpp
     src/RichTextTests.cpp
     src/RectTransformTests.cpp
