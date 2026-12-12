@@ -9,6 +9,7 @@
 #include "Fire2D/UI/Text/RichText.h"
 #include "Fire2D/UI/Text/TextLayout.h"
 
+#include <algorithm>
 #include <vector>
 
 namespace Fire2D::UI {
@@ -28,6 +29,7 @@ void Text::Render(RectTransform& rt, GraphicContext& ctx) {
     ls.alignH   = alignH;
     ls.alignV   = alignV;
     ls.box      = rt.GetRect();
+    ls.ellipsize = ellipsize;
     if (pixelSnap && ctx.pixelsPerUnit > 0.0f) ls.unitsPerPixel = 1.0f / ctx.pixelsPerUnit;
 
     std::vector<UI::GlyphQuad> quads;
@@ -50,7 +52,7 @@ void Text::Render(RectTransform& rt, GraphicContext& ctx) {
             q.color    = g.color;
             q.uvRect   = g.uv;
             // Bold: per-vertex SDF-weight (TMP-style сдвиг порога).
-            q.weight     = g.bold   ? 0.10f : 0.0f;
+            q.weight     = std::clamp(sdfWeight + (g.bold ? 0.10f : 0.0f), -0.45f, 0.45f);
             // Italic: shear top vertices на ~15° (tan ≈ 0.268).
             q.italicSkew = g.italic ? g.rect.height * 0.268f : 0.0f;
             sdfBatch->Draw(q);

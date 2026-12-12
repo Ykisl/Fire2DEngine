@@ -48,6 +48,10 @@ public:
     bool                            richText = false;
     // Пиксельные шрифты: целочисленный масштаб + привязка к пикселям экрана.
     bool                            pixelSnap = true;
+    // SDF contour offset, in normalized distance units. Positive values thicken strokes.
+    float                           sdfWeight = 0.0f;
+    // Fit each line to its RectTransform using glyph advances and a trailing "...".
+    bool                            ellipsize = false;
 
     void Render(RectTransform& rt, GraphicContext& ctx) override;
 };

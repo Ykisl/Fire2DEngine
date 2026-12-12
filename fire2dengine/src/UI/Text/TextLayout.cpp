@@ -30,18 +30,46 @@ TextLayoutResult LayoutText(const Graphics::Font& font, const std::vector<Styled
     // Растровый "жирный": глиф повторяется со сдвигом на texel, advance +1 texel.
     auto boldExtra = [&](const StyledChar& sc, float k) { return (sc.bold && raster) ? k : 0.0f; };
 
+    auto advance = [&](float& width, uint32_t& prev, const StyledChar& sc) {
+        const auto* g = font.GetGlyph(sc.codepoint);
+        if (!g) { prev = 0; return; }
+        const float k = scaleFor(sc.fontSize);
+        if (prev) width += font.Kerning(prev, sc.codepoint) * k;
+        width += g->xadvance * k + boldExtra(sc, k);
+        prev = sc.codepoint;
+    };
     auto lineWidth = [&](const StyledLine& line) {
         float w = 0.0f;
         uint32_t prev = 0;
-        for (const auto& sc : line.chars) {
-            const auto* g = font.GetGlyph(sc.codepoint);
-            if (!g) { prev = 0; continue; }
-            const float k = scaleFor(sc.fontSize);
-            if (prev) w += font.Kerning(prev, sc.codepoint) * k;
-            w += g->xadvance * k + boldExtra(sc, k);
-            prev = sc.codepoint;
-        }
+        for (const auto& sc : line.chars) advance(w, prev, sc);
         return w;
+    };
+
+    // Only overflowed lines allocate a temporary run. Keep rich text styles,
+    // kerning and bitmap font snapping consistent with the final layout.
+    auto fit = [&](const StyledLine& line, StyledLine& result) {
+        if (line.chars.empty() || !font.GetGlyph('.')) return;
+        float width = 0;
+        uint32_t prev = 0;
+        size_t keep = 0;
+        StyledChar suffix{};
+        for (size_t i = 0; i < line.chars.size(); ++i) {
+            const auto& sc = line.chars[i];
+            StyledChar dot = sc;
+            dot.codepoint = '.';
+            float total = width;
+            uint32_t last = prev;
+            for (int j = 0; j < 3; ++j) advance(total, last, dot);
+            if (total <= s.box.width) {
+                keep = i;
+                suffix = dot;
+            }
+            advance(width, prev, sc);
+            if (width > s.box.width) break;
+        }
+        if (!suffix.codepoint) return;
+        result.chars.assign(line.chars.begin(), line.chars.begin() + keep);
+        result.chars.insert(result.chars.end(), 3, suffix);
     };
 
     // Строки и базовая линия - по общему fontSize (смешанные размеры внутри
@@ -65,9 +93,15 @@ TextLayoutResult LayoutText(const Graphics::Font& font, const std::vector<Styled
 
     float minX = std::numeric_limits<float>::max(), maxX = -minX;
     for (size_t li = 0; li < lines.size(); ++li) {
-        const StyledLine& line = lines[li];
         const float baseline = firstBaseline - lineH * float(li);
-        const float width    = lineWidth(line);
+        float width = lineWidth(lines[li]);
+        const bool truncate = s.ellipsize && width > r.width;
+        StyledLine shortened;
+        if (truncate) {
+            fit(lines[li], shortened);
+            width = lineWidth(shortened);
+        }
+        const StyledLine& line = truncate ? shortened : lines[li];
         float cursor;
         switch (s.alignH) {
             case TextAlign::Center: cursor = r.x + (r.width - width) * 0.5f; break;

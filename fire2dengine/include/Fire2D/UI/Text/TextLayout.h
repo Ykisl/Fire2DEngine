@@ -44,6 +44,8 @@ struct TextLayoutSettings {
     // (чёткий пиксель-арт без "плывущих" букв). 0 - без привязки.
     float      unitsPerPixel = 0.0f;
     Math::Vec2 pixelOrigin   = { 0.0f, 0.0f };
+    // If even three periods cannot fit, emit an empty line.
+    bool       ellipsize     = false;
 };
 
 struct TextLayoutResult {
