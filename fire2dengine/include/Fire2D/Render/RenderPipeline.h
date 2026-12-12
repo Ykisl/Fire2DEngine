@@ -25,6 +25,7 @@ public:
     // capture, которые делает caller). ServicePendingCapture фаерится через host
     // ДО возврата (перед swap'ом в Application).
     void Render(const RenderFrameContext& ctx);
+    void RenderView(const RenderFrameContext& ctx);
 
 private:
     SkyboxPass m_SkyboxPass;

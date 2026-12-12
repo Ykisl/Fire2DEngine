@@ -32,6 +32,24 @@
 
 namespace Fire2D::Render {
 
+void RenderPipeline::RenderView(const RenderFrameContext& ctx) {
+    auto callback = std::move(ctx.scene->m_OnAfterOpaque);
+    auto shadows = ctx.scene->m_ShadowFrame;
+    const auto color = Graphics::SceneColorTexture();
+    const auto depth = Graphics::CameraDepthTexture();
+    const auto ao = Graphics::GlobalTexture(Graphics::kAmbientOcclusionTextureName);
+    const auto map = Graphics::GlobalTexture(Graphics::kShadowMapTextureName);
+    Graphics::SetGlobalTexture(Graphics::kAmbientOcclusionTextureName, nullptr);
+    RenderShadows(ctx);
+    RenderScreenCamera(ctx);
+    ctx.scene->m_OnAfterOpaque = std::move(callback);
+    ctx.scene->m_ShadowFrame = shadows;
+    Graphics::SetGlobalTexture(Graphics::kShadowMapTextureName, map);
+    Graphics::SetGlobalTexture(Graphics::kAmbientOcclusionTextureName, ao);
+    Graphics::SetCameraDepthTexture(depth);
+    Graphics::SetSceneColorTexture(color);
+}
+
 void RenderPipeline::Render(const RenderFrameContext& ctx) {
     // AO кадра появляется только у экранной камеры; до неё (тени, target-камеры) -
     // без затенения: материал получает белую текстуру.
@@ -212,7 +230,7 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     // HDR (Camera.allowHDR): сцена в RGBA16F - яркость выше 1 доживает до bloom
     // и тонмаппера. Только linear-пайплайн и устройство с float-целями.
     const bool floatRT = ctx.device->IsFeatureSupported(RHI::DeviceFeature::ColorRenderableFloat);
-    const bool hdr     = linear && mainCam && mainCam->allowHDR && floatRT;
+    bool hdr           = linear && mainCam && mainCam->allowHDR && floatRT;
     const RHI::PixelFormat sceneFmt = hdr    ? RHI::PixelFormat::RGBA16F
                                     : linear ? RHI::PixelFormat::RGBA8_SRGB
                                              : RHI::PixelFormat::RGBA8;
@@ -229,9 +247,14 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     // hasStencil когда post (occluder mask) ЛИБО depth-grab (формат-match блита).
     // Legacy/linear-only путь без обоих остаётся без stencil - байт-идентичен.
     // Фиксированное разрешение тоже форсит RT: backbuffer другого размера.
-    const bool useRT = (fixedRes || linear || needPost || needGrab || needDepth)
+    bool useRT = (fixedRes || linear || needPost || needGrab || needDepth)
                      && host->EnsureSceneRT(W, H, sceneFmt,
                                             /*hasStencil=*/needPost || needDepth);
+    if (ctx.offscreen && !useRT && hdr) {
+        hdr = false;
+        useRT = host->EnsureSceneRT(W, H, RHI::PixelFormat::RGBA8_SRGB, needPost || needDepth);
+    }
+    if (ctx.offscreen && !useRT) return; // Never fall through to the window.
 
 #ifndef NDEBUG
     // Footgun-варн: экранная камера с clearFlags, пропускающим COLOR-clear, при
@@ -319,6 +342,7 @@ void RenderPipeline::RenderScreenCamera(const RenderFrameContext& ctx) {
     // forceDepthClear=true: движковый sceneRT всегда чистит depth (Nothing/Depth
     // на экранной камере не должны воскресить masked-depth баг).
     ApplyCameraClear(ctx, mainCam, bg, extra, /*forceDepthClear=*/true, hdr);
+    if (ctx.beforeWorld) ctx.beforeWorld();
 
     ctx.device->SetInvertCulling(mainCam && mainCam->IsMirrored());
     {

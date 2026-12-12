@@ -43,12 +43,16 @@ public:
     }
 
 private:
+    friend class CameraOutput;
+    RenderFrameContext Context(Scene& scene, RHI::IRenderDevice& device);
+    Graphics::RenderTexture* m_Destination = nullptr;
+    bool m_Written = false;
     bool EnsureSceneRT(uint32_t w, uint32_t h,
                        RHI::PixelFormat fmt, bool hasStencil) override;
     Graphics::RenderTexture* SceneRT()    const override { return m_SceneRT.get(); }
     RHI::PixelFormat         SceneRTFmt() const override { return m_SceneRTFmt; }
     void PresentFrame(const Graphics::PostProcessResult& result) override;
-    void DrawOverlay() override { m_Overlay(); }
+    void DrawOverlay() override { if (m_Overlay) m_Overlay(); }
     void ServicePendingCapture() override;
 
     RHI::IRenderDevice* m_Device = nullptr;

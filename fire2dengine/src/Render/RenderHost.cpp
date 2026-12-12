@@ -1,4 +1,8 @@
 #include "RenderHost.h"
+#include "Fire2D/Render/CameraOutput.h"
+#include "Fire2D/Graphics/BaseCamera.h"
+#include "Fire2D/Debug/Debug.h"
+#include "Fire2D/Graphics/Texture.h"
 #include "Fire2D/Core/Log.h"
 #include "Fire2D/Core/ProfileScope.h"
 #include "Fire2D/Graphics/GraphicsContext.h"
@@ -32,15 +36,21 @@ RenderHost::~RenderHost() {
 void RenderHost::Render(Scene& scene, RHI::IRenderDevice& device, IGraphicsOutput& output) {
     m_Device = &device;
     m_GraphicsOutput = &output;
-    RenderFrameContext ctx;
-    ctx.device         = &device;
-    ctx.scene          = &scene;
+    auto ctx = Context(scene, device);
     ctx.screenW        = m_GraphicsOutput->Width();
     ctx.screenH        = m_GraphicsOutput->Height();
     if (m_RenderResolution.IsFixed()) {
         ctx.renderW = m_RenderResolution.width;
         ctx.renderH = m_RenderResolution.height;
     }
+    FIRE2D_PROFILE_SCOPE("Render");
+    m_Pipeline.Render(ctx);
+}
+
+RenderFrameContext RenderHost::Context(Scene& scene, RHI::IRenderDevice& device) {
+    RenderFrameContext ctx;
+    ctx.device         = &device;
+    ctx.scene          = &scene;
     ctx.postStack      = &m_PostStack;
     ctx.postFxMask     = &m_PostFxMask;
     ctx.sceneColorGrab = &m_SceneColorGrab;
@@ -53,8 +63,46 @@ void RenderHost::Render(Scene& scene, RHI::IRenderDevice& device, IGraphicsOutpu
     ctx.depthNormals   = &m_DepthNormals;
     ctx.ambientOcclusion = &m_AmbientOcclusion;
     ctx.host           = this;
-    FIRE2D_PROFILE_SCOPE("Render");
-    m_Pipeline.Render(ctx);
+    return ctx;
+}
+
+CameraOutput::CameraOutput() : m_Host(std::make_unique<RenderHost>([]{})) {}
+CameraOutput::~CameraOutput() = default;
+
+bool CameraOutput::IsHDR() const {
+    return m_Host->m_Written && m_Host->SceneRTFmt()==RHI::PixelFormat::RGBA16F;
+}
+
+const ShadowStats& CameraOutput::Shadows() const { return m_Host->m_ShadowPass.Stats(); }
+
+bool CameraOutput::Render(Scene& scene, Graphics::BaseCamera& camera,
+                          Graphics::RenderTexture& target, std::function<void()> beforeWorld,
+                          std::function<void()> overlay) {
+    auto& host = *m_Host;
+    host.m_Written = false;
+    auto* device = Graphics::CurrentDevice();
+    if (!device || !target.Handle() || !target.AsTexture() || host.m_Destination) return false;
+    auto* previous = Graphics::MainCamera();
+    auto* debug = Debug::Current();
+    const auto width = camera.ViewportWidth(), height = camera.ViewportHeight();
+    Graphics::SetMainCamera(&camera);
+    camera.SetViewport(target.Width(), target.Height());
+    host.m_Device = device;
+    host.m_Destination = &target;
+    host.m_Overlay = std::move(overlay);
+    auto ctx = host.Context(scene, *device);
+    ctx.renderW = ctx.screenW = target.Width();
+    ctx.renderH = ctx.screenH = target.Height();
+    ctx.offscreen = true;
+    ctx.beforeWorld = std::move(beforeWorld);
+    host.m_Pipeline.RenderView(ctx);
+    device->BindRenderTarget(nullptr);
+    host.m_Destination = nullptr;
+    host.m_Overlay = {};
+    camera.SetViewport(width, height);
+    Debug::SetCurrent(debug);
+    Graphics::SetMainCamera(previous);
+    return host.m_Written;
 }
 
 void RenderHost::ServicePendingCapture() {
@@ -137,8 +185,9 @@ void RenderHost::PresentFrame(const Graphics::PostProcessResult& result) {
 
     // Фиксированное разрешение: кадр ложится в present-rect, вокруг - чёрные
     // поля (backbuffer чистим целиком: окно могло сменить размер).
-    const uint32_t winW = m_GraphicsOutput->Width();
-    const uint32_t winH = m_GraphicsOutput->Height();
+    const uint32_t winW = m_Destination ? m_Destination->Width() : m_GraphicsOutput->Width();
+    const uint32_t winH = m_Destination ? m_Destination->Height() : m_GraphicsOutput->Height();
+    if (m_Destination) m_Device->BindRenderTarget(m_Destination->Handle());
     m_PresentViewport = { 0, 0, (int32_t)winW, (int32_t)winH };
     if (m_RenderResolution.IsFixed()) {
         m_PresentViewport = ComputePresentViewport(
@@ -154,7 +203,10 @@ void RenderHost::PresentFrame(const Graphics::PostProcessResult& result) {
     // linear -> sRGB нужен ТОЛЬКО если сэмпл финальной текстуры linear
     // (result.isLinear) И backbuffer НЕ кодирует аппаратно (GLES3/WebGL2).
     // Non-linear post-цепочка отдаёт уже gamma-space значения → копия 1:1.
-    keyword("_LINEAR_TO_SRGB", result.isLinear && !m_Device->IsFeatureSupported(RHI::DeviceFeature::SrgbBackbuffer));
+    const bool encodedByDevice = m_Destination
+        ? m_Destination->AsTexture()->Format()==RHI::PixelFormat::RGBA8_SRGB
+        : m_Device->IsFeatureSupported(RHI::DeviceFeature::SrgbBackbuffer);
+    keyword("_LINEAR_TO_SRGB", result.isLinear && !encodedByDevice);
     // Fit/Stretch - нецелый масштаб: sharp bilinear (пиксели одного размера и
     // чёткие, переход в один пиксель на стыке). Integer и обычный путь - как есть.
     const bool sharp = m_RenderResolution.IsFixed()
@@ -173,6 +225,10 @@ void RenderHost::PresentFrame(const Graphics::PostProcessResult& result) {
                                 result.isLinear ? result.bloom : nullptr,
                                 result.isLinear ? result.lut : nullptr);
     m_PresentMesh->Draw();
+    if (m_Destination) {
+        m_Destination->Resolve();
+        m_Written = true;
+    }
     if (m_RenderResolution.IsFixed())
         m_Device->SetViewport({ 0, 0, (int32_t)winW, (int32_t)winH });
 }

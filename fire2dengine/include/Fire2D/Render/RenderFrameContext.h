@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 
 #include <cstdint>
 
@@ -49,6 +50,8 @@ struct RenderFrameContext {
     DepthNormalsPass*            depthNormals   = nullptr;  // &m_DepthNormals (глубина+нормали для AO)
     Graphics::AmbientOcclusionRenderer* ambientOcclusion = nullptr;  // &m_AmbientOcclusion (GTAO)
     IRenderHost*                 host           = nullptr;  // platform-хуки (present/overlay/capture/sceneRT)
+    bool offscreen = false;
+    std::function<void()> beforeWorld;
 };
 
 } // namespace Fire2D::Render
