@@ -49,6 +49,9 @@ public:
 
     virtual void SwapBuffers() = 0;
     virtual void* NativeWindowHandle() const = 0;
+    // Handle оконного toolkit'а (GLFWwindow* у GLFW backend), если host'у нужны
+    // platform-specific callbacks. Отличается от OS handle (HWND/ANativeWindow).
+    virtual void* PlatformWindowHandle() const { return nullptr; }
     virtual RHI::ProcLoaderFn GLProcLoader() const = 0;
     virtual double RefreshRate() const = 0;
     virtual double LastSwapSeconds() const = 0;

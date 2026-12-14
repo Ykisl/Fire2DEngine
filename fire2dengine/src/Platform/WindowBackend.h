@@ -13,6 +13,7 @@ public:
     virtual bool IsValid() const = 0;
     virtual Window::GLContextApi ContextApi() const = 0;
     virtual void* NativeWindowHandle() const = 0;
+    virtual void* PlatformWindowHandle() const { return nullptr; }
     virtual RHI::ProcLoaderFn GLProcLoader() const = 0;
 
     virtual void SwapBuffers() = 0;

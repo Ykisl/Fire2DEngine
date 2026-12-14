@@ -133,6 +133,7 @@ public:
     Window::GLContextApi ContextApi() const override { return m_ContextApi; }
     bool HasGLContext() const { return m_ContextApi != Window::GLContextApi::None; }
     void* NativeWindowHandle() const override;
+    void* PlatformWindowHandle() const override { return m_Handle; }
     RHI::ProcLoaderFn GLProcLoader() const override;
 
     void SwapBuffers() override;

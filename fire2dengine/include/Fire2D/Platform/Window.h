@@ -87,6 +87,7 @@ public:
     // HWND на Windows, ANativeWindow на Android, иначе nullptr при отсутствии
     // нативной поверхности. Используется устройствами со своим swapchain'ом.
     void* NativeWindowHandle() const override;
+    void* PlatformWindowHandle() const override;
     RHI::ProcLoaderFn GLProcLoader() const override;
     double RefreshRate() const override;
     double LastSwapSeconds() const override;

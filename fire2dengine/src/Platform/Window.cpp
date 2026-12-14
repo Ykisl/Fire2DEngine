@@ -32,6 +32,10 @@ void* Window::NativeWindowHandle() const {
     return m_Backend ? m_Backend->NativeWindowHandle() : nullptr;
 }
 
+void* Window::PlatformWindowHandle() const {
+    return m_Backend ? m_Backend->PlatformWindowHandle() : nullptr;
+}
+
 RHI::ProcLoaderFn Window::GLProcLoader() const {
     return m_Backend ? m_Backend->GLProcLoader() : nullptr;
 }
