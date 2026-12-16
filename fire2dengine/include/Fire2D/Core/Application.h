@@ -13,6 +13,7 @@
 #include "Fire2D/Render/RenderResolution.h"
 #include "Fire2D/RHI/IRenderDevice.h"
 #include "Fire2D/Scene/Scene.h"
+#include "Fire2D/Scene/SceneManager.h"
 
 #include <functional>
 #include <memory>
@@ -73,6 +74,8 @@ public:
     // OnInit вызывается ПОСЛЕ создания GraphicsOutput/RHI/AssetManager/Audio - здесь
     // обычно LoadScene и любые SetXxx над Window/Audio (in-game menu).
     virtual void OnInit()     {}
+    // Once per simulation frame, after input polling and before all fixed steps.
+    virtual void OnBeforeSceneUpdate() {}
     virtual void OnRender()   {} // инфраструктурный оверлей (ImGui); обычно не нужен
     virtual void OnShutdown() {}
 
@@ -89,6 +92,8 @@ public:
     // если вызвано из OnInit до первого кадра).
     void LoadScene(std::unique_ptr<Scene> scene);
 
+    SceneManager& Scenes() { return m_Scenes; }
+    const SceneManager& Scenes() const { return m_Scenes; }
     Scene& GetScene() { return *m_Scene; }
 
     // Shortcut: Instantiate в текущей сцене.
@@ -213,7 +218,7 @@ private:
     AssetManager                        m_Assets;       // кэш ассетов
     AudioEngine                         m_Audio;        // звуковой движок
     std::unique_ptr<Scene>              m_Scene;        // активная сцена
-    std::unique_ptr<Scene>              m_PendingScene; // сцена, которая заменит активную в конце кадра
+    SceneManager                        m_Scenes;
 
     std::unique_ptr<Render::RenderHost> m_RenderHost;
     detail::FramePacer                  m_FramePacer;

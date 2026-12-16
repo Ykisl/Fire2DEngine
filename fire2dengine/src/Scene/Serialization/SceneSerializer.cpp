@@ -147,7 +147,7 @@ bool ReadReflectedData(Reader& reader, TypeId type, void* object, Error& error) 
     return Check(reader.EndObject(), error, "failed to end reflected data");
 }
 
-bool WriteComponents(Writer& writer, GameObject& object, const SceneWriteContext& context, Error& error) {
+bool WriteComponents(Writer& writer, GameObject& object, SceneWriteContext& context, Error& error) {
     if (!Check(writer.BeginArray(kComponents), error, "failed to begin components")) return false;
     bool ok = true;
     object.ForEachComponent([&](Component& component) {
@@ -157,6 +157,7 @@ bool WriteComponents(Writer& writer, GameObject& object, const SceneWriteContext
             ok = Fail(error, "component type is not registered");
             return;
         }
+        context.ownerType = type->id;
         const ObjectId componentId = context.ids.at(&component);
         if (!Check(writer.BeginObject(), error, "failed to begin component") ||
             !Check(writer.Write(kId, componentId) && writer.Write(kType, type->id),
@@ -190,10 +191,12 @@ bool AssignObjectIds(GameObject& object, ObjectId& nextId, SceneWriteContext& co
     return true;
 }
 
-bool WriteObject(Writer& writer, GameObject& object, ObjectId parentId, const SceneWriteContext& context, Error& error) {
+bool WriteObject(Writer& writer, GameObject& object, ObjectId parentId, SceneWriteContext& context, Error& error) {
     const SceneTypeInfo* type = SceneTypeRegistry::Instance().Find(typeid(object));
     if (!type || type->kind != SceneTypeKind::GameObject)
         return Fail(error, "GameObject type is not registered");
+    context.owner = &object;
+    context.ownerType = type->id;
     const ObjectId objectId = context.ids.at(&object);
     if (!Check(writer.BeginObject(), error, "failed to begin GameObject") ||
         !Check(writer.Write(kId, objectId) && writer.Write(kType, type->id) &&

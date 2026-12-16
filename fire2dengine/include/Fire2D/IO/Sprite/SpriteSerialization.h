@@ -22,7 +22,7 @@
 namespace Fire2D::IO {
 
 inline constexpr char     kFsprBinaryMagic[4] = { 'F', '2', 'S', 'P' };
-inline constexpr uint16_t kFsprBinaryVersion  = 1;
+inline constexpr uint16_t kFsprBinaryVersion  = 2;
 
 // Байты начинаются с магии запечённого спрайта.
 inline bool IsSerializedSprite(const void* data, std::size_t size) {
@@ -38,8 +38,9 @@ inline bool ReadSpriteData(const void* data, std::size_t size, SpriteData& out, 
     const auto* p = static_cast<const uint8_t*>(data);
     FsprHeader h;
     std::memcpy(&h, p, sizeof h);
-    if (h.version != kFsprBinaryVersion) return fail("unsupported .fspr version - re-cook the sprite");
-    if (h.stringPoolOffset > size || h.stringPoolSize > size - h.stringPoolOffset)
+    if (h.version != 1 && h.version != kFsprBinaryVersion) return fail("unsupported .fspr version - re-cook the sprite");
+    const auto headerSize = sizeof(FsprHeader) + (h.version == 2 ? sizeof(FsprRegion) : 0);
+    if (h.stringPoolOffset < headerSize || h.stringPoolOffset > size || h.stringPoolSize > size - h.stringPoolOffset)
         return fail("string pool out of bounds");
     auto inPool = [&](uint32_t offset, uint32_t length) {
         return uint64_t(offset) + length <= h.stringPoolSize;
@@ -48,6 +49,12 @@ inline bool ReadSpriteData(const void* data, std::size_t size, SpriteData& out, 
         return fail("sprite strings out of the string pool");
     const char* pool = reinterpret_cast<const char*>(p + h.stringPoolOffset);
     out = SpriteData{};
+    if (h.version == 2) {
+        FsprRegion region;
+        std::memcpy(&region, p + sizeof h, sizeof region);
+        out.uvRect = {region.x, region.y, region.width, region.height};
+        out.pixelsPerUnit = region.pixelsPerUnit;
+    }
     out.name.assign(pool + h.nameOffset, h.nameLen);
     out.texturePath.assign(pool + h.texturePathOffset, h.texturePathLen);
     out.width  = h.pixelW;
@@ -61,7 +68,10 @@ inline std::vector<uint8_t> WriteSpriteData(const SpriteData& data, std::string*
     if (!data.IsValid(error)) return {};
     FsprHeader h{};
     std::memcpy(h.magic, kFsprBinaryMagic, 4);
-    h.version           = kFsprBinaryVersion;
+    // Retain byte-for-byte v1 output for a whole texture at the default scale.
+    const auto& uv = data.uvRect;
+    const bool region = uv.x != 0 || uv.y != 0 || uv.width != 1 || uv.height != 1 || data.pixelsPerUnit != 100;
+    h.version           = region ? kFsprBinaryVersion : 1;
     h.nameOffset        = 0;
     h.nameLen           = uint16_t(data.name.size());
     h.texturePathOffset = uint32_t(data.name.size());
@@ -70,13 +80,17 @@ inline std::vector<uint8_t> WriteSpriteData(const SpriteData& data, std::string*
     h.pivotY            = data.pivot.y;
     h.pixelW            = data.width;
     h.pixelH            = data.height;
-    h.stringPoolOffset  = sizeof(FsprHeader);
+    h.stringPoolOffset  = sizeof(FsprHeader) + (region ? sizeof(FsprRegion) : 0);
     h.stringPoolSize    = uint32_t(data.name.size() + data.texturePath.size());
 
-    std::vector<uint8_t> out(sizeof(FsprHeader) + h.stringPoolSize);
+    std::vector<uint8_t> out(h.stringPoolOffset + h.stringPoolSize);
     std::memcpy(out.data(), &h, sizeof h);
-    std::memcpy(out.data() + sizeof h, data.name.data(), data.name.size());
-    std::memcpy(out.data() + sizeof h + data.name.size(), data.texturePath.data(), data.texturePath.size());
+    if (region) {
+        const FsprRegion extra{uv.x, uv.y, uv.width, uv.height, data.pixelsPerUnit};
+        std::memcpy(out.data() + sizeof h, &extra, sizeof extra);
+    }
+    std::memcpy(out.data() + h.stringPoolOffset, data.name.data(), data.name.size());
+    std::memcpy(out.data() + h.stringPoolOffset + data.name.size(), data.texturePath.data(), data.texturePath.size());
     return out;
 }
 

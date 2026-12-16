@@ -2,6 +2,8 @@
 #include <Fire2D/Core/AssetManager.h>
 #include <Fire2D/Core/Log.h>
 #include <Fire2D/Graphics/Material.h>
+#include <Fire2D/Graphics/Model.h>
+#include <charconv>
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -126,6 +128,20 @@ void AssetManager::UnregisterMaterial(const std::string& key, const Graphics::Ma
 std::shared_ptr<Graphics::Material> AssetManager::LoadMaterial(const std::string& key) {
     if (auto existing = GetCachedMaterial(key)) return existing;
     if (key.starts_with("guid://")) return {};
+    // A packaged model owns its materials and embedded textures. Index by
+    // submesh slot in this immutable .fmesh, never by editor import ID.
+    constexpr std::string_view suffix = ".fmesh#material=";
+    if (auto pos = key.rfind(suffix); pos != std::string::npos && key.starts_with("fres://")) {
+        size_t slot = 0;
+        const auto* end = key.data() + key.size();
+        auto [next, ec] = std::from_chars(key.data() + pos + suffix.size(), end, slot);
+        if (ec != std::errc{} || next != end) return {};
+        auto model = LoadModel(key.substr(0, key.find('#', pos)));
+        if (!model || slot >= model->materials.size()) return {};
+        auto material = model->materials[slot];
+        CacheMaterial(key, material);
+        return material;
+    }
     if (key == "builtin://Materials/SimpleLit") {
         auto shader = LoadShader("builtin://Shaders/SimpleLit");
         if (!shader) return {};

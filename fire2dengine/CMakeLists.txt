@@ -111,6 +111,7 @@ set(FIRE2D_SOURCES
     src/Tilemap/TilemapRenderer.cpp
     src/Tilemap/TilemapCollider.cpp
     src/Scene/Scene.cpp
+    src/Scene/SceneManager.cpp
     src/Scene/Component.cpp
     src/Scene/GameObject.cpp
     src/Scene/Camera.cpp

@@ -32,7 +32,8 @@ bool FpckReader::Open(std::span<const uint8_t> blob) {
     const uint64_t tocSize = uint64_t(m_Header.entryCount) * sizeof(FpckEntry);
     const uint64_t tocEnd  = sizeof(FpckHeader) + tocSize;
     if (tocEnd > blob.size() ||
-        m_Header.stringPoolOffset + m_Header.stringPoolSize > blob.size()) {
+        m_Header.stringPoolOffset < tocEnd || m_Header.stringPoolOffset > blob.size() ||
+        m_Header.stringPoolSize > blob.size()-m_Header.stringPoolOffset) {
         FIRE2D_ERROR("FpckReader: TOC or string pool out of bounds");
         return false;
     }
@@ -44,6 +45,12 @@ bool FpckReader::Open(std::span<const uint8_t> blob) {
                     tocSize);
     }
 
+    for (const auto& entry:m_Toc) {
+        if (uint64_t(entry.nameOffset)+entry.nameLen>m_Header.stringPoolSize ||
+            entry.dataOffset<m_Header.stringPoolOffset+m_Header.stringPoolSize ||
+            entry.dataOffset>blob.size() || entry.compressedSize>blob.size()-entry.dataOffset)
+            return false;
+    }
     m_Blob = blob;
     return true;
 }

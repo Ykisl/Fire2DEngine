@@ -107,6 +107,7 @@ Application::~Application() {
     if (m_InfraReady) Input::detail::ShutdownGamepads();
     Animation::TweenManager::Instance().KillAll();
     if (m_Scene) m_Scene->Clear();
+    m_Scenes.m_Pending.reset();
     m_Assets.Clear();
     if (m_InfraReady) m_Audio.Shutdown();
     Audio::SetCurrent(nullptr);
@@ -123,11 +124,15 @@ Application::~Application() {
 }
 
 void Application::LoadScene(std::unique_ptr<Scene> scene) {
-    m_PendingScene = std::move(scene);
+    m_Scenes.m_Pending = std::move(scene);
+    m_Scenes.m_PendingIndex.reset();
 }
 
 void Application::ApplyPendingSceneSwap() {
-    if (!m_PendingScene) return;
+    if (!m_Scenes.m_Pending) return;
+    // Unload callbacks can request another scene for the following frame.
+    auto next = std::move(m_Scenes.m_Pending);
+    auto index = std::exchange(m_Scenes.m_PendingIndex, std::nullopt);
 
     // Tween'ы могут держать GameObject* из старой сцены - kill all
     // (включая onKill callback'и) до уничтожения сцены.
@@ -143,9 +148,11 @@ void Application::ApplyPendingSceneSwap() {
         m_Scene->Clear();
     }
 
-    m_Scene         = std::move(m_PendingScene);
+    m_Scene         = std::move(next);
+    m_Scenes.m_Active = index;
     m_Scene->m_App  = this;
     Physics::SetCurrent(&m_Scene->GetPhysics());
+    if (index && m_Scenes.m_Activate) m_Scenes.m_Activate(*m_Scene);
     m_Scene->OnLoad();
 }
 
@@ -194,6 +201,7 @@ void Application::Frame() {
     Animation::TweenManager::Instance().Tick(dt);
     m_Audio.Update();   // ядра ресемплера, заказанные миксом (pitch шин)
 
+    OnBeforeSceneUpdate();
     UpdateScene(dt);
     RenderOnly();
 

@@ -20,8 +20,9 @@
 //   Fire2DSettingsc --input <base.projectsettings> [--input <override> ...]
 //                   --emit-cpp <out.cpp> [--symbol <id>] [--register] [--verbose]
 
-#include "Fire2D/IO/ProjectSettings/ProjectSettingsBin.h"
+#include "Fire2D/IO/ProjectSettings/ProjectSettingsWriter.h"
 
+#include "Fire2D/IO/ProjectSettings/ProjectSettingsText.h"
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -69,86 +70,6 @@ bool ParseCli(int argc, char** argv, CliArgs& a) {
     }
     if (a.inputs.empty() || a.outCpp.empty()) { PrintUsage(); return false; }
     return true;
-}
-
-// ---- Минимальный токенайзер: ident / "string" / { / } ----
-struct Token { enum Kind { Ident, Str, LBrace, RBrace, End } kind; std::string text; };
-
-std::vector<Token> Tokenize(const std::string& src) {
-    std::vector<Token> out;
-    std::size_t i = 0, n = src.size();
-    auto isIdent = [](char c) { return std::isalnum((unsigned char)c) || c == '_' || c == '-' || c == '.'; };
-    while (i < n) {
-        char c = src[i];
-        if (std::isspace((unsigned char)c)) { ++i; continue; }
-        if (c == '/' && i + 1 < n && src[i + 1] == '/') {           // // line comment
-            while (i < n && src[i] != '\n') ++i;
-            continue;
-        }
-        if (c == '{') { out.push_back({ Token::LBrace, "{" }); ++i; continue; }
-        if (c == '}') { out.push_back({ Token::RBrace, "}" }); ++i; continue; }
-        if (c == '"') {                                             // quoted string
-            std::string s; ++i;
-            while (i < n && src[i] != '"') {
-                if (src[i] == '\\' && i + 1 < n) { ++i; s.push_back(src[i]); }
-                else s.push_back(src[i]);
-                ++i;
-            }
-            if (i < n) ++i;   // closing quote
-            out.push_back({ Token::Str, std::move(s) });
-            continue;
-        }
-        if (isIdent(c)) {
-            std::string s;
-            while (i < n && isIdent(src[i])) s.push_back(src[i++]);
-            out.push_back({ Token::Ident, std::move(s) });
-            continue;
-        }
-        ++i;   // skip unknown char
-    }
-    out.push_back({ Token::End, "" });
-    return out;
-}
-
-// Распарсить ОДИН файл в плоский KV. Поддерживает обёртку
-// `projectsettings { ... }` либо голый список `key "value"`. Вложенных блоков
-// нет (platform-оверрайды - отдельными файлами).
-bool ParseFileKv(const std::string& src, std::vector<std::pair<std::string, std::string>>& kv) {
-    auto t = Tokenize(src);
-    std::size_t i = 0;
-    bool wrapped = false;
-    if (t[i].kind == Token::Ident && t[i].text == "projectsettings") {
-        ++i;
-        if (t[i].kind != Token::LBrace) { std::cerr << "expected { after projectsettings\n"; return false; }
-        ++i; wrapped = true;
-    }
-    while (t[i].kind != Token::End && !(wrapped && t[i].kind == Token::RBrace)) {
-        if (t[i].kind != Token::Ident) { std::cerr << "expected key ident\n"; return false; }
-        std::string key = t[i].text; ++i;
-        if (t[i].kind == Token::LBrace) {
-            std::cerr << "nested blocks не поддерживаются - platform-оверрайды вынеси в "
-                         "отдельный <Platform>PlatformConfig файл\n";
-            return false;
-        }
-        if (t[i].kind != Token::Str && t[i].kind != Token::Ident) {
-            std::cerr << "expected value after '" << key << "'\n"; return false;
-        }
-        kv.emplace_back(std::move(key), t[i].text); ++i;
-    }
-    return true;
-}
-
-std::vector<std::uint8_t> BuildF2PS(const std::vector<std::pair<std::string, std::string>>& kv) {
-    std::vector<std::uint8_t> b;
-    auto u16 = [&](std::uint16_t v) { b.push_back((std::uint8_t)(v & 0xFF)); b.push_back((std::uint8_t)(v >> 8)); };
-    b.insert(b.end(), Fire2D::IO::kProjectSettingsMagic, Fire2D::IO::kProjectSettingsMagic + 4);
-    u16(Fire2D::IO::kProjectSettingsVersion);
-    u16((std::uint16_t)kv.size());
-    for (auto& [k, v] : kv) {
-        u16((std::uint16_t)k.size()); b.insert(b.end(), k.begin(), k.end());
-        u16((std::uint16_t)v.size()); b.insert(b.end(), v.begin(), v.end());
-    }
-    return b;
 }
 
 std::string EmitCpp(const std::vector<std::uint8_t>& blob, const std::string& sym, bool reg) {
@@ -202,11 +123,12 @@ int main(int argc, char** argv) {
         if (!in) { std::cerr << "Fire2DSettingsc: cannot open " << path << "\n"; return 1; }
         std::string src((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         std::vector<std::pair<std::string, std::string>> kv;
-        if (!ParseFileKv(src, kv)) { std::cerr << "Fire2DSettingsc: parse failed: " << path << "\n"; return 1; }
+        if (!Fire2D::IO::SettingsText::Parse(src, kv)) { std::cerr << "Fire2DSettingsc: parse failed: " << path << "\n"; return 1; }
         for (auto& [k, v] : kv) put(k, v);
     }
 
-    auto blob = BuildF2PS(merged);
+    auto blob = Fire2D::IO::BuildF2PS(merged);
+    if (blob.empty()) { std::cerr << "Project settings exceed F2PS limits\n"; return 1; }
 
     if (a.verbose) {
         std::cout << "Fire2DSettingsc: " << a.inputs.size() << " input(s), "

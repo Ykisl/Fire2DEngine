@@ -264,7 +264,7 @@ int main(int argc, char** argv) try {
 
     const std::vector<uint8_t> fpckBlob = BuildFpck(staged);
     const std::vector<uint8_t> fresBlob = BuildFres(
-        staged, fpckBlob, args.fpckName, /*inlinePack=*/!args.external);
+        staged, fpckBlob, args.external ? args.fpckName+".fpck" : args.fpckName, !args.external);
 
     try {
         WriteFileBytes(args.outputFres, fresBlob.data(), fresBlob.size());

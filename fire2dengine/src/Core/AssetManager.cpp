@@ -838,7 +838,8 @@ std::shared_ptr<Sprite> AssetManager::LoadSpriteAsset(const std::string& path, c
     sprite->name      = data.name;
     sprite->uri       = path;
     sprite->texture   = std::move(tex);
-    sprite->uvRect    = { 0.0f, 0.0f, 1.0f, 1.0f };
+    sprite->uvRect    = data.uvRect;
+    sprite->pixelsPerUnit = data.pixelsPerUnit;
     sprite->pixelSize = { float(data.width), float(data.height) };
     sprite->pivot     = data.pivot;
     RegisterSpriteAsset(data.name, sprite);

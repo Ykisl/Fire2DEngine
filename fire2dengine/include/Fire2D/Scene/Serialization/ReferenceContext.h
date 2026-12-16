@@ -10,6 +10,9 @@
 namespace Fire2D {
 
 struct SceneWriteContext {
+    // Current owner for writers that collect asset dependencies and diagnostics.
+    const GameObject* owner = nullptr;
+    IO::Serialization::TypeId ownerType = IO::Serialization::TypeIdOf("fire2d.render_settings");
     std::unordered_map<const void*, IO::Serialization::ObjectId> ids;
 };
 

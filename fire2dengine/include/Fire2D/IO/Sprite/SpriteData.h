@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Fire2D/Math/Vec2.h"
+#include "Fire2D/Math/Rect.h"
+#include <cmath>
 
 #include <cstdint>
 #include <string>
@@ -21,11 +23,18 @@ struct SpriteData {
     uint32_t    height = 0;
     Math::Vec2  pivot  { 0.5f, 0.5f };   // 0..1, y вверх
 
+    Math::Rect uvRect{0,0,1,1};
+    float pixelsPerUnit = 100.0f;
+
     bool IsValid(std::string* error = nullptr) const {
         auto fail = [&](const char* why) {
             if (error) *error = why;
             return false;
         };
+        if (!std::isfinite(pixelsPerUnit) || pixelsPerUnit<=0 || !std::isfinite(pivot.x) ||
+            !std::isfinite(pivot.y) || !(uvRect.x>=0 && uvRect.y>=0 && uvRect.width>0 &&
+            uvRect.height>0 && uvRect.Right()<=1.000001f && uvRect.Top()<=1.000001f))
+            return fail("invalid sprite region, pivot or scale");
         if (name.empty() || texturePath.empty())              return fail("sprite without a name or texture path");
         if (name.size() > 0xFFFFu || texturePath.size() > 0xFFFFu) return fail("sprite name or texture path is too long");
         return true;

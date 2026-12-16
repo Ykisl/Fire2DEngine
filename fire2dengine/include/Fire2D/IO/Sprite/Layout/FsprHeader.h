@@ -38,6 +38,12 @@ struct FsprHeader {
 };
 static_assert(sizeof(FsprHeader) == 56, "FsprHeader layout");
 
+// Version 2 only, between FsprHeader and the string pool.
+struct FsprRegion {
+    float x, y, width, height, pixelsPerUnit;
+};
+static_assert(sizeof(FsprRegion) == 20);
+
 #pragma pack(pop)
 
 } // namespace Fire2D::IO
